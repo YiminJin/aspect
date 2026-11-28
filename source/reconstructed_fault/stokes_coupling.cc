@@ -5,7 +5,6 @@
 
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/boundary_velocity/interface.h>
-#include <aspect/simulator/solver/dg_transport.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator/assemblers/stokes.h>
 #include <aspect/simulator.h>
@@ -228,7 +227,7 @@ namespace aspect
   }
 
   template <int dim>
-  void FaultStokesCoupling<dim>::prepare_parent()
+  void FaultStokesCoupling<dim>::prepare_parent(const Transport::CellStress &transported)
   {
     const double physical_dt = this->get_timestep();
     rates_converged = false;
@@ -242,17 +241,12 @@ namespace aspect
     FETools::compute_projection_from_quadrature_points_matrix(dg,rule,rule,projector);
     FEValues<dim> fe(this->get_mapping(),this->get_fe(),rule,update_values | update_gradients | update_quadrature_points);
     const auto &fields = this->get_old_solution();
-    Transport::CellStress transported;
     FullMatrix<double> basis;
-    if constexpr (dim == 2)
-      if (physical_dt > 0. && material.inflow_stress)
-        {
-          TimerOutput::Scope timer(this->get_computing_timer(),"Transport DG stress");
-          transported = Transport::advect_stress(*this,material.stress_fields,fields,material.exterior_stress(),
-                                                 this->get_time()-physical_dt,physical_dt);
-          basis.reinit(rule.size(),dg.n_dofs_per_cell());
-          FETools::compute_interpolation_to_quadrature_points_matrix(dg,rule,basis);
-        }
+    if (physical_dt > 0.)
+      {
+        basis.reinit(rule.size(),dg.n_dofs_per_cell());
+        FETools::compute_interpolation_to_quadrature_points_matrix(dg,rule,basis);
+      }
     const auto &extract = this->introspection().extractors;
     std::vector<Tensor<2,dim>> gradients(rule.size());
     std::array<std::vector<double>,3> components;
@@ -269,7 +263,7 @@ namespace aspect
           fe.reinit(cell);
           fe[extract.velocities].get_function_gradients(fields,gradients);
           fe[extract.compositional_fields[material.phase_field]].get_function_values(fields,phase);
-          if (transported.empty())
+          if (physical_dt == 0.)
             for (unsigned int c=0; c<3; ++c)
               fe[extract.compositional_fields[material.stress_fields[c]]].get_function_values(fields,components[c]);
           else

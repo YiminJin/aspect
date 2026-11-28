@@ -12,7 +12,8 @@ namespace aspect
     using CellStress = std::map<CellId,std::vector<SymmetricTensor<2,2>>>;
 
     /** Collectively advect the three DGQ2 stress compositions with the velocity in
-     * accepted, on a fixed, conforming Cartesian box. The stress field indices
+     * accepted, on a fixed Cartesian box, integrating hanging interfaces over
+     * individual active subfaces. The stress field indices
      * are ordered xx, yy, xy. At incoming physical faces evaluate exterior
      * (same components, Pa) at the stage time in seconds. Return the candidate
      * coefficients after duration seconds without modifying accepted. */

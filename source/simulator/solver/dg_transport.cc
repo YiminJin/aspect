@@ -109,9 +109,11 @@ namespace aspect
           mass_fe = std::make_unique<FEValues<dim>>(sim.get_mapping(),dg,QGaussLobatto<dim>(4),update_values | update_JxW_values);
         FEValues<dim> flow(sim.get_mapping(),system,rule,update_values | update_gradients);
         FEValues<dim> fe(sim.get_mapping(),dg,rule,update_values | update_gradients | update_JxW_values);
+        const UpdateFlags surface_flags = update_values | update_normal_vectors | update_quadrature_points | update_JxW_values;
         FEFaceValues<dim> face_flow(sim.get_mapping(),system,face_rule,update_values);
-        FEFaceValues<dim> face(sim.get_mapping(),dg,face_rule,update_values | update_normal_vectors |
-                               update_quadrature_points | update_JxW_values);
+        FEFaceValues<dim> face(sim.get_mapping(),dg,face_rule,surface_flags);
+        FESubfaceValues<dim> subface_flow(sim.get_mapping(),system,face_rule,update_values);
+        FESubfaceValues<dim> subface(sim.get_mapping(),dg,face_rule,surface_flags);
         std::vector<Tensor<1,dim>> u(rule.size()), face_u(face_rule.size());
         std::vector<double> divergence(rule.size());
         SpatialOperator<dim> op;
@@ -161,54 +163,72 @@ namespace aspect
               inverse_mass.gauss_jordan();
               for (const unsigned int f : cell->face_indices())
                 {
-                  AssertThrow(!cell->has_periodic_neighbor(f) &&
-                              (cell->at_boundary(f) || (cell->neighbor(f)->is_active() && cell->neighbor(f)->level()==cell->level())),
-                              ExcMessage("Explicit DG transport requires conforming, nonperiodic Cartesian box faces."));
-                  face.reinit(mesh_cell,f);
-                  face_flow.reinit(cell,f);
-                  face_flow[velocity].get_function_values(accepted,face_u);
-                  FullMatrix<double> upstream(n,n);
-                  bool receives_from_neighbor = false;
-                  double max_outflow = 0.;
-                  for (unsigned int q=0; q<face_rule.size(); ++q)
-                    {
-                      for (unsigned int d=0; d<dim; ++d)
-                        max_speed[d] = std::max(max_speed[d],std::abs(face_u[q][d]));
-                      const double flux = face_u[q]*face.normal_vector(q);
-                      if (bounded)
-                        max_outflow = std::max(max_outflow,flux*face.JxW(q)/face_rule.weight(q));
-                      const auto &point = face.quadrature_point(q);
-                      Vector<double> test(n);
-                      for (unsigned int i=0; i<n; ++i)
-                        test[i] = -flux*face.JxW(q)*face.shape_value(i,q);
-                      if (flux >= 0.)
+                  AssertThrow(!cell->has_periodic_neighbor(f),
+                              ExcMessage("Explicit DG transport requires nonperiodic Cartesian box faces."));
+                  // Integrate each active neighbor's own trace over its portion of the face.
+                  // From the fine side the full face is already that portion; a coarse
+                  // receiver has a separate block and mapped quadrature for each subface.
+                  const auto integrate_flux = [&](const FEFaceValuesBase<dim> &surface,
+                                                  const FEFaceValuesBase<dim> &velocity_surface,
+                                                  const typename DoFHandler<dim>::cell_iterator &neighbor)
+                  {
+                    velocity_surface[velocity].get_function_values(accepted,face_u);
+                    FullMatrix<double> upstream(n,n);
+                    bool receives_from_neighbor = false;
+                    double max_outflow = 0.;
+                    for (unsigned int q=0; q<face_rule.size(); ++q)
+                      {
+                        for (unsigned int d=0; d<dim; ++d)
+                          max_speed[d] = std::max(max_speed[d],std::abs(face_u[q][d]));
+                        const double flux = face_u[q]*surface.normal_vector(q);
+                        if (bounded)
+                          max_outflow = std::max(max_outflow,flux*surface.JxW(q)/face_rule.weight(q));
+                        const auto &point = surface.quadrature_point(q);
+                        Vector<double> test(n);
                         for (unsigned int i=0; i<n; ++i)
-                          for (unsigned int j=0; j<n; ++j)
-                            local_action(i,j) += test[i]*face.shape_value(j,q);
-                      else if (cell->at_boundary(f))
-                        {
-                          row.inflow.push_back({cell->face(f)->boundary_id(),point,Vector<double>(n)});
-                          inverse_mass.vmult(row.inflow.back().weights,test);
-                        }
-                      else
-                        {
-                          const auto unit = sim.get_mapping().transform_real_to_unit_cell(cell->neighbor(f),point);
-                          receives_from_neighbor = true;
-                          for (unsigned int j=0; j<n; ++j)
-                            {
-                              const double trace = dg.shape_value(j,unit);
-                              for (unsigned int i=0; i<n; ++i)
-                                upstream(i,j) += test[i]*trace;
-                            }
-                        }
-                    }
-                  // Lobatto Q2 face trace bound: outward loss <= 6 J_face vn / J_cell.
-                  if (bounded)
-                    mean_loss_rate += 6.*max_outflow/cell->measure();
-                  if (receives_from_neighbor)
+                          test[i] = -flux*surface.JxW(q)*surface.shape_value(i,q);
+                        if (flux >= 0.)
+                          for (unsigned int i=0; i<n; ++i)
+                            for (unsigned int j=0; j<n; ++j)
+                              local_action(i,j) += test[i]*surface.shape_value(j,q);
+                        else if (cell->at_boundary(f))
+                          {
+                            row.inflow.push_back({cell->face(f)->boundary_id(),point,Vector<double>(n)});
+                            inverse_mass.vmult(row.inflow.back().weights,test);
+                          }
+                        else
+                          {
+                            const auto unit = sim.get_mapping().transform_real_to_unit_cell(neighbor,point);
+                            receives_from_neighbor = true;
+                            for (unsigned int j=0; j<n; ++j)
+                              {
+                                const double trace = dg.shape_value(j,unit);
+                                for (unsigned int i=0; i<n; ++i)
+                                  upstream(i,j) += test[i]*trace;
+                              }
+                          }
+                      }
+                    // Lobatto Q2 face trace bound: outward loss <= 6 J_face vn / J_cell.
+                    if (bounded)
+                      mean_loss_rate += 6.*max_outflow/cell->measure();
+                    if (receives_from_neighbor)
+                      {
+                        row.upstream.emplace_back(neighbor->id(),FullMatrix<double>(n,n));
+                        inverse_mass.mmult(row.upstream.back().second,upstream);
+                      }
+                  };
+                  if (cell->face(f)->has_children())
+                    for (unsigned int part=0; part<cell->face(f)->n_children(); ++part)
+                      {
+                        subface.reinit(mesh_cell,f,part);
+                        subface_flow.reinit(cell,f,part);
+                        integrate_flux(subface,subface_flow,cell->neighbor_child_on_subface(f,part));
+                      }
+                  else
                     {
-                      row.upstream.emplace_back(cell->neighbor(f)->id(),FullMatrix<double>(n,n));
-                      inverse_mass.mmult(row.upstream.back().second,upstream);
+                      face.reinit(mesh_cell,f);
+                      face_flow.reinit(cell,f);
+                      integrate_flux(face,face_flow,cell->neighbor(f));
                     }
                 }
               row.self.reinit(n,n);
@@ -346,6 +366,14 @@ namespace aspect
         return next;
       }
 
+      unsigned int number_of_substeps(const double duration, const double maximum_inverse_substep, const bool bounded)
+      {
+        const double count = std::ceil(duration*maximum_inverse_substep);
+        AssertThrow(std::isfinite(count) && count <= (bounded ? 65536. : 4096.),
+                    ExcMessage("Explicit DG transport exceeds its CFL substep budget."));
+        return static_cast<unsigned int>(count);
+      }
+
       template <typename Value, std::size_t N, int dim>
       Field<Value> advance(const SimulatorAccess<dim>      &sim,
                            const SpatialOperator<dim>      &op,
@@ -354,7 +382,8 @@ namespace aspect
                            const std::array<std::string,N> &names,
                            const double                     start_time,
                            const double                     duration,
-                           const bool                       bounded)
+                           const bool                       bounded,
+                           const unsigned int               steps)
       {
         if constexpr (N==1)
           if (bounded)
@@ -368,11 +397,8 @@ namespace aspect
               AssertThrow(bad_ranks==0,ExcMessage("Inadmissible Bernstein phase mean at transport entry on "+
                                                   std::to_string(bad_ranks)+" of "+std::to_string(Utilities::MPI::n_mpi_processes(comm))+" ranks."));
             }
-        if (op.maximum_inverse_substep==0. || duration==0.)
+        if (steps == 0)
           return parent;
-        const double count = std::ceil(duration*op.maximum_inverse_substep);
-        AssertThrow(count<=(bounded ? 65536. : 4096.),ExcMessage("Explicit DG transport exceeds its CFL substep budget."));
-        const unsigned int steps = std::max(1u,static_cast<unsigned int>(count));
         const double dt = duration/steps;
         for (unsigned int k=0; k<steps; ++k)
           {
@@ -394,6 +420,7 @@ namespace aspect
     {
       AssertThrow(std::isfinite(start_time) && std::isfinite(duration) && duration>=0.,
                   ExcMessage("DG stress transport requires a finite clock and nonnegative duration."));
+      Timer timer;
       const auto &dg = sim.get_fe().base_element(sim.introspection().base_elements.compositional_fields[fields[0]]);
       const auto op = assemble_spatial_operator(sim,dg,accepted,false);
       const auto exterior_at_stage = [&](types::boundary_id, const Point<2> &point, double time, Vector<double> &values)
@@ -403,9 +430,12 @@ namespace aspect
         exterior.vector_value(point,values);
       };
       const Exterior<2> boundary {exterior_at_stage, "Nonfinite exterior parent stress "};
-      return advance(sim, op,
-                     read_owned_coefficients<SymmetricTensor<2,2>>(sim, fields, accepted, dg.n_dofs_per_cell()),
-      boundary, std::array<std::string,3> {{"xx","yy","xy"}}, start_time, duration, false);
+      const auto steps = number_of_substeps(duration,op.maximum_inverse_substep,false);
+      auto result = advance(sim,op,read_owned_coefficients<SymmetricTensor<2,2>>(sim,fields,accepted,dg.n_dofs_per_cell()),
+      boundary,std::array<std::string,3> {{"xx","yy","xy"}},start_time,duration,false,steps);
+      const double wall = Utilities::MPI::max(timer.wall_time(),sim.get_mpi_communicator());
+      sim.get_pcout() << "   DG physical stress transport: " << steps << " SSPRK3 substeps, wall time " << wall << " s." << std::endl;
+      return result;
     }
 
     template <int dim>
@@ -419,6 +449,8 @@ namespace aspect
       AssertThrow(dg.degree==2 && dynamic_cast<const FE_DGQ<dim>*>(&dg)!=nullptr &&
                   (dynamic_cast<const FE_DGQBernstein<dim>*>(&dg)!=nullptr)==bounded,
                   ExcMessage("Explicit scalar transport requires the selected nodal or Bernstein DGQ2 basis."));
+      AssertThrow(!sim.get_triangulation().has_hanging_nodes(),
+                  ExcMessage("Explicit DG composition transport requires conforming Cartesian box faces."));
       const auto op = assemble_spatial_operator(sim,dg,accepted,bounded);
       const auto exterior_at_stage = [&](types::boundary_id id, const Point<dim> &point, double time, Vector<double> &values)
       {
@@ -428,7 +460,8 @@ namespace aspect
       return advance(sim, op,
       read_owned_coefficients<double>(sim, std::array<unsigned int,1> {{field}}, accepted, dg.n_dofs_per_cell()),
       boundary, std::array<std::string,1> {{sim.introspection().name_for_compositional_index(field)}},
-      sim.get_time()-sim.get_timestep(), sim.get_timestep(), bounded);
+      sim.get_time()-sim.get_timestep(), sim.get_timestep(), bounded,
+      number_of_substeps(sim.get_timestep(),op.maximum_inverse_substep,bounded));
     }
     template CellScalar advect_scalar(const SimulatorAccess<2> &, unsigned int, const ScalarInflow<2> &, bool);
     template CellScalar advect_scalar(const SimulatorAccess<3> &, unsigned int, const ScalarInflow<3> &, bool);

@@ -1454,7 +1454,7 @@ namespace aspect
                          "Each listed field must have method field or explicit DG SSPRK3.");
       prm.declare_entry ("Compositional field methods", "",
                          Patterns::List (Patterns::Selection("field|explicit DG SSPRK3|particles|volume of fluid|static|"
-                                                             "midpoint fault phase|melt field|darcy field|prescribed field|"
+                                                             "mature fault stress|midpoint fault phase|melt field|darcy field|prescribed field|"
                                                              "prescribed field with diffusion")),
                          "A comma separated list denoting the solution method of each "
                          "compositional field. Each entry of the list must be "
@@ -1488,6 +1488,11 @@ namespace aspect
                          "polynomial finite element approximation on each cell "
                          "from a volume of fluid interface tracking method, "
                          "which is used to compute the advection updates."
+                         "\n"
+                         "* ``mature fault stress'': Transport the three named physical stress components "
+                         "(fault_stress_xx, fault_stress_yy, fault_stress_xy, in Pa) together with the "
+                         "accepted velocity using upwind DGQ2 and SSPRK3. The mature fault Stokes solve "
+                         "uses this tensor as its incoming history and publishes the constitutive endpoint. "
                          "\n"
                          "* ``midpoint fault phase'': Use the selected midpoint material's coupled irreversible "
                          "midpoint solve for this DGQ2 Bernstein phase field.\n\n"
@@ -2340,6 +2345,13 @@ namespace aspect
                                        "only implemented for two-dimensional "
                                        "computations."));
               compositional_field_methods[i] = AdvectionFieldMethod::volume_of_fluid;
+            }
+          else if (x_compositional_field_methods[i] == "mature fault stress")
+            {
+              AssertThrow(dim == 2 && composition_descriptions[i].type == aspect::CompositionalFieldDescription::stress &&
+                          composition_degrees[i] == 2 && use_discontinuous_composition_discretization[i],
+                          ExcMessage("The mature fault stress method requires a 2-D DGQ2 composition of type stress."));
+              compositional_field_methods[i] = AdvectionFieldMethod::mature_fault_stress;
             }
           else if (x_compositional_field_methods[i] == "midpoint fault phase")
             {

@@ -8,7 +8,7 @@
 
 #include <aspect/reconstructed_fault/phase_profile.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
-#include <aspect/simulator_access.h>
+#include <aspect/simulator/solver/dg_transport.h>
 
 namespace aspect
 {
@@ -28,8 +28,10 @@ namespace aspect
       void initialize();
       /** Couple trial rates and convergence to the section solve with fixed incoming material state. */
       void connect_section_balance();
-      /** Transport (when selected), rotate and project the accepted physical stress on owned cells. */
-      void prepare_parent();
+      /** Rotate the spatially transported physical stress with the accepted bulk-minus-slip
+       * spin and project it on owned cells. At zero physical duration use the original DG
+       * fields. This attempt-local parent stays fixed throughout the Stokes solve. */
+      void prepare_parent(const Transport::CellStress &transported);
       /** Rates selected by the completed coupled Picard check, until the next attempt. */
       const std::vector<double> *converged_rates() const
       {

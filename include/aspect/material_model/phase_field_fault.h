@@ -14,6 +14,16 @@
 
 namespace aspect
 {
+  namespace Transport
+  {
+    /** Collectively prepare one mature stress parent in the composition field
+     * stage. Read the three accepted DG fields in xx, yy, xy order. Transport
+     * them over the physical interval (s) before preparing the Stokes history.
+     * The accepted composition blocks are published only after acceptance. */
+    void advance_mature_stress_fields(const SimulatorAccess<2>          &sim,
+                                      MaterialModel::PhaseFieldFault<2> &fault);
+  }
+
   namespace GrowingFault
   {
     template <int dim> class StripMaterialHistory;
@@ -164,13 +174,12 @@ namespace aspect
 
         /**
          * Supply the mature exterior parent stress (xx, yy, xy in Pa).
-         * Called with Advect physical stress enabled. The transport solver
+         * Called at incoming physical faces. The transport solver
          * sets the function time (s) before evaluating each SSPRK stage.
          */
         virtual Function<dim> &exterior_stress()
         {
           require_mature_trace();
-          AssertThrow(inflow_stress, ExcMessage("Exterior parent stress requires Advect physical stress = true."));
           return *inflow_stress;
         }
 
@@ -179,6 +188,8 @@ namespace aspect
 
       private:
         friend class aspect::FaultStokesCoupling<dim>;
+        friend void Transport::advance_mature_stress_fields(const SimulatorAccess<2> &,
+                                                            MaterialModel::PhaseFieldFault<2> &);
         friend SolverControl GrowingFault::advance_midpoint(const SimulatorAccess<2> &,
                                                             MaterialModel::Interface<2> &,
                                                             LinearAlgebra::BlockVector &);

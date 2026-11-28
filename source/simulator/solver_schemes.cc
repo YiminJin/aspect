@@ -22,7 +22,7 @@
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/midpoint_fault.h>
 #include <aspect/simulator/solver/mature_fault_newton.h>
-#include <aspect/reconstructed_fault/stokes_coupling.h>
+#include <aspect/material_model/phase_field_fault.h>
 #include <aspect/global.h>
 #include <aspect/mesh_deformation/free_surface.h>
 #include <aspect/volume_of_fluid/handler.h>
@@ -35,6 +35,23 @@
 
 namespace aspect
 {
+
+  namespace Transport
+  {
+    void advance_mature_stress_fields(const SimulatorAccess<2>          &sim,
+                                      MaterialModel::PhaseFieldFault<2> &fault)
+    {
+      CellStress transported;
+      const double dt = sim.get_timestep();
+      if (dt > 0.)
+        {
+          TimerOutput::Scope timer(sim.get_computing_timer(), "Transport DG stress");
+          transported = advect_stress(sim, fault.stress_fields, sim.get_old_solution(),
+                                      fault.exterior_stress(), sim.get_time()-dt, dt);
+        }
+      fault.coupling->prepare_parent(transported);
+    }
+  }
 
   namespace
   {
@@ -264,6 +281,7 @@ namespace aspect
 
     std::vector<AdvectionField> fields_advected_by_particles;
     std::vector<AdvectionField> fields_interpolated_from_material_output;
+    bool mature_stress_prepared = false;
 
     for (unsigned int c=0; c < introspection.n_compositional_fields; ++c)
       {
@@ -271,6 +289,22 @@ namespace aspect
         const typename Parameters<dim>::AdvectionFieldMethod::Kind method = adv_field.advection_method(introspection);
         switch (method)
           {
+            case Parameters<dim>::AdvectionFieldMethod::mature_fault_stress:
+            {
+              // All three components use the same accepted velocity and stage halos.
+              // Prepare once before Stokes, independently of composition list order.
+              if constexpr (dim == 2)
+                if (!mature_stress_prepared)
+                  {
+                    auto &fault = Plugins::get_plugin_as_type<MaterialModel::PhaseFieldFault<dim>>(*material_model);
+                    Transport::advance_mature_stress_fields(SimulatorAccess<dim>(*this), fault);
+                    mature_stress_prepared = true;
+                  }
+              SolverControl control;
+              signals.post_advection_solver(*this, false, c, control);
+              break;
+            }
+
             case Parameters<dim>::AdvectionFieldMethod::explicit_dg_ssprk3:
             {
               Transport::advance_composition(SimulatorAccess<dim>(*this), c, solution);
@@ -867,14 +901,6 @@ namespace aspect
   template <int dim>
   void Simulator<dim>::solve_no_advection_iterated_stokes ()
   {
-    // Compatibility with packages that selected Newton under the no-advection scheme.
-    if constexpr (dim == 2)
-      if (auto *fault = StokesSolver::mature_fault_newton_operator(*material_model))
-        {
-          solve_stokes_by_mature_fault_newton(*fault);
-          return;
-        }
-
     solve_stokes_by_picard_iteration();
   }
 

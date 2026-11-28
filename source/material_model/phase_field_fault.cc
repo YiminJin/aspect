@@ -138,7 +138,6 @@ namespace aspect
             initialize_accepted_profile();
           trace_initialized = true;
         }
-      coupling->prepare_parent();
     }
 
     template <int dim>
@@ -293,11 +292,12 @@ namespace aspect
       {
         prm.enter_subsection("Phase field fault");
         {
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Advect physical stress", "false",
-                                                 Patterns::Bool(),
-                                                 "Transport the accepted DG stress with the accepted velocity before "
-                                                 "rotation and relaxation. Exterior parent stress specifies xx; yy; xy "
-                                                 "in Pa, at x,y in metres and t in seconds.");
+          FaultInputCompatibility::declare_entry(prm, Use::mature, "Advect physical stress", "",
+                                                 Patterns::List(Patterns::Bool(), 0, 1),
+                                                 "Legacy setting. Mature DG stress transport is mandatory. Select the "
+                                                 "mature fault stress composition method on xx, yy and xy. Exterior "
+                                                 "parent stress specifies these incoming components in Pa at x,y in "
+                                                 "metres and t in seconds.");
           prm.enter_subsection("Exterior parent stress");
           {
             Functions::ParsedFunction<dim>::declare_parameters(prm, 3);
@@ -381,9 +381,7 @@ namespace aspect
           FaultInputCompatibility::declare_entry(prm, Use::mature, "Mature fault solver", "",
                                                  Patterns::List(Patterns::Selection("Picard|coupled Newton"), 0, 1),
                                                  "Legacy solver selection. Leave empty and choose the global "
-                                                 "Nonlinear solver scheme. The older combination of no Advection, "
-                                                 "iterated Stokes and an explicit coupled Newton still skips "
-                                                 "the field stage and solves Stokes and fault rates together.");
+                                                 "Nonlinear solver scheme with a single advection stage.");
           FaultInputCompatibility::declare_entry(prm, Use::mature, "Report section convergence", "false", Patterns::Bool(),
                                                  "Report the material identity with the largest relative rate change when the "
                                                  "mature section requires another Stokes Picard iteration.");
@@ -507,16 +505,19 @@ namespace aspect
       const std::string legacy_solver = prm.get({"Material model", "Phase field fault"}, "Mature fault solver");
       const bool no_advection = parameters.nonlinear_solver == NonlinearSolver::no_Advection_iterated_Stokes;
       const bool newton_scheme = parameters.nonlinear_solver == NonlinearSolver::single_Advection_iterated_Newton_Stokes;
-      AssertThrow(no_advection || newton_scheme ||
+      AssertThrow(!no_advection,
+                  ExcMessage("Mature stress transport requires a field stage. Replace no Advection, iterated Stokes "
+                             "with single Advection, iterated Stokes or single Advection, iterated Newton Stokes "
+                             "and select mature fault stress on all three stress components."));
+      AssertThrow(newton_scheme ||
                   parameters.nonlinear_solver == NonlinearSolver::single_Advection_iterated_Stokes,
                   ExcMessage("Unsupported mature fault Nonlinear solver scheme = " + scheme +
-                             ". Select single Advection, iterated Stokes or single Advection, iterated Newton Stokes. "
-                             "The legacy no Advection, iterated Stokes schedule is also supported."));
-      AssertThrow(legacy_solver.empty() || no_advection || (legacy_solver == "coupled Newton") == newton_scheme,
+                             ". Select single Advection, iterated Stokes or single Advection, iterated Newton Stokes."));
+      AssertThrow(legacy_solver.empty() || (legacy_solver == "coupled Newton") == newton_scheme,
                   ExcMessage("Conflicting Nonlinear solver scheme = " + scheme +
                              " and Material model / Phase field fault / Mature fault solver = " + legacy_solver +
                              ". Remove the legacy material entry to use the global scheme."));
-      use_coupled_newton = newton_scheme || legacy_solver == "coupled Newton";
+      use_coupled_newton = newton_scheme;
 
       double initial_speed;
       bool has_phase_field_role;
@@ -550,27 +551,23 @@ namespace aspect
                                  "The selected geometry is an interior seed."));
           AssertThrow(!use_coupled_newton || !transport_phase,
                       ExcMessage("Coupled Newton requires a static phase field."));
-          AssertThrow(!use_coupled_newton || !prm.get_bool("Advect physical stress"),
-                      ExcMessage("Coupled Newton does not support physical stress transport."));
-          AssertThrow(!transport_phase || !no_advection,
-                      ExcMessage("Transported phase requires the single Advection, iterated Stokes scheme."));
+          AssertThrow(prm.get("Advect physical stress") != "false",
+                      ExcMessage("Advect physical stress = false requests retired stationary stress history. "
+                                 "Remove the entry and select mature fault stress on xx, yy and xy."));
           AssertThrow(!advect_vertices || transport_phase,
                       ExcMessage("An advected interior seed requires bounded SSPRK3 transport of the "
                                  "selected phase composition."));
           AssertThrow(!transport_phase || interior_seed,
                       ExcMessage("Transported phase requires an interior fault seed."));
 
-          if (prm.get_bool("Advect physical stress"))
-            {
-              AssertThrow(this->get_geometry_model().get_periodic_boundary_pairs().empty(),
-                          ExcMessage("Advected physical stress requires a nonperiodic Cartesian box."));
-              prm.enter_subsection("Exterior parent stress");
-              {
-                inflow_stress = std::make_unique<Functions::ParsedFunction<dim>>(3);
-                inflow_stress->parse_parameters(prm);
-              }
-              prm.leave_subsection();
-            }
+          AssertThrow(this->get_geometry_model().get_periodic_boundary_pairs().empty(),
+                      ExcMessage("Mature stress transport requires a nonperiodic Cartesian box."));
+          prm.enter_subsection("Exterior parent stress");
+          {
+            inflow_stress = std::make_unique<Functions::ParsedFunction<dim>>(3);
+            inflow_stress->parse_parameters(prm);
+          }
+          prm.leave_subsection();
           viscosity = prm.get_double("Viscosity");
           modulus = prm.get_double("Shear modulus");
           initial_interval = prm.get_double("Initialization interval");
@@ -641,9 +638,8 @@ namespace aspect
           complete_contacts = prm.get_bool("Complete prescribed contact profiles");
           AssertThrow(!complete_contacts || (!interior_seed && !fit_trace && prescribed_half_width>0.),
                       ExcMessage("Contact completion requires a fixed boundary-spanning trace and finite support."));
-          AssertThrow(!interior_seed || (!fit_trace && (!advect_vertices || inflow_stress)),
-                      ExcMessage("Interior mechanics requires a prescribed seed with fitting disabled. "
-                                 "Moving its vertices also requires physical stress transport."));
+          AssertThrow(!interior_seed || !fit_trace,
+                      ExcMessage("Interior mechanics requires a prescribed seed with fitting disabled."));
           accepted->trace.initialize(box.get_origin(),
                                      box.get_extents(),
                                      prescribed_vertices,
@@ -688,32 +684,28 @@ namespace aspect
                   parameters.additional_refinement_times.empty(),
                   ExcMessage("The stationary FE phase profile requires a fixed Cartesian mesh."));
 
-      // Both static roles use the same nodal DG basis. Only phase-role SSPRK3
+      // Static phase and transported stress use nodal DG. Only phase-role SSPRK3
       // supplies the bounded Bernstein representation for transported damage.
       AssertThrow(has_phase_field_role ||
                   (!transport_phase &&
                    parameters.composition_descriptions[phase_field].type == CompositionalFieldDescription::generic),
                   ExcMessage("Mature phase requires a generic or phase field composition for static DG, "
                              "or a phase field composition for bounded SSPRK3 transport."));
+      const auto phase_method = transport_phase ? AdvectionMethod::explicit_dg_ssprk3 : AdvectionMethod::static_field;
       for (unsigned int c=0; c<introspection.n_compositional_fields; ++c)
         {
-          const auto required_method = transport_phase && c == phase_field ? AdvectionMethod::explicit_dg_ssprk3 :
-                                       AdvectionMethod::static_field;
+          const auto required_method = c == phase_field ? phase_method : AdvectionMethod::mature_fault_stress;
           AssertThrow(parameters.composition_degrees[c] == 2 &&
                       parameters.use_discontinuous_composition_discretization[c] &&
                       parameters.compositional_field_methods[c] == required_method,
-                      ExcMessage("Fault stress requires static DGQ2. Phase requires static DGQ2 or bounded SSPRK3."));
+                      ExcMessage("Select mature fault stress for all three named DGQ2 stresses. Phase requires static DGQ2 or bounded SSPRK3."));
         }
 
       interval = initial_interval;
-      if (no_advection && use_coupled_newton)
-        this->get_pcout() << "   Legacy Mature fault solver = coupled Newton retains the no-advection schedule. "
-                          << "For the single-advection schedule, select single Advection, iterated Newton Stokes "
-                          << "and remove the material solver entry." << std::endl;
       this->get_pcout() << "   Nonlinear solver scheme: " << scheme << ".\n"
                         << "   Mature fault Stokes solver: ASPECT block AMG. Nonlinear method: "
                         << (use_coupled_newton ? "coupled Newton" : "Picard") << ".\n"
-                        << "   Physical stress transport: " << (inflow_stress ? "on" : "off") << '.' << std::endl;
+                        << "   Physical stress transport: on. Batched DGQ2/SSPRK3 (xx, yy, xy)." << std::endl;
     }
 
     template <int dim>
