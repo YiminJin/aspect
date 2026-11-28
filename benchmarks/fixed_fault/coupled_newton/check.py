@@ -2,12 +2,91 @@
 import argparse
 import csv
 from pathlib import Path
+import re
 import sys
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "curved_mature"))
 from check_restart import SAVE, accepted_frame, check_clocks, compare, fault, run
+
+
+PICARD = "single Advection, iterated Stokes"
+NEWTON = "single Advection, iterated Newton Stokes"
+OLD = "no Advection, iterated Stokes"
+FIELD_NAMES = ["temperature", "fault_stress_xx", "fault_stress_yy",
+               "fault_stress_xy", "phase_field"]
+
+
+def scheme(name):
+    return f"set Nonlinear solver scheme = {name}\n"
+
+
+REJECT_FIRST = """subsection Time stepping
+  set List of model names = function, reject long first fault step
+  subsection Function
+    set Function expression = if(time==0,0.025,0.0125)
+  end
+end
+"""
+
+
+def solver_trace(out, scheme_name, method, expected_steps):
+    """Check the order and count of actual field and mechanics notifications on each attempt."""
+    text = (out.parent / "log").read_text()
+    for message in (f"Nonlinear solver scheme: {scheme_name}.",
+                    f"Nonlinear method: {method}.", "Physical stress transport: off.",
+                    "Mature probe assemblers: bulk, plane strain, projected load; ordinary preconditioner."):
+        if message not in text:
+            raise ValueError(f"{out}: missing startup message {message}")
+    attempts = re.split(r"^\*\*\* Timestep (\d+):[^\n]*\n", text, flags=re.MULTILINE)
+    steps = [int(step) for step in attempts[1::2]]
+    if steps != expected_steps:
+        raise ValueError(f"{out}: solver attempts {steps}, expected {expected_steps}")
+    for step, body in zip(steps, attempts[2::2]):
+        # ASPECT emits its FEM solve prompt without a newline before signaling.
+        fields = re.findall(r"Mature probe field completion: (.*)$", body, re.MULTILINE)
+        expected_fields = [] if scheme_name == OLD else FIELD_NAMES
+        if fields != expected_fields:
+            raise ValueError(f"{out}: field completions in attempt {step}: {fields}")
+        mechanics = re.findall(r"^Mature probe mechanics completion: (\d+)$", body, re.MULTILINE)
+        if len(mechanics) != 1:
+            raise ValueError(f"{out}: expected one mechanics completion in attempt {step}, found {mechanics}")
+        corrections = re.findall(r"Coupled fault Newton (\d+):", body)
+        first_picard = "Relative nonlinear residual (Stokes system) after nonlinear iteration"
+        if method == "coupled Newton":
+            if not corrections or first_picard in body or corrections != [str(i) for i in range(len(corrections))]:
+                raise ValueError(f"{out}: expected one coupled solve in attempt {step}, got {corrections}")
+            if int(mechanics[0]) != int(corrections[-1]):
+                raise ValueError(f"{out}: completion {mechanics[0]} disagrees with final correction {corrections[-1]}")
+            first_mechanics = body.index("Coupled fault Newton 0:")
+        else:
+            if corrections or first_picard not in body:
+                raise ValueError(f"{out}: expected Picard iterations in attempt {step}")
+            first_mechanics = body.index(first_picard)
+        if fields and body.rindex("Mature probe field completion:") > first_mechanics:
+            raise ValueError(f"{out}: a field advanced within the mechanics solve in attempt {step}")
+        print(f"{out.parent.name}, attempt {step}: {len(fields)} completed fields, "
+              f"{mechanics[0]} {method} iterations")
+
+
+def heated_temperatures(out):
+    """Uniform 1250 W/kg heating and 1250 J/(kg K) specific heat imply T = 293 K + t K/s."""
+    path = out / "statistics"
+    text = path.read_text()
+    columns = []
+    for quantity in ("Minimal", "Average", "Maximal"):
+        found = re.findall(rf"^# (\d+): {quantity} temperature \(K\)$", text, re.MULTILINE)
+        if len(found) != 1:
+            raise ValueError(f"Missing {quantity} temperature statistic in {path}")
+        columns.append(int(found[0]) - 1)
+    table = np.loadtxt(path)
+    values = table[:, columns]
+    # The statistics output rounds temperatures to 8 digits after the decimal in scientific notation.
+    expected = np.tile((293. + table[:, 1])[:, None], (1, 3))
+    np.testing.assert_allclose(values, expected, atol=2e-6, rtol=0)
+    print(out.parent.name, "accepted min/mean/max T (K):", values.tolist())
+    return values
 
 
 def actions(output, prescribed):
@@ -96,8 +175,8 @@ end
 set Record section tractions = true
 set Initial slip rate = .02
 set Minimum speed = .005""")
-    newton = fault("set Mature fault solver = coupled Newton")
-    base = run("picard",example,plugins,settings=settings+SAVE,**common)
+    newton = scheme(NEWTON)
+    base = run("picard",example,plugins,settings=settings+scheme(PICARD)+SAVE,**common)
     check_clocks(base,[0,1,2])
     # Check both formulations on the *same* saved 12.5 ms parent, including
     # velocity, pressure, native stress and accepted material/RSF history.
@@ -107,14 +186,7 @@ set Minimum speed = .005""")
 
     clean = run("newton",example,plugins,settings=settings+newton,**common)
     two = run("newton-two",example,plugins,settings=settings+newton,ranks=2,**common)
-    retry = run("newton-retry",example,[*plugins,args.retry_plugin],settings=settings+newton+"""
-subsection Time stepping
-  set List of model names = function, reject long first fault step
-  subsection Function
-    set Function expression = if(time==0,0.025,0.0125)
-  end
-end
-""",**common)
+    retry = run("newton-retry",example,[*plugins,args.retry_plugin],settings=settings+newton+REJECT_FIRST,**common)
     if (retry.parent/"log").read_text().count("Repeating the current time step")!=1:
         raise ValueError("Expected exactly one completed 25 ms attempt to be rejected.")
     for out in (clean,two,retry):
@@ -123,6 +195,52 @@ end
         compare_step(base,clean,step)
         compare_step(clean,two,step,ranks=2)
         compare_step(clean,retry,step,exact=True)
+
+    solver_trace(base, PICARD, "Picard", [0, 1, 2])
+    for out, trace in ((clean, [0, 1, 2]), (two, [0, 1, 2]),
+                       (same_parent, [2]), (retry, [0, 1, 1, 2])):
+        solver_trace(out, NEWTON, "coupled Newton", trace)
+
+    for method, ref in (("Picard", base), ("coupled Newton", clean)):
+        legacy = "" if method == "Picard" else fault("set Mature fault solver = coupled Newton")
+        out = run("legacy-" + ref.parent.name, example, plugins,
+                  settings=settings+scheme(OLD)+legacy, **common)
+        solver_trace(out, OLD, method, [0, 1, 2])
+        check_clocks(out, [0, 1, 2])
+        if legacy and "Legacy Mature fault solver = coupled Newton" not in (out.parent/"log").read_text():
+            raise ValueError("The shipped Newton spelling needs migration guidance")
+        for step in range(3):
+            compare_step(ref, out, step)
+
+    # These fields have the same mechanical parameters and static compositions.
+    # Numerical temperature evolution gives an independent check on the field schedule.
+    heat = """subsection Temperature field
+  set Temperature method = field
+end
+subsection Material model
+  subsection Simple model
+    set Reference specific heat = 1250
+  end
+end
+subsection Heating model
+  set List of model names = constant heating
+  subsection Constant heating
+    set Radiogenic heating rate = 1250
+  end
+end
+subsection Postprocess
+  set List of postprocessors = moving fault samples, mature fault statistics, accepted section tractions, temperature statistics
+end
+"""
+    heated = run("heated", example, plugins, settings=settings+newton+heat, **common)
+    heated_retry = run("heated-retry", example, [*plugins, args.retry_plugin],
+                       settings=settings+newton+heat+REJECT_FIRST, **common)
+    for out, trace in ((heated, [0, 1, 2]), (heated_retry, [0, 1, 1, 2])):
+        check_clocks(out, [0, 1, 2])
+        solver_trace(out, NEWTON, "coupled Newton", trace)
+    np.testing.assert_array_equal(heated_temperatures(heated), heated_temperatures(heated_retry))
+    for step in range(3):
+        compare_step(heated, heated_retry, step, exact=True)
 
     released = run("bound-release", example, plugins, settings=settings+newton+
                    fault("set Minimum speed = .12\nset Initial slip rate = .12"), **common)
@@ -154,13 +272,18 @@ end
 """
     out = run("prescribed-pressure",example,plugins,settings=settings+newton+check+prescribed,**common)
     actions(out,prescribed=True)
-    for name, setting in (("interior","set Fault geometry = fixed interior"),
-                          ("transport","set Advect physical stress = true")):
+    for name, setting, reason in (
+            ("interior", "set Fault geometry = fixed interior",
+             "Coupled Newton requires a boundary-spanning mature fault"),
+            ("transport", "set Advect physical stress = true",
+             "Coupled Newton does not support physical stress transport")):
         run("unsupported-"+name,example,plugins,settings=settings+newton+fault(setting),**common,
-            diagnostic="Coupled Newton requires a boundary-spanning mature fault")
-    for folder, method in ((base,"Picard"),(clean,"coupled Newton")):
-        if f"Nonlinear method: {method}." not in (folder.parent/"log").read_text():
-            raise ValueError(f"{folder}: missing selected solver at startup")
+            diagnostic=reason)
+    for global_scheme, old_choice in ((NEWTON, "Picard"), (PICARD, "coupled Newton")):
+        run("conflict-"+old_choice.replace(" ", "-"), example, plugins,
+            settings=settings+scheme(global_scheme)+fault("set Mature fault solver = "+old_choice),
+            diagnostic=f"Conflicting Nonlinear solver scheme = {global_scheme} and "
+                       f"Material model / Phase field fault / Mature fault solver = {old_choice}.", **common)
 
 
 if __name__=="__main__":

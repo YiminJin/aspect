@@ -1,5 +1,7 @@
 # Coupled Newton on a five-vertex dipping mature fault
 
+This is the historical no-advection Newton qualification at `b46834416`. For an exact replay, start the commands below in a checkout of that revision and use its core, benchmark sources and installed inputs together. The current one-line solver selection and commands are in the [global-scheme replay](../mature-newton-scheme/VERIFY.md).
+
 The test uses the ordered polyline, spatially varying age and shear load, prescribed Gaussian phase ridge measured from the polyline and opposite-tangent physical slip sense of the public curved mature example. The unit box has 4 × 4 Q2/Q1 Stokes cells, a 0.2 m normal-traction filter, a 0.005 m/s speed floor and a 12.5 ms physical timestep. Raw and filtered normal traction and shear are recorded at all five material vertices. Every MPI rank owns cells with active fault support.
 
 ## What the directional difference measures

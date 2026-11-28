@@ -7,6 +7,7 @@
 #include <aspect/postprocess/interface.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator/assemblers/stokes.h>
+#include <aspect/simulator_signals.h>
 
 #include <fstream>
 #include <iomanip>
@@ -314,6 +315,40 @@ namespace aspect
     class AcceptedSectionTractions : public Interface<dim>, public SimulatorAccess<dim>
     {
       public:
+        void initialize() override
+        {
+          this->get_signals().set_assemblers.connect(
+            [this](const SimulatorAccess<dim> &, Assemblers::Manager<dim> &manager)
+          {
+            // The ordinary open box uses these three volume operators.
+            // A second Newton viscosity assembler changes the actual Jacobian.
+            unsigned int bulk = 0, deviator = 0, projected_load = 0;
+            for (const auto &assembler : manager.stokes_system)
+              {
+                bulk += dynamic_cast<Assemblers::StokesIncompressibleTerms<dim> *>(assembler.get()) != nullptr;
+                deviator += dynamic_cast<Assemblers::StokesCompressibleStrainRateViscosityTerm<dim> *>(assembler.get()) != nullptr;
+                projected_load += dynamic_cast<Assemblers::FaultStressLoad<dim> *>(assembler.get()) != nullptr;
+              }
+            AssertThrow(manager.stokes_system.size() == 3 && bulk == 1 && deviator == 1 && projected_load == 1,
+                        ExcMessage("Unexpected mature fault Stokes operator list on the traction-anchored box."));
+            AssertThrow(!manager.stokes_preconditioner.empty() &&
+                        dynamic_cast<Assemblers::StokesPreconditioner<dim> *>(manager.stokes_preconditioner.front().get()),
+                        ExcMessage("Expected the ordinary block Stokes preconditioner."));
+            this->get_pcout() << "Mature probe assemblers: bulk, plane strain, projected load; ordinary preconditioner." << std::endl;
+          });
+          this->get_signals().post_advection_solver.connect(
+            [this](const SimulatorAccess<dim> &, const bool temperature, const unsigned int c, const SolverControl &)
+          {
+            this->get_pcout() << "Mature probe field completion: "
+                              << (temperature ? "temperature" : this->introspection().name_for_compositional_index(c))
+                              << std::endl;
+          });
+          this->get_signals().post_nonlinear_solver.connect([this](const SolverControl &control)
+          {
+            this->get_pcout() << "Mature probe mechanics completion: " << control.last_step() << std::endl;
+          });
+        }
+
         std::pair<std::string,std::string> execute(TableHandler &) override
         {
           const auto &fault = Plugins::get_plugin_as_type<const MaterialModel::PhaseFieldFault<dim>>(this->get_material_model());
