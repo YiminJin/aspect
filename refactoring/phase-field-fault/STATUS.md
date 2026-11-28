@@ -19,6 +19,14 @@ env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 DEAL_II_NUM_THREADS=1 \
   ctest --test-dir build-6b/release -R '^(unit_tests|growing_fault|layered_fault_traction_step|layered_moving_fault)$' --output-on-failure -j1
 ```
 
+## Granite mesh and timestep comparison through 15 µs
+
+The repaired Release executable at `5d1372676`'s scientific baseline completed the three new two-rank runs in 149.58 cumulative MPI wall seconds. Reusing the 738-cell disk completed the four-case comparison. All runs reached 15 µs without retry and used the same 48 physical strips. Doubling the protected bulk edge from 31.25 to 62.5 mm reduced the near-tip rate increase above 1 µm/s by 13.42% on both schedules. At the common 11.25 µs midpoint, reducing the timestep from 7.5 to 2.5 µs changed that increase by +0.00200% and +0.00184%, respectively. At 15 µs the excess near-tip slip fell from about 1.5203e−16 m to 1.3162e−16 m on the coarser mesh. The peak stayed on strip 19. Both connected contours remained stationary, and the phase bound ahead of the original seed end stayed zero. The [four cases, complete signed profiles, figure, tolerances and exact replay](example2/space-time/README.md) qualify sensitivity during initial loading. Granite propagation and arrest remain open.
+
+## Granite tip-disk startup at the uniform 48-strip resolution
+
+From `5d1372676`, a fresh two-rank run with one thread per rank accepted 7.5 and 15 µs in 52.15 wall seconds with zero retries. The adaptive mesh had 738 cells against 1,152 uniform, with the same 31.25 mm edges around the seed. At 15 µs the near-tip increases above 1 µm/s were 0.000015203027321 µm/s (adaptive) and 0.000015203026858 µm/s (uniform). Their difference was +3.04e−8 of the uniform increase. The largest signed-rate difference over all stations was −2.47e−17 m/s at ID 0. Both seed-connected contours stayed at their initial positions and the absolute phase bound ahead of the seed was zero. The 2 ms uniform checkpoint retained its original hash. The [comparison, mesh audit, figure, timings and replay](example2/two-step-granite/README.md) qualify early loading at 48 strips. The 96-strip physical trajectory and granite propagation remain open.
+
 ## Example 2 laptop closeout at 2 ms
 
 From `b3ca2603a`, `31f6c0450` preserves the original damage component through publication, retry, mesh refinement and checkpoint restore. The one- and two-rank seed tests, installed unit suite (3,262 assertions), growing-fault CTest and AT1 mesh controls passed. `ebefe2b5b` measures both connected contours on physical cells and distinguishes the formed and phase-tracked mechanical tips. The [record, exact commands, figure, inputs and checkpoint](example2/continued-granite/README.md) cover the [assignment](example2/CODEX_EXAMPLE2_AFTER_AMR_REVIEW.md) with the author's 2 ms laptop stop.
