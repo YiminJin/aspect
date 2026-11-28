@@ -25,7 +25,7 @@ namespace aspect::MaterialModel::Rheology
 
         FaultTraction at_speed(unsigned int, double, const double speed, double) const override
         {
-          return {impedance * speed, impedance};
+          return {impedance * speed, impedance, 0.};
         }
 
         SectionRoot solve_strip(unsigned int, const double free_rate, const double mobility,

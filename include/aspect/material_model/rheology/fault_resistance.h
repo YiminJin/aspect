@@ -13,6 +13,9 @@ namespace aspect::MaterialModel::Rheology
   struct FaultTraction
   {
     double traction, speed_derivative;
+    /** Partial derivative of traction with respect to compression (Pa/Pa),
+     * at fixed speed and incoming state. Needed by resolved-pressure Newton. */
+    double compression_derivative = std::numeric_limits<double>::quiet_NaN();
   };
 
   /** Signed rate (m/s), resistance (Pa) and condensed derivative df/dVfree

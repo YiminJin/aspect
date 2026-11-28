@@ -21,6 +21,8 @@
 
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/midpoint_fault.h>
+#include <aspect/simulator/solver/mature_fault_newton.h>
+#include <aspect/material_model/phase_field_fault.h>
 #include <aspect/global.h>
 #include <aspect/mesh_deformation/free_surface.h>
 #include <aspect/volume_of_fluid/handler.h>
@@ -837,6 +839,34 @@ namespace aspect
   template <int dim>
   void Simulator<dim>::solve_no_advection_iterated_stokes ()
   {
+    if constexpr (dim == 2)
+      if (auto *material = dynamic_cast<MaterialModel::PhaseFieldFault<dim> *>(material_model.get()))
+        if (auto *fault = material->coupled_newton_operator())
+          {
+            nonlinear_iteration = 0;
+            pressure_scaling = compute_pressure_scaling_factor();
+            fault->set_newton_rates(current_linearization_point, fault->initial_rates());
+            const auto assemble_rhs = [this]()
+            {
+              // The ordinary constrained assembly needs A for the boundary lift.
+              rebuild_stokes_matrix = true;
+              assemble_stokes_system();
+            };
+            assemble_rhs();
+            rebuild_stokes_preconditioner = true;
+            build_stokes_preconditioner();
+            const auto control = StokesSolver::solve_mature_fault_newton(
+                                   SimulatorAccess<dim>(*this), *fault, current_linearization_point,
+                                   system_rhs, *Amg_preconditioner, *Mp_preconditioner,
+                                   last_pressure_normalization_adjustment, assemble_rhs,
+                                   nonlinear_iteration);
+            last_pressure_normalization_adjustment = normalize_pressure(current_linearization_point);
+            solution.block(0) = current_linearization_point.block(0);
+            solution.block(1) = current_linearization_point.block(1);
+            signals.post_nonlinear_solver(control);
+            return;
+          }
+
     solve_stokes_by_picard_iteration();
   }
 

@@ -102,7 +102,8 @@ namespace aspect
           return;
         }
 
-      this->get_pcout() << "   Mature fault Stokes solver: ASPECT block AMG." << std::endl;
+      this->get_pcout() << "   Mature fault Stokes solver: ASPECT block AMG. Nonlinear method: "
+                        << (use_coupled_newton ? "coupled Newton" : "Picard") << '.' << std::endl;
       coupling->initialize_simulator(this->get_simulator());
       coupling->initialize();
       coupling->connect_section_balance();
@@ -379,6 +380,11 @@ namespace aspect
                                                  "Continue the fixed initial phase outside the box for normalization and extend the "
                                                  "endpoint rate into each in-box terminal wedge. Requires a straight, unfitted trace "
                                                  "with finite support and an initial phase function valid on the exterior lattice.");
+          FaultInputCompatibility::declare_entry(prm, Use::mature, "Mature fault solver", "Picard",
+                                                 Patterns::Selection("Picard|coupled Newton"),
+                                                 "Nonlinear solve for the mature fault and Stokes equations. "
+                                                 "Coupled Newton linearizes both transfers on a boundary-spanning "
+                                                 "trace with fixed geometry and static phase and stress fields.");
           FaultInputCompatibility::declare_entry(prm, Use::mature, "Report section convergence", "false", Patterns::Bool(),
                                                  "Report the material identity with the largest relative rate change when the "
                                                  "mature section requires another Stokes Picard iteration.");
@@ -553,6 +559,13 @@ namespace aspect
             normal_integral_subdivisions = interior_seed ? 8 : 1;
           normal_filter_length = prm.get_double("Normal traction filter length");
           report_section_convergence = prm.get_bool("Report section convergence");
+          use_coupled_newton = prm.get("Mature fault solver") == "coupled Newton";
+          AssertThrow(!use_coupled_newton || !parameters.use_bfbt,
+                      ExcMessage("Coupled mature fault Newton uses the viscosity-weighted pressure mass "
+                                 "preconditioner. Disable weighted BFBT."));
+          AssertThrow(!use_coupled_newton || (!interior_seed && !transport_phase && !inflow_stress),
+                      ExcMessage("Coupled Newton requires a boundary-spanning mature fault with static phase "
+                                 "and without physical stress transport."));
           record_section_tractions = prm.get_bool("Record section tractions");
           AssertThrow(normal_filter_length == 0. || (!normal_stress.uses_adiabat() && !interior_seed),
                       ExcMessage("Normal traction filtering requires a boundary-spanning resolved-traction fault."));

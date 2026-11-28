@@ -65,6 +65,61 @@ namespace aspect
                          std::vector<double> &scale) const;
       };
 
+      /**
+       * Linearization on one boundary-spanning trace at fixed accepted stress,
+       * age, phase, geometry and timestep. Residual and section coefficients
+       * are replicated by material vertex ID. The bulk couplings are stored
+       * only on ranks owning cells in the normal support.
+       */
+      class NewtonSystem
+      {
+        public:
+          std::vector<double> residual, scale; ///< Driving minus resistance, and traction scale (Pa m).
+          std::vector<bool> active; ///< Vertices at minimum speed with nonpositive driving residual.
+          /** Maximum absolute free-row residual divided by the local traction scale. */
+          double norm() const;
+          /** K dV, the negative derivative of the unconstrained force balance. Local. */
+          std::vector<double> rate_tangent(const std::vector<double> &rate_direction) const;
+          /** Invert K on the free section rows. Active rate corrections are zero. Local. */
+          std::vector<double> solve_rates(std::vector<double> rhs) const;
+          /** Apply the section derivative G to a ghosted, physically constrained
+           * bulk increment (m/s, Pa). Includes the normal-traction filter. Collective. */
+          std::vector<double> bulk_to_fault(const LinearAlgebra::BlockVector &physical_direction) const;
+          /** Add B dV, the derivative of the assembled Stokes RHS (positive slip
+           * work), to an owned two-block Stokes vector. Collective. */
+          void add_slip_rhs(const std::vector<double> &rate_direction,
+                            LinearAlgebra::BlockVector &rhs) const;
+
+        private:
+          friend class FaultStokesCoupling<dim>;
+          explicit NewtonSystem(const FaultStokesCoupling<dim> &coupling) : coupling(coupling) {}
+          const FaultStokesCoupling<dim> &coupling;
+          struct CellBlock
+          {
+            std::vector<types::global_dof_index> dofs;
+            std::vector<unsigned int> vertices;
+            // Local columns are physical velocity and pressure DoFs. Rows are
+            // supported material vertices. load is B transposed before scatter.
+            FullMatrix<double> shear, normal, load;
+          };
+          std::vector<CellBlock> cells;
+          std::vector<double> diagonal, upper, free_diagonal, free_upper;
+          std::vector<double> filter_diagonal, filter_upper;
+          std::vector<double> friction_mass_diagonal, friction_mass_upper;
+      };
+
+      /** Assemble a collective section linearization at a physical FE iterate
+       * and admissible positive rates. Neither the trial load nor history changes. */
+      NewtonSystem linearize_newton(const LinearAlgebra::BlockVector &iterate,
+                                    const std::vector<double>        &rates) const;
+      /** Set the scratch rates and reconstruct their projected Stokes load,
+       * for the next bulk residual evaluation. No physical history advances. */
+      void set_newton_rates(const LinearAlgebra::BlockVector &iterate,
+                            const std::vector<double>        &rates);
+      /** Rates staged from the accepted labels at the start of this attempt. */
+      std::vector<double> initial_rates() const;
+      double minimum_speed() const;
+
       /** Consistent Q1 projections in Pa from the last accepted solution, in
        * material ID order: raw compression, friction compression and shear
        * including radiation damping. Empty unless explicitly requested. */
@@ -80,6 +135,13 @@ namespace aspect
     private:
       friend class MaterialModel::PhaseFieldFault<dim>;
       using Stress = SymmetricTensor<2,dim>;
+      struct SampledCell
+      {
+        typename DoFHandler<dim>::active_cell_iterator cell;
+        std::vector<unsigned int> quadrature_indices;
+      };
+      std::vector<BulkPoint> sample_bulk(const LinearAlgebra::BlockVector &iterate,
+                                         std::vector<SampledCell>         *sampled_cells) const;
       const FiniteElement<dim> &stress_element() const;
       std::vector<double> solve_rates(const LinearAlgebra::BlockVector &iterate) const;
       void prepare_iteration(const LinearAlgebra::BlockVector &iterate, bool &rebuild);

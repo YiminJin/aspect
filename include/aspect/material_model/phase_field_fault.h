@@ -40,6 +40,13 @@ namespace aspect
         PhaseFieldFault();
         ~PhaseFieldFault() override;
 
+        /** Return the mature section operator when the simulator should solve the
+         * boundary-spanning fault and bulk equations in one Newton correction. */
+        FaultStokesCoupling<dim> *coupled_newton_operator()
+        {
+          return use_coupled_newton ? coupling.get() : nullptr;
+        }
+
         /** Whether the phase method selects signed strip rates with midpoint AT1 evolution. */
         bool uses_growing_strips() const
         {
@@ -277,6 +284,7 @@ namespace aspect
         unsigned int normal_integral_subdivisions;
         double normal_filter_length = 0.;
         bool report_section_convergence = false;
+        bool use_coupled_newton = false;
         bool record_section_tractions = false;
         bool complete_contacts = false;
         double background_compression; // Additional compression for resolved traction (Pa).

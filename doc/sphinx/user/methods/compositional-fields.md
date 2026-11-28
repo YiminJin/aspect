@@ -117,3 +117,12 @@ provided in both locations must agree.
 These parameters also select the functional for the optional energy postprocessor.
 With an ordinary composition and no fault material, the postprocessor can measure
 AT1, AT2 or CZM surface energy in two or three dimensions.
+
+For a mature boundary-spanning trace with static phase and stress transport
+disabled, keep `Nonlinear solver scheme = no Advection, iterated Stokes`.
+Under `Material model / Phase field fault`, set
+`Mature fault solver = coupled Newton` to correct rock velocity, pressure
+and vertex slip rates together. This option uses block AMG and the
+viscosity-weighted pressure mass preconditioner. The default,
+`Mature fault solver = Picard`, solves for the rates at fixed bulk fields
+before each Stokes assembly and also supports interior traces.

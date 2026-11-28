@@ -27,7 +27,8 @@ namespace aspect
         const double asinh_z = log_z > 0 ? log_z + std::log1p(std::hypot(1., small)) : std::asinh(small);
         const double ratio = (log_z > 0 ? 1. : small) / std::hypot(1., small);
         return {compression *direct_effect *asinh_z + damping * speed,
-                compression *direct_effect *ratio / speed + damping
+                compression *direct_effect *ratio / speed + damping,
+                direct_effect *asinh_z
                };
       }
 

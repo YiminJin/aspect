@@ -19,6 +19,65 @@ namespace aspect
     // Both directions of the boundary-spanning slip transfer use this measure.
     constexpr unsigned int section_quadrature_order = 8;
 
+    // Each Q8 sample contributes to its two adjacent Q1 labels. The no-flux
+    // ends of the Helmholtz filter add no boundary term.
+    template <int dim>
+    void add_filter_matrix(const typename FaultStokesCoupling<dim>::BulkPoint &point,
+                           const MaterialFaultTrace<dim>                     &trace,
+                           const double                                       length,
+                           std::vector<double>                               &diagonal,
+                           std::vector<double>                               &upper)
+    {
+      const auto &foot = point.transfer.foot;
+      const unsigned int j = foot.first_vertex;
+      const double w = point.volume*point.transfer.chi;
+      const double N[2] = {1.-foot.xi,foot.xi};
+      for (unsigned int i=0; i<2; ++i)
+        diagonal[j+i] += w*N[i]*N[i];
+      upper[j] += w*N[0]*N[1];
+      const auto stiffness = [&](const unsigned int k, const double weight)
+      {
+        const double ratio = length/trace.segment(k).length;
+        const double entry = weight*ratio*ratio;
+        diagonal[k] += entry;
+        diagonal[k+1] += entry;
+        upper[k] -= entry;
+      };
+      // At a vertex plane the two one-sided derivatives have equal weight.
+      using Side = typename FaultStokesCoupling<dim>::BulkPoint::GradientTrace;
+      if (point.gradient_trace==Side::left_vertex || point.gradient_trace==Side::right_vertex)
+        {
+          const unsigned int vertex=j+(point.gradient_trace==Side::right_vertex);
+          if (vertex>0) stiffness(vertex-1,.5*w);
+          if (vertex+1<diagonal.size()) stiffness(vertex,.5*w);
+        }
+      else if (point.gradient_trace==Side::segment)
+        stiffness(j,w);
+    }
+
+    void factor_section_matrix(std::vector<double>       &diagonal,
+                               const std::vector<double> &upper)
+    {
+      for (unsigned int j=0; j<diagonal.size(); ++j)
+        {
+          AssertThrow(std::isfinite(diagonal[j]) && diagonal[j]>0.,
+                      ExcMessage("Unresolved material station in fault section matrix."));
+          if (j+1<diagonal.size())
+            diagonal[j+1] -= (upper[j]/diagonal[j])*upper[j];
+        }
+    }
+
+    void solve_factored_section(const std::vector<double> &diagonal,
+                                const std::vector<double> &upper,
+                                std::vector<double>       &rhs)
+    {
+      for (unsigned int j=1; j<diagonal.size(); ++j)
+        rhs[j] -= (upper[j-1]/diagonal[j-1])*rhs[j-1];
+      rhs.back() /= diagonal.back();
+      for (unsigned int j=rhs.size()-1; j>0; --j)
+        rhs[j-1]=(rhs[j-1]-upper[j-1]*rhs[j])/diagonal[j-1];
+    }
+
     // A constant pressure changes the weak momentum balance if an exterior
     // face admits normal test velocity. A prescribed tangential component
     // still allows this flux. A periodic pair cancels it.
@@ -250,6 +309,14 @@ namespace aspect
   std::vector<typename FaultStokesCoupling<dim>::BulkPoint>
   FaultStokesCoupling<dim>::sample_bulk(const LinearAlgebra::BlockVector &iterate) const
   {
+    return sample_bulk(iterate,nullptr);
+  }
+
+  template <int dim>
+  std::vector<typename FaultStokesCoupling<dim>::BulkPoint>
+  FaultStokesCoupling<dim>::sample_bulk(const LinearAlgebra::BlockVector &iterate,
+                                        std::vector<SampledCell>         *sampled_cells) const
+  {
     const QGauss<dim> rule(section_quadrature_order);
     FEValues<dim> fe(this->get_mapping(),this->get_fe(),rule,update_values | update_gradients | update_quadrature_points | update_JxW_values);
     FullMatrix<double> basis(rule.size(),stress_element().n_dofs_per_cell());
@@ -263,6 +330,7 @@ namespace aspect
     for (const auto &cell : this->get_dof_handler().active_cell_iterators())
       if (cell->is_locally_owned())
         {
+          const auto first_sample = samples.size();
           fe.reinit(cell);
           fe[this->introspection().extractors.velocities].get_function_symmetric_gradients(iterate,strain_rate);
           fe[this->introspection().extractors.pressure].get_function_values(iterate,pressure);
@@ -274,6 +342,12 @@ namespace aspect
               const auto transfer = material.active_section().profile.sample(x,phase[q]);
               if (transfer.chi == 0.)
                 continue;
+              if (sampled_cells != nullptr)
+                {
+                  if (samples.size()==first_sample)
+                    sampled_cells->push_back({cell,{}});
+                  sampled_cells->back().quadrature_indices.push_back(q);
+                }
               const auto &frame = material.active_section().trace.segment(transfer.foot.first_vertex);
               Stress stress = material.viscous_stress(strain_rate[q],x);
               if (material.interior_seed && this->get_timestep()>0. && !projected_response.empty())
@@ -376,55 +450,20 @@ namespace aspect
     std::vector<double> diagonal(n), upper(n-1), rhs(n);
     for (const auto &point : points)
       {
+        add_filter_matrix(point,trace,length,diagonal,upper);
         const auto &foot = point.transfer.foot;
-        const unsigned int j = foot.first_vertex;
         const double w = point.volume*point.transfer.chi;
-        const double N[2] = {1.-foot.xi,foot.xi};
         const double f = value(point);
-        for (unsigned int i=0; i<2; ++i)
-          {
-            rhs[j+i] += w*N[i]*f;
-            diagonal[j+i] += w*N[i]*N[i];
-          }
-        upper[j] += w*N[0]*N[1];
-        const auto stiffness = [&](const unsigned int k,const double weight)
-        {
-          const double ratio = length/trace.segment(k).length;
-          const double entry = weight*ratio*ratio;
-          diagonal[k] += entry;
-          diagonal[k+1] += entry;
-          upper[k] -= entry;
-        };
-        // At a vertex plane the two one-sided derivatives have equal weight.
-        using Side=typename BulkPoint::GradientTrace;
-        if (point.gradient_trace==Side::left_vertex || point.gradient_trace==Side::right_vertex)
-          {
-            const unsigned int vertex=j+(point.gradient_trace==Side::right_vertex);
-            if (vertex>0) stiffness(vertex-1,.5*w);
-            if (vertex+1<n) stiffness(vertex,.5*w);
-          }
-        else if (point.gradient_trace==Side::segment)
-          stiffness(j,w);
+        rhs[foot.first_vertex] += w*(1.-foot.xi)*f;
+        rhs[foot.first_vertex+1] += w*foot.xi*f;
       }
     for (auto *row :
          {
            &diagonal,&upper,&rhs
          })
       Utilities::MPI::sum(*row,this->get_mpi_communicator(),*row);
-    for (unsigned int j=0; j<n; ++j)
-      {
-        AssertThrow(std::isfinite(diagonal[j]) && diagonal[j]>0.,
-                    ExcMessage("Unresolved material station in normal traction projection."));
-        if (j+1<n)
-          {
-            const double ratio = upper[j]/diagonal[j];
-            diagonal[j+1] -= ratio*upper[j];
-            rhs[j+1] -= ratio*rhs[j];
-          }
-      }
-    rhs.back() /= diagonal.back();
-    for (unsigned int j=n-1; j>0; --j)
-      rhs[j-1]=(rhs[j-1]-upper[j-1]*rhs[j])/diagonal[j-1];
+    factor_section_matrix(diagonal,upper);
+    solve_factored_section(diagonal,upper,rhs);
     return rhs;
   }
 
@@ -683,6 +722,307 @@ namespace aspect
     for (unsigned int i=0; i<2; ++i)
       diagonal[j+i]+=tangent*N[i]*N[i];
     upper[j]+=tangent*N[0]*N[1];
+  }
+
+  template <int dim>
+  std::vector<double> FaultStokesCoupling<dim>::initial_rates() const
+  {
+    std::vector<double> rates;
+    for (const auto &label : material.active_section().trace.labels())
+      rates.push_back(label.rate);
+    return rates;
+  }
+
+  template <int dim>
+  double FaultStokesCoupling<dim>::minimum_speed() const
+  {
+    return material.minimum_speed;
+  }
+
+  template <int dim>
+  void FaultStokesCoupling<dim>::set_newton_rates(const LinearAlgebra::BlockVector &iterate,
+                                                  const std::vector<double>        &rates)
+  {
+    AssertThrow(!material.interior_seed,ExcMessage("Coupled Newton requires a boundary-spanning mature fault."));
+    trial_rates = rates;
+    rates_converged = false;
+    project_boundary_slip_load(iterate);
+  }
+
+  template <int dim>
+  typename FaultStokesCoupling<dim>::NewtonSystem
+  FaultStokesCoupling<dim>::linearize_newton(const LinearAlgebra::BlockVector &iterate,
+                                             const std::vector<double>        &rates) const
+  {
+    AssertThrow(!material.interior_seed,ExcMessage("Coupled Newton requires a boundary-spanning mature fault."));
+    const auto &trace = material.active_section().trace;
+    const unsigned int n = trace.labels().size();
+    AssertDimension(rates.size(),n);
+    for (const double v : rates)
+      AssertThrow(std::isfinite(v) && v>=material.minimum_speed,
+                  ExcMessage("Mature fault Newton trial rate below the admissible minimum."));
+
+    NewtonSystem system(*this);
+    system.residual.resize(n);
+    system.scale.resize(n);
+    system.diagonal.resize(n);
+    system.upper.resize(n-1);
+    const bool resolved_pressure = !material.normal_stress.uses_adiabat();
+    const bool filtered = resolved_pressure && material.normal_filter_length>0.;
+    if (filtered)
+      {
+        system.filter_diagonal.resize(n);
+        system.filter_upper.resize(n-1);
+        system.friction_mass_diagonal.resize(n);
+        system.friction_mass_upper.resize(n-1);
+      }
+
+    // Sample the actual section residual once. Keep the Q8 indices to evaluate
+    // the velocity/pressure test and trial functions at exactly those points.
+    std::vector<SampledCell> support;
+    const auto points = sample_bulk(iterate,&support);
+    const auto &intro = this->introspection();
+    const auto &fe = this->get_fe();
+    const QGauss<dim> rule(section_quadrature_order);
+    FEValues<dim> section_fe(this->get_mapping(),fe,rule,update_values | update_gradients);
+    FEValues<dim> stokes_fe(this->get_mapping(),fe,intro.quadratures.velocities,update_gradients | update_JxW_values);
+    const auto &vel = intro.extractors.velocities;
+    const auto &p = intro.extractors.pressure;
+
+    // A slip direction first creates Q8 stress samples, then DGQ2 coefficients,
+    // then Q3 values seen by FaultStressLoad. Compose the same two maps here;
+    // the Stokes quadrature is independent of the section quadrature.
+    const auto &dg = stress_element();
+    FullMatrix<double> projection(dg.n_dofs_per_cell(),rule.size());
+    FETools::compute_projection_from_quadrature_points_matrix(dg,rule,rule,projection);
+    FullMatrix<double> basis(stokes_fe.n_quadrature_points,dg.n_dofs_per_cell());
+    FETools::compute_interpolation_to_quadrature_points_matrix(dg,intro.quadratures.velocities,basis);
+    FullMatrix<double> projected_at_stokes(stokes_fe.n_quadrature_points,rule.size());
+    basis.mmult(projected_at_stokes,projection);
+
+    std::vector<types::global_dof_index> indices(fe.n_dofs_per_cell());
+    unsigned int first = 0;
+    bool has_compression_slope = true;
+    for (const auto &sampled : support)
+      {
+        const auto &cell = sampled.cell;
+        auto &block = system.cells.emplace_back();
+        const unsigned int count = sampled.quadrature_indices.size();
+        for (unsigned int k=0; k<count; ++k)
+          {
+            const auto vertex = points[first+k].transfer.foot.first_vertex;
+            block.vertices.push_back(vertex);
+            block.vertices.push_back(vertex+1);
+          }
+        std::sort(block.vertices.begin(),block.vertices.end());
+        block.vertices.erase(std::unique(block.vertices.begin(),block.vertices.end()),block.vertices.end());
+        cell->get_dof_indices(indices);
+        for (const auto &dof : intro.stokes_dof_info)
+          block.dofs.push_back(indices[dof.local_dof_index]);
+        const auto nr = block.vertices.size();
+        const auto nd = block.dofs.size();
+        block.shear.reinit(nr,nd);
+        block.load.reinit(nr,nd);
+        if (resolved_pressure)
+          block.normal.reinit(nr,nd);
+        // Quadrature samples of the projected stress produced by a unit speed
+        // at each supported vertex. Its negative acts on the bulk RHS.
+        std::vector<std::vector<Stress>> negative_slip_stress(nr,std::vector<Stress>(stokes_fe.n_quadrature_points));
+        section_fe.reinit(cell);
+        stokes_fe.reinit(cell);
+        for (unsigned int k=0; k<count; ++k)
+          {
+            const auto &point = points[first+k];
+            const auto q = sampled.quadrature_indices[k];
+            const auto &foot = point.transfer.foot;
+            const auto j = foot.first_vertex;
+            const auto &normal = trace.segment(j).normal;
+            const auto slip_plane = symmetrize(material.active_section().profile.slip_dyad(j));
+            const double speed = point.transfer.rate(rates);
+            const auto resistance = material.friction->at_speed(j,foot.xi,speed,point.compression);
+            point.add_balance(speed,resistance,system.residual,system.diagonal,system.upper,system.scale);
+            has_compression_slope &= !resolved_pressure || std::isfinite(resistance.compression_derivative);
+
+            const double w = point.volume*point.transfer.chi;
+            const double mu = resistance.compression_derivative;
+            const double N[] = {1.-foot.xi,foot.xi};
+            if (filtered)
+              {
+                add_filter_matrix(point,trace,material.normal_filter_length,system.filter_diagonal,system.filter_upper);
+                for (unsigned int l=0; l<2; ++l)
+                  system.friction_mass_diagonal[j+l] += w*mu*N[l]*N[l];
+                system.friction_mass_upper[j] += w*mu*N[0]*N[1];
+              }
+            const unsigned int left = std::lower_bound(block.vertices.begin(),block.vertices.end(),j)-block.vertices.begin();
+            for (unsigned int i=0; i<nd; ++i)
+              {
+                const auto local = intro.stokes_dof_info[i].local_dof_index;
+                const Stress delta_stress = 2.*point.stiffness *
+                                            Utilities::Tensors::consistent_deviator(section_fe[vel].symmetric_gradient(local,q));
+                const double delta_shear = delta_stress*slip_plane;
+                const double delta_compression = section_fe[p].value(local,q) - normal*(delta_stress*normal);
+                for (unsigned int l=0; l<2; ++l)
+                  {
+                    block.shear(left+l,i) += w*N[l]*delta_shear;
+                    if (resolved_pressure)
+                      block.normal(left+l,i) += w*N[l]*(filtered ? 1. : mu)*delta_compression;
+                  }
+              }
+            for (unsigned int l=0; l<2; ++l)
+              for (unsigned int s=0; s<stokes_fe.n_quadrature_points; ++s)
+                negative_slip_stress[left+l][s] += (projected_at_stokes(s,q)*2.*point.stiffness*point.transfer.chi*N[l])*slip_plane;
+          }
+        for (unsigned int l=0; l<nr; ++l)
+          for (unsigned int i=0; i<nd; ++i)
+            for (unsigned int s=0; s<stokes_fe.n_quadrature_points; ++s)
+              block.load(l,i) += stokes_fe.JxW(s)*(negative_slip_stress[l][s]*
+                                                   stokes_fe[vel].symmetric_gradient(intro.stokes_dof_info[i].local_dof_index,s));
+        first += count;
+      }
+    const auto comm = this->get_mpi_communicator();
+    AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(has_compression_slope),comm),
+                ExcMessage("Resolved-pressure Newton requires the fault law's derivative with respect to compression."));
+    for (auto *band :
+         {
+           &system.residual,&system.scale,&system.diagonal,&system.upper
+         })
+      Utilities::MPI::sum(*band,comm,*band);
+    if (filtered)
+      {
+        for (auto *band :
+             {
+               &system.filter_diagonal,&system.filter_upper,&system.friction_mass_diagonal,&system.friction_mass_upper
+             })
+          Utilities::MPI::sum(*band,comm,*band);
+        factor_section_matrix(system.filter_diagonal,system.filter_upper);
+      }
+
+    // At the lower rate bound the virtual sliding direction is nonnegative.
+    // Negative driving is balanced by a bound reaction; positive driving
+    // releases this vertex at the next Newton linearization.
+    system.active.resize(n);
+    system.free_diagonal = system.diagonal;
+    system.free_upper = system.upper;
+    for (unsigned int j=0; j<n; ++j)
+      {
+        // The section arrays have been summed across ranks. Check before an
+        // inactive/active mask or std::max can discard a nonfinite residual.
+        AssertThrow(std::isfinite(system.residual[j]) && std::isfinite(system.scale[j]) &&
+                    std::isfinite(system.diagonal[j]) && (j+1==n || std::isfinite(system.upper[j])),
+                    ExcMessage("Nonfinite coupled fault force balance at material vertex "+std::to_string(j)+"."));
+        AssertThrow(system.scale[j]>0.,ExcMessage("A material fault label has no resolved bulk support."));
+        system.active[j] = rates[j]==material.minimum_speed && system.residual[j]<=0.;
+        if (system.active[j])
+          {
+            system.free_diagonal[j] = 1.;
+            if (j>0) system.free_upper[j-1] = 0.;
+            if (j+1<n) system.free_upper[j] = 0.;
+          }
+      }
+    factor_section_matrix(system.free_diagonal,system.free_upper);
+    return system;
+  }
+
+  template <int dim>
+  double FaultStokesCoupling<dim>::NewtonSystem::norm() const
+  {
+    double largest = 0.;
+    for (unsigned int j=0; j<residual.size(); ++j)
+      if (!active[j])
+        largest = std::max(largest,std::abs(residual[j])/scale[j]);
+    return largest;
+  }
+
+  template <int dim>
+  std::vector<double>
+  FaultStokesCoupling<dim>::NewtonSystem::rate_tangent(const std::vector<double> &direction) const
+  {
+    AssertDimension(direction.size(),diagonal.size());
+    std::vector<double> row(direction.size());
+    for (unsigned int j=0; j<row.size(); ++j)
+      {
+        row[j] += diagonal[j]*direction[j];
+        if (j+1<row.size())
+          {
+            row[j] += upper[j]*direction[j+1];
+            row[j+1] += upper[j]*direction[j];
+          }
+      }
+    return row;
+  }
+
+  template <int dim>
+  std::vector<double>
+  FaultStokesCoupling<dim>::NewtonSystem::solve_rates(std::vector<double> rhs) const
+  {
+    AssertDimension(rhs.size(),diagonal.size());
+    for (unsigned int j=0; j<rhs.size(); ++j)
+      if (active[j])
+        rhs[j]=0.;
+    solve_factored_section(free_diagonal,free_upper,rhs);
+    return rhs;
+  }
+
+  template <int dim>
+  std::vector<double>
+  FaultStokesCoupling<dim>::NewtonSystem::bulk_to_fault(const LinearAlgebra::BlockVector &direction) const
+  {
+    std::vector<double> row(diagonal.size()), normal(diagonal.size());
+    for (const auto &block : cells)
+      for (unsigned int i=0; i<block.dofs.size(); ++i)
+        {
+          const double value = direction[block.dofs[i]];
+          for (unsigned int j=0; j<block.vertices.size(); ++j)
+            {
+              row[block.vertices[j]] += block.shear(j,i)*value;
+              if (!block.normal.empty())
+                normal[block.vertices[j]] += block.normal(j,i)*value;
+            }
+        }
+    const auto comm = coupling.get_mpi_communicator();
+    Utilities::MPI::sum(row,comm,row);
+    if (!coupling.material.normal_stress.uses_adiabat())
+      {
+        Utilities::MPI::sum(normal,comm,normal);
+        if (filter_diagonal.empty())
+          for (unsigned int j=0; j<row.size(); ++j)
+            row[j] -= normal[j];
+        else
+          {
+            // G = shear - M_mu (M + ell² K)^(-1) normal. The friction
+            // coefficient mu is evaluated at each Q8 point before assembly.
+            solve_factored_section(filter_diagonal,filter_upper,normal);
+            for (unsigned int j=0; j<row.size(); ++j)
+              {
+                row[j] -= friction_mass_diagonal[j]*normal[j];
+                if (j+1<row.size())
+                  {
+                    row[j] -= friction_mass_upper[j]*normal[j+1];
+                    row[j+1] -= friction_mass_upper[j]*normal[j];
+                  }
+              }
+          }
+      }
+    return row;
+  }
+
+  template <int dim>
+  void FaultStokesCoupling<dim>::NewtonSystem::add_slip_rhs(const std::vector<double> &direction,
+                                                            LinearAlgebra::BlockVector &rhs) const
+  {
+    AssertDimension(direction.size(),diagonal.size());
+    for (const auto &block : cells)
+      {
+        Vector<double> load(block.dofs.size());
+        for (unsigned int j=0; j<block.vertices.size(); ++j)
+          {
+            const double rate = direction[block.vertices[j]];
+            for (unsigned int i=0; i<block.dofs.size(); ++i)
+              load[i] += block.load(j,i)*rate;
+          }
+        coupling.get_current_constraints().distribute_local_to_global(load,block.dofs,rhs);
+      }
+    rhs.compress(VectorOperation::add);
   }
 
   template <int dim>
