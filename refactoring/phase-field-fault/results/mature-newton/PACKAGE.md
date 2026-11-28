@@ -1,5 +1,7 @@
 # Historical BP3 fresh-start deployment
 
+This is the historical no-advection Newton qualification at `b46834416`. For an exact replay, start the commands below in a checkout of that revision and use its core, benchmark sources and installed inputs together. The current one-line solver selection and commands are in the [global-scheme replay](../mature-newton-scheme/PACKAGE.md).
+
 The standalone archive in this directory, `bp3-stampede3.zip`, pins the mature solver core at `96441032f034347564ed16b48ce922bd0b59862a`. Its SHA-256 is `c0a55e57c11b18fce8b717d35ee51aef3eae4f9356311d79b19fdecfb788f2d3`. Rebuilding the ZIP from the shipped benchmark sources reproduced those bytes.
 
 The Stampede3 run starts from the prescribed 5,776 initial ages, zero accumulated slip and the static 60° trace. The scientific experiment uses the same 150 × 50 km domain, 57.735 km fault, 20 m compression filter, 100 s initialization interval, and adaptive physical timesteps as the qualified historical input. The launcher's two-node, 160-rank layout and checkpoint/startup procedure are shared with the earlier package. Production selects the coupled solver under the ordinary no-advection Stokes scheme.

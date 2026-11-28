@@ -4,11 +4,11 @@ The completed `MIDPOINT_UPDATE_CLOSEOUT.md` freezes the implemented midpoint upd
 
 ## Coupled Newton for static boundary-spanning mature faults
 
-Use the [installed dipping-fault test and replay commands](results/mature-newton/VERIFY.md)
+Use the [installed dipping-fault test and replay commands](results/mature-newton-scheme/VERIFY.md)
 when changing a mature residual, either coupled derivative, pressure filtering or
 the rate floor. Compare against Picard from the same saved parent. Check the
 returned rates, tractions and bulk fields and force a rejected physical step.
-The [BP3 launcher qualification](results/mature-newton/PACKAGE.md) covers
+The [BP3 launcher qualification](results/mature-newton-scheme/PACKAGE.md) covers
 fresh initialization and checkpoint continuation with spatial RSF and the
 production input. Full-grid performance is measured on Stampede3.
 

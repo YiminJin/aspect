@@ -6,7 +6,7 @@
 
 The current archive is `bp3-stampede3.zip`. Its [build and launch commands](stampede3/README.md) use two ICX nodes, 160 ranks and the installed coupled solver. The bounded launcher checks the physical mesh footprint and restarts this run through steps 1 and 3.
 
-The historical production input selects the coupled Newton correction for Stokes velocity, pressure and material slip rates. To compare the same case with Picard, start a separate run and change `set Mature fault solver = coupled Newton` to `set Mature fault solver = Picard` under `Material model / Phase field fault`. The 900 s pilot uses the Picard default.
+The production input selects the coupled Newton correction for velocity, pressure and slip rates with `set Nonlinear solver scheme = single Advection, iterated Newton Stokes`. To compare the same case with Picard, change this line to `set Nonlinear solver scheme = single Advection, iterated Stokes` and start in a fresh directory. The temperature and all four compositional fields are static. The mature material updates the physical stress locally with spatial stress transport disabled. The 900 s pilot retains its original Picard schedule.
 
 ## Historical one-node launcher for bp3-first-event.zip
 

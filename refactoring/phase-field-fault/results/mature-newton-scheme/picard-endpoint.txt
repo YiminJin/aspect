@@ -1,0 +1,43 @@
+Production solves: Picard compared with Newton. Strict comparison exited 1.
+5 accepted frames, 5552 native patches/frame; maximum absolute differences
+id 0
+s_m 0
+x_m 0
+y_m 0
+rate_m_s 2.27060044e-20
+age_s 1.45519152e-10
+slip_m 7.22434401e-17
+shear_Pa 2.46055424e-05
+raw_compression_Pa 2.18451023e-05
+friction_compression_Pa 5.53578138e-06
+normal_integral_m 0
+native_phase_field 0
+native_velocity 5.55111512e-17
+native_p 0.000244140625
+native_fault_tau_xx 0.000244140625
+native_fault_tau_yy 0.000244140625
+native_fault_tau_xy 0.000244140625
+native tolerance exceeded (9687.71362971, 'p', 8, [91.796875, 121.09375, 93.75, 123.046875], np.float64(0.6792173385620117), np.float64(0.6792371273040771))
+native tolerance exceeded (9687.71362971, 'fault_tau_xx', 34, [185.546875, 0.0, 187.5, 1.953125], np.float64(0.6824951767921448), np.float64(0.6824628114700317))
+native tolerance exceeded (9687.71362971, 'fault_tau_yy', 42, [183.59375, 0.0, 185.546875, 1.953125], np.float64(-0.6818474531173706), np.float64(-0.6818792819976807))
+native tolerance exceeded (9687.71362971, 'fault_tau_xy', 101, [17.578125, 123.046875, 19.53125, 125.0], np.float64(-12.207448959350586), np.float64(-12.207505226135254))
+
+Matched tighter solves: Picard compared with Newton. Strict comparison exited 0.
+5 accepted frames, 5552 native patches/frame; maximum absolute differences
+id 0
+s_m 0
+x_m 0
+y_m 0
+rate_m_s 1.31314922e-23
+age_s 0
+slip_m 4.23516474e-20
+shear_Pa 4.09781933e-08
+raw_compression_Pa 3.7252903e-08
+friction_compression_Pa 7.4505806e-09
+normal_integral_m 0
+native_phase_field 0
+native_velocity 2.77555756e-17
+native_p 0
+native_fault_tau_xx 6.10351562e-05
+native_fault_tau_yy 6.10351562e-05
+native_fault_tau_xy 6.10351562e-05
