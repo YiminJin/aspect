@@ -102,8 +102,6 @@ namespace aspect
           return;
         }
 
-      this->get_pcout() << "   Mature fault Stokes solver: ASPECT block AMG. Nonlinear method: "
-                        << (use_coupled_newton ? "coupled Newton" : "Picard") << '.' << std::endl;
       coupling->initialize_simulator(this->get_simulator());
       coupling->initialize();
       coupling->connect_section_balance();
@@ -380,11 +378,12 @@ namespace aspect
                                                  "Continue the fixed initial phase outside the box for normalization and extend the "
                                                  "endpoint rate into each in-box terminal wedge. Requires a straight, unfitted trace "
                                                  "with finite support and an initial phase function valid on the exterior lattice.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Mature fault solver", "Picard",
-                                                 Patterns::Selection("Picard|coupled Newton"),
-                                                 "Nonlinear solve for the mature fault and Stokes equations. "
-                                                 "Coupled Newton linearizes both transfers on a boundary-spanning "
-                                                 "trace with fixed geometry and static phase and stress fields.");
+          FaultInputCompatibility::declare_entry(prm, Use::mature, "Mature fault solver", "",
+                                                 Patterns::List(Patterns::Selection("Picard|coupled Newton"), 0, 1),
+                                                 "Legacy solver selection. Leave empty and choose the global "
+                                                 "Nonlinear solver scheme. The older combination of no Advection, "
+                                                 "iterated Stokes and an explicit coupled Newton still skips "
+                                                 "the field stage and solves Stokes and fault rates together.");
           FaultInputCompatibility::declare_entry(prm, Use::mature, "Report section convergence", "false", Patterns::Bool(),
                                                  "Report the material identity with the largest relative rate change when the "
                                                  "mature section requires another Stokes Picard iteration.");
@@ -504,6 +503,21 @@ namespace aspect
       const bool transport_phase =
         parameters.compositional_field_methods[phase_field] == AdvectionMethod::explicit_dg_ssprk3;
 
+      const std::string scheme = prm.get("Nonlinear solver scheme");
+      const std::string legacy_solver = prm.get({"Material model", "Phase field fault"}, "Mature fault solver");
+      const bool no_advection = parameters.nonlinear_solver == NonlinearSolver::no_Advection_iterated_Stokes;
+      const bool newton_scheme = parameters.nonlinear_solver == NonlinearSolver::single_Advection_iterated_Newton_Stokes;
+      AssertThrow(no_advection || newton_scheme ||
+                  parameters.nonlinear_solver == NonlinearSolver::single_Advection_iterated_Stokes,
+                  ExcMessage("Unsupported mature fault Nonlinear solver scheme = " + scheme +
+                             ". Select single Advection, iterated Stokes or single Advection, iterated Newton Stokes. "
+                             "The legacy no Advection, iterated Stokes schedule is also supported."));
+      AssertThrow(legacy_solver.empty() || no_advection || (legacy_solver == "coupled Newton") == newton_scheme,
+                  ExcMessage("Conflicting Nonlinear solver scheme = " + scheme +
+                             " and Material model / Phase field fault / Mature fault solver = " + legacy_solver +
+                             ". Remove the legacy material entry to use the global scheme."));
+      use_coupled_newton = newton_scheme || legacy_solver == "coupled Newton";
+
       double initial_speed;
       bool has_phase_field_role;
       prm.enter_subsection("Material model");
@@ -531,6 +545,15 @@ namespace aspect
           advect_vertices = fault_geometry == "advected interior" ||
                             (fault_geometry == "automatic" && has_phase_field_role);
           interior_seed = advect_vertices || fault_geometry == "fixed interior";
+          AssertThrow(!use_coupled_newton || !interior_seed,
+                      ExcMessage("Coupled Newton requires a boundary-spanning mature fault. "
+                                 "The selected geometry is an interior seed."));
+          AssertThrow(!use_coupled_newton || !transport_phase,
+                      ExcMessage("Coupled Newton requires a static phase field."));
+          AssertThrow(!use_coupled_newton || !prm.get_bool("Advect physical stress"),
+                      ExcMessage("Coupled Newton does not support physical stress transport."));
+          AssertThrow(!transport_phase || !no_advection,
+                      ExcMessage("Transported phase requires the single Advection, iterated Stokes scheme."));
           AssertThrow(!advect_vertices || transport_phase,
                       ExcMessage("An advected interior seed requires bounded SSPRK3 transport of the "
                                  "selected phase composition."));
@@ -559,13 +582,9 @@ namespace aspect
             normal_integral_subdivisions = interior_seed ? 8 : 1;
           normal_filter_length = prm.get_double("Normal traction filter length");
           report_section_convergence = prm.get_bool("Report section convergence");
-          use_coupled_newton = prm.get("Mature fault solver") == "coupled Newton";
           AssertThrow(!use_coupled_newton || !parameters.use_bfbt,
                       ExcMessage("Coupled mature fault Newton uses the viscosity-weighted pressure mass "
                                  "preconditioner. Disable weighted BFBT."));
-          AssertThrow(!use_coupled_newton || (!interior_seed && !transport_phase && !inflow_stress),
-                      ExcMessage("Coupled Newton requires a boundary-spanning mature fault with static phase "
-                                 "and without physical stress transport."));
           record_section_tractions = prm.get_bool("Record section tractions");
           AssertThrow(normal_filter_length == 0. || (!normal_stress.uses_adiabat() && !interior_seed),
                       ExcMessage("Normal traction filtering requires a boundary-spanning resolved-traction fault."));
@@ -648,11 +667,8 @@ namespace aspect
       AssertThrow(initial_speed >= minimum_speed,
                   ExcMessage("The initial slip rate must be at least the minimum admissible speed."));
 
-      const auto required_solver = transport_phase ? NonlinearSolver::single_Advection_iterated_Stokes :
-                                   NonlinearSolver::no_Advection_iterated_Stokes;
       AssertThrow(dim == 2 &&
                   !parameters.enable_elasticity &&
-                  parameters.nonlinear_solver == required_solver &&
                   parameters.stokes_solver_type == Parameters<dim>::StokesSolverType::block_amg &&
                   parameters.stokes_velocity_degree == 2 &&
                   !parameters.run_postprocessors_on_nonlinear_iterations &&
@@ -662,8 +678,7 @@ namespace aspect
                   parameters.nonlinear_solver_failure_strategy !=
                   Parameters<dim>::NonlinearSolverFailureStrategy::continue_with_next_timestep,
                   ExcMessage("The fault material requires a fixed 2-D Q2 box with ASPECT elasticity disabled, "
-                             "block AMG, no pressure normalization for resolved traction, a composition solve for "
-                             "selected phase transport, iterated Stokes, and convergence or retry."));
+                             "block AMG, no pressure normalization for resolved traction, and convergence or retry."));
       AssertThrow(!parameters.enable_prescribed_dilation &&
                   (parameters.formulation_mass_conservation == MassConservation::incompressible ||
                    parameters.formulation_mass_conservation == MassConservation::ask_material_model),
@@ -691,6 +706,14 @@ namespace aspect
         }
 
       interval = initial_interval;
+      if (no_advection && use_coupled_newton)
+        this->get_pcout() << "   Legacy Mature fault solver = coupled Newton retains the no-advection schedule. "
+                          << "For the single-advection schedule, select single Advection, iterated Newton Stokes "
+                          << "and remove the material solver entry." << std::endl;
+      this->get_pcout() << "   Nonlinear solver scheme: " << scheme << ".\n"
+                        << "   Mature fault Stokes solver: ASPECT block AMG. Nonlinear method: "
+                        << (use_coupled_newton ? "coupled Newton" : "Picard") << ".\n"
+                        << "   Physical stress transport: " << (inflow_stress ? "on" : "off") << '.' << std::endl;
     }
 
     template <int dim>

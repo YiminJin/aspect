@@ -21,6 +21,7 @@
 
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/midpoint_fault.h>
+#include <aspect/simulator/solver/mature_fault_newton.h>
 #include <aspect/global.h>
 #include <aspect/linear_algebra_types.h>
 #include <aspect/utilities.h>
@@ -188,9 +189,6 @@ namespace aspect
     melt_handler (parameters.include_melt_transport ?
                   std::make_unique<MeltHandler<dim>>(prm) :
                   nullptr),
-    newton_handler (Parameters<dim>::is_defect_correction(parameters.nonlinear_solver) ?
-                    std::make_unique<NewtonHandler<dim>>() :
-                    nullptr),
     post_signal_creation(
       std::bind (&internals::SimulatorSignals::call_connector_functions<dim>,
                  std::ref(signals))),
@@ -257,11 +255,7 @@ namespace aspect
 
     rebuild_stokes_matrix (true),
     assemble_newton_stokes_matrix (true),
-    assemble_newton_stokes_system (Parameters<dim>::is_defect_correction(parameters.nonlinear_solver)
-                                   ?
-                                   true
-                                   :
-                                   false),
+    assemble_newton_stokes_system (false),
     rebuild_stokes_preconditioner (true)
   {
     wall_timer.start();
@@ -322,6 +316,16 @@ namespace aspect
       sim->initialize_simulator (*this);
     material_model->parse_parameters (prm);
     GrowingFault::validate_midpoint_material(parameters, *material_model);
+    // Mature Newton differentiates the ordinary Stokes operator and the fault
+    // load together. Only the ASPECT defect-correction solver needs the
+    // viscosity-derivative assemblers and their NewtonHandler.
+    assemble_newton_stokes_system = Parameters<dim>::is_defect_correction(parameters.nonlinear_solver);
+    if constexpr (dim == 2)
+      if (StokesSolver::mature_fault_newton_operator(*material_model) != nullptr)
+        assemble_newton_stokes_system = false;
+    if (assemble_newton_stokes_system)
+      newton_handler = std::make_unique<NewtonHandler<dim>>();
+
     material_model->initialize ();
 
     // Make sure that the material model supports elasticity when it is requested,
@@ -451,11 +455,8 @@ namespace aspect
         melt_handler->initialize();
       }
 
-    // If the solver type is a Newton or defect correction type of solver, we need to set make sure
-    // assemble_newton_stokes_system set to true.
-    if (Parameters<dim>::is_defect_correction(parameters.nonlinear_solver))
+    if (newton_handler)
       {
-        assemble_newton_stokes_system = true;
         newton_handler->initialize_simulator(*this);
         newton_handler->parameters.parse_parameters(prm);
       }

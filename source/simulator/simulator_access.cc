@@ -745,8 +745,9 @@ namespace aspect
   const NewtonHandler<dim> &
   SimulatorAccess<dim>::get_newton_handler () const
   {
-    Assert (simulator->newton_handler.get() != nullptr,
-            ExcMessage("You can not call this function if the Newton solver is not enabled."));
+    AssertThrow (simulator->newton_handler != nullptr,
+                 ExcMessage("This operation requires ASPECT's viscosity-derivative Stokes solver. "
+                            "The selected mechanics solver does not use its Newton handler."));
     return *(simulator->newton_handler);
   }
 

@@ -118,11 +118,23 @@ These parameters also select the functional for the optional energy postprocesso
 With an ordinary composition and no fault material, the postprocessor can measure
 AT1, AT2 or CZM surface energy in two or three dimensions.
 
-For a mature boundary-spanning trace with static phase and stress transport
-disabled, keep `Nonlinear solver scheme = no Advection, iterated Stokes`.
-Under `Material model / Phase field fault`, set
-`Mature fault solver = coupled Newton` to correct rock velocity, pressure
-and vertex slip rates together. This option uses block AMG and the
-viscosity-weighted pressure mass preconditioner. The default,
-`Mature fault solver = Picard`, solves for the rates at fixed bulk fields
-before each Stokes assembly and also supports interior traces.
+For a mature boundary-spanning trace, choose the mechanics with one top-level line:
+
+```text
+set Nonlinear solver scheme = single Advection, iterated Newton Stokes
+```
+
+This corrects rock velocity, pressure and vertex slip rates together, using
+block AMG and the viscosity-weighted pressure mass preconditioner. To solve
+the same input by Picard iteration, change that line to:
+
+```text
+set Nonlinear solver scheme = single Advection, iterated Stokes
+```
+
+Both schedules run one temperature and composition stage per attempted
+timestep. Each field's own method determines whether it advances. The BP3
+production input has static temperature, static phase and static stress
+compositions. Physical stress transport is off. Interior traces, transported
+phase and spatially transported physical stress currently use Picard.
+Older no-advection mature inputs retain their original field schedule.

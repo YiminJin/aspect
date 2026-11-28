@@ -89,6 +89,9 @@ namespace aspect
   class MeltHandler;
 
   template <int dim>
+  class FaultStokesCoupling;
+
+  template <int dim>
   class NewtonHandler;
 
   template <int dim>
@@ -497,6 +500,12 @@ namespace aspect
        * <code>source/simulator/solver_schemes.cc</code>.
        */
       void solve_no_advection_iterated_stokes ();
+
+      /**
+       * Solve the 2-D bulk Stokes and mature section equations together after
+       * the selected field stage. Both supported schedules use the same solve.
+       */
+      void solve_stokes_by_mature_fault_newton (FaultStokesCoupling<dim> &fault);
 
       /**
        * Iterate the Stokes system to Picard convergence with temperature and
