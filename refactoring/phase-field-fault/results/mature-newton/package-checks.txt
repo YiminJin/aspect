@@ -1,0 +1,82 @@
+Only the selected mature solver differs in the two effective full-domain inputs.
+The historical 5,776-row vertex table, load, mesh, friction, timestep policy and deployment code match.
+Fresh and resumed cropped stages each accepted a step with the selected Newton method.
+step-1: resume=False, input=/home/ein/repository/aspect-pf-rsf/build-mature-newton/package/final-two/step-1-input.txt, solver log=/home/ein/repository/aspect-pf-rsf/build-mature-newton/package/final-two/step-1.log
+ASPECT stopped on end step
+Actual run mesh has 1388 cells
+step=0 t=0 s dt=0 s peak=1.000001042e-09 m/s max slip/Dc=0 max |dln(age)|=0
+  top: V=9.99999988e-10 m/s, shear=26546122.3637, raw=50000000.0088, filtered=50000000.0088 Pa
+  base: V=1.0000005e-09 m/s, shear=26546122.6557, raw=50000000.9777, filtered=50000000.0791 Pa
+step=1 t=1755.459643 s dt=1755.459643 s peak=1.000018255e-09 m/s max slip/Dc=0.00021943646 max |dln(age)|=0.19818586
+  top: V=9.99999787e-10 m/s, shear=26546122.3407, raw=50000000.1567, filtered=50000000.1543 Pa
+  base: V=1.0000087e-09 m/s, shear=26546127.4515, raw=50000017.149, filtered=50000001.3842 Pa
+y=0 m, integrated slip density=1.0044863
+y=62.5 m, integrated slip density=1.0044852
+y=125 m, integrated slip density=1.0045032
+step-3: resume=True, input=/home/ein/repository/aspect-pf-rsf/build-mature-newton/package/final-two/step-3-input.txt, solver log=/home/ein/repository/aspect-pf-rsf/build-mature-newton/package/final-two/step-3.log
+ASPECT stopped on end step
+Actual run mesh has 1388 cells
+step=0 t=0 s dt=0 s peak=1.000001042e-09 m/s max slip/Dc=0 max |dln(age)|=0
+  top: V=9.99999988e-10 m/s, shear=26546122.3637, raw=50000000.0088, filtered=50000000.0088 Pa
+  base: V=1.0000005e-09 m/s, shear=26546122.6557, raw=50000000.9777, filtered=50000000.0791 Pa
+step=1 t=1755.459643 s dt=1755.459643 s peak=1.000018255e-09 m/s max slip/Dc=0.00021943646 max |dln(age)|=0.19818586
+  top: V=9.99999787e-10 m/s, shear=26546122.3407, raw=50000000.1567, filtered=50000000.1543 Pa
+  base: V=1.0000087e-09 m/s, shear=26546127.4515, raw=50000017.149, filtered=50000001.3842 Pa
+step=2 t=3896.218442 s dt=2140.758799 s peak=7.433190762e-10 m/s max slip/Dc=0.00019890836 max |dln(age)|=0.19824851
+  top: V=7.4289019e-10 m/s, shear=26546254.5684, raw=50000228.356, filtered=50000181.4327 Pa
+  base: V=7.43275363e-10 m/s, shear=26546526.4726, raw=50000740.369, filtered=50000205.4144 Pa
+step=3 t=6506.038055 s dt=2609.819613 s peak=5.528417481e-10 m/s max slip/Dc=0.00018035215 max |dln(age)|=0.19824259
+  top: V=5.51878946e-10 m/s, shear=26546535.5991, raw=50000713.1516, filtered=50000566.4318 Pa
+  base: V=5.52757287e-10 m/s, shear=26547368.2784, raw=50002257.5285, filtered=50000637.2496 Pa
+y=0 m, integrated slip density=1.0044863
+y=62.5 m, integrated slip density=1.0044852
+y=125 m, integrated slip density=1.0045032
+production: resume=True, input=/home/ein/repository/aspect-pf-rsf/build-mature-newton/package/final-two/production-input.txt, solver log=/home/ein/repository/aspect-pf-rsf/build-mature-newton/package/final-two/production.log
+ASPECT stopped on end step
+Step 4 continued with production output cadence, preserving the four startup frames.
+/home/ein/repository/aspect-pf-rsf/build-mature-newton/package/final-two/historical-output: h=3.90625 m, 1388 cells, 213044 bytes/frame, radius=39.529164020 m, full integral=108.652564438 m
+FE phase L_inf 4.2595889926388963e-08 wall ux,uy errors (m/s) [np.float64(1.477574116639691e-17), np.float64(1.934347133470473e-17)]
+time-zero native max abs velocity, p, tau_xx/yy/xy [np.float64(4.334214376289225e-10), np.float64(5.034542560577393), np.float64(0.0), np.float64(0.0), np.float64(0.0)]
+initial midpoint forward resistance max error (Pa) 0.0
+s=0.000000 m: V=9.99999987808e-10 m/s, shear/raw/filtered Pa 26546122.36369454 50000000.00884448 50000000.00877222
+s=144.337567 m: V=1.00000049706e-09 m/s, shear/raw/filtered Pa 26546122.65565383 50000000.977711104 50000000.079088315
+independent initial stress projection errors (Pa), raw normal and shear, both contacts [-4.93143415e-07 -1.98629300e-06] [-2.21553791e-06 -4.12128858e-06] all-ID maxima 1.9862929965253073e-06 7.059628936292167e-06
+20 m Helmholtz test: constant and nonconstant max-amplitude ratio 1.4432899320127035e-14 0.37426748305892554
+0 s filter residual 3.2e-07 Pa, peak 1.00000104238e-09 m/s
+1755.45964322 s filter residual 2.98e-07 Pa, peak 1.000018255e-09 m/s
+3896.21844198 s filter residual 2.37e-06 Pa, peak 7.4331907624e-10 m/s
+6506.03805475 s filter residual 6.45e-06 Pa, peak 5.52841748063e-10 m/s
+y=125 m horizontal cut; integral chi d(normal)=1.0044944, integrated slip=1.004494431e-09 m/s
+y=62.5 m horizontal cut; integral chi d(normal)=1.0044914, integrated slip=1.004491384e-09 m/s
+y=0 m horizontal cut; integral chi d(normal)=1.004483, integrated slip=1.004483576e-09 m/s
+   Mature fault Stokes solver: ASPECT block AMG. Nonlinear method: coupled Newton.
+*** Timestep 0:  t=0 seconds, dt=0 seconds
+      Coupled fault Newton 0: bulk 41855.2 (target 0.000418552), section 4.34873e-06 (target 1e-12).
+      Coupled fault Newton 1: bulk 2.23269e-05 (target 0.000418552), section 7.46682e-15 (target 1e-12).
+*** Timestep 1:  t=1755.46 seconds, dt=1755.46 seconds
+      Coupled fault Newton 0: bulk 231.251 (target 2.31251e-06), section 2.96805e-07 (target 1e-12).
+      Coupled fault Newton 1: bulk 2.16657e-07 (target 2.31251e-06), section 2.03198e-12 (target 1e-12).
+      Coupled fault Newton 2: bulk 1.37635e-09 (target 2.31251e-06), section 5.21394e-17 (target 1e-12).
+Termination requested by criterion: end step
+   Mature fault Stokes solver: ASPECT block AMG. Nonlinear method: coupled Newton.
+*** Timestep 2:  t=3896.22 seconds, dt=2140.76 seconds
+      Coupled fault Newton 0: bulk 17.0032 (target 0.000112967), section 0.00556812 (target 1e-12).
+      Coupled fault Newton 1: bulk 9.85097e-06 (target 0.000112967), section 0.00104497 (target 1e-12).
+      Coupled fault Newton 2: bulk 1.29166e-06 (target 0.000112967), section 2.79489e-05 (target 1e-12).
+      Coupled fault Newton 3: bulk 3.65244e-08 (target 0.000112967), section 2.07087e-08 (target 1e-12).
+      Coupled fault Newton 4: bulk 1.58629e-09 (target 0.000112967), section 1.13802e-14 (target 1e-12).
+*** Timestep 3:  t=6506.04 seconds, dt=2609.82 seconds
+      Coupled fault Newton 0: bulk 14402.7 (target 0.000144027), section 0.0055977 (target 1e-12).
+      Coupled fault Newton 1: bulk 3.51035e-06 (target 0.000144027), section 0.00104506 (target 1e-12).
+      Coupled fault Newton 2: bulk 1.16997e-06 (target 0.000144027), section 2.79549e-05 (target 1e-12).
+      Coupled fault Newton 3: bulk 3.3102e-08 (target 0.000144027), section 2.07184e-08 (target 1e-12).
+      Coupled fault Newton 4: bulk 1.83905e-09 (target 0.000144027), section 1.13812e-14 (target 1e-12).
+Termination requested by criterion: end step
+   Mature fault Stokes solver: ASPECT block AMG. Nonlinear method: coupled Newton.
+*** Timestep 4:  t=9687.71 seconds, dt=3181.68 seconds
+      Coupled fault Newton 0: bulk 13038.8 (target 0.000130388), section 0.00559282 (target 1e-12).
+      Coupled fault Newton 1: bulk 3.17794e-06 (target 0.000130388), section 0.00104426 (target 1e-12).
+      Coupled fault Newton 2: bulk 1.05915e-06 (target 0.000130388), section 2.79136e-05 (target 1e-12).
+      Coupled fault Newton 3: bulk 3.00106e-08 (target 0.000130388), section 2.06578e-08 (target 1e-12).
+      Coupled fault Newton 4: bulk 2.22968e-09 (target 0.000130388), section 1.13358e-14 (target 1e-12).
+Termination requested by criterion: end step

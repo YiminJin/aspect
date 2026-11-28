@@ -2,6 +2,16 @@
 
 The completed `MIDPOINT_UPDATE_CLOSEOUT.md` freezes the implemented midpoint update. The audit found that the irreversible phase equation equilibrates at the stage. Extrapolating that solution to the endpoint leaves further admissible downhill directions for the next solve. A fracture-only calculation reproduced the native second phase increment within 0.014% in spatial L². Preserve this update and its known timestep sensitivity. The proposed endpoint-equilibrated alternative belongs to a separate numerical-method study.
 
+## Coupled Newton for static boundary-spanning mature faults
+
+Use the [installed dipping-fault test and replay commands](results/mature-newton/VERIFY.md)
+when changing a mature residual, either coupled derivative, pressure filtering or
+the rate floor. Compare against Picard from the same saved parent. Check the
+returned rates, tractions and bulk fields and force a rejected physical step.
+The [BP3 launcher qualification](results/mature-newton/PACKAGE.md) covers
+fresh initialization and checkpoint continuation with spatial RSF and the
+production input. Full-grid performance is measured on Stampede3.
+
 ## Mature prescribed geometry, shear sense and boundary restart
 
 For changes to the mature material, run the [installed public replay](results/mature-release/README.md#reproduce-the-runs)

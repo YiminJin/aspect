@@ -36,6 +36,7 @@ subsection Initial temperature model
 end
 subsection Material model
   subsection Phase field fault
+    set Mature fault solver = coupled Newton
     set Fault vertex file = historical-vertices.txt
     # ceil(39.529164 + (sin(60)+cos(60))*3.90625) metres.
     set Profile half width = 45

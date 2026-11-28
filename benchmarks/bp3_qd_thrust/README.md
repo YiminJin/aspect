@@ -4,9 +4,11 @@
 
 ## Stampede3 fresh historical start
 
-The maintained Stampede3 package builder and server commands are in [stampede3/README.md](stampede3/README.md). The bounded launcher checks the physical mesh footprint and restarts this run through steps 1 and 3.
+The current archive is `bp3-stampede3.zip`. Its [build and launch commands](stampede3/README.md) use two ICX nodes, 160 ranks and the installed coupled solver. The bounded launcher checks the physical mesh footprint and restarts this run through steps 1 and 3.
 
-## Scientific archive launcher
+The historical production input selects the coupled Newton correction for Stokes velocity, pressure and material slip rates. To compare the same case with Picard, start a separate run and change `set Mature fault solver = coupled Newton` to `set Mature fault solver = Picard` under `Material model / Phase field fault`. The 900 s pilot uses the Picard default.
+
+## Historical one-node launcher for bp3-first-event.zip
 
 Use a Release installation of **this pf-rsf source revision**, including the headers and CMake package. Load the compiler, MPI and deal.II modules used for that installation. The ZIP contains source for the benchmark plugin and all input data. The following commands assume the ZIP is in the current directory. Set the installation prefix and billing account for your allocation.
 

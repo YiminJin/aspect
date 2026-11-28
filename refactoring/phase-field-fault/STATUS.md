@@ -1,5 +1,24 @@
 # Phase-field fault working record
 
+## Coupled Newton for the mature fault and the fresh historical BP3 package
+
+The production input selects `Material model / Phase field fault / Mature fault solver = coupled Newton` with `no Advection, iterated Stokes`. The default remains `Picard`. Build the server core from `96441032f034347564ed16b48ce922bd0b59862a` or a descendant containing the solver, then compile the archive's extension against that installation. The [standalone archive](results/mature-newton/bp3-stampede3.zip) has SHA-256 `c0a55e57c11b18fce8b717d35ee51aef3eae4f9356311d79b19fdecfb788f2d3`. The [deployment record](results/mature-newton/PACKAGE.md) gives exact local build, validation, launch and restart commands, effective input comparison, tested executable and plugin identities. The archive README contains the two-node Stampede3 commands. The 900 s Picard pilot and the earlier Picard archive remain available.
+
+Starting at `5d1372676`, `96441032f` adds the opt-in branch in the ordinary no-advection Stokes scheme. The simulator coordinates the condensed correction and line search. The fault owns the Q8 force balance, filtered normal traction and DG-projected load derivative. The material supplies the friction derivatives at fixed accepted age. Staged slip and physical DG stress are published through the existing post-accept hook. A moving or interior trace and stress transport still use Picard. The [operator and source walk](results/mature-newton/operator.md) derive the two coupling signs, the inhomogeneous residual and the floor conditions. The [installed verification, commands and figure](results/mature-newton/VERIFY.md) are in `c0567772b`.
+
+On the five-vertex dipping fault, the mixed-direction errors on two ranks were 1.71e−13 Pa m in momentum and 3.27e−12 Pa m in section force. At prescribed compression the pressure-only section action was exactly zero. Omitting the pressure-to-friction or slip-to-momentum action produced independently detected errors of 0.167920 and 0.00316125 Pa m. Three vertices released from the speed floor during an ordinary run. From the same 12.5 ms checkpoint, Picard and Newton differed at 25 ms by at most 5.93e−15 m/s in fault speed, 7.55e−15 Pa in traction and 9.55e−15 Pa in accepted deviatoric stress. A rejected 25 ms attempt and two accepted 12.5 ms intervals reproduced the clean history exactly across all three clocks.
+
+On the final installed build, the full 150 × 50 km input validated and its 5,776 initial ages and coordinates passed. Only the nonlinear solver selection differed in the new effective input. A 1,388-cell crop retained the 3.90625 m fault-band and contact resolution. On two ranks with one numerical thread each, steps 1 through 4 accepted at 1,755.459643, 3,896.218442, 6,506.038055 and 9,687.713630 s. Initialization took one Newton correction and those physical steps took 2, 4, 4 and 4. Two continuations restored the crop's own accepted checkpoints. The [launcher measurements](results/mature-newton/package-checks.txt) include the independent contact, traction, age and slip checks. Full-grid convergence, resource use and first-event timing await the author's Stampede3 run.
+
+Both Picard and Newton reproduced the frozen public 16 × 16 curve at 0, 12.5 and 25 ms, including five material IDs and 2,304 native points per clock. All 15 station-by-case rows of the independent slip-return inventory passed. See the [installed public-curve replay](results/mature-newton/PICARD.md).
+
+The Release unit suite passed 3,262 assertions in 75 cases. The growing midpoint, moving Picard and post-solve traction-step CTests also passed. To rerun them in the configured Release build:
+
+```sh
+env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 DEAL_II_NUM_THREADS=1 \
+  ctest --test-dir build-6b/release -R '^(unit_tests|growing_fault|layered_fault_traction_step|layered_moving_fault)$' --output-on-failure -j1
+```
+
 ## Example 2 laptop closeout at 2 ms
 
 From `b3ca2603a`, `31f6c0450` preserves the original damage component through publication, retry, mesh refinement and checkpoint restore. The one- and two-rank seed tests, installed unit suite (3,262 assertions), growing-fault CTest and AT1 mesh controls passed. `ebefe2b5b` measures both connected contours on physical cells and distinguishes the formed and phase-tracked mechanical tips. The [record, exact commands, figure, inputs and checkpoint](example2/continued-granite/README.md) cover the [assignment](example2/CODEX_EXAMPLE2_AFTER_AMR_REVIEW.md) with the author's 2 ms laptop stop.

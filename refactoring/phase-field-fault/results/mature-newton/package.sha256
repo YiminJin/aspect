@@ -1,0 +1,6 @@
+c0a55e57c11b18fce8b717d35ee51aef3eae4f9356311d79b19fdecfb788f2d3  refactoring/phase-field-fault/results/mature-newton/bp3-stampede3.zip
+cbfb491b99593165441aa98a87d8ba89901050fe09aca5252786b2ff034af28c  refactoring/phase-field-fault/results/bp3-fresh-start/bp3-stampede3.zip
+3fe79f7885fb0f07f7845a345b0146bd442fd1efcdf399418b759535f64514a6  build-mature-newton/package/final-delivery/bp3/production.prm
+710623919be54bd508ae87a8cd58d064742f252ca83fb35c110a04918f1c346a  build-mature-newton/package/final-delivery/bp3/historical-vertices.txt
+2c5cc5a60949187e8ea3406220cbfce91d161ea6c8e147e4051a76de9d2ef5cf  build-mature-newton/install/bin/aspect-release
+ea6ec291a9d5ec1f819919df5e8302bd5d4c57ab7fff4b18fa2b83cac5c17dfc  build-mature-newton/package/final-delivery/bp3/plugins/libbp3_qd.release.so
