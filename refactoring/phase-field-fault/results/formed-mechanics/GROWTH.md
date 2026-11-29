@@ -20,6 +20,41 @@ For the growing stage `h=Δt/2`, `x=h u/Dc` and `θh=θn exp(−x) + h(1−exp(�
 
 The unit check compares both signs with independently centered differences of the stage law and also requires the stage slope to differ from the fixed-age one. At 0.025 m/s, 200 Pa and a half duration of 0.01 s, θh = 9.76297515547 s and the traction magnitude is 154.560675845 Pa. The fixed-age slope is 1120 Pa s/m; the independently differenced stage slope is 1116.00203165 Pa s/m. Dropping the age chain rule fails the test for both signs. The change retains the previous signed root, mobility, age update, zero-speed limit and rejection threshold. The pressure input and resistance plugin interface are unchanged.
 
+### Bitwise check at identical arguments
+
+The transport-on executable supplied the six law parameters and five signed-root arguments at entry to `RateAndStateFriction::solve_strip`. The 251 seed calls (through the 250th distinct argument tuple) and all 572 granite calls in the one-step startup included 465 locked calls. The capture contains 359 distinct eleven-double tuples. We replayed each at both signs, plus six evaluations from the established extreme-creep unit fixture (including zero mobility). For each nonzero returned rate the plugin also evaluates the positive law at that rate magnitude and the computed stage age. The response records contain signed rate, resistance, condensed slope, fixed-age traction, both fixed-age partial derivatives, and stage age, each written in hexadecimal floating point. At zero rate the mature law is outside its positive-speed contract; those three fields have no value.
+
+The files of 1,652 results matched **bit for bit** between the two installed executables. SHA-256 was `a570840a0e1e54e9f4ab1d854ff94cef6b382176476225975f23cfa67a86e76e`. In the extreme case the uncondensed speed slope overflows on both builds, while the signed section tangent is finite at 3333.33333333 Pa s/m. The fixed-age disassemblies have different register allocation but retain the same rounding of radiation damping times speed followed by the fused addition of the asinh term. This isolates the friction extraction from changes in the inputs delivered to it elsewhere in the assembly.
+
+A small diagnostic plugin calls each installation's own methods. The compressed input contains binary64 values in hexadecimal; normal comparison leaves it untouched. Run these commands from the worktree root with fresh destinations.
+
+```bash
+F=refactoring/phase-field-fault/results/formed-mechanics/friction
+bash "$F/run.sh" build-fault-parcel/install /tmp/reference-friction
+bash "$F/run.sh" build-formed-mechanics/install /tmp/candidate-friction
+cmp /tmp/{reference,candidate}-friction/responses.hex
+sha256sum /tmp/{reference,candidate}-friction/responses.hex
+```
+
+To repeat the capture on the original Linux x86-64 release, use the transport-on seed Krylov input and the transport-on granite direct input on a single rank. The replay plugin itself uses declared C++ methods and requires no debugger.
+
+```bash
+F="$PWD/refactoring/phase-field-fault/results/formed-mechanics/friction"
+A="$PWD/build-fault-parcel/install/bin/aspect-release"
+P=$(mktemp -d)
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 DEAL_II_NUM_THREADS=1
+for which in seed granite; do
+  case "$which" in
+    seed) input=build-fault-parcel/seed-krylov/output/original.prm ;;
+    granite) input=build-formed-mechanics/transport-baseline-granite-direct/output/original.prm ;;
+  esac
+  cp "$input" "$P/$which.prm"
+  printf '\nset Output directory = %s\n' "$P/$which-output" >> "$P/$which.prm"
+  RSF_PROBE_CAPTURE="$P/$which.hex" gdb -q -batch -x "$F/capture.gdb" --args "$A" "$P/$which.prm"
+done
+cat "$P/seed.hex" "$P/granite.hex" | cmp - <(gzip -dc "$F/seed-granite.hex.gz")
+```
+
 ## Phase changes before the tracked tip moves
 
 We used the installed growing-seed input, 8 × 4 cells and nine physical strips. The two-rank computation used the distributed Krylov solver. `check_history.py --active-phase` rebuilds the six-component SSPRK3 parcel independently from the preceding history and accepted old velocity. At the returned midpoint displacement it integrates the free rates and mobilities with native physical areas and current strip lengths. Separate scalar bracketing solves recover all nine signed, stage-aged RSF roots. The checker then projects the reconstructed endpoint stress onto each cell's DGQ2 basis. It repeats this evaluation with the phase held at its preceding accepted value, using the **same** transported tensors, returned displacement, strip directions, pressure and accepted ages. The difference measures the conditional phase feedback at that iterate. A fully recoupled frozen experiment would additionally change the velocity.
