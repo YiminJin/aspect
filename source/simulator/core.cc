@@ -317,13 +317,15 @@ namespace aspect
       sim->initialize_simulator (*this);
     material_model->parse_parameters (prm);
     GrowingFault::validate_midpoint_material(parameters, *material_model);
-    const auto &methods = parameters.compositional_field_methods;
-    if (std::find(methods.begin(), methods.end(), Parameters<dim>::AdvectionFieldMethod::mature_fault_stress) != methods.end())
-      {
-        const auto *fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(material_model.get());
-        AssertThrow(fault && !fault->uses_growing_strips(),
-                    ExcMessage("The mature fault stress method requires a mature phase field fault material."));
-      }
+    // Only the mature material can prepare an incoming tensor for Stokes.
+    // Other materials (including native ASPECT elasticity) own different histories.
+    const auto *fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(material_model.get());
+    for (unsigned int c=0; c<parameters.n_compositional_fields; ++c)
+      if (parameters.compositional_field_methods[c] == Parameters<dim>::AdvectionFieldMethod::explicit_dg_ssprk3 &&
+          parameters.composition_descriptions[c].type == CompositionalFieldDescription::stress)
+        AssertThrow(fault && fault->owns_stress_field(c),
+                    ExcMessage("Explicit DG SSPRK3 on stress field " + parameters.names_of_compositional_fields[c] +
+                               " requires a component owned by the mature phase field fault material."));
     // Mature Newton differentiates the ordinary Stokes operator and the fault
     // load together. Only the ASPECT defect-correction solver needs the
     // viscosity-derivative assemblers and their NewtonHandler.
@@ -964,7 +966,6 @@ namespace aspect
           case Parameters<dim>::AdvectionFieldMethod::particles:
           case Parameters<dim>::AdvectionFieldMethod::volume_of_fluid:
           case Parameters<dim>::AdvectionFieldMethod::explicit_dg_ssprk3:
-          case Parameters<dim>::AdvectionFieldMethod::mature_fault_stress:
           case Parameters<dim>::AdvectionFieldMethod::midpoint_fault_phase:
           case Parameters<dim>::AdvectionFieldMethod::static_field:
           case Parameters<dim>::AdvectionFieldMethod::prescribed_field:

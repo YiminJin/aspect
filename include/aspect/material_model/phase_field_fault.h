@@ -57,6 +57,17 @@ namespace aspect
           return use_coupled_newton ? coupling.get() : nullptr;
         }
 
+        /**
+         * After parsing, return whether this composition is one of the three
+         * DG fields carrying the mature material's accepted physical stress.
+         * The growing formulation stores its stress at quadrature points.
+         */
+        bool owns_stress_field(const unsigned int compositional_index) const
+        {
+          return !uses_growing_strips() &&
+                 std::find(stress_fields.begin(), stress_fields.end(), compositional_index) != stress_fields.end();
+        }
+
         /** Whether the phase method selects signed strip rates with midpoint AT1 evolution. */
         bool uses_growing_strips() const
         {

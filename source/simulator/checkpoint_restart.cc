@@ -22,6 +22,7 @@
 #include <aspect/simulator.h>
 #include <aspect/utilities.h>
 #include <aspect/mesh_deformation/interface.h>
+#include <aspect/material_model/phase_field_fault.h>
 #include <aspect/melt.h>
 
 #include <deal.II/base/mpi.h>
@@ -221,8 +222,9 @@ namespace aspect
      * in the input file active during restart.
      */
     template <int dim>
-    void load_and_check_critical_parameters (const Parameters<dim> &parameters,
-                                             aspect::iarchive &ia)
+    void load_and_check_critical_parameters (const Parameters<dim>               &parameters,
+                                             const MaterialModel::Interface<dim> &material,
+                                             aspect::iarchive                    &ia)
     {
       bool convert_to_years;
       ia >> convert_to_years;
@@ -357,7 +359,20 @@ namespace aspect
 
       std::vector<std::string> names_of_compositional_fields;
       ia >> names_of_compositional_fields;
-      AssertThrow (names_of_compositional_fields == parameters.names_of_compositional_fields,
+      bool names_match = names_of_compositional_fields == parameters.names_of_compositional_fields;
+      if (!names_match)
+        if (const auto *fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(&material))
+          {
+            // The preceding mature format named all three DG stress components
+            // fault_stress_*. Their physical meaning, bases and positions must
+            // match; no reordering of the saved coefficient blocks is allowed.
+            auto previous_names = parameters.names_of_compositional_fields;
+            for (unsigned int c=0; c<previous_names.size(); ++c)
+              if (fault->owns_stress_field(c))
+                previous_names[c] = "fault_" + previous_names[c];
+            names_match = names_of_compositional_fields == previous_names;
+          }
+      AssertThrow (names_match,
                    ExcMessage ("The names of compositional fields that were stored "
                                "in the checkpoint file are not the same as the one "
                                "you currently set in your input file. "
@@ -730,7 +745,7 @@ namespace aspect
           ss.str(std::string (uncompressed.data(), uncompressed_size));
 
           aspect::iarchive ia (ss);
-          load_and_check_critical_parameters(this->parameters, ia);
+          load_and_check_critical_parameters(this->parameters, *material_model, ia);
           ia >> (*this);
         }
 #else

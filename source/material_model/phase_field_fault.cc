@@ -295,7 +295,7 @@ namespace aspect
           FaultInputCompatibility::declare_entry(prm, Use::mature, "Advect physical stress", "",
                                                  Patterns::List(Patterns::Bool(), 0, 1),
                                                  "Legacy setting. Mature DG stress transport is mandatory. Select the "
-                                                 "mature fault stress composition method on xx, yy and xy. Exterior "
+                                                 "explicit DG SSPRK3 composition method on stress_xx, stress_yy and stress_xy. Exterior "
                                                  "parent stress specifies these incoming components in Pa at x,y in "
                                                  "metres and t in seconds.");
           prm.enter_subsection("Exterior parent stress");
@@ -485,12 +485,16 @@ namespace aspect
 
       const auto &parameters = this->get_parameters();
       const auto &introspection = this->introspection();
-      const std::array<std::string,3> stress_field_names = {{"fault_stress_xx", "fault_stress_yy", "fault_stress_xy"}};
+      const std::array<std::string,3> stress_field_names = {{"stress_xx", "stress_yy", "stress_xy"}};
       AssertThrow(introspection.n_compositional_fields == 4,
-                  ExcMessage("Expected three fault stress fields and one phase composition."));
+                  ExcMessage("The mature fault requires stress_xx, stress_yy and stress_xy plus one phase composition."));
       for (unsigned int c=0; c<stress_field_names.size(); ++c)
         {
           const auto &field_name = stress_field_names[c];
+          AssertThrow(introspection.compositional_name_exists(field_name),
+                      ExcMessage("The mature fault requires stress_xx, stress_yy and stress_xy. "
+                                 "Rename the former fault_stress_* fields and select explicit DG SSPRK3 for all three. "
+                                 "Missing component: " + field_name));
           stress_fields[c] = introspection.compositional_index_for_name(field_name);
           AssertThrow(stress_fields[c] != phase_field,
                       ExcMessage("Phase composition cannot be a mature fault stress component: " + field_name));
@@ -508,7 +512,7 @@ namespace aspect
       AssertThrow(!no_advection,
                   ExcMessage("Mature stress transport requires a field stage. Replace no Advection, iterated Stokes "
                              "with single Advection, iterated Stokes or single Advection, iterated Newton Stokes "
-                             "and select mature fault stress on all three stress components."));
+                             "and select explicit DG SSPRK3 on all three stress components."));
       AssertThrow(newton_scheme ||
                   parameters.nonlinear_solver == NonlinearSolver::single_Advection_iterated_Stokes,
                   ExcMessage("Unsupported mature fault Nonlinear solver scheme = " + scheme +
@@ -553,7 +557,7 @@ namespace aspect
                       ExcMessage("Coupled Newton requires a static phase field."));
           AssertThrow(prm.get("Advect physical stress") != "false",
                       ExcMessage("Advect physical stress = false requests retired stationary stress history. "
-                                 "Remove the entry and select mature fault stress on xx, yy and xy."));
+                                 "Remove the entry and select explicit DG SSPRK3 on stress_xx, stress_yy and stress_xy."));
           AssertThrow(!advect_vertices || transport_phase,
                       ExcMessage("An advected interior seed requires bounded SSPRK3 transport of the "
                                  "selected phase composition."));
@@ -691,15 +695,17 @@ namespace aspect
                    parameters.composition_descriptions[phase_field].type == CompositionalFieldDescription::generic),
                   ExcMessage("Mature phase requires a generic or phase field composition for static DG, "
                              "or a phase field composition for bounded SSPRK3 transport."));
-      const auto phase_method = transport_phase ? AdvectionMethod::explicit_dg_ssprk3 : AdvectionMethod::static_field;
-      for (unsigned int c=0; c<introspection.n_compositional_fields; ++c)
-        {
-          const auto required_method = c == phase_field ? phase_method : AdvectionMethod::mature_fault_stress;
-          AssertThrow(parameters.composition_degrees[c] == 2 &&
-                      parameters.use_discontinuous_composition_discretization[c] &&
-                      parameters.compositional_field_methods[c] == required_method,
-                      ExcMessage("Select mature fault stress for all three named DGQ2 stresses. Phase requires static DGQ2 or bounded SSPRK3."));
-        }
+      for (const unsigned int field : stress_fields)
+        AssertThrow(parameters.composition_degrees[field] == 2 &&
+                    parameters.use_discontinuous_composition_discretization[field] &&
+                    !parameters.use_limiter_for_discontinuous_composition_solution[field] &&
+                    parameters.compositional_field_methods[field] == AdvectionMethod::explicit_dg_ssprk3,
+                    ExcMessage("All three mature stress components must select explicit DG SSPRK3 on nodal DGQ2 "
+                               "without a limiter. Check " + parameters.names_of_compositional_fields[field] + "."));
+      AssertThrow(parameters.composition_degrees[phase_field] == 2 &&
+                  parameters.use_discontinuous_composition_discretization[phase_field] &&
+                  (transport_phase || parameters.compositional_field_methods[phase_field] == AdvectionMethod::static_field),
+                  ExcMessage("Mature phase requires static DGQ2 or bounded SSPRK3."));
 
       interval = initial_interval;
       this->get_pcout() << "   Nonlinear solver scheme: " << scheme << ".\n"

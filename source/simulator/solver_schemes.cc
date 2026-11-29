@@ -264,6 +264,7 @@ namespace aspect
 
     std::vector<AdvectionField> fields_advected_by_particles;
     std::vector<AdvectionField> fields_interpolated_from_material_output;
+    auto *fault = dynamic_cast<MaterialModel::PhaseFieldFault<dim> *>(material_model.get());
     bool mature_stress_prepared = false;
 
     for (unsigned int c=0; c < introspection.n_compositional_fields; ++c)
@@ -272,25 +273,22 @@ namespace aspect
         const typename Parameters<dim>::AdvectionFieldMethod::Kind method = adv_field.advection_method(introspection);
         switch (method)
           {
-            case Parameters<dim>::AdvectionFieldMethod::mature_fault_stress:
-            {
-              // All three components use the same accepted velocity and stage halos.
-              // Prepare once before Stokes, independently of composition list order.
-              if constexpr (dim == 2)
-                if (!mature_stress_prepared)
-                  {
-                    auto &fault = Plugins::get_plugin_as_type<MaterialModel::PhaseFieldFault<dim>>(*material_model);
-                    Transport::advance_mature_stress_fields(SimulatorAccess<dim>(*this), fault);
-                    mature_stress_prepared = true;
-                  }
-              SolverControl control;
-              signals.post_advection_solver(*this, false, c, control);
-              break;
-            }
-
             case Parameters<dim>::AdvectionFieldMethod::explicit_dg_ssprk3:
             {
-              Transport::advance_composition(SimulatorAccess<dim>(*this), c, solution);
+              if (fault && fault->owns_stress_field(c))
+                {
+                  // At the first tensor member, transport xx, yy and xy
+                  // together from the accepted fields, in physical component order.
+                  if constexpr (dim == 2)
+                    if (!mature_stress_prepared)
+                      {
+                        Transport::advance_mature_stress_fields(SimulatorAccess<dim>(*this), *fault);
+                        mature_stress_prepared = true;
+                      }
+                }
+              else
+                Transport::advance_composition(SimulatorAccess<dim>(*this), c, solution);
+
               SolverControl control;
               signals.post_advection_solver(*this, false, c, control);
               break;

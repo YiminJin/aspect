@@ -222,8 +222,7 @@ namespace aspect
         prescribed_field,
         prescribed_field_with_diffusion,
         midpoint_fault_phase,
-        explicit_dg_ssprk3,
-        mature_fault_stress
+        explicit_dg_ssprk3
       };
     };
 

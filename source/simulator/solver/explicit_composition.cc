@@ -66,8 +66,25 @@ namespace aspect
     parse_explicit_composition_parameters(ParameterHandler &prm, const Parameters<dim> &p)
     {
       using Method = typename Parameters<dim>::AdvectionFieldMethod;
-      if (std::find(p.compositional_field_methods.begin(), p.compositional_field_methods.end(),
-                    Method::explicit_dg_ssprk3) == p.compositional_field_methods.end())
+      bool has_explicit_scalar = false;
+      for (unsigned int c=0; c<p.n_compositional_fields; ++c)
+        if (p.compositional_field_methods[c] == Method::explicit_dg_ssprk3)
+          {
+            const auto type = p.composition_descriptions[c].type;
+            // The mature material validates its three tensor components and
+            // supplies their inflow. The simulator checks ownership after
+            // material parsing, including for externally registered materials.
+            if (type == CompositionalFieldDescription::stress)
+              continue;
+
+            has_explicit_scalar = true;
+            AssertThrow(p.use_discontinuous_composition_discretization[c] && p.composition_degrees[c]==2 &&
+                        !p.use_limiter_for_discontinuous_composition_solution[c] &&
+                        (type==CompositionalFieldDescription::generic || type==CompositionalFieldDescription::chemical_composition ||
+                         type==CompositionalFieldDescription::phase_field),
+                        ExcMessage("SSPRK3 requires a scalar DGQ2 tracer or phase without the release limiter: "+p.names_of_compositional_fields[c]));
+          }
+      if (!has_explicit_scalar)
         return {};
 
       using Scheme=typename Parameters<dim>::NonlinearSolver;
@@ -75,21 +92,12 @@ namespace aspect
                   (p.nonlinear_solver==Scheme::single_Advection_no_Stokes ||
                    p.nonlinear_solver==Scheme::single_Advection_single_Stokes ||
                    p.nonlinear_solver==Scheme::single_Advection_iterated_Stokes),
-                  ExcMessage("SSPRK3 fields require single Advection on a Cartesian box without operator splitting, melt or elasticity."));
+                  ExcMessage("SSPRK3 scalar fields require single Advection with prescribed, single or iterated Stokes "
+                             "on a Cartesian box without operator splitting, melt or elasticity."));
       AssertThrow(p.stokes_velocity_degree==2,
                   ExcMessage("SSPRK3 composition transport is qualified for Stokes velocity degree 2."));
       AssertThrow(p.initial_adaptive_refinement==0 && p.adaptive_refinement_interval==0 && p.additional_refinement_times.empty(),
                   ExcMessage("SSPRK3 fields require a fixed mesh."));
-      for (unsigned int c=0; c<p.n_compositional_fields; ++c)
-        if (p.compositional_field_methods[c] == Method::explicit_dg_ssprk3)
-          {
-            const auto type=p.composition_descriptions[c].type;
-            AssertThrow(p.use_discontinuous_composition_discretization[c] && p.composition_degrees[c]==2 &&
-                        !p.use_limiter_for_discontinuous_composition_solution[c] &&
-                        (type==CompositionalFieldDescription::generic || type==CompositionalFieldDescription::chemical_composition ||
-                         type==CompositionalFieldDescription::phase_field),
-                        ExcMessage("SSPRK3 requires a scalar DGQ2 tracer or phase without the release limiter: "+p.names_of_compositional_fields[c]));
-          }
 
       // The release boundary manager updates its plugins at the simulator clock.
       // Parse an independent evaluator of the selected function for the RK clocks.
