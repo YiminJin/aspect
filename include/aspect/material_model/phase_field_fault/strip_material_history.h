@@ -7,6 +7,8 @@
 #include <aspect/reconstructed_fault/material_sections.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
 
+#include <set>
+
 namespace aspect::GrowingFault
 {
   /** A stage is the midpoint of a physical step. Tensors retain zz in plane
@@ -147,8 +149,9 @@ namespace aspect::GrowingFault
       /** Publish the staged endpoint and advance law-owned state by the accepted duration (s). */
       void accept_endpoint(double duration);
 
-      /** Discard a rejected trial. On first entry collectively build the owned native rules. */
-      void begin_attempt();
+      /** Discard a rejected trial. At time zero, sample the initialized DG
+       * fields (xx, yy, xy in Pa) on the current mesh before mechanics. Collective. */
+      void begin_attempt(const std::array<unsigned int,3> &stress_fields);
 
       /** Project the accepted recoverable cohesive strain (dimensionless) to
        * the stress element on each owned cell before parcel transport. Local. */
@@ -237,6 +240,13 @@ namespace aspect::GrowingFault
         return seed_tip_position;
       }
     private:
+      /** Bind native stress to the DG polynomial on all owned cells at startup,
+       * or only the supplied children after refinement. The other native
+       * history variables retain their values. Collective. */
+      void sample_stress_fields(const LinearAlgebra::BlockVector &solution,
+                                const std::array<unsigned int,3> &stress_fields,
+                                const std::set<CellId>           *children = nullptr);
+
       void require_native_history() const
       {
         AssertThrow(geometry, ExcMessage("Growing strip rules and history are available after the first midpoint "
@@ -254,7 +264,6 @@ namespace aspect::GrowingFault
       double prescribed_compression; //!< Constant compression in Pa when that source is selected.
       MaterialModel::Rheology::FrictionNormalStress normal_stress;
       Point<2> seed_tip_position;
-      Stress initial_deviatoric_stress; //!< Uniform fresh-start native stress in Cartesian coordinates (Pa).
       CohesiveMaxwell point_law;
       std::unique_ptr<MaterialModel::Rheology::FaultResistance> resistance_law;
       std::unique_ptr<MaterialSections> geometry;

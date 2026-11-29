@@ -297,15 +297,23 @@ namespace aspect
           FaultInputCompatibility::declare_entry(prm, Use::mature, "Advect physical stress", "",
                                                  Patterns::List(Patterns::Bool(), 0, 1),
                                                  "Legacy setting. Mature DG stress transport is mandatory. Select the "
-                                                 "explicit DG SSPRK3 composition method on stress_xx, stress_yy and stress_xy. Exterior "
-                                                 "parent stress specifies these incoming components in Pa at x,y in "
-                                                 "metres and t in seconds.");
+                                                 "explicit DG SSPRK3 composition method on stress_xx, stress_yy and stress_xy. "
+                                                 "Boundary composition model supplies their inflow in Pa.");
           prm.enter_subsection("Exterior parent stress");
           {
-            Functions::ParsedFunction<dim>::declare_parameters(prm, 3);
-            const char *const function_parameters[] = {"Variable names", "Function constants", "Function expression"};
-            for (const auto name : function_parameters)
-              FaultInputCompatibility::observe_entry(prm, Use::both, name, Patterns::Anything());
+            // Keep the previous parameter names solely to diagnose explicit
+            // assignments, including an explicitly specified zero reservoir.
+            for (const auto name : {"Variable names", "Function constants", "Function expression"})
+              {
+                prm.declare_entry(name, "", Patterns::Anything(),
+                                  "Retired. Set the stress components in Boundary composition model.");
+                prm.add_action(name, [](const std::string &)
+                {
+                  AssertThrow(false, ExcMessage("Exterior parent stress has moved. Prescribe stress_xx, "
+                                                "stress_yy and stress_xy in Pa under Boundary composition model. "
+                                                "Boundary functions use the configured time units."));
+                }, false);
+              }
           }
           prm.leave_subsection();
 
@@ -487,15 +495,6 @@ namespace aspect
                     parameters.compositional_field_methods[field] == AdvectionMethod::explicit_dg_ssprk3,
                     ExcMessage("All three fault stress components must select explicit DG SSPRK3 on nodal DGQ2 "
                                "without a limiter. Check " + parameters.names_of_compositional_fields[field] + "."));
-      prm.enter_subsection("Material model");
-      prm.enter_subsection("Phase field fault");
-      prm.enter_subsection("Exterior parent stress");
-      inflow_stress = std::make_unique<Functions::ParsedFunction<dim>>(3);
-      inflow_stress->parse_parameters(prm);
-      prm.leave_subsection();
-      prm.leave_subsection();
-      prm.leave_subsection();
-
       if (growing)
         {
           parameters.surface_energy_model.validate();

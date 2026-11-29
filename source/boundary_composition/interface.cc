@@ -143,6 +143,39 @@ namespace aspect
 
 
     template <int dim>
+    std::function<std::optional<double>(types::boundary_id, const Point<dim> &, unsigned int, double)>
+    Manager<dim>::stage_time_boundary_composition() const
+    {
+      std::vector<const StageTimeInterface<dim> *> models;
+      std::string unsupported;
+      for (const auto &plugin : this->plugin_objects)
+        {
+          const auto *model = dynamic_cast<const StageTimeInterface<dim> *>(plugin.get());
+          if (model == nullptr && unsupported.empty())
+            unsupported = this->plugin_names[models.size()];
+          models.push_back(model);
+        }
+      return [this, models = std::move(models), unsupported = std::move(unsupported)]
+             (const types::boundary_id boundary,
+              const Point<dim>        &point,
+              const unsigned int       field,
+              const double             time) -> std::optional<double>
+      {
+        if (models.empty() || fixed_composition_boundary_indicators.count(boundary) == 0)
+          return std::nullopt;
+        AssertThrow(unsupported.empty(),
+                    ExcMessage("Explicit DG inflow requires stage-time support in boundary composition model '" +
+                               unsupported + "'."));
+        double composition = 0.;
+        for (unsigned int i=0; i<models.size(); ++i)
+          composition = model_operators[i](composition, models[i]->boundary_composition_at_time(boundary, point, field, time));
+        return composition;
+      };
+    }
+
+
+
+    template <int dim>
     double
     Manager<dim>::boundary_composition (const types::boundary_id boundary_indicator,
                                         const Point<dim> &position,

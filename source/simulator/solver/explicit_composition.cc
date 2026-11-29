@@ -6,7 +6,7 @@
 #include <aspect/geometry_model/initial_topography_model/zero_topography.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
-#include <deal.II/base/parsed_function.h>
+#include <aspect/boundary_composition/interface.h>
 
 namespace aspect
 {
@@ -52,7 +52,7 @@ namespace aspect
       // changes on a physical step or a retry.
       require_unconstrained_fields(sim, fault.stress_fields, "Fault stress transport");
       if (fault.strips)
-        fault.strips->begin_attempt();
+        fault.strips->begin_attempt(fault.stress_fields);
       CellStress transported;
       CellStress cohesive_strain;
       const double dt = sim.get_timestep();
@@ -61,8 +61,23 @@ namespace aspect
           TimerOutput::Scope timer(sim.get_computing_timer(), "Transport DG stress");
           if (fault.strips)
             cohesive_strain = fault.strips->project_cohesive_strain(fault.stress_fields[0]);
+          const auto boundary = sim.get_boundary_composition_manager().stage_time_boundary_composition();
+          const StressInflow inflow = [&](const types::boundary_id id,
+                                          const Point<2>          &point,
+                                          const double             time,
+                                          Vector<double>          &values)
+          {
+            for (unsigned int c=0; c<fault.stress_fields.size(); ++c)
+              {
+                const auto value = boundary(id, point, fault.stress_fields[c], time);
+                if (!value)
+                  return false;
+                values[c] = *value;
+              }
+            return true;
+          };
           transported = advect_stress(sim, fault.stress_fields, sim.get_old_solution(),
-                                      fault.exterior_stress(), sim.get_time()-dt, dt,
+                                      inflow, sim.get_time()-dt, dt,
                                       fault.strips ? &cohesive_strain : nullptr);
         }
       if (!fault.strips)
@@ -72,8 +87,7 @@ namespace aspect
     }
 
     template <int dim>
-    CompositionInflow<dim>
-    parse_explicit_composition_parameters(ParameterHandler &prm, const Parameters<dim> &p)
+    void validate_explicit_composition_parameters(const Parameters<dim> &p)
     {
       using Method = typename Parameters<dim>::AdvectionFieldMethod;
       bool has_explicit_scalar = false;
@@ -82,7 +96,7 @@ namespace aspect
           {
             const auto type = p.composition_descriptions[c].type;
             // The fault material validates its three tensor components and
-            // supplies their inflow. The simulator checks ownership after
+            // advances them together. The simulator checks ownership after
             // material parsing, including for externally registered materials.
             if (type == CompositionalFieldDescription::stress)
               continue;
@@ -95,7 +109,7 @@ namespace aspect
                         ExcMessage("SSPRK3 requires a scalar DGQ2 tracer or phase without the release limiter: "+p.names_of_compositional_fields[c]));
           }
       if (!has_explicit_scalar)
-        return {};
+        return;
 
       using Scheme=typename Parameters<dim>::NonlinearSolver;
       AssertThrow(!p.use_operator_splitting && !p.enable_elasticity && !p.include_melt_transport &&
@@ -108,35 +122,6 @@ namespace aspect
                   ExcMessage("SSPRK3 composition transport is qualified for Stokes velocity degree 2."));
       AssertThrow(p.initial_adaptive_refinement==0 && p.adaptive_refinement_interval==0 && p.additional_refinement_times.empty(),
                   ExcMessage("SSPRK3 fields require a fixed mesh."));
-
-      // The release boundary manager updates its plugins at the simulator clock.
-      // Parse an independent evaluator of the selected function for the RK clocks.
-      prm.enter_subsection("Boundary composition model");
-      if (prm.get("Fixed composition boundary indicators").empty())
-        {
-          // A closed box can have no incoming face. An actual inflow without a
-          // prescribed value is diagnosed collectively during the stage.
-          prm.leave_subsection();
-          return {};
-        }
-      AssertThrow(prm.get("List of model names")=="function" && prm.get("List of model operators")=="add",
-                  ExcMessage("SSPRK3 fields require the function boundary composition model with the add operator."));
-      prm.enter_subsection("Function");
-      AssertThrow(prm.get("Coordinate system")=="cartesian",ExcMessage("SSPRK3 inflow requires Cartesian coordinates."));
-      // This evaluator is private to the explicit solver. Each evaluation
-      // receives its stage clock, including when an attempt is repeated.
-      auto function=std::make_shared<Functions::ParsedFunction<dim>>(p.n_compositional_fields);
-      function->parse_parameters(prm);
-      const double seconds_per_time_unit = p.convert_to_years ? year_in_seconds : 1.;
-      prm.leave_subsection();
-      prm.leave_subsection();
-      return [function,seconds_per_time_unit](const Point<dim> &point,unsigned int field,double seconds)
-      {
-        const double time = seconds / seconds_per_time_unit;
-        if (function->get_time()!=time)
-          function->set_time(time);
-        return function->value(point,field);
-      };
     }
 
     template <int dim>
@@ -176,12 +161,10 @@ namespace aspect
           }
       AssertThrow(!Utilities::MPI::max(static_cast<unsigned int>(reacts),comm),
                   ExcMessage("SSPRK3 pure advection cannot omit a reaction increment for "+intro.name_for_compositional_index(field)));
-      const auto &fixed=sim.get_fixed_composition_boundary_indicators();
-      const ScalarInflow<dim> exterior=[&](types::boundary_id id,const Point<dim> &point,const double t)
+      const auto boundary = sim.get_boundary_composition_manager().stage_time_boundary_composition();
+      const ScalarInflow<dim> exterior = [&](const types::boundary_id id, const Point<dim> &point, const double time)
       {
-        if (!fixed.count(id))
-          return std::numeric_limits<double>::quiet_NaN();
-        return p.explicit_composition_inflow(point,field,t);
+        return boundary(id, point, field, time);
       };
 
       const bool bounded_phase = p.composition_descriptions[field].type == CompositionalFieldDescription::phase_field;
@@ -204,8 +187,8 @@ namespace aspect
       solution.block(block)=owned;
     }
 
-    template CompositionInflow<2> parse_explicit_composition_parameters(ParameterHandler &, const Parameters<2> &);
-    template CompositionInflow<3> parse_explicit_composition_parameters(ParameterHandler &, const Parameters<3> &);
+    template void validate_explicit_composition_parameters(const Parameters<2> &);
+    template void validate_explicit_composition_parameters(const Parameters<3> &);
     template void advance_composition(const SimulatorAccess<2> &, unsigned int, LinearAlgebra::BlockVector &);
     template void advance_composition(const SimulatorAccess<3> &, unsigned int, LinearAlgebra::BlockVector &);
   }

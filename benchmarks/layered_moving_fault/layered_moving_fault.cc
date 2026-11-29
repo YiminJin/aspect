@@ -2,6 +2,7 @@
 #include "background.h"
 #include <aspect/postprocess/interface.h>
 #include <aspect/boundary_velocity/interface.h>
+#include <aspect/boundary_composition/interface.h>
 #include <aspect/boundary_traction/interface.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/simulator_signals.h>
@@ -100,11 +101,14 @@ namespace aspect
             prepare();
           });
         }
-        double parent_component(double y,double stage,unsigned int component) const
+        double parent_component(double y, std::optional<double> stage, unsigned int component) const
         {
-          AssertThrow(initialized && pending && stage>=accepted_time-1.e-11 && stage<=candidate_time+1.e-11,
-                      ExcMessage("Layered exterior requires the accepted column at the current RK stage."));
-          ++calls;
+          if (stage)
+            {
+              AssertThrow(initialized && pending && *stage>=accepted_time-1.e-11 && *stage<=candidate_time+1.e-11,
+                          ExcMessage("Layered exterior requires the accepted column at the current RK stage."));
+              ++calls;
+            }
           return component==2 ? reference.value(accepted.xy,y) :
                  (component==0 ? 1. : -1.)*reference.value(accepted.a,y);
         }
@@ -248,29 +252,51 @@ namespace aspect
         }
       private:
         bool homogeneous=false;
-        class Exterior : public Function<dim>
-        {
-          public:
-            explicit Exterior(const LayeredFault &material): Function<dim>(3), material(material) {}
-            double value(const Point<dim> &x, const unsigned int component) const override
-            {
-              return material.get_postprocess_manager().template get_matching_active_plugin<Postprocess::LayeredBackground<dim>>()
-                     .parent_component(x[1],this->get_time(),component);
-            }
-          private:
-            const LayeredFault &material;
-        };
-        Exterior exterior {*this};
-        Function<dim> &exterior_stress() override
-        {
-          // The homogeneous comparison selects the ordinary prescribed
-          // boundary function. Only the layered column supplies its own parent.
-          if (homogeneous && !this->get_postprocess_manager().template has_matching_active_plugin<Postprocess::LayeredBackground<dim>>())
-            return PhaseFieldFault<dim>::exterior_stress();
-          return exterior;
-        }
     };
     ASPECT_REGISTER_MATERIAL_MODEL(LayeredFault,"layered mature fault","Benchmark Maxwell viscosity sampled at the Eulerian constitutive point.")
+  }
+  namespace BoundaryComposition
+  {
+    /** Stress carried into the box by the accepted equilibrium column. The
+     * ordinary function model in the same input supplies incoming phase. */
+    template <int dim>
+    class LayeredStress : public StageTimeInterface<dim>, public SimulatorAccess<dim>
+    {
+      public:
+        void initialize() override
+        {
+          const auto &intro = this->introspection();
+          fields = {{intro.compositional_index_for_name("stress_xx"), intro.compositional_index_for_name("stress_yy"),
+                     intro.compositional_index_for_name("stress_xy")}};
+        }
+
+        double boundary_composition(types::boundary_id, const Point<dim> &point, unsigned int field) const override
+        {
+          return column_value(point, field, std::nullopt);
+        }
+
+        double boundary_composition_at_time(types::boundary_id,
+                                            const Point<dim> &point,
+                                            unsigned int      field,
+                                            double            time) const override
+        {
+          return column_value(point, field, time);
+        }
+
+      private:
+        std::array<unsigned int,3> fields;
+
+        double column_value(const Point<dim> &point, unsigned int field, std::optional<double> time) const
+        {
+          const auto component = std::find(fields.begin(), fields.end(), field);
+          if (component == fields.end())
+            return 0.;
+          const auto &column = this->get_postprocess_manager().template get_matching_active_plugin<Postprocess::LayeredBackground<dim>>();
+          return column.parent_component(point[1], time, std::distance(fields.begin(), component));
+        }
+    };
+    ASPECT_REGISTER_BOUNDARY_COMPOSITION_MODEL(LayeredStress, "layered background",
+                                               "Supply the accepted layered column stress at incoming rock boundaries.")
   }
   namespace BoundaryVelocity
   {

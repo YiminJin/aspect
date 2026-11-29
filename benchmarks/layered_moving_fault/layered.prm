@@ -100,7 +100,8 @@ subsection Solver parameters
 end
 subsection Boundary composition model
   set Fixed composition boundary indicators = left,right,bottom,top
-  set List of model names = function
+  # The function supplies phase. The column adds its accepted stress in Pa.
+  set List of model names = function, layered background
   subsection Function
     set Function expression = 0;0;0;0
   end

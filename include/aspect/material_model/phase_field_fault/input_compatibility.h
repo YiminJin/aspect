@@ -30,8 +30,7 @@ namespace aspect::MaterialModel::FaultInputCompatibility
                      const dealii::Patterns::PatternBase &pattern,
                      const std::string                   &documentation);
 
-  /** Observe an existing declaration made by an upstream owner (the Simple
-   * viscosity or the parsed function for mature exterior stress). */
+  /** Observe an existing declaration made by an upstream owner, such as the Simple viscosity. */
   void observe_entry(dealii::ParameterHandler            &prm,
                      const std::string                   &name,
                      const dealii::Patterns::PatternBase &pattern);

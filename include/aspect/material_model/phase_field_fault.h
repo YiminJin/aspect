@@ -10,7 +10,6 @@
 #include <aspect/reconstructed_fault/stokes_coupling.h>
 #include <aspect/simulator/solver/midpoint_fault.h>
 #include <aspect/material_model/rheology/friction_normal_stress.h>
-#include <deal.II/base/parsed_function.h>
 
 namespace aspect
 {
@@ -182,16 +181,6 @@ namespace aspect
                                   double            pressure,
                                   double            normal_deviatoric_stress) const;
 
-        /**
-         * Supply the exterior parent stress (xx, yy, xy in Pa).
-         * Called at incoming physical faces. The transport solver
-         * sets the function time (s) before evaluating each SSPRK stage.
-         */
-        virtual Function<dim> &exterior_stress()
-        {
-          return *inflow_stress;
-        }
-
         /** Couples the local Maxwell response and the section balance to the Stokes equations. */
         std::unique_ptr<FaultStokesCoupling<dim>> coupling;
 
@@ -289,8 +278,6 @@ namespace aspect
         std::array<unsigned int,3> stress_fields;
         unsigned int phase_field;
 
-        /** Inflow boundary data for runs that materially advect the accepted stress. */
-        std::unique_ptr<Functions::ParsedFunction<dim>> inflow_stress;
         /** Ordered input positions (m), before any fit or material motion, for checkpoint identity. */
         std::vector<Point<dim>> prescribed_vertices;
         /** Initial material support radius (m). Zero denotes the full in-box normal. */

@@ -23,9 +23,16 @@ namespace aspect::GrowingFault
         declare_entry(prm, Use::growing, "Prescribed fault compression", "", Patterns::List(Patterns::Double(0.), 0, 1),
                       "Positive compression in Pa used by the signed fault resistance law. An empty entry "
                       "uses the explicitly supplied Surface pressure from legacy growing fault inputs.");
-        declare_entry(prm, Use::growing, "Initial deviatoric stress", "0, 0, 0", Patterns::List(Patterns::Double(), 3, 3),
-                      "Uniform Cartesian deviatoric stress on a fresh start, in Pa, ordered xx, yy, xy. "
-                      "Plane strain retains zz = -(xx + yy). A restart restores the saved point stresses.");
+        // Retain the old spelling to diagnose an explicit prestress before a run
+        // can silently initialize the three composition fields to zero.
+        prm.declare_entry("Initial deviatoric stress", "0, 0, 0", Patterns::List(Patterns::Double(), 3, 3),
+                          "Retired. Set stress_xx, stress_yy and stress_xy in Pa through Initial composition model.");
+        prm.add_action("Initial deviatoric stress", [section](const std::string &)
+        {
+          AssertThrow(false, ExcMessage(std::string("Material model / ") + section +
+                                        " / Initial deviatoric stress has been retired. Set stress_xx, stress_yy "
+                                        "and stress_xy in Pa through Initial composition model."));
+        }, false);
         declare_entry(prm, Use::growing, "Seed tangent angle", "0", Patterns::Double(),
                       "Angle in degrees counterclockwise from x.");
         declare_entry(prm, Use::growing, "Forward seed tip", "0,0", Patterns::List(Patterns::Double(), 2, 2),
@@ -87,14 +94,6 @@ namespace aspect::GrowingFault
       }
     AssertThrow(normal_stress.uses_adiabat() || (std::isfinite(prescribed_compression) && prescribed_compression > 0.),
                 ExcMessage("Growing fault requires a finite, positive prescribed fault compression in Pa."));
-    const auto stress = Utilities::string_to_double(Utilities::split_string_list(prm.get("Initial deviatoric stress")));
-    initial_deviatoric_stress[0][0] = stress[0];
-    initial_deviatoric_stress[1][1] = stress[1];
-    // A zero in-plane trace retains the positive zero of the original fresh history.
-    initial_deviatoric_stress[2][2] = 0. - (stress[0] + stress[1]);
-    initial_deviatoric_stress[0][1] = stress[2];
-    AssertThrow(std::isfinite(initial_deviatoric_stress[2][2]) && std::isfinite(stress[2]),
-                ExcMessage("Initial deviatoric stress must have finite Cartesian components including zz."));
     seed_angle_degrees = prm.get_double("Seed tangent angle");
     const auto coordinates = Utilities::string_to_double(Utilities::split_string_list(prm.get("Forward seed tip")));
     seed_tip_position = Point<2>(coordinates[0], coordinates[1]);
@@ -138,11 +137,8 @@ namespace aspect::GrowingFault
         geometry = std::make_unique<MaterialSections>(simulator.get_triangulation(), simulator.get_mpi_communicator(), seed_angle_degrees, quadrature_order, requested_strip_width);
         accepted.sections.resize(geometry->edges.size() - 1);
         resistance_law->initialize(accepted.sections.size());
-        PointHistory initial_point;
-        if (checkpoint_bytes.empty())
-          initial_point.stress = initial_deviatoric_stress;
         for (const auto &[cell_id, rule] : geometry->cells)
-          accepted.cells[cell_id].resize(rule.quadrature.size(), initial_point);
+          accepted.cells[cell_id].resize(rule.quadrature.size());
         if (!checkpoint_bytes.empty())
           {
             std::istringstream input(checkpoint_bytes);
@@ -505,37 +501,7 @@ namespace aspect::GrowingFault
         // its quadratic part on children of a formerly cut cell.
         const auto &field = accepted.step == simulator.get_timestep_number() ?
                             simulator.get_solution() : simulator.get_old_solution();
-        const auto &intro = simulator.introspection();
-        const auto &fe = simulator.get_fe();
-        for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
-          if (cell->is_locally_owned() && children.count(cell->id()))
-            {
-              const auto &rule = geometry->cells.at(cell->id()).quadrature;
-              FEValues<dim> values(simulator.get_mapping(),fe,rule,update_values);
-              values.reinit(cell);
-              std::array<std::vector<double>,3> components;
-              for (unsigned int c=0; c<3; ++c)
-                {
-                  components[c].resize(rule.size());
-                  values[intro.extractors.compositional_fields[stress_fields[c]]].get_function_values(field,components[c]);
-                }
-              auto &points = accepted.cells.at(cell->id());
-              for (unsigned int q=0; q<rule.size(); ++q)
-                {
-                  if (accepted.step == 0)
-                    {
-                      // Initial adaptive refinement precedes the first accepted
-                      // publication. The ordinary composition blocks may still
-                      // contain the input placeholders at this clock.
-                      points[q].stress = initial_deviatoric_stress;
-                      continue;
-                    }
-                  points[q].stress[0][0] = components[0][q];
-                  points[q].stress[1][1] = components[1][q];
-                  points[q].stress[0][1] = components[2][q];
-                  points[q].stress[2][2] = -(components[0][q]+components[1][q]);
-                }
-            }
+        sample_stress_fields(field, stress_fields, &children);
         transfer_handle = numbers::invalid_unsigned_int;
         AssertThrow(accepted.cells.size() == geometry->cells.size(), ExcMessage("Growing mesh transfer missed native cell records."));
       }
@@ -689,6 +655,43 @@ namespace aspect::GrowingFault
   }
 
   template <int dim>
+  void StripMaterialHistory<dim>::sample_stress_fields(const LinearAlgebra::BlockVector &solution,
+                                                       const std::array<unsigned int,3> &stress_fields,
+                                                       const std::set<CellId>           *children)
+  {
+    if constexpr (dim == 2)
+      {
+        const auto &system = simulator.get_fe();
+        const auto &intro = simulator.introspection();
+        const auto &element = system.base_element(intro.base_elements.compositional_fields[stress_fields[0]]);
+        std::vector<types::global_dof_index> indices(system.n_dofs_per_cell());
+        std::vector<PlaneTensor> coefficients(element.n_dofs_per_cell());
+        bool finite = true;
+        for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
+          if (cell->is_locally_owned() && (children == nullptr || children->count(cell->id())))
+            {
+              cell->get_dof_indices(indices);
+              for (unsigned int c=0; c<stress_fields.size(); ++c)
+                {
+                  const auto component = intro.component_indices.compositional_fields[stress_fields[c]];
+                  for (unsigned int j=0; j<coefficients.size(); ++j)
+                    coefficients[j].access_raw_entry(c) = solution[indices[system.component_to_system_index(component,j)]];
+                }
+              const auto &rule = geometry->cells.at(cell->id()).quadrature;
+              auto &points = accepted.cells.at(cell->id());
+              for (unsigned int q=0; q<rule.size(); ++q)
+                {
+                  points[q].stress = sample_tensor(element,coefficients,rule.point(q));
+                  for (unsigned int c=0; c<Stress::n_independent_components; ++c)
+                    finite = finite && std::isfinite(points[q].stress.access_raw_entry(c));
+                }
+            }
+        AssertThrow(Utilities::MPI::min(static_cast<int>(finite),simulator.get_mpi_communicator()),
+                    ExcMessage("The DG stress fields must give finite native stress, including zz = -(xx + yy)."));
+      }
+  }
+
+  template <int dim>
   Transport::CellStress StripMaterialHistory<dim>::project_cohesive_strain(const unsigned int stress_field) const
   {
     Transport::CellStress result;
@@ -753,6 +756,11 @@ namespace aspect::GrowingFault
   {
     if constexpr (dim == 2)
       {
+        // No constitutive update occurred on the initialization step. The
+        // initialized DG coefficients already determine the native stresses,
+        // including on cut cells whose native rule underintegrates Q2.
+        if (simulator.get_timestep_number() == 0)
+          return;
         const auto &intro = simulator.introspection();
         const auto &system = simulator.get_fe();
         const auto &dg = system.base_element(intro.base_elements.compositional_fields[stress_fields[0]]);
@@ -800,12 +808,16 @@ namespace aspect::GrowingFault
   }
 
   template <int dim>
-  void StripMaterialHistory<dim>::begin_attempt()
+  void StripMaterialHistory<dim>::begin_attempt(const std::array<unsigned int,3> &stress_fields)
   {
     trial.reset();
     parcel_parent.clear();
     if (!geometry)
       initialize_native_history();
+    // ASPECT evaluates the initial composition model again after each initial
+    // refinement. Take its final DG field even on cells that did not refine.
+    if (simulator.get_timestep_number() == 0)
+      sample_stress_fields(simulator.get_old_solution(), stress_fields);
   }
 
   template <int dim>

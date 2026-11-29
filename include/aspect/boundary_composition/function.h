@@ -39,7 +39,7 @@ namespace aspect
      * @ingroup BoundaryCompositions
      */
     template <int dim>
-    class Function : public Interface<dim>, public SimulatorAccess<dim>
+    class Function : public StageTimeInterface<dim>, public SimulatorAccess<dim>
     {
       public:
         /**
@@ -50,6 +50,12 @@ namespace aspect
         double boundary_composition (const types::boundary_id boundary_indicator,
                                      const Point<dim> &position,
                                      const unsigned int compositional_field) const override;
+
+        /** @copydoc StageTimeInterface::boundary_composition_at_time() */
+        double boundary_composition_at_time(types::boundary_id  boundary,
+                                            const Point<dim>   &position,
+                                            unsigned int        field,
+                                            double              time) const override;
         /**
          * A function that is called at the beginning of each time step to
          * indicate what the model time is for which the boundary values will
@@ -74,6 +80,9 @@ namespace aspect
          * A function object representing the compositional fields.
          */
         std::unique_ptr<Functions::ParsedFunction<dim>> function;
+
+        /** Independent function clock used only by explicit stage evaluations. */
+        std::unique_ptr<Functions::ParsedFunction<dim>> stage_function;
 
         /**
          * The coordinate representation to evaluate the function. Possible

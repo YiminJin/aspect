@@ -5,6 +5,7 @@
 
 #include <aspect/simulator/solver/dg_transport.h>
 #include <aspect/phase_field/bernstein_bounds.h>
+#include <aspect/geometry_model/interface.h>
 #include <aspect/fe_dgq_bernstein.h>
 #include <numeric>
 #include <deal.II/fe/fe_values.h>
@@ -43,7 +44,8 @@ namespace aspect
       template <int dim>
       struct Exterior
       {
-        std::function<void(types::boundary_id,const Point<dim>&,double,Vector<double>&)> evaluate;
+        std::function<bool(types::boundary_id,const Point<dim>&,double,Vector<double>&)> evaluate;
+        std::string first_field_name;
         const char *diagnostic;
       };
 
@@ -295,7 +297,11 @@ namespace aspect
         Vector<double> value(N);
         // First N flags cover exterior data, the next N cover owned stage
         // coefficients. A bounded scalar also reports inadmissible cell means.
-        constexpr unsigned int n_flags = 2*N+(N==1);
+        constexpr unsigned int missing_inflow = 2*N+(N==1);
+        constexpr unsigned int query_failure = missing_inflow+1;
+        constexpr unsigned int n_flags = query_failure+1;
+        std::string query_error;
+        unsigned int missing_boundary = numbers::invalid_unsigned_int;
         unsigned int invalid[n_flags] = {};
 #ifdef ASPECT_USE_FP_EXCEPTIONS
         // Collectively diagnose domain errors in the exterior function and
@@ -326,7 +332,25 @@ namespace aspect
               }
             for (const auto &load : row.inflow)
               {
-                exterior.evaluate(load.boundary,load.position,time,value);
+                // A plugin can fail on just one owner. Finish the stage's
+                // collective diagnostic before unwinding on any rank.
+                if (invalid[query_failure])
+                  continue;
+                try
+                  {
+                    if (!exterior.evaluate(load.boundary, load.position, time, value))
+                      {
+                        invalid[missing_inflow] = 1;
+                        missing_boundary = std::min(missing_boundary, static_cast<unsigned int>(load.boundary));
+                        continue;
+                      }
+                  }
+                catch (const std::exception &error)
+                  {
+                    invalid[query_failure] = 1;
+                    query_error = error.what();
+                    continue;
+                  }
                 for (unsigned int c=0; c<N; ++c)
                   if (std::isfinite(value[c]) && (row.mean_weights.size()==0 || (value[c]>=0. && value[c]<=1.)))
                     for (unsigned int i=0; i<n; ++i)
@@ -354,7 +378,24 @@ namespace aspect
         unsigned int counts[n_flags];
         const auto comm = sim.get_mpi_communicator();
         Utilities::MPI::sum(invalid,comm,counts);
-        for (unsigned int i=0; i<n_flags; ++i)
+        if (counts[query_failure])
+          {
+            const unsigned int source = Utilities::MPI::min(invalid[query_failure] ? Utilities::MPI::this_mpi_process(comm) :
+                                                            numbers::invalid_unsigned_int, comm);
+            const auto diagnostic = Utilities::MPI::broadcast(comm, query_error, source);
+            AssertThrow(false, ExcMessage("Boundary composition evaluation failed at SSPRK stage " +
+                                          std::to_string(stage_number) + " on rank " + std::to_string(source) + ": " + diagnostic));
+          }
+        if (counts[missing_inflow])
+          {
+            const auto id = Utilities::MPI::min(missing_boundary, comm);
+            const auto name = sim.get_geometry_model().translate_id_to_symbol_name(id);
+            AssertThrow(false,
+                        ExcMessage("Missing prescribed boundary composition for " + exterior.first_field_name +
+                                   " on incoming boundary " + std::to_string(id) + " (" + name +
+                                   "). Select the inlet and its model under Boundary composition model."));
+          }
+        for (unsigned int i=0; i<missing_inflow; ++i)
           if (counts[i])
             {
               std::ostringstream message;
@@ -418,7 +459,7 @@ namespace aspect
     CellStress advect_stress(const SimulatorAccess<2>         &sim,
                              const std::array<unsigned int,3> &fields,
                              const LinearAlgebra::BlockVector &accepted,
-                             Function<2>                      &exterior,
+                             const StressInflow               &exterior,
                              const double                      start_time,
                              const double                      duration,
                              CellStress                      *companion)
@@ -428,13 +469,8 @@ namespace aspect
       Timer timer;
       const auto &dg = sim.get_fe().base_element(sim.introspection().base_elements.compositional_fields[fields[0]]);
       const auto op = assemble_spatial_operator(sim,dg,accepted,false);
-      const auto exterior_at_stage = [&](types::boundary_id, const Point<2> &point, double time, Vector<double> &values)
-      {
-        if (time!=exterior.get_time())
-          exterior.set_time(time);
-        exterior.vector_value(point,values);
-      };
-      const Exterior<2> boundary {exterior_at_stage, "Nonfinite exterior parent stress "};
+      const Exterior<2> boundary {exterior, sim.introspection().name_for_compositional_index(fields[0]),
+                                  "Nonfinite exterior parent stress "};
       const auto steps = number_of_substeps(duration,op.maximum_inverse_substep,false);
       auto result = read_owned_coefficients<SymmetricTensor<2,2>>(sim,fields,accepted,dg.n_dofs_per_cell());
       if (companion == nullptr)
@@ -461,13 +497,15 @@ namespace aspect
             [&](types::boundary_id id, const Point<2> &point, double time, Vector<double> &values)
             {
               Vector<double> prescribed(3);
-              exterior_at_stage(id,point,time,prescribed);
+              if (!exterior(id, point, time, prescribed))
+                return false;
               for (unsigned int c=0; c<3; ++c)
                 {
                   values[c] = prescribed[c];
                   values[3+c] = 0.;
                 }
-            }, boundary.diagnostic
+              return true;
+            }, boundary.first_field_name, boundary.diagnostic
           };
           packed = advance(sim,op,std::move(packed),parcel_boundary,
                            std::array<std::string,6>{{"xx","yy","xy","strain xx","strain yy","strain xy"}},
@@ -502,9 +540,13 @@ namespace aspect
       const auto op = assemble_spatial_operator(sim,dg,accepted,bounded);
       const auto exterior_at_stage = [&](types::boundary_id id, const Point<dim> &point, double time, Vector<double> &values)
       {
-        values[0]=inflow(id,point,time);
+        const auto value = inflow(id, point, time);
+        if (!value)
+          return false;
+        values[0] = *value;
+        return true;
       };
-      const Exterior<dim> boundary {exterior_at_stage, "Invalid exterior composition "};
+      const Exterior<dim> boundary {exterior_at_stage, sim.introspection().name_for_compositional_index(field), "Invalid exterior composition "};
       return advance(sim, op,
       read_owned_coefficients<double>(sim, std::array<unsigned int,1> {{field}}, accepted, dg.n_dofs_per_cell()),
       boundary, std::array<std::string,1> {{sim.introspection().name_for_compositional_index(field)}},

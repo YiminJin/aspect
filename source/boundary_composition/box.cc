@@ -44,6 +44,17 @@ namespace aspect
     }
 
     template <int dim>
+    double
+    Box<dim>::boundary_composition_at_time(const types::boundary_id boundary,
+                                           const Point<dim>        &position,
+                                           const unsigned int       field,
+                                           const double) const
+    {
+      return boundary_composition(boundary, position, field);
+    }
+
+
+    template <int dim>
     void
     Box<dim>::declare_parameters (ParameterHandler &prm)
     {

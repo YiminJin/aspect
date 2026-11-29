@@ -43,6 +43,22 @@ namespace aspect
 
 
     template <int dim>
+    double
+    Function<dim>::boundary_composition_at_time(const types::boundary_id,
+                                                const Point<dim>        &position,
+                                                const unsigned int       field,
+                                                const double             time) const
+    {
+      const double function_time = this->convert_output_to_years() ? time/year_in_seconds : time;
+      if (stage_function->get_time() != function_time)
+        stage_function->set_time(function_time);
+      const auto point = this->get_geometry_model().cartesian_to_other_coordinates(position, coordinate_system);
+      return stage_function->value(Utilities::convert_array_to_point<dim>(point.get_coordinates()), field);
+    }
+
+
+
+    template <int dim>
     void
     Function<dim>::update()
     {
@@ -100,6 +116,14 @@ namespace aspect
               function
                 = std::make_unique<Functions::ParsedFunction<dim>>(this->n_compositional_fields());
               function->parse_parameters (prm);
+
+              const auto &methods = this->get_parameters().compositional_field_methods;
+              if (std::find(methods.begin(), methods.end(),
+                            Parameters<dim>::AdvectionFieldMethod::explicit_dg_ssprk3) != methods.end())
+                {
+                  stage_function = std::make_unique<Functions::ParsedFunction<dim>>(this->n_compositional_fields());
+                  stage_function->parse_parameters(prm);
+                }
             }
           catch (...)
             {

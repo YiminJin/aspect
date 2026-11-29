@@ -37,7 +37,7 @@ namespace aspect
      * @ingroup BoundaryCompositions
      */
     template <int dim>
-    class Box : public Interface<dim>, public SimulatorAccess<dim>
+    class Box : public StageTimeInterface<dim>, public SimulatorAccess<dim>
     {
       public:
         /**
@@ -49,6 +49,12 @@ namespace aspect
         double boundary_composition (const types::boundary_id boundary_indicator,
                                      const Point<dim> &position,
                                      const unsigned int compositional_field) const override;
+
+        /** @copydoc StageTimeInterface::boundary_composition_at_time() */
+        double boundary_composition_at_time(types::boundary_id  boundary,
+                                            const Point<dim>   &position,
+                                            unsigned int        field,
+                                            double              time) const override;
 
         /**
          * This function performs some basic sanity checks on the parameter

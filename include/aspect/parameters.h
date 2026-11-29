@@ -26,7 +26,6 @@
 
 #include <aspect/global.h>
 #include <aspect/phase_field/surface_energy_model.h>
-#include <aspect/simulator/solver/explicit_composition.h>
 #include <aspect/material_model/interface.h>
 
 
@@ -850,8 +849,6 @@ namespace aspect
      * field. Consequently the vector has n_compositional_fields entries.
      */
     std::vector<typename AdvectionFieldMethod::Kind> compositional_field_methods;
-    /** Prescribed inflow used by explicit compositions at the SSPRK3 stage time. */
-    Transport::CompositionInflow<dim> explicit_composition_inflow;
 
     /** Independent evaluator of the prescribed velocity function for the growing
      * fault solver. The time argument is in seconds and the result is in m/s. */

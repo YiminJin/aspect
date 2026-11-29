@@ -2,6 +2,7 @@
 #ifndef _aspect_simulator_solver_dg_transport_h
 #define _aspect_simulator_solver_dg_transport_h
 #include <aspect/simulator_access.h>
+#include <optional>
 
 namespace aspect
 {
@@ -10,6 +11,10 @@ namespace aspect
     /** Physical xx, yy and xy stress in Pa at the scalar DG support points
      * of each locally owned cell, in base-element order. */
     using CellStress = std::map<CellId,std::vector<SymmetricTensor<2,2>>>;
+
+    /** Fill three Cartesian stress components (xx, yy, xy in Pa) at a stage
+     * time in seconds. Return false if the incoming boundary is unprescribed. */
+    using StressInflow = std::function<bool(types::boundary_id,const Point<2> &,double,Vector<double> &)>;
 
     /** Collectively advect the three DGQ2 stress compositions with the velocity in
      * accepted, on a fixed Cartesian box, integrating hanging interfaces over
@@ -23,7 +28,7 @@ namespace aspect
     CellStress advect_stress(const SimulatorAccess<2> &sim,
                              const std::array<unsigned int,3> &fields,
                              const LinearAlgebra::BlockVector &accepted,
-                             Function<2> &exterior,
+                             const StressInflow &exterior,
                              double start_time,
                              double duration,
                              CellStress *companion = nullptr);
@@ -32,9 +37,10 @@ namespace aspect
      * route uses native quadratic Bernstein coefficients and mapped means. */
     using CellScalar = std::map<CellId,std::vector<double>>;
 
-    /** Physical boundary value at an incoming face point and stage time (s). */
+    /** Physical boundary value at an incoming face point and stage time (s),
+     * or an empty value if that boundary is unprescribed. */
     template <int dim>
-    using ScalarInflow = std::function<double(types::boundary_id,const Point<dim>&,double)>;
+    using ScalarInflow = std::function<std::optional<double>(types::boundary_id,const Point<dim>&,double)>;
 
     /** Collectively advance one composition from the old solution using its
      * velocity throughout the attempted timestep. The bounded path limits the

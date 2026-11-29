@@ -32,6 +32,7 @@
 
 #include <boost/core/demangle.hpp>
 #include <typeinfo>
+#include <optional>
 
 
 namespace aspect
@@ -75,6 +76,25 @@ namespace aspect
     };
 
     /**
+     * A composition model that can evaluate an incoming DG trace at a specified
+     * Runge--Kutta stage time (seconds). The ordinary boundary model retains its
+     * simulator clock for other fields. A time-independent model can delegate
+     * this query to its ordinary boundary_composition().
+     */
+    template <int dim>
+    class StageTimeInterface : public Interface<dim>
+    {
+      public:
+        /** Return the field value at this incoming face point using the given
+         * physical time in seconds. This is a local query during assembly:
+         * it may be repeated and must not advance history or enter a collective. */
+        virtual double boundary_composition_at_time(types::boundary_id  boundary,
+                                                    const Point<dim>   &position,
+                                                    unsigned int        field,
+                                                    double              time) const = 0;
+    };
+
+    /**
      * A class that manages all boundary composition objects.
      *
      * @ingroup BoundaryCompositions
@@ -108,6 +128,16 @@ namespace aspect
         boundary_composition (const types::boundary_id boundary_indicator,
                               const Point<dim> &position,
                               const unsigned int compositional_field) const;
+
+        /**
+         * Build an evaluator of the configured boundary models and their operators
+         * for an explicit transport attempt. The returned function borrows this
+         * manager, takes a stage time in seconds, and returns an empty value for
+         * an unprescribed boundary. An unsupported plugin is diagnosed only
+         * when incoming rock actually requires its exterior value.
+         */
+        std::function<std::optional<double>(types::boundary_id, const Point<dim> &, unsigned int, double)>
+        stage_time_boundary_composition() const;
 
         /**
          * A function that is used to register boundary composition objects in such
