@@ -25,6 +25,31 @@ TEST_CASE("Mature fault resistance and aging")
   REQUIRE(law.advance_age(1.e-20,age,.0125) == Approx(age+.0125));
 }
 
+TEST_CASE("Mature and signed strip RSF use the same traction at the same age")
+{
+  using aspect::MaterialModel::Rheology::RateAndStateFriction;
+  const RateAndStateFriction law = {.6,.015,.02,.001,.01,1000.};
+  const double age = 10., pressure = 200., h = .01, speed = .025;
+  // Zero strip mobility makes Vfree equal to V. Re-evaluate the mature
+  // law at the same stage age and differentiate with respect to trial speed
+  // while the accepted age is fixed. Varying speed changes the stage age.
+  const auto at_stage = [&](const double trial)
+  {
+    return law.resistance(trial, law.advance_age(trial, age, h), pressure);
+  };
+  const auto mature = at_stage(speed);
+  const double delta = 1.e-6;
+  const double slope = (at_stage(speed + delta).traction - at_stage(speed - delta).traction) / (2.*delta);
+  REQUIRE(std::abs(slope - mature.speed_derivative) > 1.);
+  for (const double sign : {-1., 1.})
+    {
+      const auto strip = law.solve_strip(sign * speed, 0., age, h, pressure);
+      REQUIRE(strip.rate == sign * speed);
+      REQUIRE(strip.resistance == sign * mature.traction);
+      REQUIRE(strip.slope == Approx(slope).epsilon(1.e-8));
+    }
+}
+
 TEST_CASE("Fault RSF timestep inverts the constant-speed aging law")
 {
   using namespace aspect::MaterialModel::Rheology;

@@ -15,9 +15,11 @@ namespace aspect
   {
     namespace Rheology
     {
-      /** Regularized positive-speed rate-and-state law. Mechanics uses the
-       * incoming age. The exact constant-speed aging solution is applied at
-       * publication. All arguments use SI units. */
+      /** Regularized rate-and-state friction and the exact constant-speed
+       * aging solution. The mature closure evaluates positive speed at the
+       * incoming age. The signed strip closure evaluates the same traction
+       * magnitude at the trial half-step age. Neither evaluation changes
+       * the accepted history. All arguments use SI units. */
       struct RateAndStateFriction
       {
         double reference_coefficient, direct_effect, evolution_effect;

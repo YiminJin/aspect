@@ -14,22 +14,48 @@ namespace aspect
   {
     namespace Rheology
     {
+      namespace
+      {
+        // For positive speed, z = V exp[(f0 + b log(theta V0 / Dc))/a] / (2 V0).
+        // Keep the friction-only slope with respect to log(V): even when df/dV
+        // overflows at a creeping strip, the root and this slope can be finite.
+        template <typename Number>
+        struct FixedAgeResponse
+        {
+          Number traction;                // Pa, including radiation damping
+          Number friction_log_slope;      // Pa, excluding radiation damping
+          Number compression_derivative;  // Pa/Pa
+        };
+
+        template <typename Number>
+        FixedAgeResponse<Number>
+        evaluate_fixed_age(const RateAndStateFriction &law,
+                           const Number                speed,
+                           const Number                log_scaled_speed,
+                           const double                age,
+                           const double                compression)
+        {
+          const Number log_z = log_scaled_speed +
+                               (law.reference_coefficient + law.evolution_effect * std::log(age * law.reference_speed / law.slip_distance))
+                               / static_cast<Number>(law.direct_effect);
+          const Number small = std::exp(-std::abs(log_z));
+          const Number norm = std::hypot(Number(1), small);
+          const Number asinh_z = log_z > 0 ? log_z + std::log1p(norm) : std::asinh(small);
+          const Number ratio = (log_z > 0 ? Number(1) : small) / norm;
+          return {compression * law.direct_effect * asinh_z + law.damping * speed,
+                  compression * law.direct_effect * ratio,
+                  law.direct_effect * asinh_z};
+        }
+      }
+
       FaultTraction
       RateAndStateFriction::resistance(const double speed,
                                        const double age,
                                        const double compression) const
       {
-        // Use log(z) to avoid overflow for large reference friction / direct effect.
         AssertThrow(speed > 0. && age > 0. && compression > 0., ExcMessage("Regularized mature friction requires positive speed, age and compression."));
-        const double log_z = std::log(speed) - std::log(2.*reference_speed)
-                             + (reference_coefficient + evolution_effect * std::log(age * reference_speed / slip_distance)) / direct_effect;
-        const double small = std::exp(-std::abs(log_z));
-        const double asinh_z = log_z > 0 ? log_z + std::log1p(std::hypot(1., small)) : std::asinh(small);
-        const double ratio = (log_z > 0 ? 1. : small) / std::hypot(1., small);
-        return {compression *direct_effect *asinh_z + damping * speed,
-                compression *direct_effect *ratio / speed + damping,
-                direct_effect *asinh_z
-               };
+        const auto result = evaluate_fixed_age(*this, speed, std::log(speed) - std::log(2.*reference_speed), age, compression);
+        return {result.traction, result.friction_log_slope / speed + damping, result.compression_derivative};
       }
 
       double
@@ -75,12 +101,11 @@ namespace aspect
             if (static_cast<long double>(speed)*std::numeric_limits<double>::max() <= pressure * a * 2.)
               {
                 const long double v = speed;
-                const long double zlog = std::log(v / (2.L * reference_speed))
-                                         + (reference_coefficient + b * std::log(theta * reference_speed / Dc)) / static_cast<long double>(a);
-                const long double small = std::exp(-std::abs(zlog));
-                const long double friction = zlog > 0 ? zlog + std::log1p(std::hypot(1.L, small)) : std::asinh(small);
-                traction = pressure * a * friction + damping * v;
-                const long double log_slope = pressure * a * (zlog > 0 ? 1.L : small) / std::hypot(1.L, small)
+                const auto r = evaluate_fixed_age(*this, v, std::log(v / (2.L * reference_speed)), theta, pressure);
+                traction = r.traction;
+                // At fixed accepted age the stage age still varies with |V|.
+                // Its chain-rule contribution is f_logV * b/(a theta) * dtheta/d|V|.
+                const long double log_slope = r.friction_log_slope
                                               * (1.L + v * b * age_derivative / (a * theta)) + v * damping;
                 const long double denominator = v + mobility * log_slope;
                 condensed = log_slope / denominator;
