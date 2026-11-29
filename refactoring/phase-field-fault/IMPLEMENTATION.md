@@ -2,6 +2,8 @@
 
 Start with the **field method** and the **material model** in the parameter file. A passive phase field can be measured or transported on its own. One fault material supports two formulations. On an existing curve it solves for slip speed at the material vertices. For a growing seed it solves phase, mechanics and signed strip resistance in one midpoint problem. Each formulation retains its historical friction defaults and can use prescribed adiabatic pressure. The [parameter reference](../../doc/sphinx/parameters/Material_20model.md) gives the material defaults. The [working record](STATUS.md#increment-6b) gives the installed commands, measurements and reference comparisons.
 
+The [source-order mechanics map](results/formed-mechanics/README.md) identifies the common tensor advance, oriented slip, Maxwell loading, traction and RSF slope. For a straight mature band the normalized section row balances friction against the resolved traction. A growing strip retains recoverable cohesive strain even at fixed phase. Its [constitutive equation and energy](results/formed-mechanics/CONSTITUTIVE.md) give a finite excess traction during sliding. The mature and growing entries therefore represent different formed material when the cohesive compliance is finite.
+
 ## Run the two poster examples
 
 Start with an ASPECT Release installation containing the examples and plugin SDK. Set

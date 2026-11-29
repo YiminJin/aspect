@@ -12,6 +12,8 @@ def main():
         parser.add_argument(name, type=lambda s: Path(s).resolve())
     parser.add_argument('--vertical-gaussian', action='store_true',
                         help='Replay the manufactured vertical-width regression field')
+    parser.add_argument('--transport-baseline', type=Path,
+                        help='Observed output from the same input with mandatory stress transport')
     args = parser.parse_args()
     case = args.prefix/'benchmarks/fixed_fault/curved_mature'
     aspect = args.prefix/'bin/aspect-release'
@@ -65,7 +67,20 @@ def main():
                 for label in labels:
                     if label.read_bytes() != (bare/label.name).read_bytes():
                         raise ValueError(f'Public and observed labels differ at {label.name}')
-                if not args.vertical_gaussian:
+                if args.transport_baseline:
+                    sys.path.insert(0, str(case))
+                    from check_public_reference import compare, csv_rows, public_rows, read_clocks
+                    import numpy as np
+                    previous = args.transport_baseline
+                    current = directory/'output'
+                    np.testing.assert_allclose(read_clocks(current), read_clocks(previous),
+                                               rtol=0., atol=1e-15)
+                    for step, label in enumerate(labels):
+                        compare(public_rows(previous/label.name), public_rows(label), label.name)
+                        for suffix, keys in [('surface-0', ('i',)), ('rank0', ('cell', 'q'))]:
+                            table = f'material-{step}-{suffix}.csv'
+                            compare(csv_rows(previous/table, keys), csv_rows(current/table, keys), table)
+                elif not args.vertical_gaussian:
                     subprocess.run([sys.executable, '-B', case/'check_public_reference.py',
                                     directory/'output', '--public-output', bare], check=True)
             print(f'{name}: accepted 0, 12.5 and 25 ms', flush=True)

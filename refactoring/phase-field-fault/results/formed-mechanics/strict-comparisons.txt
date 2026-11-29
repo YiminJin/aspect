@@ -1,0 +1,31 @@
+Final adaptive granite: build-fault-parcel/qualified-package/example2_granite/output-granite-startup vs output-granite-startup
+
+Final adaptive granite: build-formed-mechanics/final/transport-baseline-granite-direct/output vs build-formed-mechanics/final/granite-direct/output
+
+Final adaptive granite: build-formed-mechanics/final/granite-direct/output vs output-granite-startup
+0001 fields: value at ('0_1:0', 4, 1): reference 0.0010310040133650511, target 0.0010309565547915527, difference -4.7459e-08, tolerance 1.041e-10
+0001 fields: value at ('0_1:0', 5, 1): reference -0.0020620080268571464, target -0.0020619131097754447, difference 9.4917e-08, tolerance 2.072e-10
+
+Final adaptive granite: build-fault-parcel/qualified-package/example2_granite/output-resume vs output-resume --from-step 2
+
+Final loaded remesh: build-fault-parcel/final-remesh/clean/output vs build-formed-mechanics/final/remesh/clean/output
+
+Final loaded remesh: build-fault-parcel/remesh-krylov/output vs build-formed-mechanics/final/remesh-krylov/output
+
+Final loaded remesh: build-formed-mechanics/final/remesh/clean/output vs build-formed-mechanics/final/remesh-common/output --from-step 2
+
+Final loaded remesh: build-formed-mechanics/final/remesh/clean/output vs build-formed-mechanics/final/remesh-krylov/output
+0001 sections: beta at (14,): reference -0.49047549772989707, target -0.49047534117701597, difference 1.5655e-07, tolerance 1.4905e-07
+0001 fields: value at ('27_0:', 4, 8): reference 0.45587771192075799, target 0.4558780348631073, difference 3.2294e-07, tolerance 4.5589e-08
+0001 fields: value at ('25_0:', 5, 5): reference -0.38645780449081402, target -0.38645776240650886, difference 4.2084e-08, tolerance 3.8647e-08
+0002 points: tauxx at ('25_0:', 182): reference -0.5307527413096188, target -0.53075161967849049, difference 1.1216e-06, tolerance 1.0531e-06
+0002 points: tauyy at ('25_0:', 182): reference 0.54906949986802156, target 0.5490684244232048, difference -1.0754e-06, tolerance 1.0549e-06
+0002 sections: beta at (14,): reference -0.49047549772989707, target -0.49047534117701597, difference 1.5655e-07, tolerance 1.4905e-07
+0002 fields: value at ('0_1:0', 4, 6): reference -0.070215439666346136, target -0.070215432026763835, difference 7.6396e-09, tolerance 7.0225e-09
+0002 fields: value at ('13_1:1', 5, 1): reference 0.33132065344708561, target 0.33132069434886935, difference 4.0902e-08, tolerance 3.3133e-08
+0003 points: tauxx at ('19_0:', 202): reference -1.9537383550822789, target -1.9537371373945713, difference 1.2177e-06, tolerance 1.1954e-06
+0003 points: tauyy at ('19_0:', 206): reference 0.63701479926936444, target 0.63701371759024683, difference -1.0817e-06, tolerance 1.0637e-06
+0003 points: tauzz at ('26_0:', 114): reference -2.7284409715104658, target -2.72843969574825, difference 1.2758e-06, tolerance 1.2728e-06
+0003 sections: beta at (14,): reference -0.49047549772989707, target -0.49047534117701597, difference 1.5655e-07, tolerance 1.4905e-07
+0003 fields: value at ('11_0:', 4, 8): reference -0.0099691731526991845, target -0.0099691763045139936, difference -3.1518e-09, tolerance 9.9792e-10
+0003 fields: value at ('16_1:1', 5, 5): reference 0.2538346904576767, target 0.25383476595022714, difference 7.5493e-08, tolerance 2.5384e-08
