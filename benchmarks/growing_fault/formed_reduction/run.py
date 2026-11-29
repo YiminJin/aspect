@@ -18,8 +18,9 @@ CASES = {
 }
 
 
-def run_pair(aspect, plugin, destination, case, nx, ny, dt, end, growing_solver="auto"):
-    phase, wall, shear = CASES[case]
+def run_pair(aspect, plugin, destination, case, nx, ny, dt, end, growing_solver="auto",
+             *, specimen=None, normal_stress=4, common_settings="", route_settings=None):
+    phase, wall, shear = CASES[case] if specimen is None else specimen
     # Match the simulator's repeated addition. For example, eight steps of
     # 0.00625 s end one ulp below the literal 0.05; a ninth, 7e-18 s attempt
     # would measure a different interval.
@@ -40,7 +41,8 @@ def run_pair(aspect, plugin, destination, case, nx, ny, dt, end, growing_solver=
             shutil.copyfile(destination / "mature" / "initial-velocity.txt",
                             output / "initial-velocity.txt")
         prm = destination / (route + ".prm")
-        initial_stress = (f"set Initial deviatoric stress = 4,4,{shear}"
+        stress = f"{normal_stress},{normal_stress},{shear}"
+        initial_stress = (f"set Initial deviatoric stress = {stress}"
                           if route == "growing" else "")
         prm.write_text((HERE / "common.prm").read_text()
                        + (HERE / (route + ".prm")).read_text() + f"""
@@ -65,21 +67,21 @@ subsection Boundary velocity model
 end
 subsection Initial composition model
  subsection Function
-  set Function expression = 4;4;{shear};{phase}
+  set Function expression = {stress.replace(',', ';')};{phase}
  end
 end
 subsection Material model
  subsection Phase field fault
   {initial_stress}
   subsection Exterior parent stress
-   set Function expression = 4;4;{shear}
+   set Function expression = {stress.replace(',', ';')}
   end
  end
 end
 subsection Postprocess
  set List of postprocessors = {observer}, formed reduction
 end
-""")
+""" + common_settings + (route_settings or {}).get(route, ""))
         with (destination / (route + ".log")).open("w") as log:
             subprocess.run([aspect, prm], stdout=log, stderr=subprocess.STDOUT,
                            env=env, check=True)

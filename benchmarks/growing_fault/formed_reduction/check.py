@@ -33,8 +33,8 @@ def rsf(rate, age):
     return PRESSURE * .15 * np.arcsinh(rate/.2 * np.exp((.3+.02*np.log(age*.1/DC))/.15)) + 5.*rate
 
 
-def next_age(rate, age, dt):
-    x = np.abs(rate) * dt / DC
+def next_age(rate, age, dt, slip_distance=DC):
+    x = np.abs(rate) * dt / slip_distance
     integral = np.ones_like(x)
     np.divide(-np.expm1(-x), x, out=integral, where=x != 0.)
     return age*np.exp(-x) + dt*integral

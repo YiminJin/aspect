@@ -15,7 +15,8 @@ namespace aspect::Postprocess
     // Before elimination of the prescribed walls, pair G times the physical
     // midpoint momentum row with the affine virtual displacement (y,0) m.
     double growing_work(const SimulatorAccess<2>                    &sim,
-                        const GrowingFault::StripMaterialHistory<2> &material)
+                        const GrowingFault::StripMaterialHistory<2> &material,
+                        const bool                                   record_band)
     {
       const auto &solution = sim.get_solution();
       GrowingFault::MidpointSystem system(sim,material,solution);
@@ -51,7 +52,32 @@ namespace aspect::Postprocess
         else
           stage[i] = .5*(solution.block(system.phase_block)[i-system.phase_begin] + system.lower[i]);
       stage.update_ghost_values();
-      const auto evaluation = system.assemble_stage(stage,false,false);
+      const auto evaluation = system.assemble_stage(stage,false,record_band);
+      // The accepted DG stress preserves cell moments. Recover the actual
+      // midpoint shear before that projection for the traction-versus-slip
+      // test across the horizontal band.
+      if (record_band)
+        {
+          std::ofstream band(sim.get_output_directory()+"band-"+Utilities::int_to_string(sim.get_timestep_number(),4)+".csv");
+          band << "cell,q,section,area,phase,traction_Pa,resistance_Pa,cohesive_shear,rate_per_s\n"
+               << std::setprecision(17);
+          for (const auto &[id,cell] : system.cells)
+            for (unsigned int q=0; q<cell.points.size(); ++q)
+              {
+                const auto &point = cell.points[q];
+                const auto &incoming = material.transported_parent(id)[q];
+                const auto &endpoint = evaluation.candidate.cells.at(id)[q];
+                const auto &accepted = material.history().cells.at(id)[q];
+                double phase = 0.;
+                for (unsigned int i=0; i<cell.indices.size(); ++i)
+                  phase += point.shapes[i].phase * stage[cell.indices[i]];
+                band << id << ',' << q << ',' << point.strip << ',' << point.area << ',' << phase << ','
+                     << .5*(incoming.stress[0][1]+endpoint.stress[0][1]) << ','
+                     << evaluation.roots[point.strip].resistance << ','
+                     << incoming.cohesive_strain[0][1]+endpoint.cohesive_strain[0][1] << ','
+                     << (endpoint.signed_shear-accepted.signed_shear)/(2.*system.h) << '\n';
+              }
+        }
       const auto &fe = sim.get_fe();
       const auto vx = sim.introspection().component_indices.velocities[0];
       const auto &element = fe.base_element(fe.component_to_base_index(vx).first);
@@ -127,6 +153,25 @@ namespace aspect::Postprocess
   class FormedReduction : public Interface<dim>, public SimulatorAccess<dim>
   {
     public:
+      static void declare_parameters(ParameterHandler &prm)
+      {
+        prm.enter_subsection("Postprocess");
+        prm.enter_subsection("Formed reduction");
+        prm.declare_entry("Record band traction", "false", Patterns::Bool(),
+                          "Export midpoint shear before DG projection for the horizontal-band experiment.");
+        prm.leave_subsection();
+        prm.leave_subsection();
+      }
+
+      void parse_parameters(ParameterHandler &prm) override
+      {
+        prm.enter_subsection("Postprocess");
+        prm.enter_subsection("Formed reduction");
+        record_band = prm.get_bool("Record band traction");
+        prm.leave_subsection();
+        prm.leave_subsection();
+      }
+
       void initialize() override
       {
         if constexpr (dim == 2)
@@ -171,7 +216,7 @@ namespace aspect::Postprocess
               if (this->get_timestep_number()==0)
                 return;
               const auto &fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(this->get_material_model());
-              const double work = fault.uses_growing_strips() ? growing_work(*this,fault.strip_history()) : mature_work(*this);
+              const double work = fault.uses_growing_strips() ? growing_work(*this,fault.strip_history(),record_band) : mature_work(*this);
               std::ofstream out(this->get_output_directory()+"work-"+Utilities::int_to_string(this->get_timestep_number(),4)+".txt");
               out << std::setprecision(17) << work << '\n';
             });
@@ -183,6 +228,15 @@ namespace aspect::Postprocess
         if constexpr (dim == 2)
           {
             const auto &intro = this->introspection();
+            const auto &fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(this->get_material_model());
+            if (!fault.uses_growing_strips() && !fault.section_tractions()[2].empty())
+              {
+                std::ofstream tractions(this->get_output_directory()+"section-shear-"+
+                                        Utilities::int_to_string(this->get_timestep_number(),4)+".txt");
+                tractions << std::setprecision(17);
+                for (const double value : fault.section_tractions()[2])
+                  tractions << value << '\n';
+              }
             std::array<unsigned int,4> fields;
             const std::array<std::string,4> names {{"stress_xx","stress_yy","stress_xy","phase_field"}};
             for (unsigned int c=0; c<4; ++c)
@@ -216,6 +270,9 @@ namespace aspect::Postprocess
           }
         return {};
       }
+
+    private:
+      bool record_band = false;
   };
 
   ASPECT_REGISTER_POSTPROCESSOR(FormedReduction,

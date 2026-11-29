@@ -4,6 +4,7 @@
 #include <aspect/material_model/rheology/cohesive_maxwell.h>
 #include <aspect/reconstructed_fault/material_sections.h>
 #include <aspect/reconstructed_fault/onset_score.h>
+#include <deal.II/base/quadrature_lib.h>
 #include <deal.II/distributed/tria.h>
 #include <deal.II/grid/grid_generator.h>
 #include <deal.II/grid/grid_tools.h>
@@ -156,6 +157,81 @@ TEST_CASE("Sliding on a fixed cohesive plane stores energy even at fixed phase")
       REQUIRE(std::abs(drive_difference - tangent.driving) < 1.e-8);
       REQUIRE(stress_difference.norm() > .1);
       REQUIRE(std::abs(drive_difference) > .01);
+    }
+}
+
+TEST_CASE("A fully damaged uniform segment releases its cohesive storage")
+{
+  using namespace aspect::GrowingFault;
+  // Unit length and width, so a volume energy density in Pa has the same
+  // numerical value as energy per out-of-plane metre. Prescribe a path
+  // in phase and recoverable engineering shear. The positive friction is
+  // held fixed to isolate the work of the spring.
+  const CohesiveMaxwell law
+  {
+    10.,40.,3.
+  };
+  const double h = .125, friction = 2., B = 1./(1.+h*law.G/law.eta);
+  const auto stiffness = [&](const double phi)
+  {
+    return law.G*std::pow(1.-phi,2)/(law.m*phi*(1.+phi));
+  };
+  const auto minus_stiffness_derivative = [&](const double phi)
+  {
+    return law.G*(1.-phi)*(1.+3.*phi)/(law.m*std::pow(phi*(1.+phi),2));
+  };
+  const std::array<double,5> phase {{.25,.70,.70,1.,1.}};
+  const std::array<double,5> shear {{.04,.06,.085,.11,.16}};
+  Stress plane;
+  plane[0][1] = .5;
+  MaxwellState parent;
+  parent.cohesive_strain = shear.front()*plane;
+  parent.stress[0][1] = friction + stiffness(phase.front())*shear.front();
+  const dealii::QGauss<1> rule(16);
+  for (unsigned int i=1; i<phase.size(); ++i)
+    {
+      const double phi = .5*(phase[i]+phase[i-1]);
+      const double a = .5*(shear[i]+shear[i-1]);
+      const double delta_phi = phase[i]-phase[i-1];
+      const double delta_a = shear[i]-shear[i-1];
+      const double predictor = friction + stiffness(phi)*a + law.G*(a-B*shear[i-1]);
+      Stress increment;
+      increment[0][1] = (predictor/B-parent.stress[0][1])/(2.*law.G);
+      const auto stage = law.response(parent,increment,phi,h,plane,friction);
+      const Stress endpoint = 2.*stage.cohesive_strain-parent.cohesive_strain;
+      const double old_energy = law.cohesive_energy(parent.cohesive_strain,phase[i-1]);
+      const double energy = law.cohesive_energy(endpoint,phase[i]);
+      REQUIRE(stage.rate > 0.);
+      REQUIRE(2.*(stage.cohesive_strain*plane) == Approx(a));
+      REQUIRE(stage.stress[0][1] == Approx(friction + stiffness(phi)*a));
+      REQUIRE(stage.driving == Approx(.5*minus_stiffness_derivative(phi)*a*a).margin(1.e-15));
+
+      // Integrate the two conjugates independently along the path. Their
+      // midpoint approximation has a finite chain-rule remainder while
+      // damage evolves, exactly the term in the production work ledger.
+      double spring_work = 0., released = 0.;
+      for (unsigned int q=0; q<rule.size(); ++q)
+        {
+          const double xi = rule.point(q)[0];
+          const double s = shear[i-1]+xi*delta_a;
+          const double p = phase[i-1]+xi*delta_phi;
+          spring_work += rule.weight(q)*stiffness(p)*s*delta_a;
+          released += rule.weight(q)*.5*minus_stiffness_derivative(p)*s*s*delta_phi;
+        }
+      REQUIRE(std::abs(spring_work-released-(energy-old_energy)) < 3.e-15);
+      const double midpoint_work = (stage.stress[0][1]-friction)*delta_a;
+      const double midpoint_drive = stage.driving*delta_phi;
+      const double remainder = (midpoint_work-spring_work) - (midpoint_drive-released);
+      REQUIRE(std::abs(midpoint_work-midpoint_drive-remainder-(energy-old_energy)) < 3.e-15);
+      if (i==2)
+        REQUIRE(energy > old_energy);
+      if (i==3)
+        REQUIRE(released > spring_work);
+      if (phase[i]==1.)
+        REQUIRE(energy == 0.);
+      if (phase[i-1]==1.)
+        REQUIRE(std::abs(midpoint_work) < 1.e-15);
+      parent = {2.*stage.stress-parent.stress,endpoint};
     }
 }
 
