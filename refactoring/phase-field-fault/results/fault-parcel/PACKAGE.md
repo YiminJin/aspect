@@ -81,3 +81,37 @@ PRM
 (cd "$T/reference" && "$MPI" -n 2 "$OLD/install/bin/aspect-release" old.prm > old.log 2>&1)
 python3 -Bu "$R/granite_startup.py" "$T/reference" output-resume --second-interval
 ```
+
+### Migration from a native-only granite checkpoint
+
+Generation 01 of the original one-field granite startup (7.5 µs) was copied to a fresh destination. The four-field startup input from the updated archive had SHA-256 `f24820589bbd1273fcd2df688215e612b54863f72c2a524d28b6e2f22f67e2da`. On two MPI ranks, one thread per rank, the installed Release binary (SHA-256 `e81a9c0ab92ec9d401023d6d6377f661591270b0b9e937dbb1ad10d62de8ae20`) exited 1 during checkpoint compatibility validation. The diagnostic reads “Growing fault field count differs from the checkpoint. Start native-only growing cases fresh with the three transported DG stress fields.” No new physical step or CSV appeared. SHA-256 checks passed afterward for the mesh, metadata, serialized state and generation pointer of both the source and the copy.
+
+Run from the checkout root with a fresh destination. The positive same-version continuation is given above.
+
+```sh
+ROOT=$PWD
+R=$ROOT/refactoring/phase-field-fault/results/fault-parcel
+D=$ROOT/build-fault-parcel/final-checkpoint-migration
+OLD=$ROOT/build-growing-krylov/verified/granite-auto/output/restart
+I=$ROOT/build-fault-parcel/install
+MPI=/opt/openmpi/5.0.6/bin/mpiexec
+mkdir "$D" && mkdir "$D/output"
+unzip -p "$R/example2_granite.zip" example2_granite/granite_startup.prm > "$D/current.prm"
+(cd "$OLD" && sha256sum 01/* last_good_checkpoint.txt) > "$D/original.sha256"
+cp -a "$OLD" "$D/output/restart"
+cd "$D"
+cat > migrate.prm <<'PRM'
+include current.prm
+set Resume computation = true
+set Output directory = output
+set End time = 1.5e-5
+PRM
+export OMP_NUM_THREADS=1 DEAL_II_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+rc=0
+"$MPI" -n 2 "$I/bin/aspect-release" migrate.prm > migration.log 2>&1 || rc=$?
+test "$rc" = 1
+tr '\000\n' '  ' < migration.log | tr -s ' ' | grep -Fq 'Growing fault field count differs from the checkpoint. Start native-only growing cases fresh with the three transported DG stress fields.'
+(cd "$OLD" && sha256sum -c "$D/original.sha256")
+(cd output/restart && sha256sum -c "$D/original.sha256")
+test -z "$(find output -name '*.csv' -print -quit)"
+```
