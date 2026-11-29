@@ -88,7 +88,7 @@ subsection Compositional fields
 end
 ```
 
-The explicit method transports a DGQ2 scalar with the accepted Q2 velocity on a fixed,
+For a scalar, the explicit method uses the accepted Q2 velocity on a fixed,
 conforming, nonperiodic Cartesian box in 2-D or 3-D. Generic and chemical tracers
 use signed transport. A field of type `phase field` uses bounded quadratic Bernstein
 transport. Prescribed inflow uses the Cartesian boundary composition function at
@@ -136,9 +136,10 @@ Both schedules run one field stage per attempted timestep. For BP3, use
 
 ```text
 subsection Compositional fields
-  set Names of fields = fault_stress_xx, fault_stress_yy, fault_stress_xy, phase_field
+  set Number of fields = 4
+  set Names of fields = stress_xx, stress_yy, stress_xy, phase_field
   set Types of fields = stress, stress, stress, generic
-  set Compositional field methods = mature fault stress, mature fault stress, mature fault stress, static
+  set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, static
 end
 subsection Material model
   subsection Phase field fault
@@ -149,16 +150,41 @@ subsection Material model
 end
 ```
 
-The field solver transports the three accepted perturbation stresses (xx, yy,
-xy in Pa) together with the last accepted rock velocity. The exterior function
+Each stress field holds a component of the accepted plane-strain deviatoric
+stress in Pa throughout the rock. BP3 stores perturbations relative to its
+prescribed background. The material identifies xx, yy and xy by field name,
+so the field solver transports all three together with the last accepted rock
+velocity in any field order. The three fields use nodal DGQ2 and the tensor
+operator supports hanging faces on the fixed box. The exterior function
 supplies that same tensor on inflow at each stage time in seconds. BP3 assumes
 incoming rock carries only the separately prescribed background loading. The
 fault rotates the transported stress with the bulk-minus-slip spin before the
 Maxwell and friction solve. The initial Stokes solve uses the initial stress
 directly. Only the accepted endpoint is written to fields and checkpoints.
 
-An advected interior trace uses Picard and the bounded `explicit DG SSPRK3`
-phase method. The growing midpoint formulation reads its own accepted stress
+An advected interior trace uses Picard. Select `explicit DG SSPRK3` for its
+fourth field of type `phase field` to transport phase with the bounded
+Bernstein method. The scalar boundary composition function supplies phase
+inflow. The separate `Exterior parent stress` function supplies tensor inflow.
+The named visualization outputs `fault_tau_xx`, `fault_tau_yy` and
+`fault_tau_xy` continue to report the accepted physical stress.
+ASPECT's ordinary elasticity fields retain their `ve_stress_*` names.
+
+To migrate the earlier transported BP3 input, make these two replacements,
+and keep each initial condition paired with its field in the same order.
+
+```diff
+-  set Names of fields = fault_stress_xx, fault_stress_yy, fault_stress_xy, phase_field
++  set Names of fields = stress_xx, stress_yy, stress_xy, phase_field
+-  set Compositional field methods = mature fault stress, mature fault stress, mature fault stress, static
++  set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, static
+```
+
+Use the new names in any named field selections or composition-output readers.
+When resuming a mature checkpoint with the former component names, keep each
+physical component in its original slot.
+
+The growing midpoint formulation reads its own accepted stress
 and cohesive strain at native quadrature points. Mature stress transport
 applies only to prescribed traces. To migrate a no-advection mature input,
 select one of the single-advection schemes above, set all three stress methods

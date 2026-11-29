@@ -1,0 +1,6 @@
+Changed: Mature phase-field faults select explicit DG SSPRK3 for the three
+stress compositions stress_xx, stress_yy and stress_xy. Picard and Newton
+advance the tensor together. An existing mature checkpoint can resume with
+the new names when the physical components keep their original order.
+<br>
+(Codex, 2026/11/28)

@@ -3880,7 +3880,7 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 
 **Pattern:** [List of <[Bool]> of length 0...1 (inclusive)]
 
-**Documentation:** Legacy setting. Mature stress transport is mandatory. Select the mature fault stress composition method on xx, yy and xy. Exterior parent stress supplies these incoming components in Pa at stage time in seconds.
+**Documentation:** Legacy setting. Mature stress transport is mandatory. Select the explicit DG SSPRK3 composition method on stress_xx, stress_yy and stress_xy. Exterior parent stress supplies these incoming components in Pa at stage time in seconds.
 ::::
 
 ::::{dropdown} __Parameter:__ {ref}`Background compression<parameters:Material_20model/Phase_20field_20fault/Background_20compression>`

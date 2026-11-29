@@ -1,5 +1,72 @@
 # Phase-field fault working record
 
+## One explicit DG SSPRK3 method for mature stress, phase and tracers
+
+Reviewed baseline `6545bdf7b`; transport-on reference executable `1571296ec`. Production commit `faea95bb12be5f784fdb7673400e40fe40dd5f7b` replaces the former tensor-specific input choice with `explicit DG SSPRK3`. The three mature fields are `stress_xx, stress_yy, stress_xy`, type `stress`, in Pa. The material resolves their indices once. At the first owned member the simulator advances the tensor with its exterior stress function. Other explicit fields follow their existing signed-scalar or bounded-phase logic. The 2-D mature case still takes three nodal DGQ2 stress fields plus one phase. The numerical transport kernels, rotation, Stokes load, section balance, acceptance, and the native growing stress update have no changes. For the old and new deck lines see the [migration example](../../doc/sphinx/user/methods/compositional-fields.md). The previous fresh input now fails parameter validation at the old method. The checkpoint reader recognizes a complete former triple in the same physical slots with the current mature owner. A swapped pair fails before the stored solution is used.
+
+The [fresh-start Stampede3 ZIP](results/unified-stress/bp3-stampede3.zip) has SHA-256 `ba1c08dfc171e158f08ec901b68997dd29f5856ea394f507d502a62ab8c12555`. The expanded 150 × 50 km input and its 5,776 initial vertex records passed. From a clean extraction the two-rank crop started fresh and restarted twice, reaching 9,687.713629712427 s with 2, 4, 4 and 4 Newton corrections. Each positive step used one stress transport substep. All 16 material records and all four traces on each of 5,552 native patches matched the preceding transport-on package exactly at five clocks, including stored stress by component, diagnostic stresses, slip rate, age, slip, pressure, temperature and velocity. A separate run continued the previous executable's step-3 checkpoint directly to the identical last frame; the four previously written visualization frames retained their bytes. A deliberate xx/xy exchange in only the stored output failed with a maximum 7,914.27 Pa difference. The [two-rank replay, plugin identities, timings and figure](results/unified-stress/BP3.md) give the commands. The finite-box loading, static BP3 phase, zero perturbation inflow and 20 m normal-traction filter retain their previous settings. Full-grid evolution and time to first event remain server measurements.
+
+The [installed mechanics checks and state timing](results/unified-stress/MECHANICS.md) exercise both global solvers, reordered components, a moving trace sharing the method with bounded phase, repeated attempts and checkpoints. At 12.5 ms the solved fault speed is 0.0755989521878976 m/s with either solver. On two ranks the reordered field case also gives the analytic result. The earlier Picard checkpoint of the dipping case continued with zero differences in all five material IDs and 144 native samples. In a separate unmodified ASPECT elasticity test the three `ve_stress_*` fields retained their own history. Both installations returned identical values in all 14 output columns at 576 sample points at 0 and 1 s, including peak stored shear of 42 Pa at 1 s.
+
+The two-solver receiving-cell action was −0.29364437004440325 Pa m² for Picard and −0.2936443700444038 Pa m² for Newton against an analytic −0.29364437004440386 Pa m². The moving Picard run matched all 20 IDs and 1,728 native samples at every accepted clock. On one rank a generic scalar named `stress_xy` followed the signed tracer path with independent nodal error 3.05e−16. The ordinary mixed tracer control also crossed an active partition face on two ranks and reproduced serial coefficients within 1.39e−16. Six incompatible selections failed before acceptance. The package and numerical evidence are in `366a492b4` and the fixtures and grouped-field checks in `82c553798`.
+
+Eleven of twelve configured Release CTests passed, including all relevant scalar, mature, growing and unit regressions (3,262 unit assertions in 75 cases). The stock `quick_mpi` calculation completed. Its expected screen output names a Debug library on line 2. It loaded `./libquick_mpi.release.so` here. A fresh two-rank replay using the old executable and a matching Release plugin produced byte-identical normalized screen output (SHA-256 `fcaea13db08686c65313a8a9d86caeab88b8232613123f2fe1395b692656aac1`). The stock reference is unchanged.
+
+Run the core and ordinary regressions from the checkout root. The package and mechanics records give the separate fresh directories, parameter overlays, reference binary, matching observers and numerical commands. The previous installation must remain at its existing prefix for cross-version comparisons.
+
+```sh
+B=$PWD/build-6b/release
+W=$PWD/build-unified-stress
+I=$W/install
+cmake -S . -B "$B" -DCMAKE_INSTALL_PREFIX="$I" -DASPECT_INSTALL_EXAMPLES=ON
+cmake --build "$B" --target aspect -j4
+cmake -DCMAKE_INSTALL_LOCAL_ONLY=ON -P "$B/cmake_install.cmake"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 DEAL_II_NUM_THREADS=1 ASPECT_SOURCE_DIR=$PWD
+ctest --test-dir "$B" --output-on-failure -j1
+for label in old new; do
+  dest="$W/elasticity/$label"
+  mkdir -p "$dest"
+  printf 'include %s/tests/visualization_stress_viscoelastic.prm\nset Output directory = %s/output\n' \
+    "$PWD" "$dest" > "$dest/case.prm"
+  case "$label" in old) exe=$PWD/build-mature-transport/install/bin/aspect-release;; new) exe=$I/bin/aspect-release;; esac
+  "$exe" "$dest/case.prm" > "$dest/log" 2>&1
+done
+for step in 00000 00001; do
+  diff <(sed -n '/^# <x>/,$p' "$W/elasticity/old/output/solution/solution-${step}.0000.gnuplot") \
+       <(sed -n '/^# <x>/,$p' "$W/elasticity/new/output/solution/solution-${step}.0000.gnuplot")
+done
+# Expected syntax rejection for the previous fresh-input spelling.
+"$I/bin/aspect-release" --validate build-mature-transport/install/benchmarks/fixed_fault/fixed_fault.prm
+```
+
+For a matched replay of the stock MPI result, build the identical SolCx test extension against the previous SDK. Start with an empty run directory, precreating the output directory as CTest does.
+
+```sh
+root=$PWD
+q=$W/quick-old
+old=$root/build-mature-transport/install
+mkdir -p "$q/plugin" "$q/replay/output-quick_mpi"
+cat > "$q/plugin/CMakeLists.txt" <<'CMAKE'
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1 REQUIRED HINTS ${Aspect_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(quick_baseline)
+add_library(quick_mpi SHARED "${SOURCE_ROOT}/tests/quick_mpi.cc")
+ASPECT_SETUP_PLUGIN(quick_mpi)
+CMAKE
+cmake -S "$q/plugin" -B "$q" -DAspect_DIR="$old/lib/cmake/Aspect" -DSOURCE_ROOT="$root"
+cmake --build "$q" -j1
+(cd "$q/replay" && ln -s ../libquick_mpi.release.so . && \
+  mpiexec -np 2 "$old/bin/aspect-release" "$B/tests/quick_mpi.x.prm" >raw.log 2>&1 && \
+  "$root/tests/quick_mpi.sh" screen-output <raw.log >screen-output && \
+  perl "$root/tests/normalize.pl" screen-output "$root" >normalized && \
+  cmp normalized "$B/tests/output-quick_mpi/screen-output.notime")
+R=refactoring/phase-field-fault/results/unified-stress
+python3 "$R/plot.py" "$R" /tmp/bp3-unified-stress.png
+```
+
+Next review the unified field-method interface. The Stampede3 launcher still builds its plugin in `$SCRATCH/bp3/plugins/` and runs from `$SCRATCH/bp3/`.
+
 ## Mature physical stress travels with the rock in Picard, Newton and BP3
 
 From `253f81888`, the ordinary composition stage now transports the three accepted physical stress components once per positive-duration mature-fault attempt (`0e45beecc`). The stress basis is nodal DGQ2. The component names determine the batched ordering. Transport uses accepted velocity, then the mature material rotates by accepted bulk-minus-slip spin and applies its Maxwell response. Both mechanics solvers use the same parent until the repeat decision. Initialization has zero physical travel even with the BP3 100 s Maxwell interval. The field stage checks prescribed stress DoFs on every attempt (`1571296ec`). The growing solver continues to evolve its native quadrature-point stress and cohesive strain locally. It has no spatial native-stress transport. Read the [operator and source order](results/mature-stress-transport/operator.md), [installed mechanics experiments](results/mature-stress-transport/MECHANICS.md) and [BP3 run and deployment record](results/mature-stress-transport/BP3.md). Next action is review of the mature transport and use of the fresh-start package for full-grid measurements.

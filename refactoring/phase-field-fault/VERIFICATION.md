@@ -4,6 +4,10 @@ The completed `MIDPOINT_UPDATE_CLOSEOUT.md` freezes the implemented midpoint upd
 
 ## Coupled Newton for boundary-spanning mature faults
 
+The [unified stress inputs and installed mechanics checks](results/unified-stress/MECHANICS.md)
+and [packaged two-rank BP3 restart comparison](results/unified-stress/BP3.md)
+use the previous transport-on release `1571296ec` as their numerical reference.
+
 Use the [transported-parent mechanics checks](results/mature-stress-transport/MECHANICS.md)
 for mature residuals, coupled derivatives, pressure filtering, rate bounds and
 retry. The [two-way tensor translation and signed-jump tests](results/mature-stress-transport/TRANSLATION.md)
