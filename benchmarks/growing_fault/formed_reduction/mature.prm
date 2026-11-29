@@ -1,0 +1,17 @@
+set Pressure normalization = volume
+subsection Compositional fields
+ set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, static
+end
+subsection Material model
+ subsection Phase field fault
+  set Mature slip sense = along tangent
+  set Fault geometry = boundary spanning
+  set Fault vertices = 0,.5; .25,.5; .5,.5; .75,.5; 1,.5
+  set Degradation magnitude = 4
+  set Fit trace to phase = false
+  set Initialization interval = .00001
+ end
+end
+subsection Postprocess
+ set List of postprocessors = mature fault statistics
+end

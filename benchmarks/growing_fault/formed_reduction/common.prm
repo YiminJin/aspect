@@ -1,0 +1,84 @@
+# Unit square in metres. Compression is prescribed by the same adiabat for
+# both mechanics entries. run.py supplies the same wall velocity, mesh,
+# initial tensor, phase and interval to each input.
+set Dimension = 2
+set Use years instead of seconds = false
+set Nonlinear solver scheme = single Advection, iterated Newton Stokes
+set Nonlinear solver tolerance = 1e-10
+set Max nonlinear iterations = 100
+set Nonlinear solver failure strategy = abort program
+set Surface pressure = 0
+subsection Geometry model
+ set Model name = box
+end
+subsection Mesh refinement
+ set Initial global refinement = 0
+ set Initial adaptive refinement = 0
+ set Time steps between mesh refinement = 0
+end
+subsection Gravity model
+ set Model name = vertical
+ subsection Vertical
+  set Magnitude = 0
+ end
+end
+subsection Temperature field
+ set Temperature method = static
+end
+subsection Initial temperature model
+ set List of model names = function
+ subsection Function
+  set Function expression = 293
+ end
+end
+subsection Compositional fields
+ set Number of fields = 4
+ set Names of fields = stress_xx, stress_yy, stress_xy, phase_field
+ set Types of fields = stress, stress, stress, phase field
+end
+subsection Discretization
+ set Composition polynomial degree = 2
+ set Use discontinuous composition discretization = true
+end
+subsection Initial composition model
+ set List of model names = function
+end
+subsection Phase field
+ set Crack geometry = AT1
+ set Fracture energy = 100
+ set Length scale = .25
+end
+subsection Material model
+ set Model name = phase field fault
+ subsection Phase field fault
+  set Viscosity = 20
+  set Shear modulus = 100
+  set Friction normal stress = adiabatic pressure
+  set Resistance law = rate and state
+  set Initial age = 10
+  set Reference friction coefficient = .3
+  set Direct effect = .15
+  set Evolution effect = .02
+  set Reference speed = .1
+  set Slip distance = .2
+  set Radiation damping = 5
+  subsection Exterior parent stress
+   set Function expression = 4;4;8
+  end
+ end
+end
+subsection Adiabatic conditions model
+ set Model name = function
+ subsection Function
+  set Function expression = 293;2;1
+ end
+end
+subsection Boundary velocity model
+ set Prescribed velocity boundary indicators = left:function, right:function, bottom:function, top:function
+end
+subsection Solver parameters
+ subsection Stokes solver parameters
+  set Stokes solver type = block AMG
+  set Linear solver tolerance = 1e-13
+ end
+end
