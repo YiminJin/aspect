@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "growing_fault"))
-from parameter_file import legacy_mature_input
+from parameter_file import historical_transport_input
 
 
 def section(name, entries):
@@ -119,7 +119,10 @@ def main():
         plugins = (args.fixed_probe, args.dashpot_plugin) if dashpot else (args.fixed_probe,)
         out = run(name, input_text + probe, plugins=plugins)
         np.testing.assert_array_equal(np.loadtxt(out / "initial-vertex-rates"), [expected, expected])
-        rate = np.loadtxt(out / "fault-labels-00002.txt")[0, -1]
+        rates = np.loadtxt(out / "fault-labels-00002.txt")[:, -1]
+        if dashpot:
+            np.testing.assert_allclose(rates, (3.85-.045)/20, rtol=0, atol=2e-12)
+        rate = rates[0]
         print(f"{name}: incoming {expected:.12g} m/s, accepted rate at 25 ms {rate:.12g} m/s", flush=True)
         return rate
 
@@ -134,12 +137,15 @@ def main():
     stateless = "\n".join(line for line in base.splitlines()
                           if not any(line.strip().startswith(f"set {n} =") for n in rsf_names)) + "\n"
     stateless += material("set Resistance law = linear dashpot")
+    # The first interval admits the zero initial stress at the top. In the
+    # second, upward flow admits the 12.5 ms traction at the bottom. Supply
+    # that uniform parent to retain the homogeneous analytic dashpot solution.
+    homogeneous_inflow = material(section("Exterior parent stress", "set Function expression = 0;0;if(y==0,.0325,0)"))
     for name, expected, settings in (("dashpot-compatibility", .001, "set Reference speed = .001"),
                                      ("dashpot-default", 1e-6, ""),
                                      ("dashpot-explicit", .01, "set Initial slip rate = .01"),
                                      ("inactive-zero", .01, "set Initial slip rate = .01\nset Reference speed = 0")):
-        value = initial(name, stateless + material(settings), expected, dashpot=True)
-        np.testing.assert_allclose(value, (3.85-.045)/20, rtol=0, atol=2e-12)
+        initial(name, stateless + homogeneous_inflow + material(settings), expected, dashpot=True)
 
     # Generation 02 carries the first physical endpoint at 12.5 ms.
     def interior(input_text):
@@ -147,6 +153,7 @@ def main():
                 + material("set Fault geometry = fixed interior\nset Fault vertices = .5,.05; .5,.95\nset Fit trace to phase = false")
                 + section("Checkpointing", "set Steps between checkpoint = 1\nset Number of checkpoints to keep = 3")
                 + section("Postprocess", "set List of postprocessors = " + output_list))
+    legacy_outputs = None
     for name, model, edit, plugins in (("rsf", base, "set Slip distance = .009", ()),
                                        ("dashpot", stateless, "set Dashpot impedance = 21", (args.dashpot_plugin,))):
         deck = interior(model)
@@ -165,10 +172,8 @@ def main():
         if name == "rsf" and args.legacy_writer:
             if args.aspect.samefile(args.legacy_writer):
                 raise ValueError("Supply a separate pre-repair checkpoint writer")
-            old = run("legacy-writer", interior(legacy_mature_input(base)), aspect=args.legacy_writer)
-            compare_accepted(old, clean, range(3))
+            old = run("legacy-writer", interior(historical_transport_input(base)), aspect=args.legacy_writer)
             resumed = run("legacy-resume", deck, seed=old)
-            compare_accepted(clean, resumed, [2])
             # Distinguish the actual legacy archive from a second copy of the
             # current writer. That format has no saved values to compare.
             legacy_changed = run("legacy-unverifiable-parameters", deck + material(edit), seed=old)
@@ -176,8 +181,16 @@ def main():
             clean_rate = np.loadtxt(clean / "fault-labels-00002.txt")[0,-1]
             if abs(rate-clean_rate) < 1e-3:
                 raise ValueError("The legacy reader control needs a measurable parameter change")
-            print("Legacy RSF archive: original settings continued identically; changed unrecorded "
+            print("Legacy RSF archive: changed unrecorded "
                   f"slip distance gave {rate:.12g} versus {clean_rate:.12g} m/s", flush=True)
+            legacy_outputs = old, clean, resumed
+
+    # Check the historical writer after exercising both current archive
+    # formats. A cross-build roundoff difference must not skip those tests.
+    if legacy_outputs:
+        old, clean, resumed = legacy_outputs
+        compare_accepted(old, clean, range(3))
+        compare_accepted(clean, resumed, [2])
 
 
 if __name__ == "__main__":

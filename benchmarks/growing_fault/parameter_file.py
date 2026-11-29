@@ -84,3 +84,36 @@ def legacy_mature_input(current):
     return outer + subsection('Material model',
                               subsection('Phase field fault', fault.replace(viscosity[0], '')) +
                               subsection('Simple model', viscosity[0]))
+
+
+def historical_transport_input(current):
+    """Convert the static-phase Picard control for a writer with material-side tensor transport."""
+    # Keep legacy_mature_input usable for testing the viscosity alias on a
+    # current executable. Only a historical executable needs this schedule.
+    lines = legacy_mature_input(current).splitlines(keepends=True)
+    path = []
+    converted = set()
+    for i, line in enumerate(lines):
+        token = line.partition('#')[0].strip()
+        if token.startswith('subsection '):
+            path.append(token.split(maxsplit=1)[1])
+        elif token == 'end':
+            path.pop()
+        elif token.startswith('set '):
+            name, value = (part.strip() for part in token[4:].split('=', 1))
+            if not path and name == 'Nonlinear solver scheme':
+                if value != 'single Advection, iterated Stokes':
+                    raise ValueError('Historical comparison expects the mature Picard scheme')
+                old = 'no Advection, iterated Stokes'
+            elif path == ['Compositional fields'] and name == 'Compositional field methods':
+                if [v.strip() for v in value.split(',')] != ['mature fault stress']*3 + ['static']:
+                    raise ValueError('Historical comparison expects three tensor components followed by static phase')
+                old = 'static'
+            else:
+                continue
+            lines[i] = line.replace(value, old, 1)
+            converted.add(name)
+    if converted != {'Nonlinear solver scheme', 'Compositional field methods'}:
+        raise ValueError('Missing explicit Picard scheme or stress-field methods in mature comparison')
+    return ''.join(lines) + subsection('Material model',
+                                       subsection('Phase field fault', 'set Advect physical stress = true'))

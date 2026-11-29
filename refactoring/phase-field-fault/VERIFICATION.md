@@ -2,19 +2,20 @@
 
 The completed `MIDPOINT_UPDATE_CLOSEOUT.md` freezes the implemented midpoint update. The audit found that the irreversible phase equation equilibrates at the stage. Extrapolating that solution to the endpoint leaves further admissible downhill directions for the next solve. A fracture-only calculation reproduced the native second phase increment within 0.014% in spatial L². Preserve this update and its known timestep sensitivity. The proposed endpoint-equilibrated alternative belongs to a separate numerical-method study.
 
-## Coupled Newton for static boundary-spanning mature faults
+## Coupled Newton for boundary-spanning mature faults
 
-Use the [installed dipping-fault test and replay commands](results/mature-newton-scheme/VERIFY.md)
-when changing a mature residual, either coupled derivative, pressure filtering or
-the rate floor. Compare against Picard from the same saved parent. Check the
-returned rates, tractions and bulk fields and force a rejected physical step.
-The [BP3 launcher qualification](results/mature-newton-scheme/PACKAGE.md) covers
-fresh initialization and checkpoint continuation with spatial RSF and the
-production input. Full-grid performance is measured on Stampede3.
+Use the [transported-parent mechanics checks](results/mature-stress-transport/MECHANICS.md)
+for mature residuals, coupled derivatives, pressure filtering, rate bounds and
+retry. The [two-way tensor translation and signed-jump tests](results/mature-stress-transport/TRANSLATION.md)
+cover subfaces, stage exchange and the unlimited DG response. The
+[installed BP3 package and matched-clock comparisons](results/mature-stress-transport/BP3.md)
+qualify local startup and restart. The [previous package](results/mature-newton-scheme/PACKAGE.md)
+provides the transport-off control. Full-grid timing and the first event require
+a server run.
 
 ## Mature prescribed geometry, shear sense and boundary restart
 
-For changes to the mature material, run the [installed public replay](results/mature-release/README.md#reproduce-the-runs)
+For the historical transport-off model, run the [installed public replay](results/mature-release/README.md#reproduce-the-runs)
 against the [frozen serial trajectory](results/mature-release/public-baseline.md) at 0, 12.5 and 25 ms.
 The driver reads the reference captured at `ae676e24095909196f885073b1146babce50292b`.
 Match every native column by (CellId, q), every label by material ID, and the public
@@ -27,9 +28,11 @@ Start from branch-owned initial conditions. The [release replay](results/mature-
 uses the public parameter file, its ordered material table and the installed executable.
 The independent normal integrals split each normal at physical cell faces and recover
 the DGQ2 phase from native samples. Check local feet, material arclength, both sides
-of the bend and the overlap convention before interpreting work or velocity. At the
-second interval use the accepted rates and bulk velocity gradients to rotate the old
-stress. Compare the returned shear offset with this independent rotation.
+of the bend and the overlap convention before interpreting work or velocity. On the transported public curve, replay the incoming stress under the accepted
+velocity before rotating it. The public curve checker reconstructs the strong DG
+action and stage updates from native samples, then compares the resulting
+cell-mean shear with the measured constitutive offset. The historical checker
+branch uses the earlier run's recorded field methods.
 
 At fixed bulk iterate and parent, pair an actual unconstrained Stokes cell vector with
 a virtual shear and compare it to the reverse section action using the same Q8

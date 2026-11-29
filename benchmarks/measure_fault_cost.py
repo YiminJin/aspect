@@ -11,7 +11,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "growing_fault"))
-from parameter_file import legacy_mature_input
+from parameter_file import historical_transport_input
 
 
 def measure_rank(aspect):
@@ -97,7 +97,7 @@ end
 '''
             inputs = {label: (here/fixture).read_text() + reporting for label in ('baseline', 'current')}
             if name == 'mature':
-                inputs['baseline'] = legacy_mature_input(inputs['current'])
+                inputs['baseline'] = historical_transport_input(inputs['current'])
             if args.donor_input:
                 inputs['baseline'] = donor_input + reporting + '''
 subsection Checkpointing
