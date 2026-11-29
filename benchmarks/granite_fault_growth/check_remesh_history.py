@@ -114,6 +114,8 @@ def check(path, step, pass_id, ranks):
         expect = parent.shape(columns(rows[["x", "y"]]))[0]@old_phase[parent.name]
         phase_error = np.maximum(phase_error, abs(expect-actual).max(axis=0))
 
+    fields = json.loads((path/'parameters.json').read_text())['Compositional fields']
+    dg_stress = 'stress_xx' in fields['Names of fields']['value'].split(', ')
     moment_error = np.zeros(len(HISTORY))
     first_error = np.zeros(len(TENSORS))
     affine_error = np.zeros(len(TENSORS))
@@ -141,8 +143,17 @@ def check(path, step, pass_id, ranks):
             if len(children) > 1:
                 # Independent weighted QR/SVD, fitting all polynomial moments
                 # to the old physical samples. Do not use the producer's slopes.
-                coeff = np.linalg.lstsq(src_shape*np.sqrt(so[:, None]),
-                                        vo[:, :4]*np.sqrt(so[:, None]), rcond=None)[0]
+                if dg_stress:
+                    # An accepted cell now has a single Q2 stress polynomial.
+                    # Recover it from all its original samples, then restrict
+                    # it to each descendant's points in the same physical cell.
+                    coeff = np.linalg.lstsq(c.shape(columns(old[["x","y"]]))[0],
+                                            columns(old[list(TENSORS[:4])]), rcond=None)[0]
+                    stress = c.shape(columns(dst[["x","y"]]))[0]@coeff
+                else:
+                    coeff = np.linalg.lstsq(src_shape*np.sqrt(so[:, None]),
+                                            vo[:, :4]*np.sqrt(so[:, None]), rcond=None)[0]
+                    stress = dst_shape@coeff
                 phi = np.clip(src["phase"], 0., 1.)
                 damaged = phi > 0.
                 predicted_strain = np.zeros((len(dst),4))
@@ -152,7 +163,7 @@ def check(path, step, pass_id, ranks):
                     coeff_strain = np.linalg.lstsq(src_shape[damaged]*np.sqrt(w*f)[:,None],
                                                    vo[damaged,4:8]*np.sqrt(w/f)[:,None],rcond=None)[0]
                     predicted_strain = np.clip(dst["phase"],0.,1.)[:,None]*(dst_shape@coeff_strain)
-                predicted = np.column_stack((dst_shape@coeff,predicted_strain))
+                predicted = np.column_stack((stress,predicted_strain))
                 affine_error = np.maximum(affine_error, abs(predicted-vn[:, :8]).max(axis=0))
                 intact = vn[dst["phase"] <= 0.,4:]
                 assert (intact == 0.).all()
