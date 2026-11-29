@@ -115,3 +115,20 @@ tr '\000\n' '  ' < migration.log | tr -s ' ' | grep -Fq 'Growing fault field cou
 (cd output/restart && sha256sum -c "$D/original.sha256")
 test -z "$(find output -name '*.csv' -print -quit)"
 ```
+
+## Final installed package replay
+
+A second fresh extraction into `build-fault-parcel/qualified-package` used the final installed executable `e81a9c0ab92ec9d401023d6d6377f661591270b0b9e937dbb1ad10d62de8ae20`. Its freshly built compact plugin had SHA-256 `82440cd7557ab3b0718eb0abf4276b0b6ea54960381d27366be580a1772da3f9`. All three decks passed ASPECT validation. The startup and continuation commands above ran on two ranks with one numerical thread each. ASPECT reported 8.15 s elapsed in the startup timing table and 6.69 s in the resumed invocation, including observers. Peak process RSS at the first endpoint was 368,428 and 384,748 KiB. The DG operator took 0.01664 s with zero velocity and 0.02314 s at the first nonzero advance. For each clock the seven keyed history, field and ledger files matched the uninterrupted reference byte for byte.
+
+```sh
+# From the final extraction after running startup and the resume.prm above:
+for pair in output-granite-startup:0001 output-resume:0002; do
+  target=${pair%:*}
+  clock=${pair#*:}
+  files=("$target"/*-"$clock"*.csv)
+  test "${#files[@]}" -eq 7 || exit 1
+  for file in "${files[@]}"; do
+    cmp "$file" "$ROOT/build-fault-parcel/granite-final/example2_granite/output-clean/${file##*/}" || exit 1
+  done
+done
+```

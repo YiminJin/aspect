@@ -1,5 +1,7 @@
 # Phase-field fault migration to ASPECT 3.1.0
 
+**All phase-field faults carry their accepted physical stress with the rock.** Mature Picard, mature Newton and growing midpoint mechanics share one tensor advance with accepted velocity. Growing faults require the three named DGQ2 stress fields and rebuild their recoverable strain in the receiving crack plane. The [operator, tests and remaining limitations](results/transport-all-faults/README.md) and [standalone granite package](results/fault-parcel/PACKAGE.md) cover the current interface. Review the growing strain reconstruction and cut-cell endpoint projection before extending this model. The independent-start remesh angle discrepancy and a long granite survey remain open.
+
 **Growing faults use the same midpoint residual and acceptance tests with direct or distributed corrections.** The [solver measurements and replay](results/growing-krylov/README.md) cover the automatic selection on the current mesh.
 
 **Mature stress uses the common explicit DG SSPRK3 method.** The material resolves `stress_xx`, `stress_yy` and `stress_xy` and the ordinary field stage advances the three together. BP3 retains its static phase, and the moving trace retains its bounded phase. Use the [current guide and migration example](../../doc/sphinx/user/methods/compositional-fields.md) and [installed package comparison](results/unified-stress/BP3.md) for this interface.
