@@ -55,3 +55,13 @@ python3 -B "$B/check_history.py" build-growing-krylov/lifecycle/principal/output
 python3 -B "$B/check_state_free.py" "$A" \
   build-fault-parcel/plugins/growing/libgrowing_fault_checks.release.so "$T/dashpot"
 ```
+
+## Growing physical stress in visualization
+
+With ordinary VTU visualization at 10 ms, the three tension-positive physical deviatoric stresses are the compositions `stress_xx`, `stress_yy`, and `stress_xy`, in Pa. The mature formulation additionally provides the diagnostic aliases `fault_tau_*`. The growing VTU arrays have the composition names. At the common face (1,0.5) m, the left and right values of shear are 45.1572304 and 32.9348869 Pa. The discontinuous traces remain distinct. Each of the 54 VTU values equals the Float32 rounding of the accepted support coefficient on its own cell. Maximum rounding differences for xx, yy, xy are 6.96e−6, 8.32e−7 and 3.47e−6 Pa. Evaluating the original double-precision patches at the native points gives maximum differences of 7.11e−14, 7.11e−15 and 3.55e−14 Pa from the published native tensors.
+
+With the same Release paths as above and the Python VTK XML reader installed, run:
+
+```sh
+python3 -B "$P/run.py" "$A" "$V" "$T/physical-visualization" --steps 1 --visualization
+```
