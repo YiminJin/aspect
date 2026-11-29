@@ -1,5 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/simulator/solver/midpoint_system.h>
+#include <aspect/simulator/solver/midpoint_krylov.h>
 #include <aspect/simulator/solver/midpoint_fault.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/phase_field/bernstein_bounds.h>
@@ -119,17 +120,6 @@ namespace aspect::GrowingFault
         }
     }
 
-    void interpolate_dependent_dofs(const MidpointSystem::HangingNodes &hanging_nodes,
-                                    MidpointSystem::Values             &values)
-    {
-      for (const auto &[slave, terms] : hanging_nodes)
-        {
-          values[slave] = 0.;
-          for (const auto &[master, weight] : terms)
-            values[slave] += weight * values[master];
-        }
-    }
-
     // Interpolate at the attempted midpoint in the same boundary order and
     // component masks as Simulator::compute_current_velocity_boundary_constraints.
     // Leave the ordinary boundary manager and its endpoint clock untouched.
@@ -137,7 +127,7 @@ namespace aspect::GrowingFault
     {
       const auto &manager = sim.get_boundary_velocity_manager();
       const auto &intro = sim.introspection();
-      AffineConstraints<double> walls;
+      AffineConstraints<double> walls(sim.get_dof_handler().locally_owned_dofs(), intro.index_sets.system_relevant_set);
       const auto &mapping = sim.get_mapping();
       const auto &dofs = sim.get_dof_handler();
       for (const auto id : manager.get_zero_boundary_velocity_indicators())
@@ -170,6 +160,43 @@ namespace aspect::GrowingFault
 
   }
 
+  MidpointSystem::StageVector MidpointSystem::stage_vector() const
+  {
+    return StageVector(partitioners);
+  }
+
+  void MidpointSystem::finish_assembly(StageVector &values) const
+  {
+    if (distributed)
+      values.compress(VectorOperation::add);
+    else
+      {
+        // Preserve the small-system reference reduction and its summation
+        // order. Full imports and all-row reductions are direct-solver only.
+        Values dense(n);
+        for (const auto i : relevant)
+          dense[i] = values[i];
+        Utilities::MPI::sum(dense, comm, dense);
+        for (const auto i : owned)
+          values[i] = dense[i];
+      }
+    values.update_ghost_values();
+  }
+
+  void MidpointSystem::distribute_hanging_values(StageVector &values) const
+  {
+    values.update_ghost_values();
+    for (const auto &[slave, terms] : hanging_nodes)
+      if (owned.is_element(slave))
+        {
+          values[slave] = 0.;
+          for (const auto &[master, weight] : terms)
+            values[slave] += weight * values[master];
+        }
+    // A remote slave may be needed even if this rank has no hanging nodes.
+    values.update_ghost_values();
+  }
+
   MidpointSystem::MidpointSystem(const SimulatorAccess<2>         &simulator,
                                  const StripMaterialHistory<2>    &m,
                                  const LinearAlgebra::BlockVector &solution)
@@ -186,6 +213,9 @@ namespace aspect::GrowingFault
       nv(solution.block(0).size()),
       phase_begin(nv + solution.block(1).size()),
       n(phase_begin + solution.block(phase_block).size()),
+      distributed(sim.get_parameters().use_distributed_growing_fault_solver(n + m.history().sections.size())),
+      owned(n),
+      relevant(n),
       fracture(sim, field),
       friction_pressures(m.section_pressures())
   {
@@ -202,29 +232,45 @@ namespace aspect::GrowingFault
     const auto &intro = sim.introspection();
     const auto c = intro.component_indices.compositional_fields[field];
     const auto offset = solution.get_block_indices().block_start(phase_block);
-    initial.assign(n, 0.);
-    for (const unsigned int block :
-    {
-      0u, 1u, phase_block
-    })
-    for (const auto i : intro.index_sets.system_partitioning[block])
+    sim.get_pcout() << "   Growing fault midpoint linear solver: "
+                    << (distributed ? "distributed Krylov" : "UMFPACK direct factorization (separate velocity and pressure blocks)")
+                    << ", bordered size " << n + m.history().sections.size()
+                    << ", MPI ranks " << Utilities::MPI::n_mpi_processes(comm) << std::endl;
+    Index stage_begin = 0;
+    for (const unsigned int block : {0u, 1u, phase_block})
       {
-        const Index block_begin = block == 0 ? 0 : block == 1 ? nv : phase_begin;
-        const double stage_scale = block == 0 ? h : block == 1 ? 1. / G : 1.;
-        initial[block_begin + i] = old.block(block)[i] * stage_scale;
+        const auto &block_owned = intro.index_sets.system_partitioning[block];
+        const IndexSet block_relevant = distributed ? intro.index_sets.system_relevant_partitioning[block] :
+                                        complete_index_set(block_owned.size());
+        owned.add_indices(block_owned, stage_begin);
+        relevant.add_indices(block_relevant, stage_begin);
+        partitioners.push_back(std::make_shared<dealii::Utilities::MPI::Partitioner>(block_owned, block_relevant, comm));
+        stage_begin += block_owned.size();
       }
-    Utilities::MPI::sum(initial, comm, initial);
+    initial = stage_vector();
+    for (const unsigned int block : {0u, 1u, phase_block})
+      for (const auto i : intro.index_sets.system_partitioning[block])
+        {
+          const Index block_begin = block == 0 ? 0 : block == 1 ? nv : phase_begin;
+          const double stage_scale = block == 0 ? h : block == 1 ? 1. / G : 1.;
+          initial[block_begin + i] = old.block(block)[i] * stage_scale;
+        }
+    initial.update_ghost_values();
     lower = initial;
-    upper = lower;
-    for (Index i = phase_begin; i < n; ++i)
+    upper = initial;
+    unsigned int infeasible = 0;
+    for (const auto i : intro.index_sets.system_partitioning[phase_block])
       {
-        upper[i] = .5 * (1. + lower[i]);
-        AssertThrow(lower[i] <= upper[i], ExcMessage("Infeasible incoming Bernstein obstacle in growing fault."));
+        const Index row = phase_begin + i;
+        upper[row] = .5 * (1. + lower[row]);
+        infeasible |= !(lower[row] <= upper[row]);
       }
-    mass.assign(n, 0.);
+    AssertThrow(!Utilities::MPI::max(infeasible, comm), ExcMessage("Infeasible incoming Bernstein obstacle in growing fault."));
+    upper.update_ghost_values();
+    mass = stage_vector();
     for (const auto &[row, value] : fracture.mass)
       mass[phase_begin + row] = value;
-    Utilities::MPI::sum(mass, comm, mass);
+    finish_assembly(mass);
 
     const double parent_time = m.history().step == 0 ? sim.get_parameters().start_time : m.history().time;
     const auto walls = midpoint_velocity_constraints(sim, parent_time + h);
@@ -237,12 +283,12 @@ namespace aspect::GrowingFault
         AffineConstraints<double> geometric(dofs.locally_owned_dofs(), intro.index_sets.system_relevant_set);
         DoFTools::make_hanging_node_constraints(dofs, geometric);
         geometric.close();
-        HangingNodes owned;
         for (const auto &line : geometric.get_lines())
-          if (line.index < phase_begin && dofs.locally_owned_dofs().is_element(line.index))
-            owned.emplace(line.index, line.entries);
-        for (auto part : Utilities::MPI::all_gather(comm, owned))
-          hanging_nodes.merge(part);
+          if (line.index < phase_begin && (distributed || owned.is_element(line.index)))
+            hanging_nodes.emplace(line.index, line.entries);
+        if (!distributed)
+          for (auto part : Utilities::MPI::all_gather(comm, hanging_nodes))
+            hanging_nodes.merge(part);
       }
     const auto &constraints = sim.get_current_constraints();
     const auto boundary = DoFTools::extract_boundary_dofs(sim.get_dof_handler(), intro.component_masks.velocities);
@@ -270,24 +316,37 @@ namespace aspect::GrowingFault
           invalid = 1;
       }
     AssertThrow(!Utilities::MPI::max(invalid, comm), ExcMessage("Midpoint mechanics requires fully prescribed wall velocity with simple prescribed values, at most one pressure datum and unconstrained DG phase."));
-    for (auto part : Utilities::MPI::all_gather(comm, owned_constraints))
-      fixed.merge(part);
-    auto datum = fixed.lower_bound(nv);
-    if (datum == fixed.end())
+    const auto first_local_datum = owned_constraints.lower_bound(nv);
+    const auto n_local_data = static_cast<unsigned int>(std::distance(first_local_datum, owned_constraints.end()));
+    const unsigned int n_data = Utilities::MPI::sum(n_local_data, comm);
+    AssertThrow(n_data <= 1, ExcMessage("Midpoint fault supports one prescribed physical pressure datum."));
+    if (n_data == 0)
       {
-        Index i = nv;
-        while (hanging_nodes.count(i))
-          ++i;
-        AssertThrow(i < phase_begin, ExcMessage("Midpoint pressure space has no independent gauge coefficient."));
-        datum = fixed.emplace(i, 0.).first;
+        // Pin the smallest independent pressure index, irrespective of its owner.
+        Index local_gauge = phase_begin;
+        for (const auto i : intro.index_sets.system_partitioning[1])
+          if (!hanging_nodes.count(nv + i))
+            {
+              local_gauge = nv + i;
+              break;
+            }
+        const Index gauge_index = Utilities::MPI::min(local_gauge, comm);
+        AssertThrow(gauge_index < phase_begin, ExcMessage("Midpoint pressure space has no independent gauge coefficient."));
+        if (owned.is_element(gauge_index))
+          owned_constraints.emplace(gauge_index, 0.);
       }
-    AssertThrow(std::next(datum) == fixed.end(), ExcMessage("Midpoint fault supports one prescribed physical pressure datum."));
-    const double gauge = initial[datum->first] - datum->second;
-    for (Index i = nv; i < phase_begin; ++i)
-      initial[i] -= gauge;
-    for (const auto &[i, v] : fixed)
+    const auto datum = owned_constraints.lower_bound(nv);
+    const double gauge = Utilities::MPI::sum(datum == owned_constraints.end() ? 0. : initial[datum->first] - datum->second, comm);
+    for (const auto i : intro.index_sets.system_partitioning[1])
+      initial[nv + i] -= gauge;
+    for (const auto &[i, v] : owned_constraints)
       initial[i] = v;
-    interpolate_dependent_dofs(hanging_nodes, initial);
+    distribute_hanging_values(initial);
+    if (distributed)
+      fixed = std::move(owned_constraints);
+    else
+      for (auto part : Utilities::MPI::all_gather(comm, owned_constraints))
+        fixed.merge(part);
 
     unsigned int nonzero_gravity = 0;
     double flux = 0., flux_scale = 0.;
@@ -348,9 +407,9 @@ namespace aspect::GrowingFault
     AssertThrow(std::abs(flux) <= 1.e-12 * flux_scale, ExcMessage("Incompatible prescribed net velocity flux: " + Utilities::to_string(flux) + " m^2/s."));
   }
 
-  MidpointSystem::Evaluation MidpointSystem::assemble_stage(const Values &stage_fields,
-                                                            const bool   tangent,
-                                                            const bool   publish) const
+  MidpointSystem::Evaluation MidpointSystem::assemble_stage(const StageVector &stage_fields,
+                                                            const bool         tangent,
+                                                            const bool         publish) const
   {
     const auto &maxwell = material.maxwell();
     const auto &parent = material.history();
@@ -364,7 +423,7 @@ namespace aspect::GrowingFault
         lengths[k] = geometry.length(k, angles[k]);
       }
     Evaluation evaluation;
-    evaluation.residual.assign(n, 0.);
+    evaluation.residual = stage_vector();
     // Integrate free rates and mobilities with physical area/current length.
     // The root then supplies one signed traction to every point in the strip.
     SectionTransfer transfer(n_strips);
@@ -488,10 +547,13 @@ namespace aspect::GrowingFault
               {
                 const auto &v = point.shapes[j];
                 const auto row = cell.indices[j];
-                evaluation.residual[row] += point.area * (response.stress * v.strain / G
-                                                          - trial.scaled_pressure * v.div
-                                                          - v.pressure * trial.divergence
-                                                          - v.phase * response.driving / Kf);
+                // Preserve the single rounding of each weighted test contribution
+                // in the direct reference, including when scattering into ghost rows.
+                double &entry = evaluation.residual[row];
+                entry = std::fma(point.area,
+                                 response.stress * v.strain / G - trial.scaled_pressure * v.div
+                                 - v.pressure * trial.divergence - v.phase * response.driving / Kf,
+                                 entry);
                 if (!tangent)
                   continue;
                 const auto field_derivative = maxwell.derivative(response, v.strain, v.phase, h, slip_plane, 0.);
@@ -532,7 +594,8 @@ namespace aspect::GrowingFault
     for (const auto &[indices, value] : fracture.stiffness)
       {
         const auto i = phase_begin + indices.first, j = phase_begin + indices.second;
-        evaluation.residual[i] += value * stage_fields[j];
+        double &entry = evaluation.residual[i];
+        entry = std::fma(value, stage_fields[j], entry);
         if (tangent)
           evaluation.jacobian[ {i, j}] += value;
         if (publish)
@@ -541,14 +604,23 @@ namespace aspect::GrowingFault
             evaluation.ledger.storage_change += .5 * Kf * value * (endpoint(i) * endpoint(j) - lower[i] * lower[j]);
           }
       }
-    Utilities::MPI::sum(evaluation.residual, comm, evaluation.residual);
+    finish_assembly(evaluation.residual);
+    // A direct factorization imports all rows. The distributed solve
+    // counts each physical row exactly once, on its owner.
+    const IndexSet &norm_rows = distributed ? owned : relevant;
     double squared = 0.;
-    for (Index i = 0; i < phase_begin; ++i)
-      if (!fixed.count(i))
-        squared += evaluation.residual[i] * evaluation.residual[i];
-    evaluation.ledger.mechanical = std::sqrt(squared);
-    for (Index i = phase_begin; i < n; ++i)
-      evaluation.ledger.kkt = std::max(evaluation.ledger.kkt, std::abs(PhaseField::projected_gradient(stage_fields[i], evaluation.residual[i], mass[i], lower[i], upper[i])));
+    for (const auto i : norm_rows)
+      if (i < phase_begin)
+        {
+          if (!fixed.count(i))
+            squared += evaluation.residual[i] * evaluation.residual[i];
+        }
+      else
+        evaluation.ledger.kkt = std::max(evaluation.ledger.kkt, std::abs(PhaseField::projected_gradient(stage_fields[i],
+                                                                  evaluation.residual[i], mass[i], lower[i], upper[i])));
+    evaluation.ledger.mechanical = std::sqrt(distributed ? Utilities::MPI::sum(squared, comm) : squared);
+    if (distributed)
+      evaluation.ledger.kkt = Utilities::MPI::max(evaluation.ledger.kkt, comm);
     if (publish)
       {
         AssertThrow(!Utilities::MPI::max(detached, comm), ExcMessage("Detached exterior cohesive history requires a formation law."));
@@ -572,18 +644,24 @@ namespace aspect::GrowingFault
         b.adjoint_defect -= b.friction_work;
         for (const auto &[i, v] : fixed)
           if (i < nv) b.prescribed_velocity_work += 2.*G * v * evaluation.residual[i];
-        for (Index i = phase_begin; i < n; ++i)
-          b.phase_work += Kf * (endpoint(i) - lower[i]) * evaluation.residual[i];
+        for (const auto i : norm_rows)
+          if (i >= phase_begin)
+            b.phase_work += Kf * (endpoint(i) - lower[i]) * evaluation.residual[i];
+        if (distributed)
+          {
+            b.prescribed_velocity_work = Utilities::MPI::sum(b.prescribed_velocity_work, comm);
+            b.phase_work = Utilities::MPI::sum(b.phase_work, comm);
+          }
         evaluation.candidate.step = parent.step + 1;
         evaluation.candidate.time = sim.get_time();
       }
     return evaluation;
   }
 
-  void MidpointSystem::restore_continuity(Values &x) const
+  void MidpointSystem::restore_continuity(StageVector &x) const
   {
     Evaluation projection;
-    projection.residual.assign(n, 0.);
+    projection.residual = stage_vector();
     for (const auto &[id, cell] : cells)
       {
         const unsigned int size = cell.indices.size();
@@ -614,10 +692,12 @@ namespace aspect::GrowingFault
             if (block(i, j) != 0.)
               projection.jacobian[ {cell.indices[i], cell.indices[j]}] += block(i, j);
       }
-    Utilities::MPI::sum(projection.residual, comm, projection.residual);
+    finish_assembly(projection.residual);
     const auto delta = solve_linearized_obstacle(projection, x);
-    for (Index i = 0; i < phase_begin; ++i)
-      x[i] += delta[i];
+    for (const Index i : owned)
+      if (i < phase_begin)
+        x[i] += delta[i];
+    x.update_ghost_values();
   }
 
   void MidpointSystem::use_phase_search_metric(Evaluation &e) const
@@ -632,12 +712,16 @@ namespace aspect::GrowingFault
       e.jacobian[ {phase_begin + i, phase_begin + i}] += value;
   }
 
-  MidpointSystem::Values MidpointSystem::solve_linearized_obstacle(const Evaluation &e,
-                                                                   const Values     &x) const
+  MidpointSystem::StageVector MidpointSystem::solve_linearized_obstacle(const Evaluation  &e,
+                                                                        const StageVector &x) const
   {
+    if (distributed)
+      return MidpointKrylov(*this, e).solve(x);
+
     // Gather sparse element blocks only for the direct solve. Strip borders
     // keep its graph sparse; eliminating their linear increments gives the
     // exact condensed tangent without forming any dense strip outer products.
+    const double setup_start = MPI_Wtime();
     const auto parts = Utilities::MPI::gather(comm, e.jacobian);
     Values update(n);
     std::string error;
@@ -673,6 +757,9 @@ namespace aspect::GrowingFault
               constraints[i] = 0.;
           Vector<double> feasible(rows), result(rows), rhs(rows);
           SparseMatrix<double> matrix(sp);
+          Vector<double> linear_residual(rows);
+          double max_relative_residual = 0.;
+          const double solve_start = MPI_Wtime();
           bool solved = false;
           for (Index pass = 0; pass < 4 * (n - phase_begin) + 20; ++pass)
             {
@@ -696,19 +783,30 @@ namespace aspect::GrowingFault
               SparseDirectUMFPACK direct;
               direct.initialize(matrix);
               direct.vmult(result, rhs);
+              matrix.residual(linear_residual, result, rhs);
+              // Bulk rows are already in midpoint stage units. The scalar
+              // border equation is a resistance increment in Pa: report it
+              // in the same stress units p/G as the mechanical unknowns.
+              double squared_rhs = 0.;
+              for (Index i = 0; i < rows; ++i)
+                {
+                  const double scale = i < n ? 1. : G;
+                  linear_residual[i] /= scale;
+                  squared_rhs += std::pow(rhs[i] / scale, 2);
+                }
+              const double true_residual = linear_residual.l2_norm();
+              max_relative_residual = std::max(max_relative_residual,
+                                               squared_rhs > 0. ? true_residual / std::sqrt(squared_rhs) : true_residual);
               double alpha = 1., target = 0.;
               Index blocking = n;
               for (Index i = phase_begin; i < n; ++i)
                 if (!constraints.count(i))
                   {
-                    const double lo = lower[i] - x[i], hi = upper[i] - x[i];
-                    if (result[i] >= lo && result[i] <= hi)
-                      continue;
-                    const double bound = result[i] < lo ? lo : hi;
-                    const double step = (bound - feasible[i]) / (result[i] - feasible[i]);
+                    const auto [step, bound] = MidpointSystem::blocking_phase_increment(feasible[i], result[i],
+                                                                                   lower[i] - x[i], upper[i] - x[i]);
                     if (step < alpha)
                       {
-                        alpha = std::max(0., step);
+                        alpha = step;
                         blocking = i;
                         target = bound;
                       }
@@ -722,7 +820,8 @@ namespace aspect::GrowingFault
                 }
               feasible = result;
               Vector<double> gradient(n);
-              std::copy(e.residual.begin(), e.residual.end(), gradient.begin());
+              for (Index i = 0; i < n; ++i)
+                gradient[i] = e.residual[i];
               for (const auto &[ij, v] : entries)
                 if (ij.first >= phase_begin && ij.first < n)
                   gradient[ij.first] += v * result[ij.second];
@@ -731,7 +830,7 @@ namespace aspect::GrowingFault
               for (const auto &[i, v] : constraints)
                 if (i >= phase_begin && lower[i] != upper[i])
                   {
-                    const double violation = (v == lower[i] - x[i] ? -gradient[i] : gradient[i]) / mass[i];
+                    const double violation = MidpointSystem::phase_multiplier_violation(v == lower[i] - x[i], gradient[i], mass[i]);
                     if (violation > largest)
                       {
                         largest = violation;
@@ -740,6 +839,42 @@ namespace aspect::GrowingFault
                   }
               if (release == n)
                 {
+                  // Check the delivered physical correction independently
+                  // of the auxiliary strip unknowns from factorization.
+                  // Apply A - B C to it and to the prescribed lift to use
+                  // the same free-row backward-error scale as Krylov.
+                  Vector<double> condensed(result), lift(rows);
+                  for (const auto &[i, value] : constraints)
+                    lift[i] = value;
+                  for (Index k = n; k < rows; ++k)
+                    condensed[k] = 0.;
+                  for (const auto &[ij, value] : entries)
+                    if (ij.first >= n && ij.second < n)
+                      {
+                        condensed[ij.first] -= value * result[ij.second];
+                        lift[ij.first] -= value * lift[ij.second];
+                      }
+                  Vector<double> free_error(n), lift_load(n), parent_load(n);
+                  for (Index i = 0; i < n; ++i)
+                    if (!constraints.count(i))
+                      parent_load[i] = e.residual[i];
+                  free_error = parent_load;
+                  for (const auto &[ij, value] : entries)
+                    if (ij.first < n && !constraints.count(ij.first))
+                      {
+                        free_error[ij.first] += value * condensed[ij.second];
+                        lift_load[ij.first] += value * lift[ij.second];
+                      }
+                  double scale = std::max(parent_load.l2_norm(), lift_load.l2_norm());
+                  lift_load += parent_load;
+                  scale = std::max(scale, lift_load.l2_norm());
+                  const double final_error = free_error.l2_norm();
+                  sim.get_pcout() << "   Growing UMFPACK factorizations " << pass + 1
+                                  << ", active-set passes " << pass + 1
+                                  << ", maximum true relative residual " << max_relative_residual
+                                  << " (border force scaled by G), final condensed free residual "
+                                  << (scale > 0. ? final_error / scale : final_error) << ", setup " << solve_start - setup_start
+                                  << " s, solve " << MPI_Wtime() - solve_start << " s" << std::endl;
                   solved = true;
                   break;
                 }
@@ -747,7 +882,6 @@ namespace aspect::GrowingFault
             }
           AssertThrow(solved, ExcMessage("The linearized midpoint obstacle failed to find a feasible working set."));
           std::copy_n(feasible.begin(), n, update.begin());
-          interpolate_dependent_dofs(hanging_nodes, update);
         }
       catch (const std::exception &ex)
         {
@@ -755,10 +889,15 @@ namespace aspect::GrowingFault
         }
     error = Utilities::MPI::broadcast(comm, error);
     AssertThrow(error.empty(), ExcMessage("Sparse midpoint correction failed: " + error));
-    return Utilities::MPI::broadcast(comm, update);
+    update = Utilities::MPI::broadcast(comm, update);
+    StageVector correction = stage_vector();
+    for (const Index i : owned)
+      correction[i] = update[i];
+    distribute_hanging_values(correction);
+    return correction;
   }
 
-  void MidpointSystem::write_candidate_fields(const Values               &x,
+  void MidpointSystem::write_candidate_fields(const StageVector          &x,
                                               LinearAlgebra::BlockVector &solution) const
   {
     const auto &intro = sim.introspection();
@@ -887,12 +1026,13 @@ namespace aspect::GrowingFault
         if (use_positive_metric)
           system.use_phase_search_metric(stage);
         const auto d = system.solve_linearized_obstacle(stage, x);
-        for (unsigned int j = 0; j < x.size(); ++j)
+        for (const auto j : system.owned)
           {
             x[j] += d[j];
             if (j >= system.phase_begin)
               x[j] = std::clamp(x[j], system.lower[j], system.upper[j]);
           }
+        x.update_ghost_values();
       }
     throw ExcNonlinearSolverNoConvergence();
   }

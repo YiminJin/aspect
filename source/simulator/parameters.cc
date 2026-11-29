@@ -38,6 +38,18 @@
 
 namespace aspect
 {
+  namespace
+  {
+    constexpr types::global_dof_index growing_fault_direct_limit = 4000;
+  }
+
+  template <int dim>
+  bool Parameters<dim>::use_distributed_growing_fault_solver(const types::global_dof_index bordered_size) const
+  {
+    return growing_fault_linear_solver == "distributed Krylov" ||
+           (growing_fault_linear_solver == "auto" && bordered_size > growing_fault_direct_limit);
+  }
+
   template <int dim>
   Parameters<dim>::Parameters (ParameterHandler &prm,
                                const MPI_Comm mpi_communicator)
@@ -412,6 +424,15 @@ namespace aspect
 
     prm.enter_subsection ("Solver parameters");
     {
+      prm.declare_entry ("Growing fault linear solver", "auto",
+                         Patterns::Selection("auto|direct|distributed Krylov"),
+                         "Linear solver for the growing fault midpoint correction. The direct solver "
+                         "factors the bordered matrix on rank zero. The distributed Krylov solver "
+                         "applies the strip response to distributed bulk fields. With auto, use the "
+                         "direct solver for at most " + std::to_string(growing_fault_direct_limit) +
+                         " displacement, pressure, phase and strip-force unknowns in total. "
+                         "The choice is reevaluated on the current mesh for each attempt.");
+
       prm.declare_entry ("Temperature solver tolerance", "1e-12",
                          Patterns::Double(0., 1.),
                          "The relative tolerance up to which the linear system for "
@@ -1695,6 +1716,7 @@ namespace aspect
 
     prm.enter_subsection ("Solver parameters");
     {
+      growing_fault_linear_solver      = prm.get ("Growing fault linear solver");
       temperature_solver_tolerance    = prm.get_double ("Temperature solver tolerance");
       composition_solver_tolerance    = prm.get_double ("Composition solver tolerance");
 
@@ -2596,6 +2618,7 @@ namespace aspect
   template void Parameters<dim>::declare_parameters (ParameterHandler &prm, const unsigned int mpi_rank); \
   template void Parameters<dim>::parse_parameters(ParameterHandler &prm, \
                                                   const MPI_Comm mpi_communicator); \
+  template bool Parameters<dim>::use_distributed_growing_fault_solver(const types::global_dof_index) const; \
   template void Parameters<dim>::parse_geometry_dependent_parameters(ParameterHandler &prm, \
                                                                      const GeometryModel::Interface<dim> &geometry_model); \
   template void Simulator<dim>::declare_parameters (ParameterHandler &prm, const unsigned int mpi_rank);

@@ -3,18 +3,20 @@
 #define _aspect_midpoint_system_h
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/phase_field/midpoint_fracture.h>
+#include <deal.II/lac/la_parallel_block_vector.h>
 #include <aspect/reconstructed_fault/onset_score.h>
 
 namespace aspect::GrowingFault
 {
   /** Data for one attempt only. Shape gradients and weights are evaluated
    * by ASPECT's mapping at the owned native material points, once per attempt.
-   * The replicated stage vector is ordered by displacement increment h*v (m),
+   * The stage vector is ordered by displacement increment h*v (m),
    * pressure p/G (dimensionless), and midpoint Bernstein phase coefficients.
    * Native history remains with the material until the simulator accepts a step. */
   struct MidpointSystem
   {
-    using Values=std::vector<double>;
+    using Values = std::vector<double>;
+    using StageVector = dealii::LinearAlgebra::distributed::BlockVector<double>;
     using Matrix=PhaseField::FractureRows::Matrix;
     using Index=PhaseField::FractureRows::Index;
     using HangingNodes = std::map<Index,std::vector<std::pair<Index,double>>>;
@@ -39,7 +41,7 @@ namespace aspect::GrowingFault
     };
     struct Evaluation
     {
-      Values residual;
+      StageVector residual;
       Matrix jacobian; // Local element blocks and borders for the exact strip derivative.
       Balance ledger;
       std::vector<MaterialModel::Rheology::SectionRoot> roots;
@@ -49,23 +51,51 @@ namespace aspect::GrowingFault
     MidpointSystem(const SimulatorAccess<2>         &simulator,
                    const StripMaterialHistory<2>    &material,
                    const LinearAlgebra::BlockVector &solution);
+    /** Allocate an initially zero vector with the three stage partitioners.
+     * Ghost entries can receive contributions until finish_assembly(). */
+    StageVector stage_vector() const;
+    /** Sum contributions to their owners and refresh ghosts for evaluation. */
+    void finish_assembly(StageVector &values) const;
+    /** Collectively restore physical values of dependent velocity and pressure
+     * DoFs from their independent masters after updating stage fields. */
+    void distribute_hanging_values(StageVector &values) const;
     /** Collectively assemble the physical residual and optional exact tangent
      * at (h v, p/G, b). With publish enabled, recover a candidate endpoint
      * from these same stages. The material keeps its accepted parent. */
-    Evaluation assemble_stage(const Values &stage_fields, bool tangent, bool publish) const;
-    /** Solve a bounded linear correction. Rank zero factors the assembled
-     * sparse matrix with one algebraic border per eliminated strip force. */
-    Values solve_linearized_obstacle(const Evaluation &evaluation,
-                                     const Values     &stage_fields) const;
+    Evaluation assemble_stage(const StageVector &stage_fields, bool tangent, bool publish) const;
+    /** Solve the linearized obstacle with the selected direct or distributed
+     * solver, including the signed low-rank derivative of each strip. */
+    StageVector solve_linearized_obstacle(const Evaluation  &evaluation,
+                                          const StageVector &stage_fields) const;
+    /** Move from a feasible correction toward the unconstrained trial. Return
+     * the first blocking fraction and the bound reached on this coefficient.
+     * A fraction of one admits the whole trial. All values are phase increments. */
+    static std::pair<double,double> blocking_phase_increment(const double feasible,
+                                                             const double trial,
+                                                             const double lower,
+                                                             const double upper)
+    {
+      if (trial >= lower && trial <= upper)
+        return {1.,trial};
+      const double bound = trial < lower ? lower : upper;
+      return {std::max(0., (bound - feasible) / (trial - feasible)), bound};
+    }
+
+    /** A positive result measures the violation of the multiplier sign on
+     * an active phase bound, in units of the mass-scaled phase residual. */
+    static double phase_multiplier_violation(const bool at_lower, const double gradient, const double mass)
+    {
+      return (at_lower ? -gradient : gradient) / mass;
+    }
     /** Project the incoming wall increments onto the discrete continuity
      * constraint using the uncoupled Maxwell Stokes metric. */
-    void restore_continuity(Values &stage_fields) const;
+    void restore_continuity(StageVector &stage_fields) const;
     /** Substitute a positive phase search metric while retaining the exact
      * mechanics response to the resulting phase correction. */
     void use_phase_search_metric(Evaluation &evaluation) const;
     /** Recover endpoint fields into the attempt's ASPECT solution vector, after
      * collectively checking the bounds of the extrapolated phase polynomial. */
-    void write_candidate_fields(const Values               &stage_fields,
+    void write_candidate_fields(const StageVector          &stage_fields,
                                 LinearAlgebra::BlockVector &solution) const;
     const SimulatorAccess<2> &sim;
     const StripMaterialHistory<2> &material;
@@ -76,12 +106,16 @@ namespace aspect::GrowingFault
     const double Kf; //!< Fracture density scale Gc/(cw*ell) (Pa).
     const unsigned int field,phase_block;
     const Index nv,phase_begin,n; //!< Start of pressure, start of phase, and end of physical rows.
+    const bool distributed; //!< Selected using the physical rows plus the algebraic strip borders.
+    IndexSet owned, relevant; //!< Compact stage indices on this rank; direct solves import all rows.
+    std::vector<std::shared_ptr<const dealii::Utilities::MPI::Partitioner>> partitioners;
     PhaseField::FractureRows fracture;
     const SectionPressures friction_pressures;
     std::map<CellId,Cell> cells;
-    Values initial,lower,upper,mass,angles;
+    StageVector initial, lower, upper, mass;
+    Values angles;
     std::map<Index,double> fixed; //!< Physical prescriptions on independent DoFs, in stage units.
-    /** Pure geometric Q2/Q1 interpolation, replicated with the stage vector.
+    /** Geometric Q2/Q1 interpolation for the locally relevant stage entries.
      * Each dependent DoF refers only to independent masters, including those
      * whose stage values are subsequently prescribed on the wall. */
     HangingNodes hanging_nodes;
@@ -97,7 +131,7 @@ namespace aspect::GrowingFault
                            double       angle) const;
     /** Collective, after a converged stage. Compare candidate planes at the
      * returned fields and request a fresh assembly when a trial angle turns. */
-    bool select_prospective_planes(const Values &stage_fields);
+    bool select_prospective_planes(const StageVector &stage_fields);
   };
 }
 #endif

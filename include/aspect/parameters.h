@@ -636,6 +636,11 @@ namespace aspect
     double                         temperature_solver_tolerance;
     double                         composition_solver_tolerance;
 
+    /** Select the growing midpoint correction before allocating solver storage.
+     * The size includes displacement, pressure, phase and strip-force rows. */
+    bool use_distributed_growing_fault_solver(const types::global_dof_index bordered_size) const;
+    std::string growing_fault_linear_solver;
+
     // subsection: Advection solver parameters
     unsigned int                   advection_gmres_restart_length;
 

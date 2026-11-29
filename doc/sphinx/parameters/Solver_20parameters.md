@@ -14,6 +14,15 @@
 **Documentation:** The relative tolerance up to which the linear system for the composition system gets solved. See &lsquo;Stokes solver parameters/Linear solver tolerance&rsquo; for more details.
 ::::
 
+::::{dropdown} __Parameter:__ {ref}`Growing fault linear solver<parameters:Solver_20parameters/Growing_20fault_20linear_20solver>`
+:name: parameters:Solver_20parameters/Growing_20fault_20linear_20solver
+**Default value:** auto
+
+**Pattern:** [Selection auto|direct|distributed Krylov ]
+
+**Documentation:** Linear solver for the growing fault midpoint correction. The direct solver factors the bordered matrix on rank zero. The distributed Krylov solver applies the strip response to distributed bulk fields. With auto, use the direct solver for at most 4000 displacement, pressure, phase and strip-force unknowns in total. The choice is reevaluated on the current mesh for each attempt.
+::::
+
 ::::{dropdown} __Parameter:__ {ref}`Temperature solver tolerance<parameters:Solver_20parameters/Temperature_20solver_20tolerance>`
 :name: parameters:Solver_20parameters/Temperature_20solver_20tolerance
 **Default value:** 1e-12

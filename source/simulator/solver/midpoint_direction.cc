@@ -134,7 +134,7 @@ namespace aspect::GrowingFault
     return candidate_onset(moments, centered_moments, resistance, G * B * h * material.sections().length(k, angle), angle);
   }
 
-  bool MidpointSystem::select_prospective_planes(const Values &stage_fields)
+  bool MidpointSystem::select_prospective_planes(const StageVector &stage_fields)
   {
     const auto &geometry = material.sections();
     if (std::none_of(eligible.begin(), eligible.end(), [](unsigned int a)
@@ -153,32 +153,40 @@ namespace aspect::GrowingFault
     const auto &t = geometry.tangent;
     const double cos2 = t[0] * t[0] - t[1] * t[1], sin2 = 2.*t[0] * t[1];
     for (const auto &[id, cell] : cells)
-      for (unsigned int q = 0; q < cell.points.size(); ++q)
-        {
-          const auto &p = cell.points[q];
-          const auto k = p.strip;
-          if (!eligible[k])
-            continue;
-          const auto &old = material.history().cells.at(id)[q];
-          AssertThrow(old.cohesive_strain.norm() == 0. && old.absolute_shear == 0., ExcMessage("Turning a plane carrying recoverable strain is unsupported."));
-          Stress increment;
-          double stage_phase = 0.;
-          for (unsigned int j = 0; j < cell.indices.size(); ++j)
-            {
-              increment += stage_fields[cell.indices[j]] * p.shapes[j].strain;
-              stage_phase += stage_fields[cell.indices[j]] * p.shapes[j].phase;
-            }
-          const Stress predictor = B * (old.stress + 2.*G * increment);
-          const double u0 = .5 * (predictor[1][1] - predictor[0][0]), v0 = predictor[0][1];
-          const double u = cos2 * u0 - sin2 * v0, v = sin2 * u0 + cos2 * v0;
-          const double fraction = material.maxwell().degradation(stage_phase).fraction();
-          const double disk_weight = p.area * (1. - fraction) * (1. - fraction) * p.kernel;
-          const auto local = onset_moments(p.area, p.kernel, fraction, u, v);
-          for (unsigned int j = 0; j < 9; ++j)
-            moments[9 * k + j] += local[j];
-          if (disk_weight > 0.)
-            samples.push_back({k, disk_weight, u, v});
-        }
+      {
+        // Gather the stage coefficients once in the cell's independent shape
+        // order. All native predictors then use the same dense contraction as
+        // the small-system reference, including on a partition boundary.
+        Values coefficients(cell.indices.size());
+        for (unsigned int j = 0; j < coefficients.size(); ++j)
+          coefficients[j] = stage_fields[cell.indices[j]];
+        for (unsigned int q = 0; q < cell.points.size(); ++q)
+          {
+            const auto &p = cell.points[q];
+            const auto k = p.strip;
+            if (!eligible[k])
+              continue;
+            const auto &old = material.history().cells.at(id)[q];
+            AssertThrow(old.cohesive_strain.norm() == 0. && old.absolute_shear == 0., ExcMessage("Turning a plane carrying recoverable strain is unsupported."));
+            Stress increment;
+            double stage_phase = 0.;
+            for (unsigned int j = 0; j < cell.indices.size(); ++j)
+              {
+                increment += coefficients[j] * p.shapes[j].strain;
+                stage_phase += coefficients[j] * p.shapes[j].phase;
+              }
+            const Stress predictor = B * (old.stress + 2.*G * increment);
+            const double u0 = .5 * (predictor[1][1] - predictor[0][0]), v0 = predictor[0][1];
+            const double u = cos2 * u0 - sin2 * v0, v = sin2 * u0 + cos2 * v0;
+            const double fraction = material.maxwell().degradation(stage_phase).fraction();
+            const double disk_weight = p.area * (1. - fraction) * (1. - fraction) * p.kernel;
+            const auto local = onset_moments(p.area, p.kernel, fraction, u, v);
+            for (unsigned int j = 0; j < 9; ++j)
+              moments[9 * k + j] += local[j];
+            if (disk_weight > 0.)
+              samples.push_back({k, disk_weight, u, v});
+          }
+      }
     Utilities::MPI::sum(moments, comm, moments);
     // Center before squaring when the creep resistance nearly cancels the
     // predictor. The second pass uses the same global weighted means on every rank.

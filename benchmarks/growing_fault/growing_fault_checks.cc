@@ -46,19 +46,23 @@ namespace aspect::Postprocess
         }
       auto stage_fields=op.initial;
       std::fill(op.eligible.begin(),op.eligible.end(),1u);
-      for (unsigned int i=0; i<op.nv; ++i) stage_fields[i]+=2.e-5*std::sin(1.+i);
-      for (unsigned int i=op.phase_begin; i<stage_fields.size(); ++i) stage_fields[i]=.22+.02*std::sin(i+.7);
+      for (const auto i : op.owned)
+        if (i<op.nv) stage_fields[i]+=2.e-5*std::sin(1.+i);
+        else if (i>=op.phase_begin) stage_fields[i]=.22+.02*std::sin(i+.7);
+      stage_fields.update_ghost_values();
       const auto base=op.assemble_stage(stage_fields,true,true);
       for (unsigned int kind=0; kind<3; ++kind)
         {
-          std::vector<double> direction(op.n,0.), action(op.n,0.), strip_force_change(op.angles.size(),0.);
-          for (unsigned int i=0; i<op.n; ++i)
+          auto direction=op.stage_vector(), action=op.stage_vector();
+          std::vector<double> strip_force_change(op.angles.size(),0.);
+          for (const auto i : op.owned)
             if (!op.fixed.count(i))
               {
                 if (i<op.nv && kind!=1) direction[i]=.0001*std::cos(i+.3);
                 if (i>=op.phase_begin && kind!=0) direction[i]=.03*std::sin(i+.4);
                 if (i>=op.nv && i<op.phase_begin && kind==2) direction[i]=.0002*std::cos(i);
               }
+          direction.update_ghost_values();
           // Eliminate the strip-force rows before pairing the condensed tangent
           // with the velocity-only, phase-only, or combined direction.
           for (const auto &[ij, value] : base.jacobian)
@@ -68,29 +72,33 @@ namespace aspect::Postprocess
           for (const auto &[ij, value] : base.jacobian)
             if (ij.first < op.n)
               action[ij.first] += value * (ij.second >= op.n ? strip_force_change[ij.second-op.n] : direction[ij.second]);
-          Utilities::MPI::sum(action,op.comm,action);
+          op.finish_assembly(action);
           for (const double eps:
           {
             .001,.0003,.0001
           })
           {
             auto plus_fields=stage_fields,minus_fields=stage_fields;
-            for (unsigned int i=0; i<stage_fields.size(); ++i)
+            for (const auto i : op.owned)
               {
                 plus_fields[i]+=eps*direction[i];
                 minus_fields[i]-=eps*direction[i];
               }
+            plus_fields.update_ghost_values();
+            minus_fields.update_ghost_values();
             const auto plus=op.assemble_stage(plus_fields,false,false),minus=op.assemble_stage(minus_fields,false,false);
             for (unsigned int block=0; block<2; ++block)
               {
                 double error=0.,scale=0.;
-                for (unsigned int i=(block?op.phase_begin:0); i<(block?op.n:op.phase_begin); ++i)
-                  if (!op.fixed.count(i))
+                for (const auto i : op.owned)
+                  if ((i>=op.phase_begin)==block && !op.fixed.count(i))
                     {
                       const double central_difference=(plus.residual[i]-minus.residual[i])/(2.*eps);
                       error+=std::pow(central_difference-action[i],2);
                       scale+=action[i]*action[i];
                     }
+                error=Utilities::MPI::sum(error,op.comm);
+                scale=Utilities::MPI::sum(scale,op.comm);
                 const double relative=std::sqrt(error/scale);
                 out<<"direction "<<kind<<" block "<<block<<" epsilon "<<eps<<" relative "<<relative<<" norm "<<std::sqrt(scale)<<'\n';
                 if (eps==.0001) AssertThrow(std::isfinite(relative) && relative<2.e-5,ExcMessage("Coupled tangent failed centered difference."));
@@ -262,8 +270,7 @@ namespace aspect::TimeStepping
               const auto &v=this->get_solution();
               GrowingFault::MidpointSystem op(*this,m,v);
               op.freeze_direction_neighborhood();
-              auto x=op.initial;
-              std::fill(x.begin(),x.end(),0.);
+              auto x=op.stage_vector();
               for (const unsigned int b:
               {
                 0u,1u,op.phase_block
@@ -272,7 +279,7 @@ namespace aspect::TimeStepping
                 if (b==0) x[j]=op.h*v.block(b)[j];
                 else if (b==1) x[op.nv+j]=v.block(b)[j]/op.G;
                 else x[op.phase_begin+j]=.5*(v.block(b)[j]+op.lower[op.phase_begin+j]);
-              Utilities::MPI::sum(x,op.comm,x);
+              x.update_ghost_values();
               AssertThrow(!op.select_prospective_planes(x),ExcMessage("Returned endpoint would change the plane map."));
               const auto e=op.assemble_stage(x,true,false);
               if (m.friction().name()=="linear dashpot" && Utilities::MPI::this_mpi_process(op.comm)==0)
@@ -283,30 +290,34 @@ namespace aspect::TimeStepping
                 }
               AssertThrow(e.ledger.mechanical<=this->get_parameters().nonlinear_tolerance && e.ledger.kkt<=1.e-7,
                           ExcMessage("Returned fields fail the physical convergence gate."));
-              std::vector<double> d(op.n,0.),action(op.n,0.),force(op.angles.size(),0.);
-              for (unsigned int i=0; i<op.n; ++i)
+              auto d=op.stage_vector(),action=op.stage_vector();
+              std::vector<double> force(op.angles.size(),0.);
+              for (const auto i : op.owned)
                 if (i<op.phase_begin && !op.fixed.count(i)) d[i]=2.e-5*std::sin(i+.3);
                 else if (i>=op.phase_begin && x[i]>op.lower[i]+1.e-7 && x[i]<op.upper[i]-1.e-7) d[i]=.001*std::cos(i);
+              d.update_ghost_values();
               for (const auto &[ij,a]:e.jacobian) if (ij.first>=op.n) force[ij.first-op.n]-=a*d[ij.second];
               Utilities::MPI::sum(force,op.comm,force);
               for (const auto &[ij,a]:e.jacobian) if (ij.first<op.n) action[ij.first]+=a*(ij.second>=op.n?force[ij.second-op.n]:d[ij.second]);
-              Utilities::MPI::sum(action,op.comm,action);
+              op.finish_assembly(action);
               auto xp=x,xm=x;
               constexpr double eps=5.e-5;
-              for (unsigned int i=0; i<op.n; ++i)
+              for (const auto i : op.owned)
                 {
                   xp[i]+=eps*d[i];
                   xm[i]-=eps*d[i];
                 }
+              xp.update_ghost_values();
+              xm.update_ghost_values();
               const auto plus=op.assemble_stage(xp,false,false),minus=op.assemble_stage(xm,false,false);
               double defect=0.,norm=0.;
-              for (unsigned int i=0; i<op.n; ++i)
+              for (const auto i : op.owned)
                 if (!op.fixed.count(i))
                   {
                     defect+=std::pow((plus.residual[i]-minus.residual[i])/(2.*eps)-action[i],2);
                     norm+=action[i]*action[i];
                   }
-              const double relative=std::sqrt(defect/norm);
+              const double relative=std::sqrt(Utilities::MPI::sum(defect,op.comm)/Utilities::MPI::sum(norm,op.comm));
               AssertThrow(std::isfinite(relative) && relative<2.e-5,ExcMessage("Returned tangent fails the frozen action budget."));
               this->get_pcout()<<"   Returned midpoint tangent relative error "<<std::setprecision(12)<<relative<<std::endl;
             }

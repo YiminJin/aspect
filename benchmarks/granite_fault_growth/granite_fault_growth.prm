@@ -137,8 +137,7 @@ end
 
 subsection Solver parameters
   subsection Stokes solver parameters
-    # Select separate velocity and pressure blocks. The growing midpoint
-    # implementation factors its coupled matrix on rank zero with UMFPACK.
+    # Both growing midpoint linear solvers require separate velocity and pressure blocks.
     set Stokes solver type = block AMG
   end
 end
