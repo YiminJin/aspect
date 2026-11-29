@@ -16,12 +16,12 @@ namespace aspect
 {
   namespace Transport
   {
-    /** Collectively prepare one mature stress parent in the composition field
+    /** Collectively prepare one material stress parent in the composition field
      * stage. Read the three accepted DG fields in xx, yy, xy order. Transport
      * them over the physical interval (s) before preparing the Stokes history.
      * The accepted composition blocks are published only after acceptance. */
-    void advance_mature_stress_fields(const SimulatorAccess<2>          &sim,
-                                      MaterialModel::PhaseFieldFault<2> &fault);
+    void advance_fault_stress_fields(const SimulatorAccess<2>          &sim,
+                                     MaterialModel::PhaseFieldFault<2> &fault);
   }
 
   namespace GrowingFault
@@ -36,8 +36,9 @@ namespace aspect
      * phase composition selects the mechanical formulation. A prescribed
      * trace stores positive slip speeds on ordered material vertices and
      * accepted spatial deviatoric stresses (xx, yy, xy in Pa) in DG fields.
-     * Midpoint evolution of an AT1 phase instead couples signed rates on
-     * material strips to tensors stored at native material quadrature points.
+     * Midpoint evolution of an AT1 phase couples signed rates on strips to
+     * the same transported DG stress and a recoverable cohesive strain at
+     * native integration points.
      * The selected resistance law owns its optional constitutive state.
      * Both formulations publish history after the simulator accepts the step.
      *
@@ -59,13 +60,11 @@ namespace aspect
 
         /**
          * After parsing, return whether this composition is one of the three
-         * DG fields carrying the mature material's accepted physical stress.
-         * The growing formulation stores its stress at quadrature points.
+         * DG fields carrying the material's accepted physical stress.
          */
         bool owns_stress_field(const unsigned int compositional_index) const
         {
-          return !uses_growing_strips() &&
-                 std::find(stress_fields.begin(), stress_fields.end(), compositional_index) != stress_fields.end();
+          return std::find(stress_fields.begin(), stress_fields.end(), compositional_index) != stress_fields.end();
         }
 
         /** Whether the phase method selects signed strip rates with midpoint AT1 evolution. */
@@ -184,13 +183,12 @@ namespace aspect
                                   double            normal_deviatoric_stress) const;
 
         /**
-         * Supply the mature exterior parent stress (xx, yy, xy in Pa).
+         * Supply the exterior parent stress (xx, yy, xy in Pa).
          * Called at incoming physical faces. The transport solver
          * sets the function time (s) before evaluating each SSPRK stage.
          */
         virtual Function<dim> &exterior_stress()
         {
-          require_mature_trace();
           return *inflow_stress;
         }
 
@@ -199,7 +197,7 @@ namespace aspect
 
       private:
         friend class aspect::FaultStokesCoupling<dim>;
-        friend void Transport::advance_mature_stress_fields(const SimulatorAccess<2> &,
+        friend void Transport::advance_fault_stress_fields(const SimulatorAccess<2> &,
                                                             MaterialModel::PhaseFieldFault<2> &);
         friend SolverControl GrowingFault::advance_midpoint(const SimulatorAccess<2> &,
                                                             MaterialModel::Interface<2> &,

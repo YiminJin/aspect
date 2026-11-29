@@ -449,7 +449,7 @@ namespace aspect::GrowingFault
                 trial.scaled_pressure += v * point.shapes[j].pressure;
                 trial.phase += v * point.shapes[j].phase;
               }
-            const auto free = maxwell.response(parent.cells.at(id)[q], trial.strain_increment, trial.phase, h, planes[k], 0.);
+            const auto free = maxwell.response(material.transported_parent(id)[q], trial.strain_increment, trial.phase, h, planes[k], 0.);
             transfer.add(k, point.area / lengths[k], free.rate, free.fraction / (G * B * h));
             states.push_back(trial);
           }
@@ -473,7 +473,7 @@ namespace aspect::GrowingFault
               const auto &point = cell.points[q];
               const auto k = point.strip;
               const auto &trial = trials.at(id)[q];
-              const auto &old = parent.cells.at(id)[q];
+              const auto &old = material.transported_parent(id)[q];
               const auto &root = evaluation.roots[k];
               const auto response = maxwell.response(old, trial.strain_increment, trial.phase, h, planes[k], root.resistance);
               const long double weight = point.area / lengths[k];
@@ -516,26 +516,33 @@ namespace aspect::GrowingFault
             const auto k = point.strip;
             const auto &slip_plane = planes[k];
             const auto &trial = states[q];
-            const auto &old = history[q];
+            const auto &accepted = history[q];
+            const auto &old = material.transported_parent(id)[q];
             const double f = evaluation.roots[k].resistance;
             const auto response = maxwell.response(old, trial.strain_increment, trial.phase, h, slip_plane, f, traction_remainder[k]);
             if (publish)
               {
-                // The converged stage lies halfway between the accepted parent
+                // The converged stage lies halfway between the transported parcel
                 // and the candidate endpoint for both native tensors.
                 PointHistory endpoint_state {{2.*response.stress - old.stress, 2.*response.cohesive_strain - old.cohesive_strain},
-                  old.signed_shear + 2.*h * response.rate, old.absolute_shear + 2.*h *std::abs(response.rate)
+                  accepted.signed_shear + 2.*h * response.rate, accepted.absolute_shear + 2.*h *std::abs(response.rate)
                 };
                 evaluation.candidate.cells[id].push_back(endpoint_state);
                 admitted[k] |= (formed[k] || eligible[k]) && trial.phase > 0.;
                 detached |= !formed[k] && !eligible[k] && (endpoint_state.absolute_shear != 0. || endpoint_state.cohesive_strain.norm() != 0.);
                 const double phase1 = 2.*trial.phase - point.old_phase;
                 const double cohesive = maxwell.cohesive_energy(endpoint_state.cohesive_strain, phase1);
-                const double change = cohesive - maxwell.cohesive_energy(old.cohesive_strain, point.old_phase);
+                const double incoming_cohesive = maxwell.cohesive_energy(old.cohesive_strain, point.old_phase);
+                const double change = cohesive - incoming_cohesive;
+                // Both endpoints below use the accepted phase. Separate the net
+                // energy carried with the rock from work in the local update.
+                const double transport = point.area * ((old.stress - accepted.stress) * (old.stress + accepted.stress) / (4.*G)
+                                                        + (incoming_cohesive - maxwell.cohesive_energy(accepted.cohesive_strain, point.old_phase)));
                 auto &b = evaluation.ledger;
                 b.bulk += point.area * (endpoint_state.stress * endpoint_state.stress) / (4.*G);
                 b.cohesive += point.area * cohesive;
-                b.storage_change += point.area * ((endpoint_state.stress * endpoint_state.stress - old.stress * old.stress) / (4.*G) + change);
+                b.transport_energy += transport;
+                b.storage_change += transport + point.area * ((endpoint_state.stress * endpoint_state.stress - old.stress * old.stress) / (4.*G) + change);
                 b.bulk_loss += point.area * 2.*h * (response.stress * response.stress) / (2.*maxwell.eta);
                 const auto reaction = 2.*(1. - response.fraction) * response.force * slip_plane;
                 b.cohesive_loss += point.area * 2.*h * G / maxwell.eta * (reaction * response.cohesive_strain);
@@ -628,7 +635,7 @@ namespace aspect::GrowingFault
         auto &b = evaluation.ledger;
         for (auto *v :
              {
-               &b.bulk, &b.cohesive, &b.storage_change, &b.bulk_loss, &b.cohesive_loss, &b.adjoint_defect, &b.compliance_remainder, &b.fracture
+               &b.bulk, &b.cohesive, &b.transport_energy, &b.storage_change, &b.bulk_loss, &b.cohesive_loss, &b.adjoint_defect, &b.compliance_remainder, &b.fracture
              })
           *v = Utilities::MPI::sum(*v, comm);
         for (unsigned int k = 0; k < n_strips; ++k)
@@ -1085,7 +1092,6 @@ namespace aspect::GrowingFault
                 ExcMessage("Midpoint fault phase requires a material providing the Maxwell/AT1 midpoint response."));
     auto &material = *fault.strips;
     SolverControl control(sim.get_parameters().max_nonlinear_iterations, sim.get_parameters().nonlinear_tolerance);
-    material.begin_attempt();
     const auto field = material.phase_field();
     if (sim.get_timestep_number() == 0)
       {

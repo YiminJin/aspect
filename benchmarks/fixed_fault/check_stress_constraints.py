@@ -77,7 +77,7 @@ if __name__ == '__main__':
 
     # Only bottom-left corner nodes are prescribed on the 8 by 8 grid.
     corner = 'if(x<0.01 & y<0.01,1,0)'
-    error = 'Mature stress transport cannot advance prescribed DoFs on field stress_xx'
+    error = 'Fault stress transport cannot advance prescribed DoFs on field stress_xx'
     run(args, 'initial-constraint', prescription('initial composition', corner), [], error)
     run(args, 'late-constraint', 'set Nonlinear solver scheme = single Advection, iterated Newton Stokes\n'
         + prescription('initial composition', f'if(t>0,{corner},0)'), [0.], error)

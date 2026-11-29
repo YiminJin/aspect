@@ -317,7 +317,7 @@ namespace aspect
       sim->initialize_simulator (*this);
     material_model->parse_parameters (prm);
     GrowingFault::validate_midpoint_material(parameters, *material_model);
-    // Only the mature material can prepare an incoming tensor for Stokes.
+    // Only the fault material can prepare an incoming tensor for Stokes.
     // Other materials (including native ASPECT elasticity) own different histories.
     const auto *fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(material_model.get());
     for (unsigned int c=0; c<parameters.n_compositional_fields; ++c)
@@ -325,7 +325,7 @@ namespace aspect
           parameters.composition_descriptions[c].type == CompositionalFieldDescription::stress)
         AssertThrow(fault && fault->owns_stress_field(c),
                     ExcMessage("Explicit DG SSPRK3 on stress field " + parameters.names_of_compositional_fields[c] +
-                               " requires a component owned by the mature phase field fault material."));
+                               " requires a component owned by the phase field fault material."));
     // Mature Newton differentiates the ordinary Stokes operator and the fault
     // load together. Only the ASPECT defect-correction solver needs the
     // viscosity-derivative assemblers and their NewtonHandler.

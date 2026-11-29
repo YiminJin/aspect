@@ -265,7 +265,7 @@ namespace aspect
     std::vector<AdvectionField> fields_advected_by_particles;
     std::vector<AdvectionField> fields_interpolated_from_material_output;
     auto *fault = dynamic_cast<MaterialModel::PhaseFieldFault<dim> *>(material_model.get());
-    bool mature_stress_prepared = false;
+    bool fault_stress_prepared = false;
 
     for (unsigned int c=0; c < introspection.n_compositional_fields; ++c)
       {
@@ -280,10 +280,10 @@ namespace aspect
                   // At the first tensor member, transport xx, yy and xy
                   // together from the accepted fields, in physical component order.
                   if constexpr (dim == 2)
-                    if (!mature_stress_prepared)
+                    if (!fault_stress_prepared)
                       {
-                        Transport::advance_mature_stress_fields(SimulatorAccess<dim>(*this), *fault);
-                        mature_stress_prepared = true;
+                        Transport::advance_fault_stress_fields(SimulatorAccess<dim>(*this), *fault);
+                        fault_stress_prepared = true;
                       }
                 }
               else

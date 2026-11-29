@@ -132,7 +132,7 @@ namespace aspect::Postprocess
             for (unsigned int q=0; q<rule.quadrature.size(); ++q)
               {
                 const auto &endpoint=base.candidate.cells.at(cell->id())[q];
-                const auto &old=material.history().cells.at(cell->id())[q];
+                const auto &old=material.transported_parent(cell->id())[q];
                 reference+=values.JxW(q)*.5*(old.stress[0][0]+endpoint.stress[0][0]);
                 for (unsigned int j=0; j<ids.size(); ++j)
                   if (ids[j]>=op.nv && ids[j]<op.phase_begin)
@@ -180,9 +180,12 @@ namespace aspect::Postprocess
       {
         GrowingFaultHistory<dim>::initialize();
         if constexpr(dim==2)
-          this->get_signals().pre_nonlinear_solver.connect([this](const SimulatorAccess<dim> &)
+          this->get_signals().post_advection_solver.connect([this](const SimulatorAccess<dim> &, const bool temperature,
+                                                            const unsigned int field, const SolverControl &)
           {
-            if (this->get_timestep_number()!=1) return;
+            // Any tensor member completes after preparation of the whole parcel.
+            if (temperature || field != this->introspection().compositional_index_for_name("stress_xx") ||
+                this->get_timestep_number()!=1) return;
             const auto &m=dynamic_cast<const MaterialModel::PhaseFieldFault<2> &>(this->get_material_model()).strip_history();
             const auto rank=Utilities::MPI::this_mpi_process(this->get_mpi_communicator());
             std::ofstream out(this->get_output_directory()+"operator-r"+std::to_string(rank)+".txt");
@@ -465,7 +468,7 @@ namespace aspect::Postprocess
           const auto &fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(this->get_material_model());
           if (fault.uses_growing_strips())
             {
-              const auto entry=status.find("Native growing fault v2");
+              const auto entry=status.find("Transported growing fault v3");
               if (entry==status.end()) return;
               std::istringstream bytes(entry->second);
               aspect::iarchive archive(bytes);

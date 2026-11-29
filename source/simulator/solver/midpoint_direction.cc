@@ -150,6 +150,7 @@ namespace aspect::GrowingFault
       double weight, u, v;
     };
     std::vector<WeightedStress> samples;
+    unsigned int incompatible_history = 0;
     const auto &t = geometry.tangent;
     const double cos2 = t[0] * t[0] - t[1] * t[1], sin2 = 2.*t[0] * t[1];
     for (const auto &[id, cell] : cells)
@@ -166,8 +167,8 @@ namespace aspect::GrowingFault
             const auto k = p.strip;
             if (!eligible[k])
               continue;
-            const auto &old = material.history().cells.at(id)[q];
-            AssertThrow(old.cohesive_strain.norm() == 0. && old.absolute_shear == 0., ExcMessage("Turning a plane carrying recoverable strain is unsupported."));
+            const auto &old = material.transported_parent(id)[q];
+            incompatible_history |= old.cohesive_strain.norm() != 0. || material.history().cells.at(id)[q].absolute_shear != 0.;
             Stress increment;
             double stage_phase = 0.;
             for (unsigned int j = 0; j < cell.indices.size(); ++j)
@@ -187,6 +188,8 @@ namespace aspect::GrowingFault
               samples.push_back({k, disk_weight, u, v});
           }
       }
+    AssertThrow(!Utilities::MPI::max(incompatible_history, comm),
+                ExcMessage("Turning a plane carrying recoverable strain is unsupported."));
     Utilities::MPI::sum(moments, comm, moments);
     // Center before squaring when the creep resistance nearly cancels the
     // predictor. The second pass uses the same global weighted means on every rank.

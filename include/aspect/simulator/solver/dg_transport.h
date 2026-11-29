@@ -16,13 +16,17 @@ namespace aspect
      * individual active subfaces. The stress field indices
      * are ordered xx, yy, xy. At incoming physical faces evaluate exterior
      * (same components, Pa) at the stage time in seconds. Return the candidate
-     * coefficients after duration seconds without modifying accepted. */
+     * coefficients after duration seconds without modifying accepted. If supplied,
+     * advance the companion cohesive strain coefficients in the same stage halo.
+     * Incoming rock has zero cohesive strain. Return the strain increment in
+     * companion so a native residual survives identity transport exactly. */
     CellStress advect_stress(const SimulatorAccess<2> &sim,
                              const std::array<unsigned int,3> &fields,
                              const LinearAlgebra::BlockVector &accepted,
                              Function<2> &exterior,
                              double start_time,
-                             double duration);
+                             double duration,
+                             CellStress *companion = nullptr);
 
     /** Scalar coefficients on owned cells in base-element order. The bounded
      * route uses native quadratic Bernstein coefficients and mapped means. */

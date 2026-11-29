@@ -5,6 +5,7 @@
 #include <aspect/geometry_model/box.h>
 #include <aspect/geometry_model/initial_topography_model/zero_topography.h>
 #include <aspect/material_model/phase_field_fault.h>
+#include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <deal.II/base/parsed_function.h>
 
 namespace aspect
@@ -44,21 +45,30 @@ namespace aspect
       }
     }
 
-    void advance_mature_stress_fields(const SimulatorAccess<2>          &sim,
-                                      MaterialModel::PhaseFieldFault<2> &fault)
+    void advance_fault_stress_fields(const SimulatorAccess<2>          &sim,
+                                     MaterialModel::PhaseFieldFault<2> &fault)
     {
       // Check before the first mechanics solve and again if the prescription
       // changes on a physical step or a retry.
-      require_unconstrained_fields(sim, fault.stress_fields, "Mature stress transport");
+      require_unconstrained_fields(sim, fault.stress_fields, "Fault stress transport");
+      if (fault.strips)
+        fault.strips->begin_attempt();
       CellStress transported;
+      CellStress cohesive_strain;
       const double dt = sim.get_timestep();
       if (dt > 0.)
         {
           TimerOutput::Scope timer(sim.get_computing_timer(), "Transport DG stress");
+          if (fault.strips)
+            cohesive_strain = fault.strips->project_cohesive_strain(fault.stress_fields[0]);
           transported = advect_stress(sim, fault.stress_fields, sim.get_old_solution(),
-                                      fault.exterior_stress(), sim.get_time()-dt, dt);
+                                      fault.exterior_stress(), sim.get_time()-dt, dt,
+                                      fault.strips ? &cohesive_strain : nullptr);
         }
-      fault.coupling->prepare_parent(transported);
+      if (!fault.strips)
+        fault.coupling->prepare_parent(transported);
+      else if (dt > 0.)
+        fault.strips->prepare_transported_parent(transported, cohesive_strain, fault.stress_fields[0]);
     }
 
     template <int dim>
@@ -71,7 +81,7 @@ namespace aspect
         if (p.compositional_field_methods[c] == Method::explicit_dg_ssprk3)
           {
             const auto type = p.composition_descriptions[c].type;
-            // The mature material validates its three tensor components and
+            // The fault material validates its three tensor components and
             // supplies their inflow. The simulator checks ownership after
             // material parsing, including for externally registered materials.
             if (type == CompositionalFieldDescription::stress)

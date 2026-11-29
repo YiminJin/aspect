@@ -417,7 +417,7 @@ end
 
     for name, entries, selection, reason in (
             ("static-yy", "set Compositional field methods = explicit DG SSPRK3, static, explicit DG SSPRK3, static", NEWTON,
-             "All three mature stress components must select explicit DG SSPRK3"),
+             "All three fault stress components must select explicit DG SSPRK3"),
             ("scalar-newton", "set Compositional field methods = explicit DG SSPRK3", NEWTON,
              "SSPRK3 scalar fields require single Advection with prescribed, single or iterated Stokes"),
             ("missing-yy", "set Names of fields = stress_xx, fault_stress_yy, stress_xy, phase_field", PICARD,
@@ -431,7 +431,7 @@ end
             +entries+"\nend\n", diagnostic=reason, **common)
     run("unowned-tensor", example, plugins, settings=settings+scheme(PICARD)+
         "subsection Material model\n  set Model name = simple\nend\n",
-        diagnostic="requires a component owned by the mature phase field fault material", **common)
+        diagnostic="requires a component owned by the phase field fault material", **common)
 
 
 if __name__=="__main__":

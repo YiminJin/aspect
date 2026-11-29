@@ -91,11 +91,13 @@ namespace aspect
           });
           this->get_signals().post_refinement_load_user_data.connect([this](parallel::distributed::Triangulation<dim> &mesh)
           {
-            strips->finish_history_transfer(mesh);
+            strips->finish_history_transfer(mesh, stress_fields);
           });
-          this->get_signals().post_accept_timestep.connect([this](LinearAlgebra::BlockVector &)
+          this->get_signals().post_accept_timestep.connect([this](LinearAlgebra::BlockVector &solution)
           {
             strips->accept_endpoint(this->get_timestep());
+            if constexpr (dim == 2)
+              strips->publish_stress_fields(solution, stress_fields);
           });
           return;
         }
@@ -301,7 +303,7 @@ namespace aspect
             Functions::ParsedFunction<dim>::declare_parameters(prm, 3);
             const char *const function_parameters[] = {"Variable names", "Function constants", "Function expression"};
             for (const auto name : function_parameters)
-              FaultInputCompatibility::observe_entry(prm, Use::mature, name, Patterns::Anything());
+              FaultInputCompatibility::observe_entry(prm, Use::both, name, Patterns::Anything());
           }
           prm.leave_subsection();
 
@@ -459,6 +461,39 @@ namespace aspect
       this->model_dependence.specific_heat = NonlinearDependence::none;
       this->model_dependence.thermal_conductivity = NonlinearDependence::none;
 
+      const auto &introspection = this->introspection();
+      const std::array<std::string,3> stress_field_names = {{"stress_xx", "stress_yy", "stress_xy"}};
+      for (unsigned int c=0; c<stress_field_names.size(); ++c)
+        {
+          const auto &field_name = stress_field_names[c];
+          AssertThrow(introspection.compositional_name_exists(field_name),
+                      ExcMessage("The phase field fault requires stress_xx, stress_yy and stress_xy. "
+                                 "Add or rename the three stress compositions (type stress, nodal discontinuous Q2) "
+                                 "and select explicit DG SSPRK3 for all three. "
+                                 "Missing component: " + field_name));
+          stress_fields[c] = introspection.compositional_index_for_name(field_name);
+          AssertThrow(stress_fields[c] != phase_field,
+                      ExcMessage("Phase composition cannot be a fault stress component: " + field_name));
+          AssertThrow(parameters.composition_descriptions[stress_fields[c]].type ==
+                      CompositionalFieldDescription::stress,
+                      ExcMessage(field_name + " must have compositional type stress."));
+        }
+      for (const unsigned int field : stress_fields)
+        AssertThrow(parameters.composition_degrees[field] == 2 &&
+                    parameters.use_discontinuous_composition_discretization[field] &&
+                    !parameters.use_limiter_for_discontinuous_composition_solution[field] &&
+                    parameters.compositional_field_methods[field] == AdvectionMethod::explicit_dg_ssprk3,
+                    ExcMessage("All three fault stress components must select explicit DG SSPRK3 on nodal DGQ2 "
+                               "without a limiter. Check " + parameters.names_of_compositional_fields[field] + "."));
+      prm.enter_subsection("Material model");
+      prm.enter_subsection("Phase field fault");
+      prm.enter_subsection("Exterior parent stress");
+      inflow_stress = std::make_unique<Functions::ParsedFunction<dim>>(3);
+      inflow_stress->parse_parameters(prm);
+      prm.leave_subsection();
+      prm.leave_subsection();
+      prm.leave_subsection();
+
       if (growing)
         {
           parameters.surface_energy_model.validate();
@@ -483,23 +518,8 @@ namespace aspect
 
       const auto &parameters = this->get_parameters();
       const auto &introspection = this->introspection();
-      const std::array<std::string,3> stress_field_names = {{"stress_xx", "stress_yy", "stress_xy"}};
       AssertThrow(introspection.n_compositional_fields == 4,
                   ExcMessage("The mature fault requires stress_xx, stress_yy and stress_xy plus one phase composition."));
-      for (unsigned int c=0; c<stress_field_names.size(); ++c)
-        {
-          const auto &field_name = stress_field_names[c];
-          AssertThrow(introspection.compositional_name_exists(field_name),
-                      ExcMessage("The mature fault requires stress_xx, stress_yy and stress_xy. "
-                                 "Rename the former fault_stress_* fields and select explicit DG SSPRK3 for all three. "
-                                 "Missing component: " + field_name));
-          stress_fields[c] = introspection.compositional_index_for_name(field_name);
-          AssertThrow(stress_fields[c] != phase_field,
-                      ExcMessage("Phase composition cannot be a mature fault stress component: " + field_name));
-          AssertThrow(parameters.composition_descriptions[stress_fields[c]].type ==
-                      CompositionalFieldDescription::stress,
-                      ExcMessage(field_name + " must have compositional type stress."));
-        }
       const bool transport_phase =
         parameters.compositional_field_methods[phase_field] == AdvectionMethod::explicit_dg_ssprk3;
 
@@ -564,12 +584,6 @@ namespace aspect
 
           AssertThrow(this->get_geometry_model().get_periodic_boundary_pairs().empty(),
                       ExcMessage("Mature stress transport requires a nonperiodic Cartesian box."));
-          prm.enter_subsection("Exterior parent stress");
-          {
-            inflow_stress = std::make_unique<Functions::ParsedFunction<dim>>(3);
-            inflow_stress->parse_parameters(prm);
-          }
-          prm.leave_subsection();
           viscosity = prm.get_double("Viscosity");
           modulus = prm.get_double("Shear modulus");
           initial_interval = prm.get_double("Initialization interval");
@@ -693,13 +707,6 @@ namespace aspect
                    parameters.composition_descriptions[phase_field].type == CompositionalFieldDescription::generic),
                   ExcMessage("Mature phase requires a generic or phase field composition for static DG, "
                              "or a phase field composition for bounded SSPRK3 transport."));
-      for (const unsigned int field : stress_fields)
-        AssertThrow(parameters.composition_degrees[field] == 2 &&
-                    parameters.use_discontinuous_composition_discretization[field] &&
-                    !parameters.use_limiter_for_discontinuous_composition_solution[field] &&
-                    parameters.compositional_field_methods[field] == AdvectionMethod::explicit_dg_ssprk3,
-                    ExcMessage("All three mature stress components must select explicit DG SSPRK3 on nodal DGQ2 "
-                               "without a limiter. Check " + parameters.names_of_compositional_fields[field] + "."));
       AssertThrow(parameters.composition_degrees[phase_field] == 2 &&
                   parameters.use_discontinuous_composition_discretization[phase_field] &&
                   (transport_phase || parameters.compositional_field_methods[phase_field] == AdvectionMethod::static_field),
@@ -805,7 +812,8 @@ namespace aspect
           return;
         }
 
-      AssertThrow(!status.count("Native growing fault v1") && !status.count("Native growing fault v2"),
+      AssertThrow(!status.count("Native growing fault v1") && !status.count("Native growing fault v2") &&
+                  !status.count("Transported growing fault v3"),
                   ExcMessage("Cannot resume a growing fault checkpoint with mature trace mechanics."));
       const auto geometry = status.find("Mature fault trace v1");
       if (geometry != status.end())

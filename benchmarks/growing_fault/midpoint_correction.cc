@@ -228,9 +228,11 @@ namespace aspect::Postprocess
       void initialize() override
       {
         if constexpr (dim==2)
-          this->get_signals().pre_nonlinear_solver.connect([this](const SimulatorAccess<2> &sim)
+          this->get_signals().post_advection_solver.connect([this](const SimulatorAccess<2> &sim, const bool temperature,
+                                                            const unsigned int field, const SolverControl &)
           {
-            if (this->get_timestep_number()==1)
+            if (!temperature && field == sim.introspection().compositional_index_for_name("stress_xx") &&
+                this->get_timestep_number()==1)
               check_correction(sim);
           });
       }

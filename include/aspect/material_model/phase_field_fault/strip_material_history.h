@@ -2,7 +2,7 @@
 #ifndef _aspect_material_model_phase_field_fault_strip_material_history_h
 #define _aspect_material_model_phase_field_fault_strip_material_history_h
 #include <aspect/material_model/rheology/friction_normal_stress.h>
-#include <aspect/simulator_access.h>
+#include <aspect/simulator/solver/dg_transport.h>
 #include <aspect/material_model/rheology/cohesive_maxwell.h>
 #include <aspect/reconstructed_fault/material_sections.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
@@ -62,13 +62,15 @@ namespace aspect::GrowingFault
     double prescribed_velocity_work = 0.;
     double bulk_loss = 0., cohesive_loss = 0., friction_work = 0.;
     double compliance_remainder = 0., phase_work = 0., storage_change = 0.;
+    double transport_energy = 0.; //!< Change in stored energy from the incoming parcel (J/m).
+    double projection_energy = 0.; //!< Stored-energy change in the endpoint DG projection (J/m).
     double adjoint_defect = 0.;   //!< Native friction work minus signed strip work (J/m).
     double mechanical = 0., kkt = 0.; //!< Scaled mechanical and phase convergence measures.
     unsigned int iterations=0;
     template <class Archive> void serialize(Archive &ar, const unsigned int)
     {
       ar &bulk &cohesive &fracture &prescribed_velocity_work &bulk_loss &cohesive_loss &friction_work
-      &compliance_remainder &phase_work &storage_change &adjoint_defect &mechanical &kkt &iterations;
+      &compliance_remainder &phase_work &storage_change &adjoint_defect &mechanical &kkt &iterations &transport_energy &projection_energy;
     }
   };
 
@@ -106,7 +108,8 @@ namespace aspect::GrowingFault
 
       /** Rebuild cell rules and recover accepted records on the new owners
        * after FE prolongation. Physical time and strip history stay fixed. Collective. */
-      void finish_history_transfer(parallel::distributed::Triangulation<dim> &mesh);
+      void finish_history_transfer(parallel::distributed::Triangulation<dim> &mesh,
+                                   const std::array<unsigned int,3>            &stress_fields);
 
       /** Maximum physical station width (m), or zero for the legacy uniform grid. Local. */
       double target_strip_width() const
@@ -146,6 +149,28 @@ namespace aspect::GrowingFault
 
       /** Discard a rejected trial. On first entry collectively build the owned native rules. */
       void begin_attempt();
+
+      /** Project the accepted recoverable cohesive strain (dimensionless) to
+       * the stress element on each owned cell before parcel transport. Local. */
+      Transport::CellStress project_cohesive_strain(unsigned int stress_field) const;
+
+      /** Evaluate the transported DG stress (Pa) and resolved strain increment
+       * at native points. Freeze both for the entire midpoint solve. Collective. */
+      void prepare_transported_parent(const Transport::CellStress &stress,
+                                      const Transport::CellStress &strain_increment,
+                                      unsigned int                 stress_field);
+
+      /** Read the incoming material tensors at native points in quadrature order.
+       * Valid from the field stage until acceptance or mesh replacement. Local. */
+      const std::vector<MaxwellState> &transported_parent(const CellId &cell) const
+      {
+        return parcel_parent.at(cell);
+      }
+
+      /** Project accepted stress to xx, yy, xy DG fields (Pa), and bind native
+       * output to those same coefficients after the repeat decision. Collective. */
+      void publish_stress_fields(LinearAlgebra::BlockVector        &solution,
+                                 const std::array<unsigned int,3> &stress_fields);
 
       /** Keep a converged endpoint and its full-interval work (J/m) until the repeat decision. */
       void stage_candidate(History &&candidate, const Balance &ledger);
@@ -234,12 +259,12 @@ namespace aspect::GrowingFault
       std::unique_ptr<MaterialModel::Rheology::FaultResistance> resistance_law;
       std::unique_ptr<MaterialSections> geometry;
       History accepted;
+      std::map<CellId,std::vector<MaxwellState>> parcel_parent;
       std::unique_ptr<History> trial;
       Balance last_balance,trial_balance;
       bool balance_available=false;
       /** Deferred until ASPECT restores the mesh and reconstructs native rules. */
       std::string checkpoint_bytes;
-      bool restore_v1=false;
       std::vector<double> checkpoint_parameters() const;
   };
 }

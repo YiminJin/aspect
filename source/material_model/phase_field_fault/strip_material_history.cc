@@ -6,23 +6,10 @@
 #include <aspect/adiabatic_conditions/interface.h>
 
 #include <deal.II/fe/fe_values.h>
+#include <deal.II/fe/fe_tools.h>
 
 namespace aspect::GrowingFault
 {
-  namespace
-  {
-    // The v1 archive interleaved RSF age with each physical strip.
-    // Decode this representation only when restoring that format.
-    struct ArchivedRsfStrip : SectionHistory
-    {
-      double age;
-      template <class Archive> void serialize(Archive &ar, const unsigned int)
-      {
-        ar &age &slip &angle &rate &resistance &formed;
-      }
-    };
-  }
-
   template <int dim>
   void StripMaterialHistory<dim>::declare_parameters(ParameterHandler &prm)
   {
@@ -174,25 +161,11 @@ namespace aspect::GrowingFault
                         ExcMessage("Physical strip edges differ from the growing fault checkpoint."));
             AssertThrow(saved_quadrature_order == quadrature_order && saved_seed_angle == seed_angle_degrees,
                         ExcMessage("Incompatible native material strip checkpoint."));
-            if (restore_v1)
-              {
-                AssertThrow(resistance_law->name() == "rate and state", ExcMessage("The v1 growing fault checkpoint requires RSF."));
-                std::vector<ArchivedRsfStrip> records;
-                ar >> records;
-                std::vector<double> ages;
-                accepted.sections.assign(records.begin(), records.end());
-                for (const auto &record : records)
-                  ages.push_back(record.age);
-                resistance_law->restore_state(std::move(ages));
-              }
-            else
-              {
-                std::string name;
-                std::vector<double> state;
-                ar >> name >> accepted.sections >> state;
-                AssertThrow(name == resistance_law->name(), ExcMessage("Growing fault checkpoint resistance law changed."));
-                resistance_law->restore_state(std::move(state));
-              }
+            std::string name;
+            std::vector<double> state;
+            ar >> name >> accepted.sections >> state;
+            AssertThrow(name == resistance_law->name(), ExcMessage("Growing fault checkpoint resistance law changed."));
+            resistance_law->restore_state(std::move(state));
             AssertThrow(accepted.sections.size() + 1 == edges.size(),
                         ExcMessage("Incompatible native material strip checkpoint."));
             std::map<std::string, std::pair<std::array<Point<2>, 4>, std::vector<PointHistory>>> points;
@@ -217,7 +190,7 @@ namespace aspect::GrowingFault
   namespace
   {
     constexpr unsigned int tensor_size = Stress::n_independent_components;
-    constexpr unsigned int signed_index = 2 * tensor_size;
+    constexpr unsigned int signed_index = tensor_size;
     constexpr unsigned int absolute_index = signed_index + 1;
     using Components = std::array<double,absolute_index+1>;
 
@@ -225,38 +198,30 @@ namespace aspect::GrowingFault
     {
       Components result;
       for (unsigned int i=0; i<tensor_size; ++i)
-        {
-          result[i] = point.stress.access_raw_entry(i);
-          result[tensor_size+i] = point.cohesive_strain.access_raw_entry(i);
-        }
+        result[i] = point.cohesive_strain.access_raw_entry(i);
       result[signed_index] = point.signed_shear;
       result[absolute_index] = point.absolute_shear;
       return result;
     }
 
     /** Reconstruction on one old cell/strip intersection in parent reference
-     * coordinates. Stress is affine in physical area, while cohesive strain
-     * and shear use a phase-weighted affine basis. The constant Cartesian
+     * coordinates. The native cohesive strain and accumulated shear use a
+     * phase-weighted affine basis. ASPECT prolongs the DG stress separately. The constant Cartesian
      * Jacobian cancels from the local projection equations. */
     struct StripPatch
     {
-      Point<2> center, phase_center;
+      Point<2> phase_center;
       Components mean, dx, dy;
 
       PointHistory evaluate(const Point<2> &point, const double phase) const
       {
         Components values;
+        const auto d = point-phase_center;
         for (unsigned int i=0; i<values.size(); ++i)
-          {
-            const auto d = point-(i<tensor_size ? center : phase_center);
-            values[i] = (i<tensor_size ? 1. : phase)*(mean[i]+dx[i]*d[0]+dy[i]*d[1]);
-          }
+          values[i] = phase*(mean[i]+dx[i]*d[0]+dy[i]*d[1]);
         PointHistory result;
         for (unsigned int i=0; i<tensor_size; ++i)
-          {
-            result.stress.access_raw_entry(i) = values[i];
-            result.cohesive_strain.access_raw_entry(i) = values[tensor_size+i];
-          }
+          result.cohesive_strain.access_raw_entry(i) = values[i];
         result.signed_shear = values[signed_index];
         result.absolute_shear = values[absolute_index];
         return result;
@@ -264,7 +229,7 @@ namespace aspect::GrowingFault
 
       template <class Archive> void serialize(Archive &ar, const unsigned int)
       {
-        ar &center &phase_center &mean &dx &dy;
+        ar &phase_center &mean &dx &dy;
       }
     };
 
@@ -317,67 +282,61 @@ namespace aspect::GrowingFault
     {
       StripPatch fit{};
       // Enforce the constant and two linear test moments on this physical
-      // cut. Stress is affine; cohesive strain and shear use phase times an
+      // cut. Cohesive strain and shear use phase times an
       // affine function. They then vanish on intact material. In particular
       // cohesive energy remains integrable as phase tends to zero. Form the
       // phase-weighted mass and the native history load directly, avoiding
       // division by the tiny phase values near a crack's edge.
-      for (const bool weight_by_phase : {false,true})
+      long double mass = 0.;
+      std::array<long double,2> centroid{};
+      std::array<long double,Components{}.size()> sum{}, moment_x{}, moment_y{};
+      for (unsigned int q=first; q<end; ++q)
         {
-          const unsigned int begin_i = weight_by_phase ? tensor_size : 0;
-          const unsigned int end_i = weight_by_phase ? fit.mean.size() : tensor_size;
-          long double mass = 0.;
-          std::array<long double,2> centroid{};
-          std::array<long double,Components{}.size()> sum{}, moment_x{}, moment_y{};
-          for (unsigned int q=first; q<end; ++q)
-            {
-              const long double w = rule.weight(q);
-              const long double weight = w*(weight_by_phase ? phase[q] : 1.);
-              mass += weight;
-              for (unsigned int d=0; d<2; ++d)
-                centroid[d] += weight*rule.point(q)[d];
-              const auto data = components(history[q]);
-              for (unsigned int i=begin_i; i<end_i; ++i)
-                sum[i] += w*data[i];
-            }
-          if (mass == 0.)
-            continue;
-          auto &center = weight_by_phase ? fit.phase_center : fit.center;
+          const long double w = rule.weight(q);
+          const long double weight = w*phase[q];
+          mass += weight;
           for (unsigned int d=0; d<2; ++d)
-            {
-              centroid[d] /= mass;
-              center[d] = centroid[d];
-            }
-          for (unsigned int i=begin_i; i<end_i; ++i)
-            {
-              sum[i] /= mass;
-              fit.mean[i] = sum[i];
-            }
-          long double xx=0., xy=0., yy=0.;
-          for (unsigned int q=first; q<end; ++q)
-            {
-              const long double w = rule.weight(q);
-              const long double factor = weight_by_phase ? phase[q] : 1.;
-              const long double weight = w*factor;
-              const long double x = rule.point(q)[0]-centroid[0], y = rule.point(q)[1]-centroid[1];
-              const auto data = components(history[q]);
-              xx += weight*x*x;
-              xy += weight*x*y;
-              yy += weight*y*y;
-              for (unsigned int i=begin_i; i<end_i; ++i)
-                {
-                  moment_x[i] += w*x*(data[i]-factor*sum[i]);
-                  moment_y[i] += w*y*(data[i]-factor*sum[i]);
-                }
-            }
-          const long double det = xx*yy-xy*xy;
-          if (det > 64.*std::numeric_limits<long double>::epsilon()*xx*yy)
-            for (unsigned int i=begin_i; i<end_i; ++i)
-              {
-                fit.dx[i] = (yy*moment_x[i]-xy*moment_y[i])/det;
-                fit.dy[i] = (xx*moment_y[i]-xy*moment_x[i])/det;
-              }
+            centroid[d] += weight*rule.point(q)[d];
+          const auto data = components(history[q]);
+          for (unsigned int i=0; i<fit.mean.size(); ++i)
+            sum[i] += w*data[i];
         }
+      if (mass == 0.)
+        return fit;
+      for (unsigned int d=0; d<2; ++d)
+        {
+          centroid[d] /= mass;
+          fit.phase_center[d] = centroid[d];
+        }
+      for (unsigned int i=0; i<fit.mean.size(); ++i)
+        {
+          sum[i] /= mass;
+          fit.mean[i] = sum[i];
+        }
+      long double xx=0., xy=0., yy=0.;
+      for (unsigned int q=first; q<end; ++q)
+        {
+          const long double w = rule.weight(q);
+          const long double factor = phase[q];
+          const long double weight = w*factor;
+          const long double x = rule.point(q)[0]-centroid[0], y = rule.point(q)[1]-centroid[1];
+          const auto data = components(history[q]);
+          xx += weight*x*x;
+          xy += weight*x*y;
+          yy += weight*y*y;
+          for (unsigned int i=0; i<fit.mean.size(); ++i)
+            {
+              moment_x[i] += w*x*(data[i]-factor*sum[i]);
+              moment_y[i] += w*y*(data[i]-factor*sum[i]);
+            }
+        }
+      const long double det = xx*yy-xy*xy;
+      if (det > 64.*std::numeric_limits<long double>::epsilon()*xx*yy)
+        for (unsigned int i=0; i<fit.mean.size(); ++i)
+          {
+            fit.dx[i] = (yy*moment_x[i]-xy*moment_y[i])/det;
+            fit.dy[i] = (xx*moment_y[i]-xy*moment_x[i])/det;
+          }
 
       // Accumulated absolute shear must dominate both signs of the net
       // shear. Limit slopes only if either bound would fail on this polygon.
@@ -464,6 +423,7 @@ namespace aspect::GrowingFault
         validate_refinement();
         AssertThrow(transfer_handle == numbers::invalid_unsigned_int, ExcInternalError());
         trial.reset();
+        parcel_parent.clear();
         transfer_handle = mesh.register_data_attach(
           [this](const auto &cell, const CellStatus status)
         {
@@ -494,7 +454,8 @@ namespace aspect::GrowingFault
   }
 
   template <int dim>
-  void StripMaterialHistory<dim>::finish_history_transfer(parallel::distributed::Triangulation<dim> &mesh)
+  void StripMaterialHistory<dim>::finish_history_transfer(parallel::distributed::Triangulation<dim> &mesh,
+                                                          const std::array<unsigned int,3>            &stress_fields)
   {
     if constexpr (dim == 2)
       {
@@ -507,8 +468,9 @@ namespace aspect::GrowingFault
         AssertThrow(refined->edges == geometry->edges, ExcMessage("Growing fault refinement changed the physical strip partition."));
         geometry = std::move(refined);
         accepted.cells.clear();
+        std::set<CellId> children;
         mesh.notify_ready_to_unpack(transfer_handle,
-                                    [this](const auto &cell, const CellStatus status, const auto &bytes)
+                                    [this,&children](const auto &cell, const CellStatus status, const auto &bytes)
         {
           if (status == CellStatus::cell_will_persist)
             accepted.cells.emplace(cell->id(), dealii::Utilities::unpack<std::vector<PointHistory>>(bytes.begin(),bytes.end(),false));
@@ -519,6 +481,7 @@ namespace aspect::GrowingFault
               for (unsigned int child=0; child<cell->n_children(); ++child)
                 {
                   const auto id = cell->child(child)->id();
+                  children.insert(id);
                   const auto &rule = geometry->cells.at(id);
                   const auto phase = accepted_phase_on_rule(simulator,cell->child(child),rule.quadrature,
                                                             phase_field_index,accepted.step);
@@ -537,6 +500,42 @@ namespace aspect::GrowingFault
                 }
             }
         });
+        // ASPECT has prolonged the authoritative DG stress with its own
+        // solution transfer. Rebind native samples to that polynomial, including
+        // its quadratic part on children of a formerly cut cell.
+        const auto &field = accepted.step == simulator.get_timestep_number() ?
+                            simulator.get_solution() : simulator.get_old_solution();
+        const auto &intro = simulator.introspection();
+        const auto &fe = simulator.get_fe();
+        for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
+          if (cell->is_locally_owned() && children.count(cell->id()))
+            {
+              const auto &rule = geometry->cells.at(cell->id()).quadrature;
+              FEValues<dim> values(simulator.get_mapping(),fe,rule,update_values);
+              values.reinit(cell);
+              std::array<std::vector<double>,3> components;
+              for (unsigned int c=0; c<3; ++c)
+                {
+                  components[c].resize(rule.size());
+                  values[intro.extractors.compositional_fields[stress_fields[c]]].get_function_values(field,components[c]);
+                }
+              auto &points = accepted.cells.at(cell->id());
+              for (unsigned int q=0; q<rule.size(); ++q)
+                {
+                  if (accepted.step == 0)
+                    {
+                      // Initial adaptive refinement precedes the first accepted
+                      // publication. The ordinary composition blocks may still
+                      // contain the input placeholders at this clock.
+                      points[q].stress = initial_deviatoric_stress;
+                      continue;
+                    }
+                  points[q].stress[0][0] = components[0][q];
+                  points[q].stress[1][1] = components[1][q];
+                  points[q].stress[0][1] = components[2][q];
+                  points[q].stress[2][2] = -(components[0][q]+components[1][q]);
+                }
+            }
         transfer_handle = numbers::invalid_unsigned_int;
         AssertThrow(accepted.cells.size() == geometry->cells.size(), ExcMessage("Growing mesh transfer missed native cell records."));
       }
@@ -625,10 +624,186 @@ namespace aspect::GrowingFault
     return result;
   }
 
+  namespace
+  {
+    using PlaneTensor = SymmetricTensor<2,2>;
+
+    PlaneTensor in_plane(const Stress &tensor)
+    {
+      PlaneTensor result;
+      result[0][0] = tensor[0][0];
+      result[1][1] = tensor[1][1];
+      result[0][1] = tensor[0][1];
+      return result;
+    }
+
+    Stress deviator(const PlaneTensor &tensor)
+    {
+      Stress result;
+      result[0][0] = tensor[0][0];
+      result[1][1] = tensor[1][1];
+      result[0][1] = tensor[0][1];
+      result[2][2] = -(tensor[0][0] + tensor[1][1]);
+      return result;
+    }
+
+    // Each cut-cell quadrature weight is a reference area. On the admitted
+    // Cartesian boxes the physical Jacobian is constant and cancels between
+    // the mass matrix and its RHS. Subtract a constant first to preserve a
+    // uniform prestress (including the granite's 52.5 MPa) exactly.
+    std::vector<PlaneTensor>
+    project_tensor(const FiniteElement<2>          &element,
+                   const Quadrature<2>             &rule,
+                   const std::vector<PointHistory> &points,
+                   Stress MaxwellState::*           member)
+    {
+      const PlaneTensor origin = in_plane(points.front().*member);
+      std::vector<PlaneTensor> offsets;
+      offsets.reserve(points.size());
+      for (const auto &point : points)
+        offsets.push_back(in_plane(point.*member) - origin);
+      std::vector<PlaneTensor> coefficients(element.n_dofs_per_cell(), origin);
+      if (std::any_of(offsets.begin(), offsets.end(), [](const auto &value) { return value != PlaneTensor(); }))
+        {
+          FullMatrix<double> projection(element.n_dofs_per_cell(),rule.size());
+          // A physical strip may request order two. The native rule then
+          // samples the RHS, while Gauss(3) still integrates the Q2 mass
+          // exactly even on an uncut cell with only four material points.
+          FETools::compute_projection_from_quadrature_points_matrix(element,QGauss<2>(3),rule,projection);
+          FETools::compute_projection_from_quadrature_points(projection, offsets, coefficients);
+          for (auto &coefficient : coefficients)
+            coefficient += origin;
+        }
+      return coefficients;
+    }
+
+    Stress sample_tensor(const FiniteElement<2>          &element,
+                         const std::vector<PlaneTensor> &coefficients,
+                         const Point<2>                 &unit_point)
+    {
+      PlaneTensor value = coefficients.front();
+      for (unsigned int j=1; j<coefficients.size(); ++j)
+        value += element.shape_value(j,unit_point) * (coefficients[j] - coefficients.front());
+      return deviator(value);
+    }
+  }
+
+  template <int dim>
+  Transport::CellStress StripMaterialHistory<dim>::project_cohesive_strain(const unsigned int stress_field) const
+  {
+    Transport::CellStress result;
+    if constexpr (dim == 2)
+      {
+        const auto &dg = simulator.get_fe().base_element(simulator.introspection().base_elements.compositional_fields[stress_field]);
+        for (const auto &[id,rule] : sections().cells)
+          result.emplace(id, project_tensor(dg,rule.quadrature,accepted.cells.at(id),&MaxwellState::cohesive_strain));
+      }
+    return result;
+  }
+
+  template <int dim>
+  void StripMaterialHistory<dim>::prepare_transported_parent(const Transport::CellStress &stress,
+                                                             const Transport::CellStress &strain_increment,
+                                                             const unsigned int           stress_field)
+  {
+    if constexpr (dim == 2)
+      {
+        // The recoverable strain has a native subcell residual. Advection
+        // updates its DG-resolvable part, leaving that residual unchanged.
+        const auto &dg = simulator.get_fe().base_element(simulator.introspection().base_elements.compositional_fields[stress_field]);
+        // A cohesive crack has one shear mode P = sym(t x n), P:P = 1/2.
+        // At an intact point the energy domain is {0}. A prospective plane
+        // also carries no strain before formation (its direction may change).
+        // Reconstruct the arriving increment in the receiving point's
+        // admissible space. This is a projection of internal crack strain;
+        // the Cartesian physical stress retains all transported components.
+        std::vector<Stress> planes;
+        for (const auto &strip : accepted.sections)
+          planes.push_back(geometry->shear(strip.angle));
+        double maximum_discarded = 0.;
+        for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
+          if (cell->is_locally_owned())
+            {
+              const auto id = cell->id();
+              const auto &cut = sections().cells.at(id);
+              const auto &rule = cut.quadrature;
+              const auto phase = accepted_phase_on_rule(simulator,cell,rule,phase_field_index,accepted.step);
+              auto &incoming = parcel_parent[id];
+              incoming.resize(rule.size());
+              for (unsigned int q=0; q<rule.size(); ++q)
+                {
+                  incoming[q].stress = sample_tensor(dg,stress.at(id),rule.point(q));
+                  const auto k = cut.section[q];
+                  const Stress increment = sample_tensor(dg,strain_increment.at(id),rule.point(q));
+                  const Stress admissible = phase[q] > 0. && accepted.sections[k].formed ?
+                                            2.*(increment*planes[k])*planes[k] : Stress();
+                  incoming[q].cohesive_strain = accepted.cells.at(id)[q].cohesive_strain + admissible;
+                  maximum_discarded = std::max(maximum_discarded,(increment-admissible).norm());
+                }
+            }
+        maximum_discarded = Utilities::MPI::max(maximum_discarded,simulator.get_mpi_communicator());
+        simulator.get_pcout() << "   Maximum cohesive transport increment outside the crack shear space: "
+                              << maximum_discarded << "." << std::endl;
+      }
+  }
+
+  template <int dim>
+  void StripMaterialHistory<dim>::publish_stress_fields(LinearAlgebra::BlockVector         &solution,
+                                                        const std::array<unsigned int,3> &stress_fields)
+  {
+    if constexpr (dim == 2)
+      {
+        const auto &intro = simulator.introspection();
+        const auto &system = simulator.get_fe();
+        const auto &dg = system.base_element(intro.base_elements.compositional_fields[stress_fields[0]]);
+        const auto comm = simulator.get_mpi_communicator();
+        std::array<LinearAlgebra::Vector,3> owned;
+        for (unsigned int c=0; c<owned.size(); ++c)
+          owned[c].reinit(intro.index_sets.system_partitioning[intro.block_indices.compositional_fields[stress_fields[c]]],comm);
+        std::vector<types::global_dof_index> indices(system.n_dofs_per_cell());
+        double energy_change = 0.;
+        for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
+          if (cell->is_locally_owned())
+            {
+              auto &points = accepted.cells.at(cell->id());
+              const auto &rule = geometry->cells.at(cell->id()).quadrature;
+              const auto coefficients = project_tensor(dg,rule,points,&MaxwellState::stress);
+              cell->get_dof_indices(indices);
+              for (unsigned int c=0; c<owned.size(); ++c)
+                {
+                  const auto offset = solution.get_block_indices().block_start(intro.block_indices.compositional_fields[stress_fields[c]]);
+                  const auto component = intro.component_indices.compositional_fields[stress_fields[c]];
+                  for (unsigned int j=0; j<coefficients.size(); ++j)
+                    owned[c][indices[system.component_to_system_index(component,j)]-offset] = coefficients[j].access_raw_entry(c);
+                }
+              for (unsigned int q=0; q<rule.size(); ++q)
+                {
+                  const Stress field = sample_tensor(dg,coefficients,rule.point(q));
+                  const Stress native = points[q].stress;
+                  energy_change += cell->measure() * rule.weight(q) * ((field-native)*(field+native)) / (4.*point_law.G);
+                  points[q].stress = field;
+                }
+            }
+        for (unsigned int c=0; c<owned.size(); ++c)
+          {
+            owned[c].compress(VectorOperation::insert);
+            solution.block(intro.block_indices.compositional_fields[stress_fields[c]]) = owned[c];
+          }
+        if (balance_available)
+          {
+            last_balance.projection_energy = Utilities::MPI::sum(energy_change,comm);
+            last_balance.bulk += last_balance.projection_energy;
+            last_balance.storage_change += last_balance.projection_energy;
+          }
+        parcel_parent.clear();
+      }
+  }
+
   template <int dim>
   void StripMaterialHistory<dim>::begin_attempt()
   {
     trial.reset();
+    parcel_parent.clear();
     if (!geometry)
       initialize_native_history();
   }
@@ -681,7 +856,7 @@ namespace aspect::GrowingFault
           ar << checkpoint_parameters() << quadrature_order << seed_angle_degrees << geometry->edges << accepted.step
              << accepted.time << resistance_law->name() << accepted.sections << resistance_law->state() << all;
         }
-        status["Native growing fault v2"] = out.str();
+        status["Transported growing fault v3"] = out.str();
         if (requested_strip_width > 0.)
           status["Growing fault target strip width"] = Utilities::to_string(requested_strip_width);
         if (normal_stress.uses_adiabat())
@@ -701,7 +876,7 @@ namespace aspect::GrowingFault
               aspect::oarchive archive(bytes);
               archive << last_balance;
             }
-            status["Growing fault accepted balance v1"] = bytes.str();
+            status["Growing fault accepted balance v2"] = bytes.str();
           }
       }
   }
@@ -709,8 +884,9 @@ namespace aspect::GrowingFault
   template <int dim>
   void StripMaterialHistory<dim>::load(const std::map<std::string, std::string> &status)
   {
-    AssertThrow(status.count("Native growing fault v1") || status.count("Native growing fault v2"),
-                ExcMessage("Checkpoint has no native growing fault history for the selected route."));
+    AssertThrow(status.count("Transported growing fault v3"),
+                ExcMessage("Growing fault restart requires a transported stress checkpoint. "
+                           "Start from initial conditions: native-only archives lack the accepted DG stress fields."));
     const auto profile = status.find("Growing friction pressure profile");
     AssertThrow((profile != status.end()) == normal_stress.uses_adiabat(),
                 ExcMessage("Growing fault friction pressure source differs from the checkpoint."));
@@ -723,9 +899,8 @@ namespace aspect::GrowingFault
         AssertThrow(definition == normal_stress.checkpoint_profile(simulator),
                     ExcMessage("Growing fault friction pressure profile differs from the checkpoint."));
       }
-    restore_v1 = status.find("Native growing fault v2") == status.end();
-    checkpoint_bytes = status.at(restore_v1 ? "Native growing fault v1" : "Native growing fault v2");
-    const auto entry = status.find("Growing fault accepted balance v1");
+    checkpoint_bytes = status.at("Transported growing fault v3");
+    const auto entry = status.find("Growing fault accepted balance v2");
     balance_available = entry != status.end();
     if (balance_available)
       {

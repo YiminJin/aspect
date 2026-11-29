@@ -30,6 +30,10 @@ namespace aspect
       {
         return value;
       }
+      double &component_entry(Tensor<1,6> &value, unsigned int c)
+      {
+        return value[c];
+      }
       template <int tensor_dim>
       double &component_entry(SymmetricTensor<2,tensor_dim> &value, unsigned int c)
       {
@@ -416,7 +420,8 @@ namespace aspect
                              const LinearAlgebra::BlockVector &accepted,
                              Function<2>                      &exterior,
                              const double                      start_time,
-                             const double                      duration)
+                             const double                      duration,
+                             CellStress                      *companion)
     {
       AssertThrow(std::isfinite(start_time) && std::isfinite(duration) && duration>=0.,
                   ExcMessage("DG stress transport requires a finite clock and nonnegative duration."));
@@ -431,8 +436,51 @@ namespace aspect
       };
       const Exterior<2> boundary {exterior_at_stage, "Nonfinite exterior parent stress "};
       const auto steps = number_of_substeps(duration,op.maximum_inverse_substep,false);
-      auto result = advance(sim,op,read_owned_coefficients<SymmetricTensor<2,2>>(sim,fields,accepted,dg.n_dofs_per_cell()),
-      boundary,std::array<std::string,3> {{"xx","yy","xy"}},start_time,duration,false,steps);
+      auto result = read_owned_coefficients<SymmetricTensor<2,2>>(sim,fields,accepted,dg.n_dofs_per_cell());
+      if (companion == nullptr)
+        result = advance(sim,op,std::move(result),boundary,std::array<std::string,3> {{"xx","yy","xy"}},
+                         start_time,duration,false,steps);
+      else
+        {
+          // Components 0..2 are Cartesian stress in Pa, 3..5 are the
+          // corresponding dimensionless recoverable strain components.
+          Field<Tensor<1,6>> packed;
+          for (const auto &[id, stress] : result)
+            {
+              auto &values = packed[id];
+              values.resize(stress.size());
+              for (unsigned int i=0; i<stress.size(); ++i)
+                for (unsigned int c=0; c<3; ++c)
+                  {
+                    values[i][c] = stress[i].access_raw_entry(c);
+                    values[i][3+c] = companion->at(id)[i].access_raw_entry(c);
+                  }
+            }
+          const Exterior<2> parcel_boundary
+          {
+            [&](types::boundary_id id, const Point<2> &point, double time, Vector<double> &values)
+            {
+              Vector<double> prescribed(3);
+              exterior_at_stage(id,point,time,prescribed);
+              for (unsigned int c=0; c<3; ++c)
+                {
+                  values[c] = prescribed[c];
+                  values[3+c] = 0.;
+                }
+            }, boundary.diagnostic
+          };
+          packed = advance(sim,op,std::move(packed),parcel_boundary,
+                           std::array<std::string,6>{{"xx","yy","xy","strain xx","strain yy","strain xy"}},
+                           start_time,duration,false,steps);
+          for (auto &[id, stress] : result)
+            for (unsigned int i=0; i<stress.size(); ++i)
+              for (unsigned int c=0; c<3; ++c)
+                {
+                  stress[i].access_raw_entry(c) = packed.at(id)[i][c];
+                  companion->at(id)[i].access_raw_entry(c) =
+                    packed.at(id)[i][3+c] - companion->at(id)[i].access_raw_entry(c);
+                }
+        }
       const double wall = Utilities::MPI::max(timer.wall_time(),sim.get_mpi_communicator());
       sim.get_pcout() << "   DG physical stress transport: " << steps << " SSPRK3 substeps, wall time " << wall << " s." << std::endl;
       return result;
