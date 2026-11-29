@@ -52,6 +52,8 @@ namespace aspect
        * the tangent and geometric normal. Contract stress with this tensor to obtain
        * the shear traction that drives positive slip speed. */
       Tensor<2,dim> slip_dyad(unsigned int segment_index) const;
+      /** Symmetric part of the signed slip dyad used for traction and work. */
+      SymmetricTensor<2,dim> slip_plane(unsigned int segment_index) const;
       Tensor<2,dim> slip_gradient(const Sample &sample, double rate) const;
       const MaterialFaultTrace<dim> &geometry;
       /** +1 if the positive-normal side slides along increasing material ID

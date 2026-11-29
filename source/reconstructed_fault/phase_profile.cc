@@ -328,6 +328,12 @@ namespace aspect
   }
 
   template <int dim>
+  SymmetricTensor<2,dim> FaultPhaseProfile<dim>::slip_plane(const unsigned int segment_index) const
+  {
+    return symmetrize(slip_dyad(segment_index));
+  }
+
+  template <int dim>
   Tensor<2,dim> FaultPhaseProfile<dim>::slip_gradient(const Sample &sample,const double rate) const
   {
     return (sample.chi*rate)*slip_dyad(sample.foot.first_vertex);

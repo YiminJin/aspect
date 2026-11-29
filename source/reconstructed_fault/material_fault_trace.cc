@@ -3,6 +3,7 @@
   License version 2 or later. See the file LICENSE for details.
 */
 #include <aspect/reconstructed_fault/material_fault_trace.h>
+#include <aspect/reconstructed_fault/planar_fault_frame.h>
 #include <aspect/geometry_model/box.h>
 #include <deal.II/numerics/vector_tools_evaluate.h>
 
@@ -167,10 +168,8 @@ namespace aspect
                         ExcMessage("Nonadjacent material fault edges intersect."));
           }
         const auto segment_tangent = edge/length;
-        Tensor<1,dim> segment_normal;
-        segment_normal[0] = -segment_tangent[1];
-        segment_normal[1] = segment_tangent[0];
-        segments.push_back({arclength.back(),length,segment_tangent,segment_normal,outer_product(segment_tangent,segment_normal)});
+        const PlanarFaultFrame<dim> frame(segment_tangent);
+        segments.push_back({arclength.back(),length,segment_tangent,frame.normal,frame.dyad});
         tangent_spread = std::max(tangent_spread,(segment_tangent-segments.front().tangent).norm());
         arclength.push_back(arclength.back()+length);
       }

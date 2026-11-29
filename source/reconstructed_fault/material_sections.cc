@@ -1,5 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/reconstructed_fault/material_sections.h>
+#include <aspect/reconstructed_fault/planar_fault_frame.h>
 #include <deal.II/base/quadrature_lib.h>
 #include <numeric>
 
@@ -140,13 +141,10 @@ namespace aspect::GrowingFault
 
   SymmetricTensor<2, 3> MaterialSections::shear(const double beta) const
   {
-    const double x = tangent[0] * std::cos(beta) - tangent[1] * std::sin(beta);
-    const double y = tangent[1] * std::cos(beta) + tangent[0] * std::sin(beta);
-    SymmetricTensor<2, 3> S;
-    S[0][0] = -x * y;
-    S[1][1] = x * y;
-    S[0][1] = .5 * (x * x - y * y);
-    return S;
+    Tensor<1,3> direction;
+    direction[0] = tangent[0] * std::cos(beta) - tangent[1] * std::sin(beta);
+    direction[1] = tangent[1] * std::cos(beta) + tangent[0] * std::sin(beta);
+    return symmetrize(PlanarFaultFrame<3>(direction).dyad);
   }
 
   Tensor<1,2> MaterialSections::seed_tangent(const double degrees)
