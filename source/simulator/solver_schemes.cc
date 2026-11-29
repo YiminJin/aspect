@@ -36,23 +36,6 @@
 namespace aspect
 {
 
-  namespace Transport
-  {
-    void advance_mature_stress_fields(const SimulatorAccess<2>          &sim,
-                                      MaterialModel::PhaseFieldFault<2> &fault)
-    {
-      CellStress transported;
-      const double dt = sim.get_timestep();
-      if (dt > 0.)
-        {
-          TimerOutput::Scope timer(sim.get_computing_timer(), "Transport DG stress");
-          transported = advect_stress(sim, fault.stress_fields, sim.get_old_solution(),
-                                      fault.exterior_stress(), sim.get_time()-dt, dt);
-        }
-      fault.coupling->prepare_parent(transported);
-    }
-  }
-
   namespace
   {
     /**

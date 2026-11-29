@@ -4,13 +4,63 @@
 #include <aspect/parameters.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/geometry_model/initial_topography_model/zero_topography.h>
-#include <aspect/material_model/interface.h>
+#include <aspect/material_model/phase_field_fault.h>
 #include <deal.II/base/parsed_function.h>
 
 namespace aspect
 {
   namespace Transport
   {
+    namespace
+    {
+      // Strong prescriptions on a selected field conflict with the explicit
+      // update. Inspect every attempt and agree on the same offending field
+      // even when a prescription is present on only one owner.
+      template <int dim, std::size_t size>
+      void require_unconstrained_fields(const SimulatorAccess<dim>          &sim,
+                                        const std::array<unsigned int,size> &fields,
+                                        const std::string                   &method)
+      {
+        const auto &solution = sim.get_old_solution();
+        const auto &intro = sim.introspection();
+        const auto lines = sim.get_current_constraints().get_lines();
+        unsigned int constrained = numbers::invalid_unsigned_int;
+        for (const unsigned int field : fields)
+          {
+            const auto block = intro.block_indices.compositional_fields[field];
+            const auto first = solution.get_block_indices().block_start(block);
+            const auto end = first + solution.block(block).size();
+            const bool has_constraint = std::any_of(lines.begin(), lines.end(), [&](const auto &line)
+            {
+              return first <= line.index && line.index < end;
+            });
+            if (has_constraint)
+              constrained = std::min(constrained, field);
+          }
+        constrained = Utilities::MPI::min(constrained, sim.get_mpi_communicator());
+        AssertThrow(constrained == numbers::invalid_unsigned_int,
+                    ExcMessage(method + " cannot advance prescribed DoFs on field " +
+                               intro.name_for_compositional_index(constrained)));
+      }
+    }
+
+    void advance_mature_stress_fields(const SimulatorAccess<2>          &sim,
+                                      MaterialModel::PhaseFieldFault<2> &fault)
+    {
+      // Check before the first mechanics solve and again if the prescription
+      // changes on a physical step or a retry.
+      require_unconstrained_fields(sim, fault.stress_fields, "Mature stress transport");
+      CellStress transported;
+      const double dt = sim.get_timestep();
+      if (dt > 0.)
+        {
+          TimerOutput::Scope timer(sim.get_computing_timer(), "Transport DG stress");
+          transported = advect_stress(sim, fault.stress_fields, sim.get_old_solution(),
+                                      fault.exterior_stress(), sim.get_time()-dt, dt);
+        }
+      fault.coupling->prepare_parent(transported);
+    }
+
     template <int dim>
     CompositionInflow<dim>
     parse_explicit_composition_parameters(ParameterHandler &prm, const Parameters<dim> &p)
@@ -83,18 +133,8 @@ namespace aspect
                   ExcMessage("Explicit DG composition requires an undeformed nonperiodic Cartesian box."));
       const auto &intro=sim.introspection();
       const auto comm=sim.get_mpi_communicator();
-      // A strong interior prescription cannot be imposed only at the end of
-      // the RK step. Inspect global indices of this block, including on retries.
+      require_unconstrained_fields(sim, std::array<unsigned int,1> {{field}}, "SSPRK3");
       const unsigned int block=intro.block_indices.compositional_fields[field];
-      const auto first=solution.get_block_indices().block_start(block);
-      const auto end=first+solution.block(block).size();
-      const auto lines=sim.get_current_constraints().get_lines();
-      const bool constrained=std::any_of(lines.begin(),lines.end(),[&](const auto &line)
-      {
-        return first<=line.index && line.index<end;
-      });
-      AssertThrow(!Utilities::MPI::max(static_cast<unsigned int>(constrained),comm),
-                  ExcMessage("SSPRK3 cannot advance prescribed DoFs on field "+intro.name_for_compositional_index(field)));
 
       // The implicit composition RHS tests a whole-step reaction increment at
       // this linearization point and quadrature. Only the selected row matters.
