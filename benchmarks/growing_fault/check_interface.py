@@ -218,7 +218,7 @@ def main():
     # growing material's archive reader to exercise its wrong-route guard.
     mature, _ = take_material_subsection(parent, 'Growing fault')
     mature+='\nset Nonlinear solver scheme = single Advection, iterated Stokes\n'
-    mature+=subsection('Compositional fields','set Compositional field methods = static, static, static, explicit DG SSPRK3')
+    mature+=subsection('Compositional fields','set Compositional field methods = mature fault stress, mature fault stress, mature fault stress, explicit DG SSPRK3')
     mature+=fault('set Fault geometry = fixed interior\nset Fit trace to phase = false\nset Fault vertices = .5,.2; 1,.8\nset Background shear traction = 128\nset Shear modulus = 10\nset Radiation damping = 100\nset Reference speed = .001\nset Direct effect = .1')
     mature+=fault('set Viscosity = 10')
     mature+=subsection('Solver parameters',subsection('Stokes solver parameters','set Linear solver tolerance = 1e-13'))

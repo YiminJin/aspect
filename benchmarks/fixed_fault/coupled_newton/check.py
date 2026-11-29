@@ -1,6 +1,7 @@
 """Check a coupled Newton action and accepted endpoints on one five-station dipping fault."""
 import argparse
 import csv
+import math
 from pathlib import Path
 import re
 import sys
@@ -31,11 +32,11 @@ end
 """
 
 
-def solver_trace(out, scheme_name, method, expected_steps):
+def solver_trace(out, scheme_name, method, expected_steps, field_names=FIELD_NAMES):
     """Check the order and count of actual field and mechanics notifications on each attempt."""
     text = (out.parent / "log").read_text()
     for message in (f"Nonlinear solver scheme: {scheme_name}.",
-                    f"Nonlinear method: {method}.", "Physical stress transport: off.",
+                    f"Nonlinear method: {method}.", "Physical stress transport: on.",
                     "Mature probe assemblers: bulk, plane strain, projected load; ordinary preconditioner."):
         if message not in text:
             raise ValueError(f"{out}: missing startup message {message}")
@@ -44,10 +45,12 @@ def solver_trace(out, scheme_name, method, expected_steps):
     if steps != expected_steps:
         raise ValueError(f"{out}: solver attempts {steps}, expected {expected_steps}")
     for step, body in zip(steps, attempts[2::2]):
+        batches = [int(n) for n in re.findall(r"DG physical stress transport: (\d+) SSPRK3 substeps", body)]
+        if (step == 0 and batches) or (step and (len(batches) != 1 or batches[0] < 1)):
+            raise ValueError(f"{out}: physical tensor transports in attempt {step}: {batches}")
         # ASPECT emits its FEM solve prompt without a newline before signaling.
         fields = re.findall(r"Mature probe field completion: (.*)$", body, re.MULTILINE)
-        expected_fields = [] if scheme_name == OLD else FIELD_NAMES
-        if fields != expected_fields:
+        if fields != field_names:
             raise ValueError(f"{out}: field completions in attempt {step}: {fields}")
         mechanics = re.findall(r"^Mature probe mechanics completion: (\d+)$", body, re.MULTILINE)
         if len(mechanics) != 1:
@@ -155,6 +158,73 @@ def check_bound_release(folder):
               *[rates[i] for i in sorted(rates)])
 
 
+def uniform_rate(parent_xy, interval):
+    """Integrate shear across the unit-width band and solve the homogeneous RSF row."""
+    beta = math.exp(-interval)
+    # Accepted age is 10 s both initially and at the first physical trial.
+    scale = .002 * math.exp(-(.6 + .015 * math.log(10. * .001 / .008)) / .025)
+    lo, hi = 0., 1.
+    for _ in range(70):
+        speed = .5 * (lo + hi)
+        resistance = 5. * .025 * math.asinh(speed / scale) + speed
+        shear = 3.85 - beta * parent_xy - 10. * (1. - beta) * speed
+        if shear > resistance:
+            lo = speed
+        else:
+            hi = speed
+    return .5 * (lo + hi)
+
+
+def check_translated_shear(out, ranks=1, steps=(0, 1)):
+    """Check both vertices and every accepted Q3 stress against the transported affine tensor."""
+    initial_speed = uniform_rate(.25, .1)  # Positive Maxwell interval, zero physical duration.
+    dt = .0125
+    twice_spin = dt * initial_speed  # Rigid translation leaves just the negative slip-spin contribution.
+    def first_speed(drift):
+        xy_mean = .25 - .4 * drift
+        return uniform_rate(.3 * math.sin(twice_spin) + xy_mean * math.cos(twice_spin), dt)
+    final_speed, stale_speed = first_speed(8. * dt), first_speed(0.)
+    if abs(final_speed - stale_speed) < .01:
+        raise ValueError("Insufficient rate difference between translation and a stationary tensor")
+    for step in steps:
+        speed = (initial_speed, final_speed)[step]
+        labels, bulk = accepted_frame(out, step, ranks)
+        if set(labels) != {0, 1} or len(bulk) != 18:
+            raise ValueError(f"{out}: incomplete affine-stress geometry")
+        elapsed = step * dt
+        beta = math.exp(-elapsed)
+        sine, cosine = math.sin(step * twice_spin), math.cos(step * twice_spin)
+        error = 0.
+        for row in bulk.values():
+            # Translation maps the receiving position to the accepted foot.
+            foot = float(row["x"]) - 8. * elapsed
+            mean, xy = .1 + .3 * foot, .05 + .4 * foot
+            half_difference = .3 * cosine - xy * sine
+            exact = [beta * (mean + half_difference), beta * (mean - half_difference),
+                     beta * (.3 * sine + xy * cosine) + 10. * (1. - beta) * speed]
+            stress = [float(row[k]) for k in ("tauxx", "tauyy", "tauxy")]
+            np.testing.assert_allclose(stress, exact, rtol=0, atol=2e-10)
+            np.testing.assert_allclose([float(row["vx"]), float(row["vy"])], [8., 0.], rtol=0, atol=2e-10)
+            error = max(error, np.max(np.abs(np.array(stress) - exact)))
+        age = 10. * math.exp(-speed * elapsed / .008) - .008 / speed * math.expm1(-speed * elapsed / .008)
+        for row in labels.values():
+            np.testing.assert_allclose([float(row[c]) for c in ("V_m_s", "slip", "Theta_s")],
+                                       [speed, speed * elapsed, age], rtol=0, atol=2e-10)
+        with (out / f"tractions-{step}.csv").open() as table:
+            tractions = {int(r["id"]): r for r in csv.DictReader(table)}
+        if tractions.keys() != labels.keys():
+            raise ValueError("Missing accepted traction at a material vertex")
+        # Both vertices see the same cross-sectional shear. Use the RSF side
+        # of the physical row, independently of the returned stress samples.
+        scale = .002 * math.exp(-(.6 + .015 * math.log(10. * .001 / .008)) / .025)
+        strength = 5. * .025 * math.asinh(speed / scale) + speed
+        for row in tractions.values():
+            np.testing.assert_allclose([float(row[c]) for c in ("raw_Pa", "filtered_Pa", "shear_Pa")],
+                                       [5., 5., strength], rtol=0, atol=2e-10)
+        print(f"{out.parent.name}, step {step}: speed {speed:.15g} m/s, max stress error {error:.3g} Pa")
+    print(f"Transported rate {final_speed:.15g}; stale rate {stale_speed:.15g} m/s")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("prefix","probe","layered_plugin","retry_plugin","destination"):
@@ -196,21 +266,46 @@ set Minimum speed = .005""")
         compare_step(clean,two,step,ranks=2)
         compare_step(clean,retry,step,exact=True)
 
+    shear = args.prefix / "benchmarks/fixed_fault/coupled_newton/translated_shear.prm"
+    permuted = """subsection Compositional fields
+  set Names of fields = phase_field, fault_stress_xy, fault_stress_xx, fault_stress_yy
+  set Types of fields = generic, stress, stress, stress
+  set Compositional field methods = static, mature fault stress, mature fault stress, mature fault stress
+end
+subsection Initial composition model
+  subsection Function
+    set Function expression = .35; .05+.4*x; .4+.3*x; -.2+.3*x
+  end
+end
+"""
+    for name, selection, ranks in (("shear-picard", scheme(PICARD)+SAVE, 1),
+                                   ("shear-newton", newton, 1),
+                                   ("shear-permuted", newton+permuted, 2)):
+        out = run(name, shear, plugins, settings=selection, ranks=ranks, **common)
+        check_clocks(out, [0, 1])
+        check_translated_shear(out, ranks)
+        field_order = (["temperature", "phase_field", "fault_stress_xy", "fault_stress_xx", "fault_stress_yy"]
+                       if name == "shear-permuted" else FIELD_NAMES)
+        solver_trace(out, PICARD if name == "shear-picard" else NEWTON,
+                     "Picard" if name == "shear-picard" else "coupled Newton", [0, 1], field_order)
+    # Use the exact same nonuniform accepted tensor, velocity, rate and age
+    # for the 0.1 m transport, including the initial contact solve.
+    shear_parent = args.destination / "shear-picard/output"
+    resumed = run("shear-from-picard", shear, plugins, settings=newton,
+                  checkpoint=shear_parent, checkpoint_generation=1, **common)
+    check_clocks(resumed, [1])
+    check_translated_shear(resumed, steps=(1,))
+    compare(shear_parent, resumed, 1, exact=False)
+
     solver_trace(base, PICARD, "Picard", [0, 1, 2])
     for out, trace in ((clean, [0, 1, 2]), (two, [0, 1, 2]),
                        (same_parent, [2]), (retry, [0, 1, 1, 2])):
         solver_trace(out, NEWTON, "coupled Newton", trace)
 
-    for method, ref in (("Picard", base), ("coupled Newton", clean)):
+    for method in ("Picard", "coupled Newton"):
         legacy = "" if method == "Picard" else fault("set Mature fault solver = coupled Newton")
-        out = run("legacy-" + ref.parent.name, example, plugins,
-                  settings=settings+scheme(OLD)+legacy, **common)
-        solver_trace(out, OLD, method, [0, 1, 2])
-        check_clocks(out, [0, 1, 2])
-        if legacy and "Legacy Mature fault solver = coupled Newton" not in (out.parent/"log").read_text():
-            raise ValueError("The shipped Newton spelling needs migration guidance")
-        for step in range(3):
-            compare_step(ref, out, step)
+        run("legacy-"+method.replace(" ", "-"), example, plugins,
+            settings=settings+scheme(OLD)+legacy, diagnostic="Mature stress transport requires a field stage", **common)
 
     # These fields have the same mechanical parameters and static compositions.
     # Numerical temperature evolution gives an independent check on the field schedule.
@@ -246,13 +341,18 @@ end
                    fault("set Minimum speed = .12\nset Initial slip rate = .12"), **common)
     check_bound_release(released)
 
-    check = """set End time = .0125
+    check = """set End time = .025
 subsection Material model
   set Model name = mature Newton probe
 end
 """
     for ranks in (1,2):
         out = run("jacobian-"+str(ranks),example,plugins,settings=settings+newton+check,ranks=ranks,**common)
+        _, incoming = accepted_frame(out, 1, ranks)
+        shear = np.array([float(point["tauxy"]) for point in incoming.values()])
+        if not np.isfinite(shear).all() or np.ptp(shear) <= 1e-5:
+            raise ValueError("Expected nonuniform accepted stress before the step-two tangent check")
+        print("Tangent check incoming accepted shear range (Pa):", np.min(shear), np.max(shear))
         probed = actions(out,prescribed=False)
         if ranks==1:
             serial=probed
@@ -275,8 +375,8 @@ end
     for name, setting, reason in (
             ("interior", "set Fault geometry = fixed interior",
              "Coupled Newton requires a boundary-spanning mature fault"),
-            ("transport", "set Advect physical stress = true",
-             "Coupled Newton does not support physical stress transport")):
+            ("transport", "set Advect physical stress = false",
+             "Advect physical stress = false")):
         run("unsupported-"+name,example,plugins,settings=settings+newton+fault(setting),**common,
             diagnostic=reason)
     for global_scheme, old_choice in ((NEWTON, "Picard"), (PICARD, "coupled Newton")):
@@ -284,6 +384,13 @@ end
             settings=settings+scheme(global_scheme)+fault("set Mature fault solver = "+old_choice),
             diagnostic=f"Conflicting Nonlinear solver scheme = {global_scheme} and "
                        f"Material model / Phase field fault / Mature fault solver = {old_choice}.", **common)
+
+    for name, methods, reason in (
+            ("static-yy", "mature fault stress, static, mature fault stress, static",
+             "Select mature fault stress for all three named DGQ2 stresses"),
+            ("tensor-phase", "mature fault stress", "mature fault stress method requires a 2-D DGQ2 composition of type stress")):
+        run(name, example, plugins, settings=settings+newton+"subsection Compositional fields\n"
+            +f"  set Compositional field methods = {methods}\nend\n", diagnostic=reason, **common)
 
 
 if __name__=="__main__":

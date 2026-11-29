@@ -1,0 +1,37 @@
+# Evaluate the spatial stress advance in isolation on the initial ASPECT mesh.
+set Dimension = 2
+set End time = 0
+set Use years instead of seconds = false
+set Nonlinear solver scheme = no Advection, no Stokes
+subsection Geometry model
+  set Model name = box
+  subsection Box
+    set Y repetitions = 2
+  end
+end
+subsection Discretization
+  set Composition polynomial degree = 2
+  set Use discontinuous composition discretization = true
+end
+subsection Compositional fields
+  set Number of fields = 3
+  set Names of fields = tau_xy, tau_xx, tau_yy
+  set Compositional field methods = static
+end
+subsection Mesh refinement
+  set Initial global refinement = 2
+  set Initial adaptive refinement = 0
+  set Time steps between mesh refinement = 0
+end
+subsection Material model
+  set Model name = simple
+end
+subsection Gravity model
+  set Model name = vertical
+end
+subsection Initial temperature model
+  set List of model names = function
+end
+subsection Postprocess
+  set List of postprocessors = stress translation samples
+end

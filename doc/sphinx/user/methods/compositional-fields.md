@@ -132,9 +132,35 @@ the same input by Picard iteration, change that line to:
 set Nonlinear solver scheme = single Advection, iterated Stokes
 ```
 
-Both schedules run one temperature and composition stage per attempted
-timestep. Each field's own method determines whether it advances. The BP3
-production input has static temperature, static phase and static stress
-compositions. Physical stress transport is off. Interior traces, transported
-phase and spatially transported physical stress currently use Picard.
-Older no-advection mature inputs retain their original field schedule.
+Both schedules run one field stage per attempted timestep. For BP3, use
+
+```text
+subsection Compositional fields
+  set Names of fields = fault_stress_xx, fault_stress_yy, fault_stress_xy, phase_field
+  set Types of fields = stress, stress, stress, generic
+  set Compositional field methods = mature fault stress, mature fault stress, mature fault stress, static
+end
+subsection Material model
+  subsection Phase field fault
+    subsection Exterior parent stress
+      set Function expression = 0;0;0
+    end
+  end
+end
+```
+
+The field solver transports the three accepted perturbation stresses (xx, yy,
+xy in Pa) together with the last accepted rock velocity. The exterior function
+supplies that same tensor on inflow at each stage time in seconds. BP3 assumes
+incoming rock carries only the separately prescribed background loading. The
+fault rotates the transported stress with the bulk-minus-slip spin before the
+Maxwell and friction solve. The initial Stokes solve uses the initial stress
+directly. Only the accepted endpoint is written to fields and checkpoints.
+
+An advected interior trace uses Picard and the bounded `explicit DG SSPRK3`
+phase method. The growing midpoint formulation reads its own accepted stress
+and cohesive strain at native quadrature points. Mature stress transport
+applies only to prescribed traces. To migrate a no-advection mature input,
+select one of the single-advection schemes above, set all three stress methods
+and specify the physical inflow tensor. This changes its history on flows
+that carry nonuniform stress.

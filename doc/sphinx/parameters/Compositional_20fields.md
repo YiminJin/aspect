@@ -9,7 +9,7 @@
 :name: parameters:Compositional_20fields/Compositional_20field_20methods
 **Default value:**
 
-**Pattern:** [List of <[Selection field|explicit DG SSPRK3|particles|volume of fluid|static|midpoint fault phase|melt field|darcy field|prescribed field|prescribed field with diffusion ]> of length 0...4294967295 (inclusive)]
+**Pattern:** [List of <[Selection field|explicit DG SSPRK3|particles|volume of fluid|static|mature fault stress|midpoint fault phase|melt field|darcy field|prescribed field|prescribed field with diffusion ]> of length 0...4294967295 (inclusive)]
 
 **Documentation:** A comma separated list denoting the solution method of each compositional field. Each entry of the list must be one of the currently implemented field methods.
 
@@ -17,6 +17,7 @@ These choices correspond to the following methods by which compositional fields 
 * &ldquo;explicit DG SSPRK3&rdquo;: Advance a DGQ2 composition by pure material advection with the accepted Q2 velocity on a fixed conforming nonperiodic Cartesian box. Phase fields use bounded Bernstein transport. Generic and chemical tracers are signed. Use single Advection with prescribed, single or iterated Stokes velocity.
 * &ldquo;particles&rdquo;: If a compositional field is marked with this method, then its values are obtained in each time step by interpolating the corresponding properties from the particles located on each cell. The time evolution therefore happens because particles move along with the velocity field, and particle properties can react with each other as well. See {ref}`sec:methods:particles` for more information about how particles behave.
 * &ldquo;volume of fluid&ldquo;: If a compositional field is marked with this method, then its values are obtained in each timestep by reconstructing a polynomial finite element approximation on each cell from a volume of fluid interface tracking method, which is used to compute the advection updates.
+* &ldquo;mature fault stress&rdquo;: Transport the named DGQ2 stress components xx, yy and xy together with the accepted velocity using upwind DGQ2 and SSPRK3. Mature fault mechanics consumes this incoming tensor and publishes the accepted endpoint.
 * &ldquo;midpoint fault phase&rdquo;: Use the selected midpoint material&rsquo;s coupled irreversible midpoint solve for this DGQ2 Bernstein phase field.
 
 * &ldquo;static&rdquo;: If a compositional field is marked this way, then it does not evolve at all. Its values are simply set to the initial conditions, and will then never change.

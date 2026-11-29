@@ -1,6 +1,7 @@
 """Check the prescribed curve against FE phase and velocity from moving fault samples."""
 import argparse
 import csv
+import json
 from pathlib import Path
 
 import numpy as np
@@ -108,6 +109,73 @@ def cell_rule(order, n):
     return xy, np.outer(w, w)/4
 
 
+def replay_stress_transport(parent, dt):
+    """Independent strong-form DG replay on the public square, with zero exterior perturbation.
+
+    The nine input values per cell are Gauss-3 samples of its DG quadratic.
+    In that cardinal basis the exact mass matrix is diagonal. Apply -u·grad(stress)
+    in the volume and lift only the incoming trace jump at each face.
+    """
+    nodes = parent.nodes
+    n = parent.n
+    points, weights = leggauss(8)
+    points, weights = (points + 1.) / 2., weights / 2.
+    values = basis(nodes, points)
+    # Differentiate the three distinct cardinal polynomials analytically.
+    derivatives = np.empty_like(values)
+    for i in range(3):
+        a, b = np.delete(nodes, i)
+        derivatives[:, i] = (2 * points - a - b) / ((nodes[i] - a) * (nodes[i] - b))
+
+    def product(x, y):
+        return np.einsum('ai,bj->abij', x, y).reshape(len(x)*len(y), 9)
+
+    sample = product(values, values)
+    grad = (n*product(derivatives, values), n*product(values, derivatives))
+    weights2 = np.outer(weights, weights).ravel()
+    w3 = leggauss(3)[1] / 2
+    inv_mass = 1 / np.outer(w3, w3).ravel()
+    velocity = np.stack([parent.values[key].reshape(n, n, 9) for key in ('vx','vy')], axis=-1)
+    stress = np.stack([parent.values[key].reshape(n, n, 9) for key in ('tauxx','tauyy','tauxy')], axis=-1)
+    volume_velocity = np.einsum('qi,xyid->xyqd', sample, velocity)
+    local = np.zeros((n, n, 9, 9))
+    neighbors = []
+    maximum_speed = np.max(abs(volume_velocity), axis=2)
+    for d in (0, 1):
+        local -= np.einsum('qi,xyq,qj->xyij', sample*weights2[:,None], volume_velocity[:,:,:,d], grad[d])
+        for side in (0, 1):
+            endpoint = basis(nodes, np.array([side]))
+            opposite = basis(nodes, np.array([1-side]))
+            face = product(endpoint, values) if d == 0 else product(values, endpoint)
+            upstream = product(opposite, values) if d == 0 else product(values, opposite)
+            u = np.einsum('qi,xyid->xyqd', face, velocity)
+            maximum_speed = np.maximum(maximum_speed, np.max(abs(u), axis=2))
+            inflow = n*weights*np.maximum(0., (1-2*side)*u[:,:,:,d])
+            local -= np.einsum('qi,xyq,qj->xyij', face, inflow, face)
+            block = np.einsum('qi,xyq,qj->xyij', face, inflow, upstream)
+            # No neighbor across a physical wall. The public exterior is zero.
+            if d == 0:
+                block[0 if side == 0 else -1] = 0.
+            else:
+                block[:,0 if side == 0 else -1] = 0.
+            neighbors.append((d, 1-2*side, block))
+
+    def rate(state):
+        total = np.einsum('xyij,xyjc->xyic', local, state)
+        for axis, shift, block in neighbors:
+            adjacent = np.roll(state, shift, axis=axis)
+            total += np.einsum('xyij,xyjc->xyic', block, adjacent)
+        return inv_mass[:,None]*total
+
+    count = int(np.ceil(dt*n*np.max(np.sum(maximum_speed, axis=2))/.1))
+    for _ in range(count):
+        h = dt / count
+        first = stress + h*rate(stress)
+        second = .75*stress + .25*(first + h*rate(first))
+        stress = (stress + 2*(second + h*rate(second))) / 3.
+    return np.einsum('qi,xyic->xyqc', sample, stress).reshape(-1, 3)
+
+
 def check_rotated_parent(output, fields, v, s, integrals, dt):
     # At the second physical interval, the old accepted stress is nonzero.
     # Recover its rotated cell mean two ways. The native observer gives the
@@ -141,6 +209,17 @@ def check_rotated_parent(output, fields, v, s, integrals, dt):
     vorticity = previous.at('Lyx', q8)-previous.at('Lxy', q8)
     half_difference = .5*(previous.at('tauxx', q8)-previous.at('tauyy', q8))
     shear = previous.at('tauxy', q8)
+    settings = json.loads((output/'parameters.json').read_text())
+    fields_method = settings['Compositional fields']['Compositional field methods']['value'].split(',')
+    material = settings['Material model']['Phase field fault']
+    if ('mature fault stress' in [entry.strip() for entry in fields_method] or
+        material['Advect physical stress']['value'] == 'true'):
+        exterior = material['Exterior parent stress']['Function expression']['value']
+        if [float(v) for v in exterior.split(';')] != [0., 0., 0.]:
+            raise ValueError('The public curved replay requires zero exterior stress')
+        translated = replay_stress_transport(previous, dt)
+        half_difference = .5*(translated[:,0] - translated[:,1])
+        shear = translated[:,2]
     # (t ⊗ n)_yx − (t ⊗ n)_xy = −1 for a CCW normal.
     def rotated_means(sense):
         twice_angle = dt*(vorticity + sense*parent_slip)

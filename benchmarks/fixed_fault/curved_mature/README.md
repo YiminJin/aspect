@@ -58,10 +58,21 @@ The separately named `vertical_gaussian.prm` reproduces the historical
 manufactured profile measured in the vertical direction. Its two-sided
 normal width decreases as the dip steepens.
 
-## Compare a solver build with the public reference
+## Check transport on the public curve
+
+With the `moving fault samples` observer selected, run
+`python3 "$case_dir/check_curve.py" observed/output`. At 25 ms the checker
+replays translation of all three tensor components from accepted Q2 samples,
+then tests the sign of the material spin against the measured shear offset.
+It reads the recorded field methods to replay older stationary-stress output.
+
+## Reproduce the historical stationary-stress reference
 
 The installed `public-reference` directory contains the serial 0, 12.5 and
-25 ms results from revision `ae676e240`. With the matching `moving fault
+25 ms results from revision `ae676e240`, which used the old receiving-cell
+stress as its parent. Use that revision and its input for strict reproduction.
+A current run carries nonuniform stress across cell faces at the second
+physical interval and gives different endpoints. With the matching `moving fault
 samples` observer, compare accepted rows by material ID and native values by
 cell ID and quadrature index. Supply the separate bare public output to also
 check the files a user gets without an observer:

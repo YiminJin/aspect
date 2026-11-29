@@ -240,6 +240,18 @@ def main():
     # Each invocation uses fresh files and starts every simulation at t=0.
     clean,_ = run(args,"clean")
     parallel,_ = run(args,"mpi",2)
+    # The 8 m/s wall lift against a zero interior predictor would initially
+    # open the resolved-traction fault. Initialize Stokes pressure in the
+    # closed domain of the law. The free normal traction sets the solved
+    # pressure, and the independent load, rates and stress checks are unchanged.
+    newton,_ = run(args,"newton",extra="""set Nonlinear solver scheme = single Advection, iterated Newton Stokes
+subsection Adiabatic conditions model
+  set Model name = function
+  subsection Function
+    set Function expression = 293;100;3300
+  end
+end
+""")
     retry,log = run(args,"retry",extra="""
 subsection Time stepping
   set List of model names = function, reject long first fault step
@@ -250,16 +262,10 @@ end
 """)
     require(log.count("Repeating the current time step") == 1, "expected one rejected long attempt")
     require((retry/"load-0.025000").exists(), "long attempt did not reach Stokes assembly")
-    stale,_ = run(args,"old-parent",extra="""
-subsection Material model
-  subsection Phase field fault
-    set Advect physical stress = false
-  end
-end
-""",expected_failure="Actual Stokes stress load missed the transported receiving-cell parent")
-    old, expected, old_prediction = finite_record((stale/"load-0.012500").read_text().split(), "load")
-    require(abs(old-old_prediction) < 2.e-11 and abs(old-expected) > .014,
-            "old-parent control failed to reproduce the receiving-cell bias")
+    for solution in (clean, newton):
+        measured, expected, stale = finite_record((solution/"load-0.012500").read_text().split(), "load")
+        require(abs(measured-expected) < 2.e-11 and abs(measured-stale) > .014,
+                "Stokes did not distinguish the translated stress from the receiving-cell parent")
     for ranks in (1,2):
         check_invalid_stage(args, ranks)
         check_invalid_stage(args, ranks, overflow=True)
@@ -272,7 +278,7 @@ end
     spatial_errors(serial_data)
     print("max |serial - MPI| by node (x,y,stress)",compare(serial_data, mpi_data))
     labels,stress = accepted(clean,1)
-    for path,ranks in ((parallel,2),(retry,1)):
+    for path,ranks in ((parallel,2),(newton,1),(retry,1)):
         their_labels,their_stress = accepted(path,ranks)
         tolerance = 0. if path == retry else 2.e-10
         print(path.parent.name, "max differences (x,y,age,slip,rate)", compare(labels,their_labels,tolerance),

@@ -99,6 +99,12 @@ namespace aspect
         {
           this->coupling->initialize_simulator(this->get_simulator());
           this->coupling->initialize();
+          this->get_signals().post_advection_solver.connect(
+            [this](const SimulatorAccess<dim> &, const bool temperature, const unsigned int field, const SolverControl &)
+          {
+            if (!temperature && field + 1 == this->introspection().n_compositional_fields)
+              measure_prepared_section();
+          });
           // Prescribe these three trial rates during initialization. As in the
           // ridge diagnostic, the free RSF root and convergence veto stay off.
           this->get_signals().set_assemblers.connect([](const SimulatorAccess<dim> &, Assemblers::Manager<dim> &manager)
@@ -122,15 +128,23 @@ namespace aspect
           // no spin, displacement, age or stress depends on the perturbation.
           auto &trace = const_cast<MaterialFaultTrace<dim>&>(this->phase_profile().geometry);
           AssertThrow(trace.labels().size() == 3, ExcMessage("The transfer test requires three ordered labels."));
-          std::vector<double> rates;
+          accepted_rates.clear();
           for (const auto &label : trace.labels())
-            rates.push_back(label.rate);
-          auto perturbed_rates = rates;
+            accepted_rates.push_back(label.rate);
+          auto perturbed_rates = accepted_rates;
           perturbed_rates[1] += increment;
           AssertThrow(perturbed_rates[1] > 0., ExcMessage("The rate perturbation must preserve positive speed."));
           trace.accept_section_rates(perturbed_rates,0.);
           PhaseFieldFault<dim>::update();
-          trace.accept_section_rates(rates,0.);
+        }
+
+      private:
+        // The field stage has seeded the projected trial load with the perturbed
+        // rates. Restore the input labels before evaluating the reverse action.
+        void measure_prepared_section()
+        {
+          auto &trace = const_cast<MaterialFaultTrace<dim>&>(this->phase_profile().geometry);
+          trace.accept_section_rates(accepted_rates,0.);
           const auto &intro = this->introspection();
           const auto comm = this->get_mpi_communicator();
           LinearAlgebra::BlockVector owned(intro.index_sets.system_partitioning,comm);
@@ -168,7 +182,7 @@ namespace aspect
           {
             std::vector<double> rhs(3), diagonal(3), upper(2), scale(3);
             for (const auto &p : points)
-              p.add_balance(p.transfer.rate(rates), {0.,0.},rhs,diagonal,upper,scale);
+              p.add_balance(p.transfer.rate(accepted_rates), {0.,0.},rhs,diagonal,upper,scale);
             return rhs[1];
           };
           const auto rank = Utilities::MPI::this_mpi_process(comm);
@@ -193,7 +207,7 @@ namespace aspect
               AssertThrow(samples,ExcIO());
             }
         }
-      private:
+        std::vector<double> accepted_rates;
         double increment;
     };
 

@@ -26,14 +26,16 @@ end
 
 
 def run(name, base, plugins, *, root, prefix, settings="", ranks=1, checkpoint=None,
-        diagnostic=None, mpiexec="mpirun"):
+        checkpoint_generation=2, diagnostic=None, mpiexec="mpirun"):
     case = root / name
     case.mkdir()
     out = case / "output"
     if checkpoint:
-        # Bring only the generation containing the accepted 12.5 ms parent.
-        shutil.copytree(checkpoint / "restart/02", out / "restart/02")
-        settings += "set Resume computation = true\nsubsection Checkpointing\n set Resume checkpoint = 2\nend\n"
+        # Bring only the requested accepted generation into the fresh output directory.
+        generation = Path("restart") / f"{checkpoint_generation:02d}"
+        shutil.copytree(checkpoint / generation, out / generation)
+        settings += ("set Resume computation = true\nsubsection Checkpointing\n"
+                     f" set Resume checkpoint = {checkpoint_generation}\nend\n")
     prm = case / "case.prm"
     prm.write_text(f"include {base}\nset Output directory = {out}\n"
                    f"set Additional shared libraries = {', '.join(map(str, plugins))}\n" + settings)

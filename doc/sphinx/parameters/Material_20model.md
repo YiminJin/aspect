@@ -3876,11 +3876,11 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 ## **Subsection:** Material model / Phase field fault
 ::::{dropdown} __Parameter:__ {ref}`Advect physical stress<parameters:Material_20model/Phase_20field_20fault/Advect_20physical_20stress>`
 :name: parameters:Material_20model/Phase_20field_20fault/Advect_20physical_20stress
-**Default value:** false
+**Default value:**
 
-**Pattern:** [Bool]
+**Pattern:** [List of <[Bool]> of length 0...1 (inclusive)]
 
-**Documentation:** Transport the accepted DG stress with the accepted velocity before rotation and relaxation. Exterior parent stress specifies xx; yy; xy in Pa, at x,y in metres and t in seconds.
+**Documentation:** Legacy setting. Mature stress transport is mandatory. Select the mature fault stress composition method on xx, yy and xy. Exterior parent stress supplies these incoming components in Pa at stage time in seconds.
 ::::
 
 ::::{dropdown} __Parameter:__ {ref}`Background compression<parameters:Material_20model/Phase_20field_20fault/Background_20compression>`

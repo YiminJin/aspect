@@ -2,7 +2,7 @@
 set Dimension = 2
 set Use years instead of seconds = false
 set End time = 0.025
-set Nonlinear solver scheme = no Advection, iterated Stokes
+set Nonlinear solver scheme = single Advection, iterated Stokes
 set Nonlinear solver tolerance = 1e-12
 set Nonlinear solver failure strategy = abort program
 set Max nonlinear iterations = 80
@@ -51,7 +51,7 @@ subsection Compositional fields
   set Number of fields = 4
   set Names of fields = fault_stress_xx, fault_stress_yy, fault_stress_xy, phase_field
   set Types of fields = stress, stress, stress, generic
-  set Compositional field methods = static
+  set Compositional field methods = mature fault stress, mature fault stress, mature fault stress, static
 end
 subsection Initial composition model
   set List of model names = function

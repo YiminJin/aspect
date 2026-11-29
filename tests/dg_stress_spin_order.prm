@@ -19,7 +19,6 @@ subsection Initial composition model
 end
 subsection Material model
   subsection Phase field fault
-    set Advect physical stress = true
     subsection Exterior parent stress
       set Function expression = 0.4; -0.2; 0.05
     end

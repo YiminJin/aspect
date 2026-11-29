@@ -54,14 +54,12 @@ def main():
     parser.add_argument("--mesh-plugin", type=Path, help="Also export FE coefficients with the midpoint mesh fields observer")
     parser.add_argument("--retry-plugin", type=Path, help="Existing fixed_fault test library for a rejected 25 ms attempt")
     parser.add_argument("--advect-stress", action="store_true",
-                        help="Transport the accepted DG stress before the free section solve")
+                        help="Compatibility option. Mature stress is always transported.")
     args = parser.parse_args()
     if args.angle is not None and not math.isfinite(args.angle):
         parser.error("--angle must be finite")
     if args.retry_plugin and args.case != "free":
         parser.error("--retry-plugin applies to the free-RSF trajectory")
-    if args.advect_stress and args.case != "free":
-        parser.error("--advect-stress applies to the free-RSF trajectory")
     dest = args.directory.resolve()
     dest.mkdir(parents=True)
     vertical_control = args.case in ("vertical", "narrow", "translated")
@@ -111,17 +109,6 @@ end
     libraries = str(args.plugin.resolve())
     if args.mesh_plugin:
         libraries += ", " + str(args.mesh_plugin.resolve())
-    if args.advect_stress:
-        extra += """
-subsection Material model
-  subsection Phase field fault
-    set Advect physical stress = true
-    subsection Exterior parent stress
-      set Function expression = 0;0;0
-    end
-  end
-end
-"""
     if args.retry_plugin:
         libraries += ", " + str(args.retry_plugin.resolve())
         extra += """

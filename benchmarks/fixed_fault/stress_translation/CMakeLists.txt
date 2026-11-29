@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1 REQUIRED HINTS ${Aspect_DIR} $ENV{ASPECT_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(stress_translation)
+add_library(stress_translation SHARED stress_translation.cc)
+ASPECT_SETUP_PLUGIN(stress_translation)

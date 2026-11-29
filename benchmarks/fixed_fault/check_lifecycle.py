@@ -127,6 +127,7 @@ permuted, _ = run("permuted", """
 subsection Compositional fields
   set Names of fields = phase_field, fault_stress_xy, fault_stress_xx, fault_stress_yy
   set Types of fields = generic, stress, stress, stress
+  set Compositional field methods = static, mature fault stress, mature fault stress, mature fault stress
 end
 subsection Initial composition model
   subsection Function
@@ -224,7 +225,7 @@ end
 subsection Boundary traction model
   set Prescribed traction boundary indicators =
 end
-""", expected_error="Fault friction requires a pressure datum")
+""", expected_error="Mature stress transport requires a nonperiodic Cartesian box")
 
     run("topography", """
 subsection Geometry model

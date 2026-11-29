@@ -1,0 +1,12 @@
+include $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/fixed_fault.prm
+
+# The analytic homogeneous reference has vertical flow. During the first
+# interval the top admits the zero initial parent. During the second the
+# bottom admits rock with the uniform 12.5 ms shear stress (0.0325 Pa).
+subsection Material model
+  subsection Phase field fault
+    subsection Exterior parent stress
+      set Function expression = 0; 0; if(y==0,0.0325,0)
+    end
+  end
+end

@@ -1,0 +1,54 @@
+# Analytic transport of an affine stress ramp through a fixed vertical fault.
+# The two material vertices span the full height of a 1 m square. Compression
+# is prescribed in Pa. A normal traction on the top anchors Stokes pressure.
+include $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/fixed_fault.prm
+set End time = .0125
+set Pressure normalization = no
+subsection Material model
+  subsection Phase field fault
+    set Friction normal stress = adiabatic pressure
+    set Background compression =
+    set Record section tractions = true
+    subsection Exterior parent stress
+      set Function expression = .4+.3*(x-8*t);-.2+.3*(x-8*t);.05+.4*(x-8*t)
+    end
+  end
+end
+subsection Adiabatic conditions model
+  set Model name = function
+  subsection Function
+    set Function expression = 293;5;1000
+  end
+end
+subsection Initial composition model
+  subsection Function
+    set Function expression = .4+.3*x;-.2+.3*x;.05+.4*x;.35
+  end
+end
+subsection Boundary velocity model
+  set Prescribed velocity boundary indicators = left:function, right:function, top x:function, bottom:function
+  subsection Function
+    set Function expression = 8;0
+  end
+end
+subsection Boundary traction model
+  set Prescribed traction boundary indicators = top y:function
+  subsection Function
+    # At y=1 set t_y = tau_yy - p with p_x = d(tau_xx)/dx.
+    # Its x slope is twice the shear-ramp slope times beta sin(2 angle).
+    # V0 solves the independent uniform initial section equation (m/s).
+    set Function constants = V0=0.0547160470690764
+    set Function expression = 0; 0.8*exp(-t)*sin(V0*t)*x
+  end
+end
+subsection Geometry model
+  subsection Box
+    set X repetitions = 2
+  end
+end
+subsection Mesh refinement
+  set Initial global refinement = 0
+end
+subsection Postprocess
+  set List of postprocessors = moving fault samples, mature fault statistics, accepted section tractions
+end

@@ -263,6 +263,10 @@ namespace aspect
         Exterior exterior {*this};
         Function<dim> &exterior_stress() override
         {
+          // The homogeneous comparison selects the ordinary prescribed
+          // boundary function. Only the layered column supplies its own parent.
+          if (homogeneous && !this->get_postprocess_manager().template has_matching_active_plugin<Postprocess::LayeredBackground<dim>>())
+            return PhaseFieldFault<dim>::exterior_stress();
           return exterior;
         }
     };

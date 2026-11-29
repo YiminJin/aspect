@@ -271,6 +271,9 @@ def check_case(root, case, grid):
         np.testing.assert_array_equal(history[:, 0], np.tile(np.arange(38), 3))
         np.testing.assert_array_equal(history[:, 7], np.repeat([0., .0125, .025], 38))
         np.testing.assert_array_equal(history[:, [0, 7]], reference[:, [0, 7]])
+        # This scientific reference used stationary cell stress. A transported
+        # trajectory is a changed-physics comparison at positive duration.
+        print("  Strict comparison to the historical Q8 free-32 stationary-stress trajectory", flush=True)
         near(history[:, 1:7], reference[:, 1:7], 1.e-10, 1.e-8)
         print(f"  Q8 free-32 reference: 38 labels at all three clocks; max absolute differences "
               f"(x, y, I, age, slip, rate) {np.max(np.abs(history[:, 1:7]-reference[:, 1:7]), axis=0)}")

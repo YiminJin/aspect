@@ -189,9 +189,9 @@ end
     static = horizontal + fault('Fault geometry', 'fixed interior')
     with_transport = run('constant-frozen', static)
     no_transport = static + """
-set Nonlinear solver scheme = no Advection, iterated Stokes
+set Nonlinear solver scheme = single Advection, iterated Stokes
 subsection Compositional fields
-  set Compositional field methods = static
+  set Compositional field methods = mature fault stress, mature fault stress, mature fault stress, static
 end
 """
     without_transport = run('static-frozen',no_transport)

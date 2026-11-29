@@ -8,6 +8,7 @@
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator/assemblers/stokes.h>
 #include <aspect/simulator_signals.h>
+#include <deal.II/fe/fe_dgq.h>
 
 #include <fstream>
 #include <iomanip>
@@ -295,15 +296,22 @@ namespace aspect
       public:
         static void declare_parameters(ParameterHandler &) {}
 
-        void update() override
+        void initialize() override
         {
-          PhaseFieldFault<dim>::update();
-          if constexpr (dim==2)
-            if (this->get_timestep_number()==1)
-              {
-                const bool prescribed = this->normal_compression(Point<dim>(),0.,0.) == this->normal_compression(Point<dim>(),1.,0.);
-                check_action(*this,*this->coupling,prescribed);
-              }
+          PhaseFieldFault<dim>::initialize();
+          this->get_signals().post_advection_solver.connect(
+            [this](const SimulatorAccess<dim> &, const bool temperature, const unsigned int c, const SolverControl &)
+          {
+            if constexpr (dim == 2)
+              if (this->get_timestep_number() == 2 && !temperature
+                  && c == this->introspection().compositional_index_for_name("fault_stress_xy"))
+                {
+                  // The ordinary field stage has installed the transported parent.
+                  // Step two starts with nonzero, spatially varying accepted stress.
+                  const bool prescribed = this->normal_compression(Point<dim>(),0.,0.) == this->normal_compression(Point<dim>(),1.,0.);
+                  check_action(*this,*this->coupling,prescribed);
+                }
+          });
         }
     };
     ASPECT_REGISTER_MATERIAL_MODEL(MatureNewtonProbe,"mature Newton probe","Directional differences at fixed accepted mature-fault history.")
@@ -339,6 +347,15 @@ namespace aspect
           this->get_signals().post_advection_solver.connect(
             [this](const SimulatorAccess<dim> &, const bool temperature, const unsigned int c, const SolverControl &)
           {
+            if (!temperature && this->introspection().name_for_compositional_index(c) != "phase_field")
+              {
+                const auto &intro = this->introspection();
+                const auto &base = this->get_fe().base_element(intro.base_elements.compositional_fields[c]);
+                AssertThrow(this->get_parameters().compositional_field_methods[c] ==
+                            Parameters<dim>::AdvectionFieldMethod::mature_fault_stress &&
+                            base.degree == 2 && dynamic_cast<const FE_DGQ<dim> *>(&base),
+                            ExcMessage("Expected the registered mature tensor method on a nodal DGQ2 stress field."));
+              }
             this->get_pcout() << "Mature probe field completion: "
                               << (temperature ? "temperature" : this->introspection().name_for_compositional_index(c))
                               << std::endl;

@@ -53,7 +53,7 @@ subsection Compositional fields
   set Number of fields = 4
   set Names of fields = fault_stress_xx, fault_stress_yy, fault_stress_xy, phase_field
   set Types of fields = stress, stress, stress, phase field
-  set Compositional field methods = static, static, static, explicit DG SSPRK3
+  set Compositional field methods = mature fault stress, mature fault stress, mature fault stress, explicit DG SSPRK3
 end
 subsection Initial composition model
   set List of model names = function
@@ -77,7 +77,6 @@ subsection Material model
     set Fault geometry = advected interior
     # Donor material radius at the seed, subsequently carried by the normal deformation.
     set Profile half width = 4.8019603839902745
-    set Advect physical stress = true
     set Fit trace to phase = false
     set Degradation magnitude = 50
     set Shear modulus = 10
