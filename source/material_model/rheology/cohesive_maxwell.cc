@@ -63,7 +63,7 @@ namespace aspect::GrowingFault
     const double shear_variation = (stage.fraction * traction_variation + stage.fraction_derivative * stage.force * phase_variation) / G;
     return
     {
-      maxwell.stress_variation(B * strain_variation, slip_plane, shear_variation),
+      maxwell.stress_variation(strain_variation, B, slip_plane, shear_variation),
       shear_variation / (B * half_duration),
       (stage.driving_factor_derivative *stage.force *stage.force *phase_variation
       + 2.*stage.driving_factor *stage.force * traction_variation) / (2.*G)

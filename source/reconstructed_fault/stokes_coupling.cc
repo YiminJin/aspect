@@ -870,7 +870,7 @@ namespace aspect
               }
             for (unsigned int l=0; l<2; ++l)
               {
-                const auto slip_derivative = maxwell.stress_variation(Stress(), slip_plane, point.transfer.chi*N[l]);
+                const auto slip_derivative = maxwell.stress_variation(Stress(), 1., slip_plane, point.transfer.chi*N[l]);
                 for (unsigned int s=0; s<stokes_fe.n_quadrature_points; ++s)
                   negative_slip_stress[left+l][s] -= projected_at_stokes(s,q) * slip_derivative;
               }

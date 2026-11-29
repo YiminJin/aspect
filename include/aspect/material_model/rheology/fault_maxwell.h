@@ -6,6 +6,8 @@
 
 #include <deal.II/base/symmetric_tensor.h>
 
+#include <cmath>
+
 namespace aspect::MaterialModel::Rheology
 {
   /**
@@ -55,15 +57,24 @@ namespace aspect::MaterialModel::Rheology
     }
 
     /** Stress variation in Pa at fixed parent, plane and integration weights.
-     * The integrator supplies the bulk and slip variations at the same
-     * time level. Their difference is the elastic deviatoric deformation. */
+     * Scale the bulk deformation by the integrator's reference-state weight
+     * (B for midpoint, one for an endpoint rate). Subtract the engineering
+     * slip variation at this same time level. */
     template <int dim>
     SymmetricTensor<2,dim>
     stress_variation(const SymmetricTensor<2,dim> &bulk_variation,
+                     const double                  bulk_weight,
                      const SymmetricTensor<2,dim> &slip_plane,
                      const double                  shear_variation) const
     {
-      return 2. * shear_coefficient * (bulk_variation - shear_variation * slip_plane);
+      // The weak tangent subtracts the slip contribution from the already
+      // time-weighted bulk strain. Keep that product as the rounded addend:
+      // the opposite contraction changes the Newton direction in cold creep.
+      auto stress = bulk_weight * bulk_variation;
+      for (unsigned int c = 0; c < stress.n_independent_components; ++c)
+        stress.access_raw_entry(c) = 2. * shear_coefficient *
+                                     std::fma(-shear_variation, slip_plane.access_raw_entry(c), stress.access_raw_entry(c));
+      return stress;
     }
   };
 }
