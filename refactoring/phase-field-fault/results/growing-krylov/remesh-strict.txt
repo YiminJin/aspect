@@ -1,0 +1,8 @@
+0001 sections: beta at (14,): reference -0.49047549772989707, target -0.49047534117701597, difference 1.5655e-07, tolerance 1.4905e-07
+0002 points: tauxx at ('25_0:', 180): reference -3.487076276020296, target -3.4870744395380679, difference 1.8365e-06, tolerance 1.3487e-06
+0002 points: tauyy at ('25_0:', 180): reference 4.3023662461627996, target 4.3023645438572764, difference -1.7023e-06, tolerance 1.4302e-06
+0002 sections: beta at (14,): reference -0.49047549772989707, target -0.49047534117701597, difference 1.5655e-07, tolerance 1.4905e-07
+0003 points: tauxx at ('19_0:', 202): reference -1.5435116892232674, target -1.5435105183309599, difference 1.1709e-06, tolerance 1.1544e-06
+0003 points: tauyy at ('19_0:', 208): reference 0.63494029823266551, target 0.63493921002303511, difference -1.0882e-06, tolerance 1.0635e-06
+0003 points: tauzz at ('26_0:', 108): reference -3.8437081474264003, target -3.843706754703363, difference 1.3927e-06, tolerance 1.3844e-06
+0003 sections: beta at (14,): reference -0.49047549772989707, target -0.49047534117701597, difference 1.5655e-07, tolerance 1.4905e-07

@@ -1,0 +1,99 @@
+--- a/source/simulator/solver/midpoint_fault.cc
++++ b/source/simulator/solver/midpoint_fault.cc
+@@ -547,13 +547,10 @@
+               {
+                 const auto &v = point.shapes[j];
+                 const auto row = cell.indices[j];
+-                // Preserve the single rounding of each weighted test contribution
+-                // in the direct reference, including when scattering into ghost rows.
+-                double &entry = evaluation.residual[row];
+-                entry = std::fma(point.area,
+-                                 response.stress * v.strain / G - trial.scaled_pressure * v.div
+-                                 - v.pressure * trial.divergence - v.phase * response.driving / Kf,
+-                                 entry);
++                evaluation.residual[row] += point.area * (response.stress * v.strain / G
++                                                          - trial.scaled_pressure * v.div
++                                                          - v.pressure * trial.divergence
++                                                          - v.phase * response.driving / Kf);
+                 if (!tangent)
+                   continue;
+                 const auto field_derivative = maxwell.derivative(response, v.strain, v.phase, h, slip_plane, 0.);
+@@ -594,8 +591,7 @@
+     for (const auto &[indices, value] : fracture.stiffness)
+       {
+         const auto i = phase_begin + indices.first, j = phase_begin + indices.second;
+-        double &entry = evaluation.residual[i];
+-        entry = std::fma(value, stage_fields[j], entry);
++        evaluation.residual[i] += value * stage_fields[j];
+         if (tangent)
+           evaluation.jacobian[ {i, j}] += value;
+         if (publish)
+--- a/source/simulator/solver/midpoint_direction.cc
++++ b/source/simulator/solver/midpoint_direction.cc
+@@ -153,40 +153,32 @@
+     const auto &t = geometry.tangent;
+     const double cos2 = t[0] * t[0] - t[1] * t[1], sin2 = 2.*t[0] * t[1];
+     for (const auto &[id, cell] : cells)
+-      {
+-        // Gather the stage coefficients once in the cell's independent shape
+-        // order. All native predictors then use the same dense contraction as
+-        // the small-system reference, including on a partition boundary.
+-        Values coefficients(cell.indices.size());
+-        for (unsigned int j = 0; j < coefficients.size(); ++j)
+-          coefficients[j] = stage_fields[cell.indices[j]];
+-        for (unsigned int q = 0; q < cell.points.size(); ++q)
+-          {
+-            const auto &p = cell.points[q];
+-            const auto k = p.strip;
+-            if (!eligible[k])
+-              continue;
+-            const auto &old = material.history().cells.at(id)[q];
+-            AssertThrow(old.cohesive_strain.norm() == 0. && old.absolute_shear == 0., ExcMessage("Turning a plane carrying recoverable strain is unsupported."));
+-            Stress increment;
+-            double stage_phase = 0.;
+-            for (unsigned int j = 0; j < cell.indices.size(); ++j)
+-              {
+-                increment += coefficients[j] * p.shapes[j].strain;
+-                stage_phase += coefficients[j] * p.shapes[j].phase;
+-              }
+-            const Stress predictor = B * (old.stress + 2.*G * increment);
+-            const double u0 = .5 * (predictor[1][1] - predictor[0][0]), v0 = predictor[0][1];
+-            const double u = cos2 * u0 - sin2 * v0, v = sin2 * u0 + cos2 * v0;
+-            const double fraction = material.maxwell().degradation(stage_phase).fraction();
+-            const double disk_weight = p.area * (1. - fraction) * (1. - fraction) * p.kernel;
+-            const auto local = onset_moments(p.area, p.kernel, fraction, u, v);
+-            for (unsigned int j = 0; j < 9; ++j)
+-              moments[9 * k + j] += local[j];
+-            if (disk_weight > 0.)
+-              samples.push_back({k, disk_weight, u, v});
+-          }
+-      }
++      for (unsigned int q = 0; q < cell.points.size(); ++q)
++        {
++          const auto &p = cell.points[q];
++          const auto k = p.strip;
++          if (!eligible[k])
++            continue;
++          const auto &old = material.history().cells.at(id)[q];
++          AssertThrow(old.cohesive_strain.norm() == 0. && old.absolute_shear == 0., ExcMessage("Turning a plane carrying recoverable strain is unsupported."));
++          Stress increment;
++          double stage_phase = 0.;
++          for (unsigned int j = 0; j < cell.indices.size(); ++j)
++            {
++              increment += stage_fields[cell.indices[j]] * p.shapes[j].strain;
++              stage_phase += stage_fields[cell.indices[j]] * p.shapes[j].phase;
++            }
++          const Stress predictor = B * (old.stress + 2.*G * increment);
++          const double u0 = .5 * (predictor[1][1] - predictor[0][0]), v0 = predictor[0][1];
++          const double u = cos2 * u0 - sin2 * v0, v = sin2 * u0 + cos2 * v0;
++          const double fraction = material.maxwell().degradation(stage_phase).fraction();
++          const double disk_weight = p.area * (1. - fraction) * (1. - fraction) * p.kernel;
++          const auto local = onset_moments(p.area, p.kernel, fraction, u, v);
++          for (unsigned int j = 0; j < 9; ++j)
++            moments[9 * k + j] += local[j];
++          if (disk_weight > 0.)
++            samples.push_back({k, disk_weight, u, v});
++        }
+     Utilities::MPI::sum(moments, comm, moments);
+     // Center before squaring when the creep resistance nearly cancels the
+     // predictor. The second pass uses the same global weighted means on every rank.

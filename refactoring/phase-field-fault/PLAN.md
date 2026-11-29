@@ -1,5 +1,7 @@
 # Phase-field fault migration to ASPECT 3.1.0
 
+**Growing faults use the same midpoint residual and acceptance tests with direct or distributed corrections.** The [solver measurements and replay](results/growing-krylov/README.md) cover the automatic selection on the current mesh.
+
 **Mature stress uses the common explicit DG SSPRK3 method.** The material resolves `stress_xx`, `stress_yy` and `stress_xy` and the ordinary field stage advances the three together. BP3 retains its static phase, and the moving trace retains its bounded phase. Use the [current guide and migration example](../../doc/sphinx/user/methods/compositional-fields.md) and [installed package comparison](results/unified-stress/BP3.md) for this interface.
 
 **Transport-on numerical reference.** Both global mature schemes run one batched DGQ2/SSPRK3 tensor advance per physical attempt. BP3 retains a prescribed fixed trace and static AT1 phase. Incoming perturbation stress is zero under the chosen exterior background loading. The [operator and call path](results/mature-stress-transport/operator.md) and [working record](STATUS.md) identify the local qualification. The [fresh-start Stampede3 package and two-rank restart measurements](results/mature-stress-transport/BP3.md) are ready for review. Earlier transport-off packages remain scientific controls at their recorded revisions.
@@ -48,7 +50,7 @@ The [Example 2 continuation](example2/continued-granite/README.md) follows the o
 
 **Increment 6B consolidates the installed paths for architecture review.** Read the [implementation and parameter guide](IMPLEMENTATION.md) and the [installation and cost record](STATUS.md#increment-6b). The three paper cases have separate scientific qualification requirements.
 
-**[Increment 6A](INCREMENT_6A_TASK.md) is closed.** `Compositional field methods` selects implicit fields, explicit DG SSPRK3 tracers or bounded phase, and the growing fault's deferred midpoint phase. The older `SSPRK3 fields` list resolves to the same per-field method after default and single-entry expansion. The no-advection scheme enters the shared Stokes Picard loop directly. The single-advection scheme advances temperature and compositions once per attempt before entering that loop. The growing fault uses the separate coupled Newton/phase solve. [6A verification and core edits](STATUS.md#increment-6a)
+**[Increment 6A](INCREMENT_6A_TASK.md) is closed.** `Compositional field methods` selects implicit fields, explicit DG SSPRK3 tracers or bounded phase, and the growing fault's deferred midpoint phase. The older `SSPRK3 fields` list was retired after the per-field methods were qualified. The no-advection scheme enters the shared Stokes Picard loop directly. The single-advection scheme advances temperature and compositions once per attempt before entering that loop. The growing fault uses the separate coupled Newton/phase solve. [6A verification and core edits](STATUS.md#increment-6a)
 
 **Increment 5 is closed.** Both 18-strip schedules reproduce the spatial phase, slip and work separation. The author accepted the strip-15 first-turn exception for this fixture. The strict audit retains the original angle tolerance and four failed frame comparisons. [Closeout record and off-peak control](STATUS.md#increment-5-closeout)
 

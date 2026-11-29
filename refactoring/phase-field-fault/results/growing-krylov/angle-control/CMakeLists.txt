@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1 REQUIRED HINTS ${Aspect_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(swap_saved_angles)
+add_library(swap_saved_angles SHARED swap_saved_angles.cc)
+ASPECT_SETUP_PLUGIN(swap_saved_angles)
