@@ -12,10 +12,10 @@ For a fresh Picard comparison, change this line to `set Nonlinear solver scheme 
 
 ## Build the matching software
 
-Load the same Intel compiler, MPI, deal.II and dependency modules for the core build, extension build and job. Set `ASPECT_SOURCE` to the pf-rsf checkout containing the unified SSPRK3 mature-stress commit `faea95bb12be5f784fdb7673400e40fe40dd5f7b`, `DEAL_II_DIR` to the matching MPI deal.II SDK, and `ASPECT_PREFIX` and `CORE_BUILD` to dedicated installation and build directories. Set `BP3_ZIP` to the absolute path of this archive and `TACC_ALLOCATION` to your allocation. Stampede3 supplies `SCRATCH`. Keep icpx and the finite-arithmetic compiler settings for both builds.
+Load the same Intel compiler, MPI, deal.II and dependency modules for the core build, extension build and job. Set `ASPECT_SOURCE` to the pf-rsf checkout containing the qualified shared fault mechanics commit `6e30a69b1ff3c6fa5b482070d9855030ccad1b24`, `DEAL_II_DIR` to the matching MPI deal.II SDK, and `ASPECT_PREFIX` and `CORE_BUILD` to dedicated installation and build directories. Set `BP3_ZIP` to the absolute path of this archive and `TACC_ALLOCATION` to your allocation. Stampede3 supplies `SCRATCH`. Keep icpx and the finite-arithmetic compiler settings for both builds.
 
 ```bash
-git -C "$ASPECT_SOURCE" merge-base --is-ancestor faea95bb12be5f784fdb7673400e40fe40dd5f7b HEAD
+git -C "$ASPECT_SOURCE" merge-base --is-ancestor 6e30a69b1ff3c6fa5b482070d9855030ccad1b24 HEAD
 cmake -S "$ASPECT_SOURCE" -B "$CORE_BUILD" -DCMAKE_BUILD_TYPE=Release \
   -DUSE_MPI=ON -DCMAKE_CXX_COMPILER=icpx -DDEAL_II_DIR="$DEAL_II_DIR" \
   -DASPECT_ADDITIONAL_CXX_FLAGS="-fno-finite-math-only -fp-model=precise" \

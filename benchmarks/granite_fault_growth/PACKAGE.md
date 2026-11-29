@@ -1,6 +1,6 @@
 # Example 2 on a locally refined granite specimen
 
-Use the pf-rsf Release installation containing commit `cc87c35d792306c0585b5d2879ab1f79fb95d6d8` for transported growing-fault history. Each input starts from the branch's own initial conditions and has a separate output directory.
+Use the pf-rsf Release installation containing commit `6e30a69b1ff3c6fa5b482070d9855030ccad1b24` for the shared Maxwell rock response and transported growing-fault history. Each input starts from the branch's own initial conditions and has a separate output directory.
 
 | Input | Target | Accepted output |
 |---|---:|---|
@@ -17,7 +17,7 @@ The AT1 seed ends at (1.125, 0.375) m. The protected cell edge and strip width a
 Build from this branch using the compiler and MPI environment of your deal.II installation. Set `ASPECT_SOURCE`, `CORE_BUILD`, `DEAL_II_DIR` and `ASPECT_PREFIX` to the source, dedicated build, SDK and installation paths.
 
 ```sh
-git -C "$ASPECT_SOURCE" merge-base --is-ancestor cc87c35d792306c0585b5d2879ab1f79fb95d6d8 HEAD
+git -C "$ASPECT_SOURCE" merge-base --is-ancestor 6e30a69b1ff3c6fa5b482070d9855030ccad1b24 HEAD
 cmake -S "$ASPECT_SOURCE" -B "$CORE_BUILD" -DCMAKE_BUILD_TYPE=Release \
   -DUSE_MPI=ON -DDEAL_II_DIR="$DEAL_II_DIR" -DCMAKE_INSTALL_PREFIX="$ASPECT_PREFIX"
 cmake --build "$CORE_BUILD" --target install -j4
