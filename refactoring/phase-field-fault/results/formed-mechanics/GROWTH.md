@@ -65,7 +65,7 @@ We used the installed growing-seed input, 8 × 4 cells and nine physical strips.
 | 10 | 0.114278572 | 8.37666492e−5 | 0.129524353 | 8.23253312 |
 | 15 | 0.0741305264 | 5.00267087e−4 | 0.578597108 | 12.0837961 |
 
-Re-evaluating the evolved stage reproduced all accepted strip rates to 2.53e−16 m/s, resistances to 3.34e−13 Pa and projected native-point stresses to 3.54e−12 Pa over all three intervals. At 5 ms strip 8 turned to −0.147868087563 rad, within 1.91e−8 rad of the independent first-turn peak, and its width divided by cos(β) reproduced 0.250741886253 m. The final two-rank seed trajectory preserved the transport-on strip angles and arclengths exactly.
+Re-evaluating the evolved stage reproduced all accepted strip rates to 2.43e−16 m/s, resistances to 3.34e−13 Pa and projected native-point stresses to 3.77e−12 Pa over all three intervals. At 5 ms strip 8 turned to −0.147868087563 rad, within 1.91e−8 rad of the independent first-turn peak, and its width divided by cos(β) reproduced 0.250741886253 m. All FE coefficients, native-point values, accepted strip values and reported energies matched the transport-on two-rank Krylov seed exactly at all clocks.
 
 The connected, phase-supported graph tip stayed at (1.433012702, 0.75) m through 15 ms. All nine strips had formed by 5 ms. Strip 8 retained its accepted direction through 15 ms. The area samples and the accepted FE field agreed to 1e−11 on each cell. At 10 ms the 0.05 phase contour advanced 0.01042 m on the sampling lattice (pixel diagonal 0.01473 m); that subpixel-scale change is distinct from motion of the 0.05-supported station on the material graph. The mature path has no evolving fracture rows.
 
@@ -78,12 +78,12 @@ A separate 16 × 8 uniform compact-seed calculation starts with 15 material stri
 | Strip 11 at 5 ms | Measured result |
 |---|---:|
 | Peak phase in this strip | 0.00318067309 |
-| Turn, arclength | +1.87930114e−5 rad, 0.133333333357 m |
+| Turn, arclength | +1.87932923e−5 rad, 0.133333333357 m |
 | Rate, resistance | −5.72483420e−8 m/s, −10.6996171 Pa |
 | Slip, age | −1.43120855e−10 m, 10.0049998568 s |
 | Recoverable energy, interval friction work | 5.48615520e−8 J/m, 2.04178447e−10 J/m |
 
-Over the whole specimen, stored cohesive energy was 0.000448785784 J/m and signed frictional dissipation was 0.000272322442 J/m. After accounting for stress transport and DG projection, the difference between external work and changes of energy plus dissipation was 3.74318143e−6 J/m. The compliance remainder was 3.74317172e−6 J/m. Including the returned phase-row work left a defect of −5.85e−14 J/m. The accepted strip turn differed from the transport-on control by −2.81e−10 rad; the original per-field thresholds passed for native values, FE coefficients, strip records and ledger entries at all three clocks.
+Over the whole specimen, stored cohesive energy was 0.000448785784 J/m and signed frictional dissipation was 0.000272322442 J/m. After accounting for stress transport and DG projection, the difference between external work and changes of energy plus dissipation was 3.74318143e−6 J/m. The compliance remainder was 3.74317172e−6 J/m. Including the returned phase-row work left a defect of −6.12e−14 J/m. The accepted strip turn exactly matched the transport-on control; the original per-field thresholds passed for native values, FE coefficients, strip records and ledger entries at all three clocks.
 
 The 0.05-connected station moved from x = 1.25 to 1.26666667 m at 2.5 ms and stayed there at 5 ms. At that clock the 0.01 and 0.05 phase contours on the uniform observation lattice were at x = 1.44010417 and 1.37239583 m (pixel diagonal 0.00737 m), while the last formed station was at x = 1.53333333 m. This measured gap between formation and the traced damage contours distinguishes a mechanical history flag from a physical front.
 
@@ -96,18 +96,18 @@ Both direct and distributed Krylov passed on one and two MPI ranks during the ba
 | Input direction → residual block | Norm of assembled action | Relative error |
 |---|---:|---:|
 | Displacement → phase (rows divided by Kf) | 1.52060995e−4 m² | 2.89e−8 |
-| Phase → momentum (rows divided by G) | 1.19001455e−6 m | 1.96e−9 |
-| Displacement → momentum | 0.00349190442 m | 6.44e−11 |
+| Phase → momentum (rows divided by G) | 1.19001455e−6 m | 1.94e−9 |
+| Displacement → momentum | 0.00349190442 m | 6.45e−11 |
 
-The probe uses the existing 2e−5 relative tolerance. A separate distributed section-border test measured a 6.01886976e−10 scaled-row response at a remote owner with a centered-difference defect of 7.17e−17. The uncondensed force on the test displacement `v=(x,0)`, after adding back pressure work, was −72.84665978747589 J/m. Integrating the physical stage stress gave −72.84665978747587 J/m; reversing its sign gives a 145.693319575 J/m defect. These are integrated deviatoric quantities for the deliberately perturbed stage, separate from the physical wall work of the accepted runs.
+The probe uses the existing 2e−5 relative tolerance. A separate distributed section-border test measured a 6.01886976e−10 scaled-row response at a remote owner with a centered-difference defect of 1.37e−16. The uncondensed force on the test displacement `v=(x,0)`, after adding back pressure work, was −72.84665978747611 J/m. Integrating the physical stage stress gave −72.84665978747589 J/m; reversing its sign gives a 145.693319575 J/m defect. These are integrated deviatoric quantities for the deliberately perturbed stage, separate from the physical wall work of the accepted runs.
 
 ## Replay
 
 Run from the repository root with the matching Release plugins installed as in `requalify.sh plugins`. Use fresh destinations for the solver runs. The `growth` group in the main requalification script runs the 8 × 4 seed and the transport-on baseline comparison. The compact input and independent operator probe need the same source revision as the executable.
 
 ```bash
-export WORK="$PWD/build-formed-mechanics"
-export PREFIX="$WORK/install"
+export WORK="$PWD/build-formed-mechanics/final"
+export PREFIX="$PWD/build-formed-mechanics/install"
 export PATH=/opt/openmpi/5.0.6/bin:$PATH
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 DEAL_II_NUM_THREADS=1
 A="$PREFIX/bin/aspect-release"
@@ -125,6 +125,6 @@ python3 -Bu "$R/check_formation.py" "$WORK/active-compact/output" "$B/mesh-repea
 python3 -Bu "$F/trajectory.py" "$WORK/active-compact/output" --compare "$B/mesh-repeat-clean/output" --samples 24
 ```
 
-The candidate Release executable reported source `cdba46c6a` and SHA-256 `99818f7bb229b6f6757a564413dc7da908c68f5435f8464e64ed715aee54b056`. The compact two-interval replay took 56.81 s elapsed and 335604 KiB peak RSS (one rank, one thread). The signed-root test passed all seven assertions.
+The candidate Release executable reported source `6e30a69b1` and SHA-256 `e92dab6733622d8ab99d1dded3c198358679d38e5a56816268fd9c37a151ddc4`. The compact two-interval replay took 67.12 s elapsed and 316364 KiB peak RSS (one rank, one thread). The signed-root test passed all seven assertions. Cold-creep publication in the final 8 × 4 executable satisfied the signed law to 2.13e−14 Pa. The largest error of the rate reconstructed from signed native increments was 2.99e−27 m/s against a 1.35e−24 m/s budget; frictional work was positive at 8.45e−23 J/m. The independent stateless dashpot checks also passed under reversed loading and the mature positive-sense control.
 
 The transport-on reference executable at `c9b57c8cb` can produce fresh matching controls by supplying `$B/install/bin/aspect-release` and `$B/plugins/growing/libgrowing_fault_checks.release.so` in the same commands. For the seed use `python3 -Bu "$G/check_midpoint_solvers.py" run "$B/install/bin/aspect-release" NEW-SEED --ranks 2 --solver 'distributed Krylov' --mpiexec "$(command -v mpiexec)"`. The reference checkers read the existing baseline outputs without regenerating them.
