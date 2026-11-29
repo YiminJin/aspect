@@ -98,9 +98,11 @@ no prescribed DoFs and the ordinary composition limiter disabled. Operator split
 melt transport and ASPECT elasticity are unsupported in this configuration.
 
 An empty method list defaults to `field`. A single entry applies to every composition.
-Existing inputs using `SSPRK3 fields = tracer` select the same explicit method
-after this expansion. A name may occur once in that list and its method must be
-either `field` or `explicit DG SSPRK3`.
+When migrating an input that used `SSPRK3 fields = tracer`, remove that line and
+set the methods in field order as in the two-field example above. If an override
+used an empty name list to clear an inherited selection, set
+`Compositional field methods = field` there to select implicit advection for every
+field.
 
 Both mature and growing faults use `Material model / Model name = phase field fault`.
 Put the Maxwell parameters, resistance law and its coefficients under

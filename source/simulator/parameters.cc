@@ -1448,10 +1448,6 @@ namespace aspect
                          "the field types, not all of the code will make use of it. It is "
                          "the user's responsibility to check that the chosen material model "
                          "and other plugins interpret the compositional fields as intended.");
-      prm.declare_entry ("SSPRK3 fields", "",
-                         Patterns::List(Patterns::Anything()),
-                         "Compatibility spelling for selecting explicit DG SSPRK3 by composition name. "
-                         "Each listed field must have method field or explicit DG SSPRK3.");
       prm.declare_entry ("Compositional field methods", "",
                          Patterns::List (Patterns::Selection("field|explicit DG SSPRK3|particles|volume of fluid|static|"
                                                              "midpoint fault phase|melt field|darcy field|prescribed field|"
@@ -2309,19 +2305,6 @@ namespace aspect
       else if (x_compositional_field_methods.size() == 1)
         x_compositional_field_methods = std::vector<std::string> (n_compositional_fields,x_compositional_field_methods[0]);
 
-
-      // Resolve the older name-based selection after expanding defaults and single entries.
-      const auto explicit_fields = Utilities::split_string_list(prm.get("SSPRK3 fields"));
-      AssertThrow(Utilities::has_unique_entries(explicit_fields), ExcMessage("Duplicate names in SSPRK3 fields."));
-      for (const auto &name : explicit_fields)
-        {
-          const auto field = std::find(names_of_compositional_fields.begin(), names_of_compositional_fields.end(), name);
-          AssertThrow(field != names_of_compositional_fields.end(), ExcMessage("Unknown SSPRK3 field " + name));
-          auto &method = x_compositional_field_methods[field - names_of_compositional_fields.begin()];
-          AssertThrow(method == "field" || method == "explicit DG SSPRK3",
-                      ExcMessage("SSPRK3 fields conflicts with compositional field method " + method + " for " + name));
-          method = "explicit DG SSPRK3";
-        }
 
       // Parse all field methods and store them, the vector should be empty
       // since nobody should have written into it yet.

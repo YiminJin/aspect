@@ -22,6 +22,11 @@ def require(ok,message):
         raise ValueError(message)
 
 
+def nodal_writer_input(text):
+    """Use the ordinary field method in a deck for a pre-basis checkpoint writer."""
+    return re.sub(r'(?m)^([ \t]*set Compositional field methods[ \t]*=).*$', r'\1 field', text)
+
+
 def run(args,name,settings='',ranks=1,fail=None,retry=False,checkpoint=None,template=BASE,dim=2):
     dest=args.directory/name
     dest.mkdir(parents=True)
@@ -203,40 +208,37 @@ def mixed(args):
     profile=lambda x,y,t:(x-t-.4)**2-.2
     u=constant_velocity(1,0)
     zero=lambda x,y:np.zeros_like(x)
-    a=run(args,'mixed')
-    swap=run(args,'swapped',fields(Names_of_fields='tracer, companion'))
     statistics = section('Postprocess', setting('List of postprocessors',
                          'DG coefficient samples, DG method setup, matrix statistics'))
-    b = run(args, 'default', fields(SSPRK3_fields='') + statistics)
+    b = run(args, 'default', fields(Compositional_field_methods='field') + statistics)
     implicit_blocks = composition_block_counts((args.directory/'default/run.log').read_text(), b)
     require(all(first > 0 and second == 0 for first, second in implicit_blocks.values()),
             f'all-implicit control lacks shared sparsity: {implicit_blocks}')
     print('all-implicit composition diagonal nnz by clock', implicit_blocks, flush=True)
-    for name, names, methods, legacy in [
-            ('method-last', 'companion, tracer', 'field, explicit DG SSPRK3', a),
-            ('method-first', 'tracer, companion', 'explicit DG SSPRK3, field', swap)]:
-        case = run(args, name, fields(Names_of_fields=names, Compositional_field_methods=methods,
-                                     SSPRK3_fields='') + statistics)
-        print(name, 'old/new coefficient defect', compare(case, legacy, 0.), flush=True)
+    a = run(args, 'mixed', statistics)
+    swap = run(args, 'swapped', fields(Names_of_fields='tracer, companion',
+                                      Compositional_field_methods='explicit DG SSPRK3, field') + statistics)
+    for name, case, order in [('mixed', a, ('companion', 'tracer')),
+                              ('swapped', swap, ('tracer', 'companion'))]:
         log = (args.directory/name/'run.log').read_text()
-        check_method_setup(log, name, {field: field=='tracer' for field in names.split(', ')}, case, implicit_blocks)
-    both = run(args, 'both-by-name', fields(SSPRK3_fields='companion, tracer'))
+        check_method_setup(log, name, {field: field == 'tracer' for field in order}, case, implicit_blocks)
+    both = run(args, 'both-listed', fields(Compositional_field_methods='explicit DG SSPRK3, explicit DG SSPRK3'))
     broadcast = run(args, 'broadcast', fields(Compositional_field_methods='explicit DG SSPRK3') + statistics)
-    # The old input still names tracer, redundantly, while broadcast also selects companion.
-    print('broadcast/redundant coefficient defect', compare(broadcast, both, 0.), flush=True)
+    print('broadcast/listed coefficient defect', compare(broadcast, both, 0.), flush=True)
     check_method_setup((args.directory/'broadcast/run.log').read_text(), 'broadcast',
                        {'companion': True, 'tracer': True}, broadcast, {clock: (0, 0) for clock in implicit_blocks})
-    for invalid in ('static', 'midpoint fault phase'):
-        run(args, 'conflict-'+invalid.replace(' ', '-'), fields(Compositional_field_methods='field, '+invalid),
-            fail='conflicts with compositional field method '+invalid+' for tracer')
-    run(args, 'duplicate', fields(SSPRK3_fields='tracer, tracer'), fail='Duplicate names in SSPRK3 fields')
-    run(args, 'unknown', fields(SSPRK3_fields='absent'), fail='Unknown SSPRK3 field absent')
+    run(args, 'removed-selector', fields(SSPRK3_fields='tracer'),
+        fail='No entry with name <SSPRK3 fields> was declared')
+    run(args, 'method-count', fields(Compositional_field_methods='field, field, explicit DG SSPRK3'),
+        fail='length of the list of names for the field method')
+    run(args, 'wrong-field-type', fields(Compositional_field_methods='field, midpoint fault phase'),
+        fail='Midpoint fault phase requires a 2-D DGQ2 phase field')
     oracle(a,'tracer',profile,u,zero,profile,False,expected_ranks=1)
     oracle(swap,'tracer',profile,u,zero,profile,False,expected_ranks=1)
     # On the simple material a generic tracer can have the same name as a
     # mature tensor component. Its scalar boundary function still governs inflow.
     named_scalar = run(args, 'generic-stress-name', fields(Names_of_fields='companion, stress_xy',
-                       SSPRK3_fields='', Compositional_field_methods='field, explicit DG SSPRK3'))
+                       Compositional_field_methods='field, explicit DG SSPRK3'))
     oracle(named_scalar,'stress_xy',profile,u,zero,profile,False,expected_ranks=1)
     separation=[]
     for step in a:
@@ -271,18 +273,18 @@ def mixed(args):
     spatial=run(args,'static-inflow',static_boundary)
     oracle(spatial,'tracer',profile,u,zero,lambda x,y,t:np.full_like(x,.3),False,expected_ranks=1)
     reaction=section('Material model',setting('Model name','tracer reaction'))
-    run(args,'explicit-reaction',reaction+fields(SSPRK3_fields='', Compositional_field_methods='field, explicit DG SSPRK3'),
+    run(args,'explicit-reaction',reaction,
         fail='cannot omit a reaction increment for tracer')
     require((args.directory/'explicit-reaction/output/publication-0').read_text().split()==['0','0'],
             'reacting trial reached publication')
-    unrelated=run(args,'implicit-reaction',reaction+fields(SSPRK3_fields='companion'))
+    unrelated=run(args,'implicit-reaction',reaction+fields(Compositional_field_methods='explicit DG SSPRK3, field'))
     oracle(unrelated,'companion',profile,u,zero,profile,False,expected_ranks=1)
     require(np.max(abs(field_data(unrelated,1,'tracer')[1]-field_data(b,1,'tracer')[1]))>.009,
             'implicit reaction was discarded')
 
 
 def phase_settings(expr,exterior,flow,level=0,end=.025,dt=.0125):
-    return (fields(Number_of_fields='1',Names_of_fields='damage',Types_of_fields='phase field',SSPRK3_fields='damage')
+    return (fields(Number_of_fields='1',Names_of_fields='damage',Types_of_fields='phase field',Compositional_field_methods='explicit DG SSPRK3')
             +fn('Initial composition model',expr)+fn('Boundary composition model',exterior)
             +fn('Prescribed Stokes solution',flow,'Velocity function')+setting('End time',end)
             +section('Mesh refinement',setting('Initial global refinement',level))
@@ -389,7 +391,7 @@ def phases(args):
     tracer='(x-.4)^2-.2'
     boundary='(x-t-.4)^2-.2'
     settings+=fields(Number_of_fields=3,Names_of_fields='companion, damage, tracer',
-                     Types_of_fields='generic, phase field, generic',SSPRK3_fields='tracer, damage')
+                     Types_of_fields='generic, phase field, generic',Compositional_field_methods='field, explicit DG SSPRK3, explicit DG SSPRK3')
     settings+=fn('Initial composition model',';'.join([tracer,f,tracer]))
     settings+=fn('Boundary composition model',';'.join([boundary,f,boundary]))
     clean=run(args,'clean',settings)

@@ -4,7 +4,7 @@ subsection Compositional fields
   set Number of fields = 1
   set Names of fields = damage
   set Types of fields = phase field
-  set SSPRK3 fields = damage
+  set Compositional field methods = explicit DG SSPRK3
 end
 subsection Initial composition model
   subsection Function

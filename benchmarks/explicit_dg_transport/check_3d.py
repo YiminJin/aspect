@@ -7,7 +7,7 @@ import shutil
 
 import numpy as np
 
-from check import compare, field_data, fields, fn, read_output, require, run, section, setting
+from check import compare, field_data, fields, fn, nodal_writer_input, read_output, require, run, section, setting
 from reference import basis, bern, nodes
 
 REPORT = section('Postprocess', setting('List of postprocessors', 'DG coefficient samples'))
@@ -19,8 +19,8 @@ MEAN = np.kron(SIMPSON, np.kron(SIMPSON, SIMPSON))
 Z, Y, X = np.meshgrid(nodes, nodes, nodes, indexing='ij')
 
 
-def simulate(args, name, settings='', **options):
-    return run(args, name, settings, template=SLABS, dim=3, **options)
+def simulate(args, name, settings='', template=SLABS, **options):
+    return run(args, name, settings, template=template, dim=3, **options)
 
 
 def nodal(data, step, field):
@@ -128,7 +128,7 @@ def slabs(args):
         print(f'{name}: owners {owners}, upper integral {mass:.17g}, absolute error {abs(mass-expected):.3g}, '
               f'column defect {err:.3g}, stage-weighted partition transfer {transfer:.12g}', flush=True)
 
-    default = simulate(args, 'implicit', fields(SSPRK3_fields=''))
+    default = simulate(args, 'implicit', fields(Compositional_field_methods='field'))
     companion = field_data(serial, 1, 'companion')[1]
     implicit_error = np.max(abs(companion-field_data(default, 1, 'companion')[1]))
     separation = np.max(abs(companion-field_data(serial, 1, 'tracer')[1]))
@@ -140,8 +140,9 @@ def slabs(args):
 def individual_fields(args):
     together = read_output(args.directory/'slabs/output',1,3)
     default = read_output(args.directory/'implicit/output',1,3)
-    for selected in ('damage','tracer'):
-        single = simulate(args,'only-'+selected,fields(SSPRK3_fields=selected))
+    for selected, methods in [('damage', 'field, explicit DG SSPRK3, field'),
+                              ('tracer', 'field, field, explicit DG SSPRK3')]:
+        single = simulate(args,'only-'+selected,fields(Compositional_field_methods=methods))
         error = 0.
         for step, (clock, rows) in single.items():
             require(clock==together[step][0] and rows.keys()==together[step][1].keys(),'field selection changed the frame')
@@ -293,15 +294,11 @@ def lifecycle(args):
     write = section('Checkpointing',setting('Steps between checkpoint',1))
     resume = setting('Resume computation','true')
     finish = setting('End time',.03)
-    implicit = fields(SSPRK3_fields='')
+    implicit = fields(Compositional_field_methods='field')
     for name, select, other in [('bernstein','',implicit), ('nodal',implicit,'')]:
         simulate(args, 'seed-'+name, select+setting('End time',.02)+write)
         seed = args.directory/('seed-'+name)/'output'
-        # Read the mixed-basis checkpoint written with the legacy name list
-        # using only the ordinary per-field methods.
-        continuation_methods = (fields(SSPRK3_fields='', Compositional_field_methods='field, explicit DG SSPRK3, explicit DG SSPRK3')
-                                if name == 'bernstein' else select)
-        continued = simulate(args, 'continued-'+name, continuation_methods+finish+resume, checkpoint=seed)
+        continued = simulate(args, 'continued-'+name, select+finish+resume, checkpoint=seed)
         direct = simulate(args, 'direct-'+name, select+finish)
         err = compare(direct, continued, 1e-12)
         simulate(args, 'mismatch-'+name, other+finish+resume, checkpoint=seed,
@@ -329,7 +326,7 @@ def lifecycle(args):
     producer = copy(args)
     # The old writer's plugin must match its build type.
     producer.aspect, producer.plugins, producer.mode = args.legacy_aspect, args.legacy_plugins or args.plugins, 'release'
-    simulate(producer, 'legacy', implicit+setting('End time',.02)+write)
+    simulate(producer, 'legacy', implicit+setting('End time',.02)+write, template=nodal_writer_input(SLABS))
     parent = args.directory/'legacy/output'
     require('composition_bases' not in metadata(parent).read_text(), 'expected an actual pre-basis checkpoint')
     legacy = simulate(args, 'continue-legacy', implicit+finish+resume, checkpoint=parent)
@@ -337,7 +334,7 @@ def lifecycle(args):
     err = compare(nodal_control, legacy, 1e-12)
     # A transport-method change that keeps a nodal basis is legal. Advance the
     # saved implicit tracer once using the strong column action at its saved clock.
-    selected = simulate(args,'legacy-as-signed',fields(SSPRK3_fields='tracer')+finish+resume,checkpoint=parent)
+    selected = simulate(args,'legacy-as-signed',fields(Compositional_field_methods='field, field, explicit DG SSPRK3')+finish+resume,checkpoint=parent)
     k = max(selected)
     t, h = selected[k][0]
     boxes, old, _ = nodal(selected,k-1,'tracer')

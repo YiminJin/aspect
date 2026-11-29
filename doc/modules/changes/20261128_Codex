@@ -4,3 +4,11 @@ advance the tensor together. An existing mature checkpoint can resume with
 the new names when the physical components keep their original order.
 <br>
 (Codex, 2026/11/28)
+
+Changed: Select explicit DG SSPRK3 in Compositional field methods for each
+transported composition. Remove the former SSPRK3 fields parameter from old
+inputs. With two fields named companion and tracer, setting the methods to
+field, explicit DG SSPRK3 keeps the companion implicit and advances the
+tracer explicitly.
+<br>
+(Codex, 2026/11/28)

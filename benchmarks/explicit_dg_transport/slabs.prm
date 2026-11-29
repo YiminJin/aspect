@@ -37,7 +37,7 @@ subsection Compositional fields
   set Number of fields = 3
   set Names of fields = companion, damage, tracer
   set Types of fields = generic, phase field, generic
-  set SSPRK3 fields = damage, tracer
+  set Compositional field methods = field, explicit DG SSPRK3, explicit DG SSPRK3
 end
 subsection Initial composition model
   set List of model names = function

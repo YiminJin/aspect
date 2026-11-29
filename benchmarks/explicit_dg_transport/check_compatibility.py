@@ -5,7 +5,7 @@ from copy import copy
 from pathlib import Path
 
 import numpy as np
-from check import field_data, fields, fn, phase_settings, require, run, section, setting
+from check import BASE, nodal_writer_input, field_data, fields, fn, phase_settings, require, run, section, setting
 from reference import mean_weights, nodes_y, to_values
 
 
@@ -69,7 +69,7 @@ def prescriptions(args):
     initial = section('Prescribed solution', setting('List of model names','initial composition')
                       +section('Initial composition', section('Indicator function',setting('Function expression','if(x<.51,1,0)'))))
     run(args, 'prescribed-tracer', initial, fail='SSPRK3 cannot advance prescribed DoFs on field tracer')
-    fixed = run(args, 'prescribed-implicit', initial+fields(SSPRK3_fields=''))
+    fixed = run(args, 'prescribed-implicit', initial+fields(Compositional_field_methods='field'))
     left = field_data(fixed,1,'tracer')[1][0,0]
     require(abs(left+.04) < 1e-14, 'prescribed implicit DoF moved')
 
@@ -85,7 +85,7 @@ def prescriptions(args):
     require(abs(temp-100) < 1e-8,'temperature prescription missed its nodal field')
 
     joint = fields(Number_of_fields=2,Names_of_fields='damage, companion',Types_of_fields='phase field, generic',
-                   SSPRK3_fields='damage')+fn('Initial composition model','.25+x/2; 0')+fn('Boundary composition model','.25+x/2; 0')
+                   Compositional_field_methods='explicit DG SSPRK3, field')+fn('Initial composition model','.25+x/2; 0')+fn('Boundary composition model','.25+x/2; 0')
     with_comp = run(args,'prescribed-companion',base+joint+
                     section('Prescribed solution',setting('List of model names','prescribed companion')))
     coeff = field_data(with_comp,1,'companion')[1][0].reshape(3,3)
@@ -106,7 +106,7 @@ def degrees_and_statistics(args):
             section('Solver parameters',section('Stokes solver parameters',setting('Stokes solver type','block AMG'))) +
             fn('Prescribed Stokes solution','x^7;0','Velocity function'))
     run(args,'q7-explicit',base+high,fail='qualified for Stokes velocity degree 2')
-    data = run(args,'q7-implicit',base+high+fields(SSPRK3_fields=''))
+    data = run(args,'q7-implicit',base+high+fields(Compositional_field_methods='field'))
     implicit_error = np.max(abs(field_data(data,1,'damage')[1]-.5))
     require(implicit_error<1e-12,'implicit Q7 velocity changed constant scalar')
     data = run(args,'physical-extrema',one_cell+phase_settings(phase_profile,phase_profile,'0;0')+stats)
@@ -122,7 +122,7 @@ def checkpoint_checks(args):
     base = one_cell+phase_settings(phase_profile,phase_profile,'0;0')+stats
     write = section('Checkpointing',setting('Steps between checkpoint',1))
     resume = setting('Resume computation','true')+setting('End time',.05)
-    nodal = fields(SSPRK3_fields='')
+    nodal = fields(Compositional_field_methods='field')
     for name, selection, other in [('bernstein','',nodal),('nodal',nodal,'')]:
         run(args,'seed-'+name,base+selection+write)
         parent = args.directory/('seed-'+name)/'output'
@@ -136,10 +136,10 @@ def checkpoint_checks(args):
         print(f'{name} continued to .05, mass {mass[-1]:.9g}; reverse basis rejected',flush=True)
 
     pair = (base+fields(Number_of_fields=2,Names_of_fields='first, second',Types_of_fields='phase field, phase field',
-                        SSPRK3_fields='first')+fn('Initial composition model',phase_profile+'; .5')+
+                        Compositional_field_methods='explicit DG SSPRK3, field')+fn('Initial composition model',phase_profile+'; .5')+
             fn('Boundary composition model',phase_profile+'; .5'))
     run(args,'seed-pair',pair+write)
-    run(args,'mismatch-pair',pair+fields(SSPRK3_fields='second')+resume,
+    run(args,'mismatch-pair',pair+fields(Compositional_field_methods='field, explicit DG SSPRK3')+resume,
         checkpoint=args.directory/'seed-pair/output',fail='Checkpoint basis for field first')
     print('two-field basis swap rejected at the first field, with the same number of Bernstein fields',flush=True)
 
@@ -148,9 +148,13 @@ def checkpoint_checks(args):
     producer = copy(args)
     if args.legacy_aspect:
         producer.aspect = args.legacy_aspect
+        producer.plugins = args.legacy_plugins or args.plugins
     for name,disc in [('legacy-continuous','false'),('legacy-dg','true')]:
         settings = base+nodal+section('Discretization',setting('Use discontinuous composition discretization',disc))
-        run(producer,name,settings+write)
+        if args.legacy_aspect:
+            run(producer,name,nodal_writer_input(settings+write),template=nodal_writer_input(BASE))
+        else:
+            run(producer,name,settings+write)
         parent = args.directory/name/'output'
         slot = int((parent/'restart/last_good_checkpoint.txt').read_text())
         original = parent/'restart'/f'{slot:02d}'/'metadata.txt'
@@ -179,6 +183,8 @@ if __name__=='__main__':
     for name in ('aspect','plugins','directory'):
         parser.add_argument(name,type=lambda s:Path(s).resolve())
     parser.add_argument('--legacy-aspect',type=lambda s:Path(s).resolve(),help='pre-repair binary of the same build type')
+    parser.add_argument('--legacy-plugins',type=lambda s:Path(s).resolve(),
+                        help='matching coefficient probe for the optional pre-repair writer')
     args=parser.parse_args()
     args.mode=args.aspect.name.split('-')[-1]
     vortex(args)

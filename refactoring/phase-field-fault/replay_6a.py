@@ -10,8 +10,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'benchmarks/explicit_dg_transport'))
-from check import BASE, compare, fields, require, run, section, setting
-from check_3d import simulate
+from check import BASE, compare, require, run, section, setting
+from check_3d import REPORT, simulate
 
 
 # Release artifacts retained before the 6A build. The probe is loaded in the
@@ -49,12 +49,14 @@ def restart(args):
     writer = copy(args)
     writer.aspect, writer.plugins = args.writer, args.writer_plugins
     write = section('Checkpointing', setting('Steps between checkpoint', 1))
-    seed = simulate(writer, 'writer', setting('End time', .02) + write)
+    # The pre-6A writer expects the slab input from its own revision.
+    slab_path = 'benchmarks/explicit_dg_transport/slabs.prm'
+    old_slab = subprocess.check_output(['git', 'show', f'0d605a75a:{slab_path}'], cwd=ROOT, text=True)
+    seed = simulate(writer, 'writer', setting('End time', .02) + write, template=old_slab+REPORT)
     clocks = [(0., 0.), (.01, .01), (.02, .01), (.03, .01)]
     require([seed[i][0] for i in sorted(seed)] == clocks[:3], 'wrong pre-6A writer clocks')
 
-    methods = fields(SSPRK3_fields='', Compositional_field_methods='field, explicit DG SSPRK3, explicit DG SSPRK3')
-    finish = methods + setting('End time', .03)
+    finish = setting('End time', .03)
     resumed = simulate(args, 'resumed', finish + setting('Resume computation', 'true'),
                        checkpoint=args.directory/'writer/output')
     log = (args.directory/'resumed/run.log').read_text()
@@ -109,16 +111,23 @@ def moving_retry(args):
     args.directory.mkdir(parents=True)
     base = (ROOT/'benchmarks/layered_moving_fault/layered.prm').read_text()
     run_case(args.directory/'clean', args.aspect, base, [args.layered_plugin])
-    methods = fields(SSPRK3_fields='', Compositional_field_methods='static, static, static, explicit DG SSPRK3')
     retry = section('Time stepping', setting('List of model names', 'function, reject long first fault step') +
                     section('Function', setting('Function expression', 'if(time==0,.025,.0125)')))
     observers = section('Postprocess', setting('List of postprocessors',
                         'layered background, moving fault samples, composition statistics, DG method setup'))
-    log = run_case(args.directory/'retry', args.aspect, base + methods + retry + observers,
+    log = run_case(args.directory/'retry', args.aspect, base + retry + observers,
                    [args.layered_plugin, args.plugins/'libfixed_fault.release.so',
                     args.plugins/'libexplicit_dg_compositions.release.so', args.plugins/HISTORY])
+    attempts = re.split(r'^\*\*\* Timestep (\d+):', log, flags=re.M)
     require(log.count('Repeating the current time step') == 1 and
-            re.findall(r'DG completion (\d+) phase_field', log) == ['0', '1', '1', '2'], 'wrong phase attempt sequence')
+            attempts[1::2] == ['0', '1', '1', '2'], 'wrong retry sequence')
+    for step, body in zip(attempts[1::2], attempts[2::2]):
+        batches = re.findall(r'DG physical stress transport: (\d+) SSPRK3 substeps', body)
+        require((not batches if step == '0' else len(batches) == 1 and int(batches[0]) > 0),
+                f'wrong number of stress tensor advances in attempt {step}: {batches}')
+        fields = re.findall(rf'^DG completion {step} (\w+)$', body, flags=re.M)
+        require(fields == ['stress_xx', 'stress_yy', 'stress_xy', 'phase_field'],
+                f'wrong field completions in attempt {step}: {fields}')
     iterations = re.findall(r'number of nonlinear iterations: (\d+)\. State: 1\.', log)
     require(len(iterations) == 4, 'missing nonlinear completion')
     expected = {pattern.format(step) for step in range(3)
