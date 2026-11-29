@@ -144,7 +144,7 @@ namespace aspect::GrowingFault
     Tensor<1,3> direction;
     direction[0] = tangent[0] * std::cos(beta) - tangent[1] * std::sin(beta);
     direction[1] = tangent[1] * std::cos(beta) + tangent[0] * std::sin(beta);
-    return symmetrize(PlanarFaultFrame<3>(direction).dyad);
+    return PlanarFaultFrame<3>::shear_plane(direction);
   }
 
   Tensor<1,2> MaterialSections::seed_tangent(const double degrees)

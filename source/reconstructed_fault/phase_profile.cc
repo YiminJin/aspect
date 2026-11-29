@@ -3,6 +3,7 @@
   License version 2 or later. See the file LICENSE for details.
 */
 #include <aspect/reconstructed_fault/phase_profile.h>
+#include <aspect/reconstructed_fault/planar_fault_frame.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/initial_composition/interface.h>
 #include <aspect/phase_field/degradation.h>
@@ -330,7 +331,7 @@ namespace aspect
   template <int dim>
   SymmetricTensor<2,dim> FaultPhaseProfile<dim>::slip_plane(const unsigned int segment_index) const
   {
-    return symmetrize(slip_dyad(segment_index));
+    return slip_sense * PlanarFaultFrame<dim>::shear_plane(geometry.segment(segment_index).tangent);
   }
 
   template <int dim>

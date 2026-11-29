@@ -27,6 +27,22 @@ namespace aspect
       dyad = outer_product(unit_tangent, normal);
     }
 
+    /**
+     * Symmetric shear tensor P = sym(t ⊗ n) for the in-plane tangent t.
+     * Form the difference of squares directly. Building two rounded dyad
+     * entries and then adding them can move the maximum of a flat plane
+     * selection score even though the exact tensor is the same.
+     */
+    static SymmetricTensor<2,dim> shear_plane(const Tensor<1,dim> &unit_tangent)
+    {
+      const double x = unit_tangent[0], y = unit_tangent[1];
+      SymmetricTensor<2,dim> plane;
+      plane[0][0] = -x * y;
+      plane[1][1] = x * y;
+      plane[0][1] = .5 * (x * x - y * y);
+      return plane;
+    }
+
     Tensor<1,dim> normal;
     Tensor<2,dim> dyad;
   };
