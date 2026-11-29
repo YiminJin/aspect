@@ -6,8 +6,36 @@ import shutil
 import subprocess
 
 from check_section_publication import check as check_cold
-from compare import continuation, rows
+from compare import compare_values, continuation, rows
 from parameter_file import composition_names, function, public_nine_strip_input, resolved_function, subsection
+
+
+def check_permuted_mechanics(clean, mixed, phase_name):
+    """Match physical roles even when the implicit tracer changes the component numbering."""
+    standard_names, _ = composition_names(clean)
+    mixed_names, _ = composition_names(mixed)
+    retained = ('stress_xx', 'stress_yy', 'stress_xy', phase_name)
+    for step in (0, 1, 2):
+        tag = f'{step:04}'
+        standard_fields, mixed_fields = (rows(path.glob(f'fields-{tag}-r*.csv'),
+                                             ('cell','component','local')) for path in (clean,mixed))
+        for name in retained:
+            matches = []
+            for names, values in ((standard_names, standard_fields), (mixed_names, mixed_fields)):
+                number = 4 + names.index(name)
+                matches.append({(cell,j): row for (cell,c,j), row in values.items() if c == number})
+            # The unchanged phase check is exact. Compare every named stress
+            # support value using the branch's native stress budget (Pa).
+            atol, rtol = (0., 0.) if name == phase_name else (1e-6, 1e-7)
+            defect = compare_values(*matches, 'value', atol, rtol)
+            print(f'Step {step}, {name}: maximum coefficient difference {defect:.4g}')
+        for table, keys in [('points', ('cell','q')), ('sections', ('section',))]:
+            a, b = (rows(path.glob(f'{table}-{tag}*.csv'), keys) for path in (clean,mixed))
+            for name in set(next(iter(a.values()))) - set(keys):
+                # The same build on the same mesh should retain every native
+                # and strip value under reordering, as on a clean continuation.
+                compare_values(a, b, name, 1e-12, 1e-12)
+        print(f'Step {step}, native tensors, phase and strips matched')
 
 
 def main():
@@ -171,8 +199,7 @@ def main():
             if not result:
                 raise ValueError(f'{path}: missing {name} coefficients')
             return result
-        if any(values(clean,n,phase_name)!=values(mixed,n,phase_name) for n in (0,1,2)):
-            raise ValueError(f'{phase_name} changed under field permutation')
+        check_permuted_mechanics(clean, mixed, phase_name)
         a,b=values(mixed,1,'tracer'),values(mixed,2,'tracer')
         change=max(abs(a[k]-b[k]) for k in a)
         if change<1.e-8: raise ValueError('Implicit companion failed to advance')
