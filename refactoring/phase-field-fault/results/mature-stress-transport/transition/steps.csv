@@ -1,0 +1,4 @@
+step,off_time_s,on_time_s,cells,labels,max_diff_rate_m_s,max_diff_age_s,max_diff_slip_m,max_diff_shear_Pa,max_diff_raw_compression_Pa,max_diff_friction_compression_Pa,max_diff_p_Pa,max_diff_fault_tau_xx_Pa,max_diff_fault_tau_yy_Pa,max_diff_fault_tau_xy_Pa
+0,0.0,0.0,13092,169,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+1,400.0,400.0,13092,169,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+2,900.0,900.0,13092,169,4.243436542397032e-22,9.313225746154785e-10,2.1218175328720223e-19,2.421438694000244e-07,3.725290298461914e-07,2.682209014892578e-07,1.52587890625e-05,6.103515625e-05,6.103515625e-05,6.103515625e-05

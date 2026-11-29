@@ -1,0 +1,18 @@
+3 accepted frames, 52368 native patches/frame; maximum absolute differences
+id 0
+s_m 0
+x_m 0
+y_m 0
+rate_m_s 1.65436123e-24
+age_s 0
+slip_m 7.41153829e-22
+shear_Pa 7.07805157e-08
+raw_compression_Pa 2.16066837e-07
+friction_compression_Pa 1.63912773e-07
+normal_integral_m 0
+native_phase_field 0
+native_velocity 0
+native_p 7.4505806e-09
+native_fault_tau_xx 3.7252903e-09
+native_fault_tau_yy 9.31322575e-10
+native_fault_tau_xy 1.86264515e-09

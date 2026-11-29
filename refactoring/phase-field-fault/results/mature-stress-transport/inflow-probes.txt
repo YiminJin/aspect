@@ -1,0 +1,2 @@
+bottom: x=72.623895786124 m, y=0 m, u.n=-1.8628815e-11 m/s; Nonfinite exterior parent stress xy on 1 of 2 ranks at SSPRK stage 1, time 0 s.
+top: x=-0.077558874028 m, y=125 m, u.n=-2.9057797e-12 m/s; Nonfinite exterior parent stress xy on 1 of 2 ranks at SSPRK stage 1, time 0 s.

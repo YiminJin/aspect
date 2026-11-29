@@ -3,7 +3,7 @@ set Dimension = 2
 set Use years instead of seconds = false
 set Additional shared libraries = ./libbp3_qd.so
 set Resume computation = false
-set Nonlinear solver scheme = no Advection, iterated Stokes
+set Nonlinear solver scheme = single Advection, iterated Stokes
 set Nonlinear solver tolerance = 1e-7
 set Nonlinear solver failure strategy = cut timestep size
 set Max nonlinear iterations = 60
@@ -30,7 +30,7 @@ subsection Compositional fields
   set Number of fields = 4
   set Names of fields = fault_stress_xx, fault_stress_yy, fault_stress_xy, phase_field
   set Types of fields = stress, stress, stress, generic
-  set Compositional field methods = static
+  set Compositional field methods = mature fault stress, mature fault stress, mature fault stress, static
 end
 subsection Material model
   set Model name = phase field fault
@@ -44,6 +44,11 @@ subsection Material model
     set Fit trace to phase = false
     set Viscosity = 1e26
     set Shear modulus = 32038120320
+    # Incoming rock carries the prescribed background loading only. The DG
+    # fields store the perturbation xx, yy, xy in Pa throughout the run.
+    subsection Exterior parent stress
+      set Function expression = 0; 0; 0
+    end
     set Background compression = 5e7
     set Background shear traction = 26546122.365133367
     set Resistance law = BP3 depth dependent RSF

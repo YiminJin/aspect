@@ -1,0 +1,49 @@
+time_s,station_m,quantity,tested,new_extrema,max_new_excursion,above_existing_budget
+0.0,whole fault,rate_m_s,167,0,0.0,0
+0.0,whole fault,shear_Pa,167,0,0.0,0
+0.0,whole fault,raw_compression_Pa,167,0,0.0,0
+0.0,whole fault,friction_compression_Pa,167,0,0.0,0
+0.0,0,fault_tau_xx,108,0,0.0,0
+0.0,0,fault_tau_yy,108,0,0.0,0
+0.0,0,fault_tau_xy,108,0,0.0,0
+0.0,15000,fault_tau_xx,180,0,0.0,0
+0.0,15000,fault_tau_yy,180,0,0.0,0
+0.0,15000,fault_tau_xy,180,0,0.0,0
+0.0,18000,fault_tau_xx,180,0,0.0,0
+0.0,18000,fault_tau_yy,180,0,0.0,0
+0.0,18000,fault_tau_xy,180,0,0.0,0
+0.0,20784.6096908,fault_tau_xx,90,0,0.0,0
+0.0,20784.6096908,fault_tau_yy,90,0,0.0,0
+0.0,20784.6096908,fault_tau_xy,90,0,0.0,0
+400.0,whole fault,rate_m_s,167,0,0.0,0
+400.0,whole fault,shear_Pa,167,0,0.0,0
+400.0,whole fault,raw_compression_Pa,167,0,0.0,0
+400.0,whole fault,friction_compression_Pa,167,0,0.0,0
+400.0,0,fault_tau_xx,108,0,0.0,0
+400.0,0,fault_tau_yy,108,0,0.0,0
+400.0,0,fault_tau_xy,108,0,0.0,0
+400.0,15000,fault_tau_xx,180,0,0.0,0
+400.0,15000,fault_tau_yy,180,0,0.0,0
+400.0,15000,fault_tau_xy,180,0,0.0,0
+400.0,18000,fault_tau_xx,180,0,0.0,0
+400.0,18000,fault_tau_yy,180,0,0.0,0
+400.0,18000,fault_tau_xy,180,0,0.0,0
+400.0,20784.6096908,fault_tau_xx,90,0,0.0,0
+400.0,20784.6096908,fault_tau_yy,90,0,0.0,0
+400.0,20784.6096908,fault_tau_xy,90,0,0.0,0
+900.0,whole fault,rate_m_s,167,0,0.0,0
+900.0,whole fault,shear_Pa,167,0,0.0,0
+900.0,whole fault,raw_compression_Pa,167,0,0.0,0
+900.0,whole fault,friction_compression_Pa,167,0,0.0,0
+900.0,0,fault_tau_xx,108,0,0.0,0
+900.0,0,fault_tau_yy,108,0,0.0,0
+900.0,0,fault_tau_xy,108,0,0.0,0
+900.0,15000,fault_tau_xx,180,0,0.0,0
+900.0,15000,fault_tau_yy,180,0,0.0,0
+900.0,15000,fault_tau_xy,180,0,0.0,0
+900.0,18000,fault_tau_xx,180,0,0.0,0
+900.0,18000,fault_tau_yy,180,0,0.0,0
+900.0,18000,fault_tau_xy,180,0,0.0,0
+900.0,20784.6096908,fault_tau_xx,90,0,0.0,0
+900.0,20784.6096908,fault_tau_yy,90,0,0.0,0
+900.0,20784.6096908,fault_tau_xy,90,0,0.0,0

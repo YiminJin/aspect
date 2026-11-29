@@ -112,7 +112,18 @@ def verify(target, domain=(-60000., 90000., 0., 50000.), expected_ids=5776):
         reference = [tuple(map(float, line.split())) for line in stream if line.strip()]
     require(len(reference) == expected_ids, "Incomplete historical vertex table")
     settings = json.loads((OUTPUT / "parameters.json").read_text())
-    dc = float(settings["Material model"]["Phase field fault"]["Slip distance"]["value"])
+    fields = settings["Compositional fields"]
+    names = [s.strip() for s in fields["Names of fields"]["value"].split(",")]
+    methods = [s.strip() for s in fields["Compositional field methods"]["value"].split(",")]
+    required = dict.fromkeys(("fault_stress_xx", "fault_stress_yy", "fault_stress_xy"), "mature fault stress")
+    required["phase_field"] = "static"
+    require(len(names) == len(methods) == len(required) and dict(zip(names, methods)) == required,
+            "Expected transport of all three mature stresses and a static BP3 phase")
+    material = settings["Material model"]["Phase field fault"]
+    exterior = material["Exterior parent stress"]["Function expression"]["value"]
+    require([float(c) for c in exterior.split(";")] == [0., 0., 0.],
+            "Expected incoming BP3 rock with zero perturbation stress")
+    dc = float(material["Slip distance"]["value"])
     control = settings["Time stepping"]["Fault RSF"]
     age_cap = float(control["Maximum logarithmic state change"]["value"])
     previous = None
