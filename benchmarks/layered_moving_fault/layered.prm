@@ -51,9 +51,9 @@ subsection Discretization
 end
 subsection Compositional fields
   set Number of fields = 4
-  set Names of fields = fault_stress_xx, fault_stress_yy, fault_stress_xy, phase_field
+  set Names of fields = stress_xx, stress_yy, stress_xy, phase_field
   set Types of fields = stress, stress, stress, phase field
-  set Compositional field methods = mature fault stress, mature fault stress, mature fault stress, explicit DG SSPRK3
+  set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3
 end
 subsection Initial composition model
   set List of model names = function

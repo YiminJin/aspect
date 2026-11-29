@@ -210,10 +210,20 @@ def check_rotated_parent(output, fields, v, s, integrals, dt):
     half_difference = .5*(previous.at('tauxx', q8)-previous.at('tauyy', q8))
     shear = previous.at('tauxy', q8)
     settings = json.loads((output/'parameters.json').read_text())
-    fields_method = settings['Compositional fields']['Compositional field methods']['value'].split(',')
+    composition = settings['Compositional fields']
+    names = [name.strip() for name in composition['Names of fields']['value'].split(',')]
+    methods = [entry.strip() for entry in composition['Compositional field methods']['value'].split(',')]
+    if len(methods) == 1:
+        methods *= len(names)
+    by_name = dict(zip(names, methods, strict=True))
+    # Old transport-on outputs use the former tensor-specific method. Test
+    # the three component roles so a transported scalar alone never selects
+    # this replay.
+    tensor_methods = (('stress_', 'explicit DG SSPRK3'), ('fault_stress_', 'mature fault stress'))
+    transports_tensor = any(all(by_name.get(prefix + c) == method for c in ('xx', 'yy', 'xy'))
+                            for prefix, method in tensor_methods)
     material = settings['Material model']['Phase field fault']
-    if ('mature fault stress' in [entry.strip() for entry in fields_method] or
-        material['Advect physical stress']['value'] == 'true'):
+    if transports_tensor or material['Advect physical stress']['value'] == 'true':
         exterior = material['Exterior parent stress']['Function expression']['value']
         if [float(v) for v in exterior.split(';')] != [0., 0., 0.]:
             raise ValueError('The public curved replay requires zero exterior stress')

@@ -1,6 +1,7 @@
 """Check a coupled Newton action and accepted endpoints on one five-station dipping fault."""
 import argparse
 import csv
+import json
 import math
 from pathlib import Path
 import re
@@ -15,8 +16,8 @@ from check_restart import SAVE, accepted_frame, check_clocks, compare, fault, ru
 PICARD = "single Advection, iterated Stokes"
 NEWTON = "single Advection, iterated Newton Stokes"
 OLD = "no Advection, iterated Stokes"
-FIELD_NAMES = ["temperature", "fault_stress_xx", "fault_stress_yy",
-               "fault_stress_xy", "phase_field"]
+FIELD_NAMES = ["temperature", "stress_xx", "stress_yy",
+               "stress_xy", "phase_field"]
 
 
 def scheme(name):
@@ -52,6 +53,13 @@ def solver_trace(out, scheme_name, method, expected_steps, field_names=FIELD_NAM
         fields = re.findall(r"Mature probe field completion: (.*)$", body, re.MULTILINE)
         if fields != field_names:
             raise ValueError(f"{out}: field completions in attempt {step}: {fields}")
+        if step:
+            first_stress = next(i for i, field in enumerate(fields)
+                                if field in ("stress_xx", "stress_yy", "stress_xy"))
+            transport = body.index("DG physical stress transport:")
+            if not (body.index("Mature probe field completion: " + fields[first_stress-1]) <
+                    transport < body.index("Mature probe field completion: " + fields[first_stress])):
+                raise ValueError(f"{out}: tensor transport missed its first component in attempt {step}")
         mechanics = re.findall(r"^Mature probe mechanics completion: (\d+)$", body, re.MULTILINE)
         if len(mechanics) != 1:
             raise ValueError(f"{out}: expected one mechanics completion in attempt {step}, found {mechanics}")
@@ -230,6 +238,8 @@ def main():
     for name in ("prefix","probe","layered_plugin","retry_plugin","destination"):
         p.add_argument(name,type=lambda v: Path(v).resolve())
     p.add_argument("--mpiexec",default="mpiexec")
+    p.add_argument("--previous-checkpoint", type=lambda v: Path(v).resolve(),
+                   help="Previous transport-on Picard output of this dipping case, using fault_stress_* names")
     args = p.parse_args()
     args.destination.mkdir(parents=True,exist_ok=False)
     example = args.prefix / "benchmarks/fixed_fault/curved_mature/curved_mature.prm"
@@ -253,6 +263,26 @@ set Minimum speed = .005""")
     same_parent = run("newton-from-picard",example,plugins,settings=settings+newton,checkpoint=base,**common)
     check_clocks(same_parent,[2])
     compare_step(base,same_parent,2)
+    if args.previous_checkpoint:
+        # A same-build checkpoint cannot exercise the archived field names.
+        previous = args.previous_checkpoint
+        fields = json.loads((previous / "parameters.json").read_text())["Compositional fields"]
+        expected_names = ["fault_stress_xx", "fault_stress_yy", "fault_stress_xy", "phase_field"]
+        if [s.strip() for s in fields["Names of fields"]["value"].split(",")] != expected_names:
+            raise ValueError("The previous checkpoint writer must use the archived tensor names")
+        methods = [s.strip() for s in fields["Compositional field methods"]["value"].split(",")]
+        if methods != ["mature fault stress"] * 3 + ["static"]:
+            raise ValueError("The previous checkpoint writer must use field-stage tensor transport")
+        continued = run("previous-picard-checkpoint", example, plugins, settings=settings+scheme(PICARD),
+                        checkpoint=previous, **common)
+        check_clocks(continued, [2])
+        compare_step(previous, continued, 2)
+        compare_step(base, continued, 2)
+        # The alias permits only a rename in-place. Swapping xx and yy would
+        # reinterpret stored coefficients that have the same polynomial basis.
+        swapped = "subsection Compositional fields\n  set Names of fields = stress_yy, stress_xx, stress_xy, phase_field\nend\n"
+        run("previous-checkpoint-swapped", example, plugins, settings=settings+scheme(PICARD)+swapped,
+            checkpoint=previous, diagnostic="The names of compositional fields that were stored", **common)
 
     clean = run("newton",example,plugins,settings=settings+newton,**common)
     two = run("newton-two",example,plugins,settings=settings+newton,ranks=2,**common)
@@ -268,9 +298,9 @@ set Minimum speed = .005""")
 
     shear = args.prefix / "benchmarks/fixed_fault/coupled_newton/translated_shear.prm"
     permuted = """subsection Compositional fields
-  set Names of fields = phase_field, fault_stress_xy, fault_stress_xx, fault_stress_yy
+  set Names of fields = phase_field, stress_xy, stress_xx, stress_yy
   set Types of fields = generic, stress, stress, stress
-  set Compositional field methods = static, mature fault stress, mature fault stress, mature fault stress
+  set Compositional field methods = static, explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3
 end
 subsection Initial composition model
   subsection Function
@@ -284,7 +314,7 @@ end
         out = run(name, shear, plugins, settings=selection, ranks=ranks, **common)
         check_clocks(out, [0, 1])
         check_translated_shear(out, ranks)
-        field_order = (["temperature", "phase_field", "fault_stress_xy", "fault_stress_xx", "fault_stress_yy"]
+        field_order = (["temperature", "phase_field", "stress_xy", "stress_xx", "stress_yy"]
                        if name == "shear-permuted" else FIELD_NAMES)
         solver_trace(out, PICARD if name == "shear-picard" else NEWTON,
                      "Picard" if name == "shear-picard" else "coupled Newton", [0, 1], field_order)
@@ -385,12 +415,23 @@ end
             diagnostic=f"Conflicting Nonlinear solver scheme = {global_scheme} and "
                        f"Material model / Phase field fault / Mature fault solver = {old_choice}.", **common)
 
-    for name, methods, reason in (
-            ("static-yy", "mature fault stress, static, mature fault stress, static",
-             "Select mature fault stress for all three named DGQ2 stresses"),
-            ("tensor-phase", "mature fault stress", "mature fault stress method requires a 2-D DGQ2 composition of type stress")):
-        run(name, example, plugins, settings=settings+newton+"subsection Compositional fields\n"
-            +f"  set Compositional field methods = {methods}\nend\n", diagnostic=reason, **common)
+    for name, entries, selection, reason in (
+            ("static-yy", "set Compositional field methods = explicit DG SSPRK3, static, explicit DG SSPRK3, static", NEWTON,
+             "All three mature stress components must select explicit DG SSPRK3"),
+            ("scalar-newton", "set Compositional field methods = explicit DG SSPRK3", NEWTON,
+             "SSPRK3 scalar fields require single Advection with prescribed, single or iterated Stokes"),
+            ("missing-yy", "set Names of fields = stress_xx, fault_stress_yy, stress_xy, phase_field", PICARD,
+             "Missing component: stress_yy"),
+            ("duplicate-xx", "set Names of fields = stress_xx, stress_xx, stress_xy, phase_field", PICARD,
+             "Names of compositional fields have to be unique"),
+            ("wrong-xy-role", "set Types of fields = stress, stress, generic, generic\n"
+             "set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, static, static", PICARD,
+             "stress_xy must have compositional type stress")):
+        run(name, example, plugins, settings=settings+scheme(selection)+"subsection Compositional fields\n"
+            +entries+"\nend\n", diagnostic=reason, **common)
+    run("unowned-tensor", example, plugins, settings=settings+scheme(PICARD)+
+        "subsection Material model\n  set Model name = simple\nend\n",
+        diagnostic="requires a component owned by the mature phase field fault material", **common)
 
 
 if __name__=="__main__":

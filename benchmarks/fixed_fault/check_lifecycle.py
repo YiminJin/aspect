@@ -57,7 +57,7 @@ if not samples or not any(abs(row[names.index("fault_tau_xy")]) > 1.e-3 for row 
     raise ValueError("The physical-output check requires nonzero shear stress")
 for row in samples:
     for component in ("xx", "yy", "xy"):
-        saved = row[names.index("fault_stress_" + component)]
+        saved = row[names.index("stress_" + component)]
         physical = row[names.index("fault_tau_" + component)]
         if not math.isfinite(physical) or physical != saved:
             raise ValueError(f"{graphics}: physical {component} disagrees with its accepted DG field")
@@ -125,9 +125,9 @@ for step in range(3):
 
 permuted, _ = run("permuted", """
 subsection Compositional fields
-  set Names of fields = phase_field, fault_stress_xy, fault_stress_xx, fault_stress_yy
+  set Names of fields = phase_field, stress_xy, stress_xx, stress_yy
   set Types of fields = generic, stress, stress, stress
-  set Compositional field methods = static, mature fault stress, mature fault stress, mature fault stress
+  set Compositional field methods = static, explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3
 end
 subsection Initial composition model
   subsection Function

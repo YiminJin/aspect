@@ -72,8 +72,8 @@ namespace aspect
       const auto &sets = intro.index_sets;
       const auto comm = sim.get_mpi_communicator();
       const std::array<unsigned int,3> fields = {{
-          intro.compositional_index_for_name("fault_stress_xx"),
-          intro.compositional_index_for_name("fault_stress_yy"),intro.compositional_index_for_name("fault_stress_xy")
+          intro.compositional_index_for_name("stress_xx"),
+          intro.compositional_index_for_name("stress_yy"),intro.compositional_index_for_name("stress_xy")
         }
       };
       const auto &system = sim.get_fe();
@@ -160,7 +160,7 @@ namespace aspect
                 if (cell->is_locally_owned() && cell->center()[0]>.5)
                   {
                     fe.reinit(cell);
-                    const auto xy_field = intro.compositional_index_for_name("fault_stress_xy");
+                    const auto xy_field = intro.compositional_index_for_name("stress_xy");
                     fe[intro.extractors.compositional_fields[xy_field]].get_function_values(this->get_solution(),xy);
                     fe[velocity].get_function_gradients(this->get_solution(),gradient);
                     // Remove the exactly DGQ2-representable endpoint strain and

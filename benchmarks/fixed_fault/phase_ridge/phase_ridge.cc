@@ -462,9 +462,9 @@ namespace aspect
           const auto &solution=this->get_solution();
           const auto &profile=m.phase_profile();
           const auto phase=this->introspection().compositional_index_for_name(this->get_parameters().surface_energy_model.composition);
-          const auto xx=this->introspection().compositional_index_for_name("fault_stress_xx");
-          const auto yy=this->introspection().compositional_index_for_name("fault_stress_yy");
-          const auto xy=this->introspection().compositional_index_for_name("fault_stress_xy");
+          const auto xx=this->introspection().compositional_index_for_name("stress_xx");
+          const auto yy=this->introspection().compositional_index_for_name("stress_yy");
+          const auto xy=this->introspection().compositional_index_for_name("stress_xy");
           std::ofstream bulk(path);
           bulk<<std::setprecision(17)<<"cell q x y phi h chi seg xi rate p xx yy xy exx eyy exy tau compression gradxx gradxy gradyx gradyy associated";
           if (compare_donor_load) bulk<<" slip_xx slip_yy slip_xy";

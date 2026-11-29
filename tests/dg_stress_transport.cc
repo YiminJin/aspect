@@ -118,8 +118,8 @@ namespace aspect
       const auto &intro=sim.introspection();
       const auto &sets=intro.index_sets;
       const std::array<unsigned int,3> fields= {{
-          intro.compositional_index_for_name("fault_stress_xx"),
-          intro.compositional_index_for_name("fault_stress_yy"),intro.compositional_index_for_name("fault_stress_xy")
+          intro.compositional_index_for_name("stress_xx"),
+          intro.compositional_index_for_name("stress_yy"),intro.compositional_index_for_name("stress_xy")
         }
       };
       const auto &dg=system.base_element(intro.base_elements.compositional_fields[fields[0]]);

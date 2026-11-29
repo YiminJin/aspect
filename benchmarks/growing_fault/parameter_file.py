@@ -105,15 +105,20 @@ def historical_transport_input(current):
                 if value != 'single Advection, iterated Stokes':
                     raise ValueError('Historical comparison expects the mature Picard scheme')
                 old = 'no Advection, iterated Stokes'
+            elif path == ['Compositional fields'] and name == 'Names of fields':
+                names = [n.strip() for n in value.split(',')]
+                if names != ['stress_xx', 'stress_yy', 'stress_xy', 'phase_field']:
+                    raise ValueError('Historical writer expects the xx, yy, xy, phase layout')
+                old = ', '.join(['fault_' + n for n in names[:3]] + names[3:])
             elif path == ['Compositional fields'] and name == 'Compositional field methods':
-                if [v.strip() for v in value.split(',')] != ['mature fault stress']*3 + ['static']:
+                if [v.strip() for v in value.split(',')] != ['explicit DG SSPRK3']*3 + ['static']:
                     raise ValueError('Historical comparison expects three tensor components followed by static phase')
                 old = 'static'
             else:
                 continue
             lines[i] = line.replace(value, old, 1)
             converted.add(name)
-    if converted != {'Nonlinear solver scheme', 'Compositional field methods'}:
-        raise ValueError('Missing explicit Picard scheme or stress-field methods in mature comparison')
+    if converted != {'Nonlinear solver scheme', 'Compositional field methods', 'Names of fields'}:
+        raise ValueError('Missing Picard scheme, stress names or field methods in mature comparison')
     return ''.join(lines) + subsection('Material model',
                                        subsection('Phase field fault', 'set Advect physical stress = true'))

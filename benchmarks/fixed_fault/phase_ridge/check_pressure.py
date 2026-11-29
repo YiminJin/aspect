@@ -45,7 +45,7 @@ set Radiation damping = 100''')
     moving = (closed + section('Boundary velocity model', section('Function', 'set Function expression = 0;1'))
               + '\nset Nonlinear solver scheme = single Advection, iterated Stokes\nset Nonlinear solver tolerance = 1e-8\n'
               + section('Compositional fields', 'set Types of fields = stress, stress, stress, phase field\n'
-                        'set Compositional field methods = mature fault stress, mature fault stress, mature fault stress, explicit DG SSPRK3')
+                        'set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3')
               + section('Boundary composition model', 'set Fixed composition boundary indicators = left,right,bottom,top\n'
                         'set List of model names = function' + section('Function','set Function expression = 0;0;0;.35'))
               + section('Material model', section('Phase field fault','set Fault geometry = advected interior')))

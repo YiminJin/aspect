@@ -79,7 +79,7 @@ def main():
 
     def phase_input(field, reporter, role):
         return (base + section("Compositional fields",
-                               f"set Names of fields = fault_stress_xx, fault_stress_yy, fault_stress_xy, {field}\n"
+                               f"set Names of fields = stress_xx, stress_yy, stress_xy, {field}\n"
                                f"set Types of fields = stress, stress, stress, {role}")
                 + section("Phase field", f"set Phase composition = {field}")
                 + section("Initial composition model", section("Function", "set Function expression = 0;0;0;.35+.1*x"))
@@ -100,8 +100,8 @@ def main():
             print(name, "local, gradient, total at 25 ms (J/m)", observed[-1], flush=True)
         print(name, "matched all three accepted label and physical stress frames", flush=True)
     run("stress-slot", phase_input("damage", False, "generic") +
-        section("Phase field", "set Phase composition = fault_stress_yy"),
-        error="Phase composition cannot be a mature fault stress component: fault_stress_yy")
+        section("Phase field", "set Phase composition = stress_yy"),
+        error="Phase composition cannot be a mature fault stress component: stress_yy")
 
     affine = (here.parent / "phase_field_surface_energy/affine.prm").read_text()
     independent = run("fault-off", affine +

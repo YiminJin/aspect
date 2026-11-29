@@ -233,6 +233,11 @@ def mixed(args):
     run(args, 'unknown', fields(SSPRK3_fields='absent'), fail='Unknown SSPRK3 field absent')
     oracle(a,'tracer',profile,u,zero,profile,False,expected_ranks=1)
     oracle(swap,'tracer',profile,u,zero,profile,False,expected_ranks=1)
+    # On the simple material a generic tracer can have the same name as a
+    # mature tensor component. Its scalar boundary function still governs inflow.
+    named_scalar = run(args, 'generic-stress-name', fields(Names_of_fields='companion, stress_xy',
+                       SSPRK3_fields='', Compositional_field_methods='field, explicit DG SSPRK3'))
+    oracle(named_scalar,'stress_xy',profile,u,zero,profile,False,expected_ranks=1)
     separation=[]
     for step in a:
         base=field_data(b,step,'companion')[1]

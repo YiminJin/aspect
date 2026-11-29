@@ -191,7 +191,7 @@ end
     no_transport = static + """
 set Nonlinear solver scheme = single Advection, iterated Stokes
 subsection Compositional fields
-  set Compositional field methods = mature fault stress, mature fault stress, mature fault stress, static
+  set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, static
 end
 """
     without_transport = run('static-frozen',no_transport)
@@ -209,7 +209,7 @@ end
              'phase_field')
     names = [name.strip() for name in fields['Names of fields']['value'].split(',')]
     order = list(range(len(names)))
-    phase_slot, stress_slot = names.index(phase), names.index('fault_stress_xx')
+    phase_slot, stress_slot = names.index(phase), names.index('stress_xx')
     order[phase_slot], order[stress_slot] = stress_slot, phase_slot
 
     def reordered(value, separator):

@@ -57,7 +57,7 @@ end
         for row in samples:
             for component in ("xx", "yy", "xy"):
                 reported = row[names.index("fault_tau_" + component)]
-                if not math.isfinite(reported) or reported != row[names.index("fault_stress_" + component)]:
+                if not math.isfinite(reported) or reported != row[names.index("stress_" + component)]:
                     raise ValueError(f"{component} differs from its accepted DG history")
             physical = row[names.index("fault_tau_xy")]
             viscous = row[names.index("stress") + 1]  # xx, xy, yx, yy

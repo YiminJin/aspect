@@ -304,7 +304,7 @@ namespace aspect
           {
             if constexpr (dim == 2)
               if (this->get_timestep_number() == 2 && !temperature
-                  && c == this->introspection().compositional_index_for_name("fault_stress_xy"))
+                  && c == this->introspection().compositional_index_for_name("stress_xy"))
                 {
                   // The ordinary field stage has installed the transported parent.
                   // Step two starts with nonzero, spatially varying accepted stress.
@@ -347,14 +347,14 @@ namespace aspect
           this->get_signals().post_advection_solver.connect(
             [this](const SimulatorAccess<dim> &, const bool temperature, const unsigned int c, const SolverControl &)
           {
-            if (!temperature && this->introspection().name_for_compositional_index(c) != "phase_field")
+            const auto &intro = this->introspection();
+            if (!temperature && intro.get_composition_descriptions()[c].type == CompositionalFieldDescription::stress)
               {
-                const auto &intro = this->introspection();
                 const auto &base = this->get_fe().base_element(intro.base_elements.compositional_fields[c]);
                 AssertThrow(this->get_parameters().compositional_field_methods[c] ==
-                            Parameters<dim>::AdvectionFieldMethod::mature_fault_stress &&
+                            Parameters<dim>::AdvectionFieldMethod::explicit_dg_ssprk3 &&
                             base.degree == 2 && dynamic_cast<const FE_DGQ<dim> *>(&base),
-                            ExcMessage("Expected the registered mature tensor method on a nodal DGQ2 stress field."));
+                            ExcMessage("Expected explicit DG SSPRK3 on a nodal DGQ2 stress field."));
               }
             this->get_pcout() << "Mature probe field completion: "
                               << (temperature ? "temperature" : this->introspection().name_for_compositional_index(c))

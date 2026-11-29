@@ -111,9 +111,9 @@ namespace aspect
           unsigned int points = 0;
           const auto &intro = this->introspection().component_indices;
           const auto &fields = this->introspection();
-          const auto xx = fields.compositional_index_for_name("fault_stress_xx");
-          const auto yy = fields.compositional_index_for_name("fault_stress_yy");
-          const auto xy = fields.compositional_index_for_name("fault_stress_xy");
+          const auto xx = fields.compositional_index_for_name("stress_xx");
+          const auto yy = fields.compositional_index_for_name("stress_yy");
+          const auto xy = fields.compositional_index_for_name("stress_xy");
           const auto phase = fields.compositional_index_for_name(this->get_parameters().surface_energy_model.composition);
           if (step == 0)
             check_density_ignores_stress(xx);
