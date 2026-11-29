@@ -24,7 +24,7 @@ subsection Phase field
 end
 subsection Initial composition model
   subsection Function
-    set Function expression = max(0,1-((y-.5)/.5)^2)^2*(.48*max(0,1-abs(x-.25)/.25)+.65*max(0,1-abs(x-2.5)/.25))
+    set Function expression = 0; 0; 0; max(0,1-((y-.5)/.5)^2)^2*(.48*max(0,1-abs(x-.25)/.25)+.65*max(0,1-abs(x-2.5)/.25))
   end
 end
 subsection Boundary velocity model

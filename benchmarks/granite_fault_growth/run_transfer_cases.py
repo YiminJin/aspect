@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -23,9 +24,21 @@ def run(args, name, input_text, ranks, *, source=None, use_observer=True, checkp
     case.mkdir()
     output = case/"output"
     seed = (GROWING/"growing_seed.prm").read_text()
+    old_control = (GROWING/"onecut.prm").read_text()
+    if source:
+        # The archived executable uses native-only history. Supply the old
+        # FE layout for that writer and exercise the current reader separately.
+        old_control = old_control.replace("stress_xx, stress_yy, stress_xy", "tau_xx, tau_yy, tau_xy")
+        old_control = old_control.replace("stress, stress, stress,", "generic, generic, generic,")
+        old_control = old_control.replace("explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3,", "static, static, static,")
     if source and "include growing_seed.prm" in input_text:
         # The pre-AMR writer understands the original four-field control's material
         # syntax. Keep the one-field seed, velocity and pressure profile for v2.
+        seed = re.sub(r"(?m)^( set Number of fields = )4$", r"\g<1>1", seed)
+        seed = seed.replace("stress_xx, stress_yy, stress_xy, phase_field", "phase_field")
+        seed = seed.replace("stress, stress, stress, phase field", "phase field")
+        seed = seed.replace("explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, ", "")
+        seed = seed.replace("set Function expression = 0; 0; 0; ", "set Function expression = ")
         seed, _ = take_material_subsection(seed, "Phase field fault")
         _, old_material = take_material_subsection((GROWING/"onecut.prm").read_text(), "Growing fault")
         seed += subsection("Material model", "set Friction normal stress = adiabatic pressure" +
@@ -34,7 +47,7 @@ def run(args, name, input_text, ranks, *, source=None, use_observer=True, checkp
                             "set List of postprocessors = growing fault history")
     (case/"growing_seed.prm").write_text(seed)
     shutil.copyfile(GROWING/"loaded_remesh.prm", case/"loaded_remesh.prm")
-    shutil.copyfile(GROWING/"onecut.prm", case/"onecut.prm")
+    (case/"onecut.prm").write_text(old_control)
     if use_observer:
         input_text += f"\nset Additional shared libraries = {args.plugin}\n"
     if checkpoint:
@@ -173,10 +186,10 @@ def main():
         command = f"include {deck}\nset End time = .015\nsubsection Checkpointing\nset Steps between checkpoint = 1\nset Number of checkpoints to keep = 4\nend\nsubsection Postprocess\nset List of postprocessors = growing fault history\nend\n"
         reference = run(args,version+"-old",command,1,source=args.pre_amr_aspect,use_observer=False,checkpoint=parent)
         start = parent or reference/"restart"/"02"
-        candidate = run(args,version+"-new",command,1,use_observer=False,checkpoint=start)
-        steps = (3,) if parent else (2,3)
-        continuation(reference,candidate,steps)
-        report[version] = trajectory(reference,candidate,steps)
+        diagnostic = ("Native-only growing checkpoints require a fresh start" if version=="v1"
+                      else "Growing fault field count differs from the checkpoint")
+        run(args,version+"-new",command,1,use_observer=False,checkpoint=start,expected_failure=diagnostic)
+        report[version] = diagnostic
         save()
 
 if __name__ == "__main__":

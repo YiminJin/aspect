@@ -186,9 +186,29 @@ Use the new names in any named field selections or composition-output readers.
 When resuming a mature checkpoint with the former component names, keep each
 physical component in its original slot.
 
-The growing midpoint formulation reads its own accepted stress
-and cohesive strain at native quadrature points. Mature stress transport
-applies only to prescribed traces. To migrate a no-advection mature input,
+Growing faults use the same three stress fields. Select the growing AT1
+formulation with the fourth composition in the granite example.
+
+```text
+subsection Compositional fields
+  set Number of fields = 4
+  set Names of fields = stress_xx, stress_yy, stress_xy, phase_field
+  set Types of fields = stress, stress, stress, phase field
+  set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, midpoint fault phase
+end
+```
+
+Prepend three zero components to the initial composition function for these
+stress slots. Set the initial physical tensor with `Initial deviatoric stress`
+under `Material model / Phase field fault`. Specify the incoming rock stress
+in its `Exterior parent stress` function. The midpoint solve uses transported
+Cartesian history on each positive-duration attempt. The three DG fields add
+storage while the correction still acts on velocity, pressure, phase and strip
+resistance. Growth uses a small-deformation Cartesian Maxwell law without an
+objective spin correction. Start a fresh calculation when migrating an older
+native-only growing input and checkpoint.
+
+To migrate a no-advection mature input,
 select one of the single-advection schemes above, set all three stress methods
 and specify the physical inflow tensor. This changes its history on flows
 that carry nonuniform stress.

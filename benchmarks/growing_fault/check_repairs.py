@@ -42,7 +42,7 @@ def main():
             code=subprocess.run(cmd,stdout=log,stderr=subprocess.STDOUT,env=env,timeout=150).returncode
         text=(path/'log').read_text()
         if expected:
-            if not code or expected not in text or list(output.glob('balance-*.csv')):
+            if not code or ' '.join(expected.split()) not in ' '.join(text.split()) or list(output.glob('balance-*.csv')):
                 raise ValueError(f'{name}: expected {expected!r} before physical publication, exit {code}; see {path}/log')
         elif code:
             raise RuntimeError(f'{name}: exit {code}; see {path}/log')
@@ -98,7 +98,8 @@ def main():
                      subsection('Material model',subsection('Phase field fault','set Reference friction coefficient = .3')))
         wall_max=float((actuator/'published-constraints').read_text().splitlines()[-1].split()[2])
         r=rows([actuator/'balance-0001.csv'],('step',))[1,]
-        defect=float(r['Wext'])-sum(float(r[k]) for k in ('energy_change','Db','Dc','Df','phase_remainder','phase_work'))
+        external = sum(float(r[k]) for k in ('Wext','transport_energy','projection_energy'))
+        defect = external-sum(float(r[k]) for k in ('energy_change','Db','Dc','Df','phase_remainder','phase_work'))
         if wall_max!=0. or float(r['Wext'])<=0 or abs(defect)>1.e-11: raise ValueError(f'Interior work {r}, wall speed {wall_max}')
         print('Wall speed',wall_max,'m/s, actuator work',r['Wext'],'balance defect',defect,'J/m')
     if args.group=='mpi':
@@ -107,22 +108,20 @@ def main():
     if args.group=='lifecycle':
         snapshots=subsection('Checkpointing','set Steps between checkpoint = 1\nset Number of checkpoints to keep = 4')
         clean=run('clean',snapshots,end='.015')
-        parents = [('restart',clean/'restart')]
+        for generation,steps in [(1,[1,2,3]),(3,[3])]:
+            other=run(f'restart-{generation}',snapshot=clean/'restart'/f'{generation:02}',end='.015')
+            continuation(clean,other,steps)
+            for item in ['Transported growing fault v3','Growing fault accepted balance v2']:
+                if (clean/('published-'+item)).read_bytes()!=(other/('pre-solve-'+item)).read_bytes():
+                    raise ValueError(f'Generation {generation}: restored 10 ms {item} differs')
+        legacy = []
         if args.repaired_checkpoints:
-            parents.append(('repaired',args.repaired_checkpoints))
-        for label,checkpoints in parents:
-            for generation,steps in [(1,[1,2,3]),(3,[3])]:
-                other=run(f'{label}-{generation}',snapshot=checkpoints/f'{generation:02}',end='.015')
-                continuation(clean,other,steps)
-                for item in ['Native growing fault v2','Growing fault accepted balance v1']:
-                    if (clean/('published-'+item)).read_bytes()!=(other/('pre-solve-'+item)).read_bytes():
-                        raise ValueError(f'Generation {generation}: restored 10 ms {item} differs')
+            legacy.extend(args.repaired_checkpoints/f'{gen:02}' for gen in (1,3))
         if args.legacy_snapshot:
-            legacy=run('legacy',snapshot=args.legacy_snapshot,end='.015')
-            if (not (legacy/'pre-solve-Native growing fault v2').is_file() or
-                (legacy/'pre-solve-Growing fault accepted balance v1').exists() or not (legacy/'balance-0003.csv').is_file()):
-                raise ValueError('Legacy restore failed to distinguish missing work from physical state')
-            print('Legacy generation 03: native history restored, prior balance unavailable, new 15 ms balance published.')
+            legacy.append(args.legacy_snapshot)
+        for index, snapshot in enumerate(legacy):
+            run(f'native-only-{index}',snapshot=snapshot,end='.015',
+                expected='Native-only growing checkpoints require a fresh start')
         completions=[list(map(int,line.split())) for line in (clean/'completions').read_text().splitlines()]
         for step in (1,2,3):
             r=rows([clean/f'balance-{step:04}.csv'],('step',))[step,]
@@ -156,11 +155,11 @@ def main():
         names, phase_name = composition_names(clean)
         expressions = resolved_function(clean, 'Initial composition model')['Function expression']['value'].split(';')
         initial = dict(zip(names, expressions, strict=True))
-        order = [phase_name, 'tau_xx', 'tau_yy', 'tracer']
+        order = [phase_name, 'stress_xy', 'tracer', 'stress_yy', 'stress_xx']
         extra = subsection('Compositional fields',
-                           'set Names of fields = ' + ', '.join(order) +
-                           '\nset Types of fields = phase field, generic, generic, generic' +
-                           '\nset Compositional field methods = midpoint fault phase, static, static, field')
+                           'set Number of fields = 5\nset Names of fields = ' + ', '.join(order) +
+                           '\nset Types of fields = phase field, stress, generic, stress, stress' +
+                           '\nset Compositional field methods = midpoint fault phase, explicit DG SSPRK3, field, explicit DG SSPRK3, explicit DG SSPRK3')
         initial['tracer'] = 'x'
         extra += subsection('Initial composition model', function(';'.join(initial[name] for name in order)))
         mixed=run('phase-first',extra,end='.01')

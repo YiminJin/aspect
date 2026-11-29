@@ -16,3 +16,7 @@ subsection Mesh refinement
     set Maximum cell edge = 0.03125
   end
 end
+
+subsection Solver parameters
+  set Growing fault linear solver = auto
+end

@@ -87,7 +87,7 @@ def functional_controls(case, legacy, canonical):
     if "Crack surface energy total (J/m)" not in (reported / "statistics").read_text():
         raise ValueError("Missing active surface-energy reporter")
     renamed = case("named-phase", canonical
-                   + subsection("Compositional fields", "set Names of fields = tau_xx, tau_yy, tau_xy, damage")
+                   + subsection("Compositional fields", "set Names of fields = stress_xx, stress_yy, stress_xy, damage")
                    + subsection("Phase field", "set Phase composition = damage"), reporter=True)
     continuation(reported, renamed, [1])
 

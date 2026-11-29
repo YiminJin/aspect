@@ -93,7 +93,7 @@ def main():
     seed=run('growth',example,extra_files=inputs)
     legacy=run('legacy-growth',(growing/'adiabatic_pressure.prm').read_text(),extra_files=inputs[:1])
     compare_growing_frames(seed,legacy)
-    print('Canonical one-field and legacy four-field accepted native stress and strips match',flush=True)
+    print('Canonical and legacy material inputs: accepted native stress and strips match',flush=True)
     topography = subsection('Geometry model', subsection('Initial topography model',
         'set Model name = function\n' + subsection('Function',
         'set Function expression = 0.02\nset Maximum topography value = 0.02')))

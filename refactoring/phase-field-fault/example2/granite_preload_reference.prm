@@ -6,6 +6,9 @@ set Output directory = output-granite-fault-growth
 subsection Material model
   subsection Phase field fault
     set Initial deviatoric stress = 0, 0, 0
+    subsection Exterior parent stress
+      set Function expression = 0; 0; 0
+    end
   end
 end
 

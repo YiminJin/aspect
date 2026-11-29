@@ -55,10 +55,10 @@ subsection Adiabatic conditions model
 end
 
 subsection Compositional fields
-  set Number of fields            = 1
-  set Names of fields             = phase_field
-  set Types of fields             = phase field
-  set Compositional field methods = midpoint fault phase
+  set Number of fields            = 4
+  set Names of fields             = stress_xx, stress_yy, stress_xy, phase_field
+  set Types of fields             = stress, stress, stress, phase field
+  set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, midpoint fault phase
 end
 
 subsection Discretization
@@ -74,7 +74,7 @@ subsection Initial composition model
     # taper to zero. Across the fault use the compact quadratic AT1 profile.
     # Support ends on mesh faces. peak is dimensionless. Lengths are in m.
     set Function constants  = yc=0.375, xtip=1.125, taper=0.125, halfwidth=0.125, peak=0.95
-    set Function expression = peak * max(0, 1-abs(y-yc)/halfwidth)^2 * \
+    set Function expression = 0; 0; 0; peak * max(0, 1-abs(y-yc)/halfwidth)^2 * \
                               min(1, max(0, (xtip-x)/taper))^2
   end
 end
@@ -103,6 +103,10 @@ subsection Material model
     # For V0 = 1 micrometre/s, mu0*pN + eta_rad*V0 = 52500004.2031734 Pa.
     # Strip rates are solved using the local phase field and section mobility.
     set Initial deviatoric stress = 0, 0, 52500004.2031734
+    # Rock entering through either vertical side carries the same prestress (Pa).
+    subsection Exterior parent stress
+      set Function expression = 0; 0; 52500004.2031734
+    end
     set Seed tangent angle       = 0
     set Forward seed tip         = 1.125, 0.375
     set Section quadrature order = 6

@@ -42,10 +42,10 @@ subsection Initial temperature model
  end
 end
 subsection Compositional fields
- set Number of fields = 1
- set Names of fields = phase_field
- set Types of fields = phase field
- set Compositional field methods = midpoint fault phase
+ set Number of fields = 4
+ set Names of fields = stress_xx, stress_yy, stress_xy, phase_field
+ set Types of fields = stress, stress, stress, phase field
+ set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, midpoint fault phase
 end
 subsection Discretization
  set Composition polynomial degree = 2
@@ -59,7 +59,7 @@ subsection Initial composition model
   # peak is dimensionless; xc, yc, length and width are in metres.
   set Function constants = xc=1, yc=0.5, tx=0.86602540378443871, ty=0.49999999999999994, \
                            peak=0.2, length=0.5, width=0.25
-  set Function expression = peak * max(0, 1 - (max(0, tx*(x-xc) + ty*(y-yc))/length)^2) \
+  set Function expression = 0; 0; 0; peak * max(0, 1 - (max(0, tx*(x-xc) + ty*(y-yc))/length)^2) \
                                  * max(0, 1 - ((-ty*(x-xc) + tx*(y-yc))/width)^2)
  end
 end

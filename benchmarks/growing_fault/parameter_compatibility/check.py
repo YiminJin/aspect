@@ -55,11 +55,26 @@ def check_formulation_admission(growing, run):
     trace = f'include {growing.parent/"fixed_fault/fixed_fault.prm"}\n'
     midpoint = "midpoint fault phase"
     two_fields = """\nsubsection Compositional fields
-set Number of fields = 2
-set Names of fields = phase_field, companion
-set Types of fields = phase field, phase field
-set Compositional field methods = {methods}
+set Number of fields = 5
+set Names of fields = stress_xx, stress_yy, stress_xy, phase_field, companion
+set Types of fields = stress, stress, stress, phase field, phase field
+set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, {methods}
 end\n"""
+    phase_only = """
+subsection Compositional fields
+  set Number of fields = 1
+  set Names of fields = phase_field
+  set Types of fields = phase field
+  set Compositional field methods = midpoint fault phase
+end
+subsection Initial composition model
+  subsection Function
+    set Function expression = 0.2
+  end
+end
+"""
+    run("native-only-seed", seed+phase_only,
+        error=("stress_xx, stress_yy and stress_xy", "explicit DG SSPRK3"))
     registration = "\nsubsection Material model\n set Model name = SDK trace viscosity\nend\n"
     output = run("sdk-trace-with-midpoint", seed+registration, plugin=True,
                  error=("SDK trace viscosity selector requires mature trace mechanics",))

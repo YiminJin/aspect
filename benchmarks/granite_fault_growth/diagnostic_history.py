@@ -5,11 +5,12 @@ from pathlib import Path
 
 import numpy as np
 
-from initial_field import measure
+from initial_field import measure, phase_component
 
 folder, result = map(Path, sys.argv[1:])
 initial = measure(folder, 12, result/"initial-12.npz")
 clocks = np.loadtxt(folder/"statistics")[:, 1]
+phase_index = phase_component(folder)
 previous = None
 rate_rows = []
 with (result/"diagnostic-12.csv").open("w") as stream:
@@ -26,7 +27,7 @@ with (result/"diagnostic-12.csv").open("w") as stream:
         # value for reusing either initial contour location in this history.
         fields = np.genfromtxt(folder/f"fields-{step:04d}-r0.csv", names=True, delimiter=",",
                                dtype=None, encoding="utf8")
-        phase = fields[fields["component"] == 4]
+        phase = fields[fields["component"] == phase_index]
         if step == 0:
             initial_phase = phase
         np.testing.assert_array_equal(phase, initial_phase)

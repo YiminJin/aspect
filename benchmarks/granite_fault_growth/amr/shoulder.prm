@@ -19,7 +19,7 @@ subsection Initial composition model
   subsection Function
     # Beyond the physical seed the centerline phase decays from 0.035 to
     # zero at x=1 m. The entire shoulder starts below the 0.05 tip threshold.
-    set Function expression = max(0,1-((y-.5)/0.5)^2)^2*(0.85*min(1,max(0,(0.75-x)/.25))+.035*min(1,max(0,(1.0-x)/(1.0-0.75))))
+    set Function expression = 0; 0; 0; max(0,1-((y-.5)/0.5)^2)^2*(0.85*min(1,max(0,(0.75-x)/.25))+.035*min(1,max(0,(1.0-x)/(1.0-0.75))))
   end
 end
 subsection Boundary velocity model

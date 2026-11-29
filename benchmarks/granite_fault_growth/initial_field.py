@@ -16,7 +16,15 @@ def reference_phase(x, y):
     return 0.95 * np.maximum(0, 1-abs(y-0.375)/0.125)**2 * np.clip((1.125-x)/0.125, 0, 1)**2
 
 
+def phase_component(directory):
+    parameters = json.loads((directory/"parameters.json").read_text())
+    names = [s.strip() for s in parameters["Compositional fields"]["Names of fields"]["value"].split(",")]
+    name = parameters["Phase field"]["Phase composition"]["value"] or "phase_field"
+    return 4 + names.index(name)  # Two velocities, pressure and temperature.
+
+
 def measure(directory, nx, snapshot, shear_prestress=0.):
+    component = phase_component(directory)
     h = 1.5/nx
     native_error = polynomial_error = ahead_phase = stress_error = area = 0.
     minimum_shear, maximum_shear = np.inf, -np.inf
@@ -26,7 +34,7 @@ def measure(directory, nx, snapshot, shear_prestress=0.):
         coefficients = {}
         with shard.with_name(shard.name.replace("points-", "fields-")).open() as stream:
             for row in csv.DictReader(stream):
-                if int(row["component"]) == 4:
+                if int(row["component"]) == component:
                     patch = coefficients.setdefault(row["cell"], np.full(9, np.nan))
                     patch[int(row["local"])] = float(row["value"])
         data = np.genfromtxt(shard, names=True, delimiter=",", dtype=None, encoding="utf8")

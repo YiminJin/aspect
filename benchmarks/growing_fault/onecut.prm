@@ -37,9 +37,9 @@ subsection Initial temperature model
 end
 subsection Compositional fields
  set Number of fields = 4
- set Names of fields = tau_xx, tau_yy, tau_xy, phase_field
- set Types of fields = generic, generic, generic, phase field
- set Compositional field methods = static, static, static, midpoint fault phase
+ set Names of fields = stress_xx, stress_yy, stress_xy, phase_field
+ set Types of fields = stress, stress, stress, phase field
+ set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, midpoint fault phase
  set Mapped particle properties =
 end
 subsection Discretization

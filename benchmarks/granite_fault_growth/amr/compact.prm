@@ -14,7 +14,7 @@ subsection Material model
 end
 subsection Initial composition model
  subsection Function
-  set Function expression = .8*max(0,1-((y-.5)/.375)^2)*max(0,1-max(0,(x-1)/.25)^2)
+  set Function expression = 0; 0; 0; .8*max(0,1-((y-.5)/.375)^2)*max(0,1-max(0,(x-1)/.25)^2)
  end
 end
 subsection Phase field

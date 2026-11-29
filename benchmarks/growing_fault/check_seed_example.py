@@ -29,12 +29,13 @@ def check_layout(output, expected_fields):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('control', type=Path, help='four-field constant-pressure output')
-    parser.add_argument('seed', type=Path, help='one-field constant-pressure output')
-    parser.add_argument('affine', type=Path, help='one-field 50 Pa/m output')
+    parser.add_argument('seed', type=Path, help='canonical constant-pressure output')
+    parser.add_argument('affine', type=Path, help='canonical 50 Pa/m output')
     args = parser.parse_args()
-    reference = check_layout(args.control, ['tau_xx', 'tau_yy', 'tau_xy', 'phase_field'])
-    actual = check_layout(args.seed, ['phase_field'])
-    check_layout(args.affine, ['phase_field'])
+    names = ['stress_xx', 'stress_yy', 'stress_xy', 'phase_field']
+    reference = check_layout(args.control, names)
+    actual = check_layout(args.seed, names)
+    check_layout(args.affine, names)
     errors = compare_growing_frames(args.control, args.seed)
     stress_errors = [float(errors[name]) for name in ('tauxx', 'tauyy', 'tauzz', 'tauxy')]
     print(f'4968 matched native points: max |Δτxx, Δτyy, Δτzz, Δτxy| (Pa) = {stress_errors}')
