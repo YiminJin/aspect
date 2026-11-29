@@ -6,7 +6,7 @@ import json
 
 import numpy as np
 
-from compare import rows
+from compare import plane_tolerances, rows
 
 
 def fracture_energy(patches, dx, penalty=10.):
@@ -77,7 +77,86 @@ def check_linear_direction(stress, coordinates, area, fraction, GBh, length, ang
           f'full versus disk-only force score defect {score(angle,True)[0]-score(angle)[0]:.3g} Pa² m²')
 
 
-def check(output, linear_impedance=None):
+def check_active_seed(step, area, strip, dt, plane, deformation, transported_tau,
+                      transported_strain, parcel, old_phi, new_phi, parent,
+                      sections, accepted_tau, accepted_strain, ledger):
+    """Hold the returned velocity, orientation and transported parent fixed.
+
+    Solve the signed nine-strip RSF balance once for the actual midpoint
+    phase and once for frozen phase. Only the former reconstructs the
+    accepted trajectory. Use the parameters of the public 8 x 4 fixture.
+    """
+    from scipy.optimize import brentq
+
+    h, G, eta = dt/2, 1e6, 1e8
+    B = 1/(1+h*G/eta)
+    magnitude = 2*G*(26.6666666667/((8/3)*.25))/1000**2
+    weight = np.array([1., 1., 1., 2.])
+    old_shear = 2*np.sum(transported_strain*plane*weight, axis=1)
+    predictor = B*(transported_tau + 2*G*h*deformation)
+    drive = np.sum(predictor*plane*weight, axis=1) + G*B*old_shear
+    measure = area/sections['ds'][strip]
+
+    def response(phi):
+        c = magnitude*phi*(1+phi)
+        fraction = c/(c+(1-phi)**2)
+        free = np.bincount(strip, weights=measure*(fraction*drive/(G*B)-old_shear)/h)
+        mobility = np.bincount(strip, weights=measure*fraction/(G*B*h))
+        rates, forces = [], []
+        for free_rate, M, age in zip(free, mobility, parent['age']):
+            def traction(v):
+                x = h*v/.01
+                theta = age*math.exp(-x) + (h*(-math.expm1(-x))/x if x else h)
+                return 200*.015*math.asinh(v/(2*.001)*math.exp((.6+.02*math.log(theta*.001/.01))/.015)) + 1000*v
+            v = brentq(lambda speed: speed + M*traction(speed) - abs(free_rate),
+                       0., abs(free_rate), xtol=1e-30)
+            rates.append(math.copysign(v, free_rate))
+            forces.append(math.copysign(traction(v), free_rate))
+        stage_shear = fraction*(drive-np.array(forces)[strip])/G
+        stage_tau = predictor - 2*G*(stage_shear-B*old_shear)[:,None]*plane
+        endpoint_tau = parcel.evaluate(parcel.project(2*stage_tau - transported_tau))
+        return np.array(rates), np.array(forces), endpoint_tau, stage_tau
+
+    v, f, tau, stage_tau = response((old_phi+new_phi)/2)
+    frozen_v, frozen_f, frozen_tau, _ = response(old_phi)
+    np.testing.assert_allclose(v, sections['V'], rtol=1e-7, atol=1e-14, equal_nan=False)
+    np.testing.assert_allclose(f, sections['force'], rtol=1e-7, atol=1e-6, equal_nan=False)
+    np.testing.assert_allclose(tau, accepted_tau, rtol=1e-7, atol=1e-6, equal_nan=False)
+    # Accepted storage and work. Count both off-diagonals; divide each
+    # strip's resistance work by neither area nor length a second time.
+    work = dt*sections['ds']*sections['V']*sections['force']
+    if np.min(work) < 0:
+        raise ValueError('Negative signed friction work')
+    norm2 = G*np.sum(accepted_strain**2*weight, axis=1)
+    compliance = magnitude*new_phi*(1+new_phi)
+    np.testing.assert_array_equal(norm2[compliance == 0], 0.)
+    stored = area*np.divide(norm2*(1-new_phi)**2, compliance,
+                            out=np.zeros_like(norm2), where=compliance != 0)
+    bulk = area @ np.sum(accepted_tau**2*weight, axis=1)/(4*G)
+    for name, value in [('bulk', bulk), ('Df', work.sum()), ('cohesive', stored.sum())]:
+        np.testing.assert_allclose(value, float(ledger[name]), rtol=1e-10, atol=1e-15)
+    b = {k: float(value) for k,value in ledger.items()}
+    defect = (b['energy_change']-b['transport_energy']-b['projection_energy']
+              + b['Db']+b['Dc']+b['Df']+b['phase_remainder']-b['phase_work']-b['Wext'])
+    # The work of the returned stage stress against the full velocity can
+    # differ from its reaction on prescribed DoFs by the free-row residual.
+    internal = dt*(area @ np.sum(stage_tau*deformation*weight, axis=1))
+    free_row_work = internal - b['Wext']
+    np.testing.assert_allclose(defect, free_row_work, rtol=0., atol=1e-11)
+    np.testing.assert_allclose(free_row_work, 0., rtol=0., atol=1e-9)
+    print(f"  conditional phase: max native increment {max(new_phi-old_phi):.9g}, "
+          f"max |active-frozen| V {max(abs(v-frozen_v)):.9g} m/s, "
+          f"f {max(abs(f-frozen_f)):.9g} Pa, stress {np.max(abs(tau-frozen_tau)):.9g} Pa; "
+          f"active reconstruction errors V {max(abs(v-sections['V'])):.3g} m/s, "
+          f"f {max(abs(f-sections['force'])):.3g} Pa, stress {np.max(abs(tau-accepted_tau)):.3g} Pa")
+    if step == 2 and (max(abs(v-frozen_v)) < 1e-5 or np.max(abs(tau-frozen_tau)) < .1):
+        raise ValueError('The evolving seed did not discriminate the frozen-phase substitution')
+    print(f"  interval friction {work.sum():.12g}, strip 8 friction {work[8]:.12g}, "
+          f"cohesive {stored.sum():.12g}, strip 8 cohesive {stored[strip==8].sum():.12g}, "
+          f"wall-work defect {defect:.3g}, closure against internal work {defect-free_row_work:.3g} J/m")
+
+
+def check(output, linear_impedance=None, active_phase=False):
     # Velocity components are continuous Q2, ordered vertices, faces, center.
     # Phase is DG tensor Bernstein, with x the fastest coefficient index.
     nodal_order = [(0, 0), (2, 0), (0, 2), (2, 2), (0, 1),
@@ -233,6 +312,25 @@ def check(output, linear_impedance=None):
         print(f'Step {step}: {representation} rate defects {bulk_error:.4g}, '
               f'{cohesive_error:.4g} /s; reversed bulk slip sign {np.max(abs(bulk-fault)):.4g} /s')
         book = rows([output/f'balance-{step:04}.csv'], ('step',))[step,]
+        if active_phase:
+            if not parcel or linear_impedance is not None:
+                raise ValueError('The active phase control requires the transported RSF seed')
+            current_flags = rows([output/f'sections-{step:04}.csv'], ('section',))
+            np.testing.assert_array_equal(formed, [0 if step == 1 else 1]*9)
+            np.testing.assert_array_equal([int(current_flags[i,]['formed']) for i in range(9)], [1]*9)
+            if step == 1:
+                # In the C1 constant-compression capture, the independent
+                # native-point peak for this first strip-8 turn was -0.147868106667 rad.
+                atol, rtol = plane_tolerances('beta')
+                np.testing.assert_allclose(sections['beta'][8], -.147868106667, rtol=rtol, atol=atol)
+                np.testing.assert_allclose(sections['ds'], old_sections['ds']/np.cos(sections['beta']),
+                                           atol=1e-15, rtol=0.)
+            else:
+                np.testing.assert_array_equal(sections['beta'], old_sections['beta'])
+            new_points = rows(output.glob(f'points-{step:04}-r*.csv'), ('cell','q'))
+            new_phi = np.array([float(new_points[k]['phi']) for k in sorted(points)])
+            check_active_seed(step, area, strip, dt, plane, D, old_tau, old_strain, parcel,
+                              old_phi, new_phi, old_sections, sections, tau, strain, book)
         fracture, face_energy = discrete_fracture(fields)
         error = fracture-float(book['fracture'])
         np.testing.assert_allclose(error, 0., atol=1e-12)
@@ -249,5 +347,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--linear-impedance', type=float)
+    parser.add_argument('--active-phase', action='store_true', help='Compare evolved and frozen phase in the public RSF seed')
     args = parser.parse_args()
-    check(args.output,args.linear_impedance)
+    check(args.output,args.linear_impedance,args.active_phase)
