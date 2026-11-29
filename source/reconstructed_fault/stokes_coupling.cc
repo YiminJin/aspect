@@ -4,6 +4,7 @@
 */
 
 #include <aspect/material_model/phase_field_fault.h>
+#include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/boundary_velocity/interface.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator/assemblers/stokes.h>
@@ -342,19 +343,20 @@ namespace aspect
                     sampled_cells->push_back({cell,{}});
                   sampled_cells->back().quadrature_indices.push_back(q);
                 }
+              const auto &profile = material.active_section().profile;
+              const auto slip_plane = profile.slip_plane(transfer.foot.first_vertex);
               const auto &frame = material.active_section().trace.segment(transfer.foot.first_vertex);
-              Stress stress = material.viscous_stress(strain_rate[q],x);
+              const MaterialModel::Rheology::FaultMaxwellStress maxwell {material.effective_maxwell_viscosity(x)};
+              Stress stress = maxwell.trial_stress(Stress(), Utilities::Tensors::consistent_deviator(strain_rate[q]));
               if (material.interior_seed && this->get_timestep()>0. && !projected_response.empty())
                 {
                   const auto &frozen=projected_response.at(cell->id());
-                  const double effective_viscosity = material.effective_maxwell_viscosity(x);
                   for (unsigned int i=0; i<parent.size(); ++i)
                     stress += basis(q,i) * (frozen.stress[i] - material.viscous_stress(frozen.strain_rate[i],x));
                   // Remove the old slip contribution from the frozen stress.
                   // The section row supplies it at the speed being solved for.
                   const double projected_rate = transfer.rate(projected_rates);
-                  stress += 2.*effective_viscosity *
-                            symmetrize(material.active_section().profile.slip_gradient(transfer,projected_rate));
+                  stress = maxwell.stress_after_slip(stress, slip_plane, -transfer.chi * projected_rate);
                 }
               else
                 for (unsigned int i=0; i<parent.size(); ++i)
@@ -373,9 +375,9 @@ namespace aspect
                                                                material.label_background_shear[foot.first_vertex+1]);
               samples.push_back({transfer,
                                  fe.JxW(q),
-                                 background_shear + stress*symmetrize(material.active_section().profile.slip_dyad(foot.first_vertex)),
+                                 background_shear + maxwell.resolved_shear(stress, slip_plane),
                                  compression,
-                                 material.effective_maxwell_viscosity(fe.quadrature_point(q)), compression
+                                 maxwell.shear_coefficient, compression
                                 });
               if (material.normal_filter_length>0.)
                 {
@@ -467,7 +469,9 @@ namespace aspect
   {
     const auto &profile = material.active_section().profile;
     const auto transfer = profile.sample(position,phase);
-    return -2.*material.effective_maxwell_viscosity(position)*symmetrize(profile.slip_gradient(transfer,transfer.rate(trial_rates)));
+    const MaterialModel::Rheology::FaultMaxwellStress maxwell {material.effective_maxwell_viscosity(position)};
+    return maxwell.stress_after_slip(Stress(), profile.slip_plane(transfer.foot.first_vertex),
+                                     transfer.chi * transfer.rate(trial_rates));
   }
 
   template <int dim>
@@ -583,13 +587,14 @@ namespace aspect
             {
               const auto &x = fe.quadrature_point(q);
               const auto transfer=material.active_section().profile.sample(x,phase[q]);
-              const auto slip=material.active_section().profile.slip_gradient(transfer,transfer.rate(trial_rates));
+              const auto plane = material.active_section().profile.slip_plane(transfer.foot.first_vertex);
+              const MaterialModel::Rheology::FaultMaxwellStress maxwell {material.effective_maxwell_viscosity(x)};
               Stress rotated_parent;
               for (unsigned int i=0; i<parent.size(); ++i)
                 rotated_parent += basis(q,i)*parent[i];
-              physical[q] = material.stress_relaxation_factor(x)*rotated_parent
-                            + material.viscous_stress(strain_rate[q],x)
-                            - 2.*material.effective_maxwell_viscosity(x)*symmetrize(slip);
+              const Stress predictor = maxwell.trial_stress(material.stress_relaxation_factor(x) * rotated_parent,
+                                                            Utilities::Tensors::consistent_deviator(strain_rate[q]));
+              physical[q] = maxwell.stress_after_slip(predictor, plane, transfer.chi * transfer.rate(trial_rates));
             }
           auto &frozen=projected_response[cell->id()];
           std::vector<Stress> assembled;
@@ -831,7 +836,8 @@ namespace aspect
             const auto &foot = point.transfer.foot;
             const auto j = foot.first_vertex;
             const auto &normal = trace.segment(j).normal;
-            const auto slip_plane = symmetrize(material.active_section().profile.slip_dyad(j));
+            const auto slip_plane = material.active_section().profile.slip_plane(j);
+            const MaterialModel::Rheology::FaultMaxwellStress maxwell {point.stiffness};
             const double speed = point.transfer.rate(rates);
             const auto resistance = material.friction->at_speed(j,foot.xi,speed,point.compression);
             point.add_balance(speed,resistance,system.residual,system.diagonal,system.upper,system.scale);
@@ -851,9 +857,9 @@ namespace aspect
             for (unsigned int i=0; i<nd; ++i)
               {
                 const auto local = intro.stokes_dof_info[i].local_dof_index;
-                const Stress delta_stress = 2.*point.stiffness *
-                                            Utilities::Tensors::consistent_deviator(section_fe[vel].symmetric_gradient(local,q));
-                const double delta_shear = delta_stress*slip_plane;
+                const auto strain = Utilities::Tensors::consistent_deviator(section_fe[vel].symmetric_gradient(local,q));
+                const Stress delta_stress = maxwell.trial_stress(Stress(), strain);
+                const double delta_shear = maxwell.resolved_shear(delta_stress, slip_plane);
                 const double delta_compression = section_fe[p].value(local,q) - normal*(delta_stress*normal);
                 for (unsigned int l=0; l<2; ++l)
                   {
@@ -863,8 +869,11 @@ namespace aspect
                   }
               }
             for (unsigned int l=0; l<2; ++l)
-              for (unsigned int s=0; s<stokes_fe.n_quadrature_points; ++s)
-                negative_slip_stress[left+l][s] += (projected_at_stokes(s,q)*2.*point.stiffness*point.transfer.chi*N[l])*slip_plane;
+              {
+                const auto slip_derivative = maxwell.stress_variation(Stress(), slip_plane, point.transfer.chi*N[l]);
+                for (unsigned int s=0; s<stokes_fe.n_quadrature_points; ++s)
+                  negative_slip_stress[left+l][s] -= projected_at_stokes(s,q) * slip_derivative;
+              }
           }
         for (unsigned int l=0; l<nr; ++l)
           for (unsigned int i=0; i<nd; ++i)

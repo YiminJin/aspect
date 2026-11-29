@@ -1,6 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/simulator/solver/midpoint_system.h>
 #include <aspect/reconstructed_fault/onset_score.h>
+#include <aspect/material_model/rheology/fault_maxwell.h>
 
 namespace aspect::GrowingFault
 {
@@ -151,6 +152,7 @@ namespace aspect::GrowingFault
     };
     std::vector<WeightedStress> samples;
     unsigned int incompatible_history = 0;
+    const MaterialModel::Rheology::FaultMaxwellStress maxwell {G};
     const auto &t = geometry.tangent;
     const double cos2 = t[0] * t[0] - t[1] * t[1], sin2 = 2.*t[0] * t[1];
     for (const auto &[id, cell] : cells)
@@ -176,7 +178,7 @@ namespace aspect::GrowingFault
                 increment += coefficients[j] * p.shapes[j].strain;
                 stage_phase += coefficients[j] * p.shapes[j].phase;
               }
-            const Stress predictor = B * (old.stress + 2.*G * increment);
+            const Stress predictor = B * maxwell.trial_stress(old.stress, increment);
             const double u0 = .5 * (predictor[1][1] - predictor[0][0]), v0 = predictor[0][1];
             const double u = cos2 * u0 - sin2 * v0, v = sin2 * u0 + cos2 * v0;
             const double fraction = material.maxwell().degradation(stage_phase).fraction();

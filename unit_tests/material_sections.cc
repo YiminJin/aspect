@@ -106,6 +106,59 @@ TEST_CASE("Intact cohesive Maxwell response has the analytic locked and phase de
   REQUIRE(derivative.rate==Approx(law.m*traction*(1.+h*law.G/law.eta)/(law.G*h)));
 }
 
+TEST_CASE("Sliding on a fixed cohesive plane stores energy even at fixed phase")
+{
+  using namespace aspect::GrowingFault;
+  const CohesiveMaxwell law {10., 40., 3.};
+  const double phi = .25, h = .125, f = 2., rate = .08, incoming_shear = .04;
+  const double H = law.m * phi * (1.+phi) / std::pow(1.-phi, 2);
+  const double B = 1./(1.+h*law.G/law.eta);
+  Stress plane;
+  plane[0][1] = .5;
+  MaxwellState parent;
+  parent.cohesive_strain = incoming_shear * plane;
+  parent.stress[0][1] = f + law.G*incoming_shear/H;
+
+  // Solve the constant-phase shear and rock Maxwell equations backwards for
+  // the imposed half-step strain. The recovered strain a=2*A:P has units 1.
+  const double stage_shear = B*(incoming_shear + h*rate);
+  const double stage_traction = f + law.G*stage_shear/H;
+  const double predictor = stage_traction + law.G*B*h*rate;
+  Stress increment;
+  increment[0][1] = (predictor/B - parent.stress[0][1])/(2.*law.G);
+  const auto stage = law.response(parent, increment, phi, h, plane, f);
+  REQUIRE(stage.rate == Approx(rate));
+  REQUIRE(stage.stress[0][1] == Approx(stage_traction));
+  REQUIRE(stage.stress[0][1] - f == Approx(law.G*stage_shear/H));
+  const Stress endpoint = 2.*stage.cohesive_strain - parent.cohesive_strain;
+  const double energy_change = law.cohesive_energy(endpoint, phi) - law.cohesive_energy(parent.cohesive_strain, phi);
+  const double spring_work = 2.*h*(stage_traction-f)*(rate-law.G/law.eta*stage_shear);
+  REQUIRE(energy_change == Approx(spring_work));
+  REQUIRE(energy_change > .001);
+
+  // Independent one-variable perturbations at fixed transported parent.
+  // Positive phase stays strictly below one on either side of the difference.
+  const double epsilon = 1.e-5;
+  Stress direction;
+  direction[0][1] = .2;
+  direction[0][0] = .05;
+  direction[2][2] = -.05;
+  for (const bool perturb_phase : {false,true})
+    {
+      const Stress dE = perturb_phase ? Stress() : direction;
+      const double dphi = perturb_phase ? 1. : 0.;
+      const auto plus = law.response(parent, increment + epsilon*dE, phi + epsilon*dphi, h, plane, f);
+      const auto minus = law.response(parent, increment - epsilon*dE, phi - epsilon*dphi, h, plane, f);
+      const auto tangent = law.derivative(stage, dE, dphi, h, plane, 0.);
+      const auto stress_difference = (plus.stress - minus.stress)/(2.*epsilon);
+      const double drive_difference = (plus.driving - minus.driving)/(2.*epsilon);
+      REQUIRE((stress_difference - tangent.stress).norm() < 1.e-8);
+      REQUIRE(std::abs(drive_difference - tangent.driving) < 1.e-8);
+      REQUIRE(stress_difference.norm() > .1);
+      REQUIRE(std::abs(drive_difference) > .01);
+    }
+}
+
 TEST_CASE("Remote shear controls the resistance inside an onset disk")
 {
   using namespace aspect::GrowingFault;

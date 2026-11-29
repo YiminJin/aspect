@@ -1,5 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/rheology/cohesive_maxwell.h>
+#include <aspect/material_model/rheology/fault_maxwell.h>
 
 namespace aspect::GrowingFault
 {
@@ -35,11 +36,14 @@ namespace aspect::GrowingFault
     stage.fraction_derivative = law.fraction_derivative();
     stage.driving_factor = law.driving_factor();
     stage.driving_factor_derivative = law.driving_factor_derivative();
+    const MaterialModel::Rheology::FaultMaxwellStress maxwell {G};
     const double parent_shear = 2.*(parent.cohesive_strain * slip_plane);
-    const Stress predictor = B * (parent.stress + 2.*G * strain_increment);
-    stage.force = (predictor * slip_plane + G * B * parent_shear - resistance) + traction_remainder;
+    const Stress predictor = B * maxwell.trial_stress(parent.stress, strain_increment);
+    stage.force = (maxwell.resolved_shear(predictor, slip_plane) + G * B * parent_shear - resistance) + traction_remainder;
     const double stage_shear = stage.fraction * stage.force / G;
-    stage.stress = predictor - 2.*G * (stage_shear - B * parent_shear) * slip_plane;
+    // The half-step slip strain is B*h*rate. Evaluate it from the local
+    // cohesive state before dividing by h to recover the engineering rate.
+    stage.stress = maxwell.stress_after_slip(predictor, slip_plane, stage_shear - B * parent_shear);
     stage.cohesive_strain = stage_shear * slip_plane;
     stage.rate = (stage_shear / B - parent_shear) / half_duration;
     stage.driving = stage.driving_factor * stage.force * stage.force / (2.*G);
@@ -54,11 +58,12 @@ namespace aspect::GrowingFault
                                                          const double        resistance_variation) const
   {
     const double B = relaxation(half_duration);
-    const double traction_variation = 2.*G * B * (strain_variation * slip_plane) - resistance_variation;
+    const MaterialModel::Rheology::FaultMaxwellStress maxwell {G};
+    const double traction_variation = 2.*G * B * maxwell.resolved_shear(strain_variation, slip_plane) - resistance_variation;
     const double shear_variation = (stage.fraction * traction_variation + stage.fraction_derivative * stage.force * phase_variation) / G;
     return
     {
-      2.*G *(B * strain_variation - shear_variation * slip_plane),
+      maxwell.stress_variation(B * strain_variation, slip_plane, shear_variation),
       shear_variation / (B * half_duration),
       (stage.driving_factor_derivative *stage.force *stage.force *phase_variation
       + 2.*stage.driving_factor *stage.force * traction_variation) / (2.*G)

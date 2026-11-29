@@ -9,6 +9,7 @@
 #include <aspect/reconstructed_fault/fault_vertex_table.h>
 #include <aspect/adiabatic_conditions/interface.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
+#include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/geometry_model/initial_topography_model/zero_topography.h>
@@ -182,7 +183,8 @@ namespace aspect
     PhaseFieldFault<dim>::viscous_stress(const Stress     &strain_rate,
                                          const Point<dim> &position) const
     {
-      return 2. * effective_maxwell_viscosity(position) * Utilities::Tensors::consistent_deviator(strain_rate);
+      const Rheology::FaultMaxwellStress maxwell {effective_maxwell_viscosity(position)};
+      return maxwell.trial_stress(Stress(), Utilities::Tensors::consistent_deviator(strain_rate));
     }
 
     template <int dim>
