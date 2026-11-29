@@ -81,7 +81,11 @@ def main():
     trace += subsection('Material model',subsection('Phase field fault','set Resistance law = linear dashpot'))
     trace += subsection('Material model',subsection('Phase field fault','set Initial age = 0\nset Direct effect = 0'))
     trace += subsection('Postprocess', 'set List of postprocessors = fixed fault statistics')
-    out = run('mature', trace)
+    # As in the installed mature input check, the first incoming rock carries
+    # the zero initial stress. After reversal the bottom supplies the uniform
+    # shear accepted at 12.5 ms. This preserves the analytic homogeneous drive.
+    inflow = subsection('Exterior parent stress', 'set Function expression = 0;0;if(y==0,.0325,0)')
+    out = run('mature', trace + subsection('Material model', subsection('Phase field fault', inflow)))
     # The interior-seed path supports a native label checkpoint. The provider
     # decodes the saved records and checks the seven geometric/Maxwell values.
     interior = trace + subsection('Compositional fields', 'set Types of fields = stress, stress, stress, phase field')

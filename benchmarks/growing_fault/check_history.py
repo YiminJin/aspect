@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import math
+import json
 
 import numpy as np
 
@@ -90,6 +91,19 @@ def check(output, linear_impedance=None):
     basis = [np.array([2*t*t-3*t+1, 4*t*(1-t), 2*t*t-t]) for t in xy.T]
     derivative = [np.array([4*t-3, 4-8*t, 4*t-1])/dx for t in xy.T]
 
+    # Preserve the native-only reference path for historical output. New ledgers
+    # identify the transported-stress representation even if a field is renamed.
+    has_transport = 'transport_energy' in rows([output/'balance-0001.csv'], ('step',))[1,]
+    phase_component = 7
+    if has_transport:
+        parameters = json.loads((output/'parameters.json').read_text())
+        names = [v.strip() for v in parameters['Compositional fields']['Names of fields']['value'].split(',')]
+        stress_components = [4+names.index('stress_'+c) for c in ('xx','yy','xy')]
+        phase_component = 4+names.index(parameters['Phase field']['Phase composition']['value'] or 'phase_field')
+        exterior = parameters['Material model']['Phase field fault']['Exterior parent stress']['Function expression']['value']
+        if any(float(v) != 0. for v in exterior.split(';')):
+            raise ValueError('The 8 x 4 manufactured replay assumes zero exterior stress')
+
     def read_frame(step):
         tag = f'{step:04}'
         pts = rows(output.glob(f'points-{tag}-r*.csv'), ('cell', 'q'))
@@ -99,7 +113,7 @@ def check(output, linear_impedance=None):
         def array(names):
             return np.array([[float(pts[k][name]) for name in names] for k in keys])
         fields = rows(output.glob(f'fields-{tag}-r*.csv'), ('cell', 'component', 'local'))
-        phase = np.array([float(fields[k]['value']) for k in sorted(fields) if k[1] == 7])
+        phase = np.array([float(fields[k]['value']) for k in sorted(fields) if k[1] == phase_component])
         sections = rows([output/f'sections-{tag}.csv'], ('section',))
         names = ['beta', 'V', 'slip', 'ds', 'force']
         if linear_impedance is None:
@@ -114,8 +128,13 @@ def check(output, linear_impedance=None):
     area = np.array([float(points[k]['weight']) for k in sorted(points)])
     strip = np.array([int(points[k]['section']) for k in sorted(points)])
     cell_position = {c: tuple(elements[np.flatnonzero(cells == c)[0]]) for c in set(cells)}
+    parcel = None
+    if has_transport:
+        from transport.onecut import OnecutParcel
+        parcel = OnecutParcel(cells, cell_position, xy, area, stress_components)
+
     def discrete_fracture(fields):
-        patches = {pos: np.array([float(fields[c,7,i]['value']) for i in range(9)]).reshape(3,3)
+        patches = {pos: np.array([float(fields[c,phase_component,i]['value']) for i in range(9)]).reshape(3,3)
                    for c,pos in cell_position.items()}
         return fracture_energy(patches, dx)
     parent = read_frame(0)
@@ -127,6 +146,13 @@ def check(output, linear_impedance=None):
         current = read_frame(step)
         fields, phase, sections, tau, strain, shear = current
         _, old_phase, old_sections, old_tau, old_strain, old_shear = parent
+        if parcel:
+            old_points = rows(output.glob(f'points-{step-1:04}-r*.csv'), ('cell','q'))
+            old_phi = np.array([float(old_points[k]['phi']) for k in sorted(old_points)])
+            seed = rows([output/f'sections-{step-1:04}.csv'], ('section',))
+            formed = np.array([int(seed[k]['formed']) for k in sorted(seed)])
+            old_tau, old_strain = parcel.transport(parent[0],old_tau,old_strain,
+                                                   old_sections['beta'],formed,old_phi,strip,(step-1)*dt,dt)
         if np.min(phase-old_phase) < -2e-15:
             raise ValueError('An endpoint decreased a Bernstein coefficient')
         grad = np.zeros((len(strip), 2, 2))
@@ -199,10 +225,12 @@ def check(output, linear_impedance=None):
         bulk = (tau-old_tau)/(2*modulus*dt)+(tau+old_tau)/(4*viscosity)-D
         cohesive = (strain-old_strain)/dt+modulus/viscosity*(strain+old_strain)/2
         fault = plane*slip_rate[:,None]
-        bulk_error, cohesive_error = np.max(abs(bulk+fault)), np.max(abs(cohesive-fault))
-        np.testing.assert_allclose(bulk, -fault, atol=2e-13, rtol=0)
+        bulk_fault = parcel.evaluate(parcel.project(fault)) if parcel else fault
+        bulk_error, cohesive_error = np.max(abs(bulk+bulk_fault)), np.max(abs(cohesive-fault))
+        np.testing.assert_allclose(bulk, -bulk_fault, atol=2e-13, rtol=0)
         np.testing.assert_allclose(cohesive, fault, atol=2e-13, rtol=0)
-        print(f'Step {step}: native Maxwell and cohesive rate defects {bulk_error:.4g}, '
+        representation = "projected Maxwell and native cohesive" if parcel else "native Maxwell and cohesive"
+        print(f'Step {step}: {representation} rate defects {bulk_error:.4g}, '
               f'{cohesive_error:.4g} /s; reversed bulk slip sign {np.max(abs(bulk-fault)):.4g} /s')
         book = rows([output/f'balance-{step:04}.csv'], ('step',))[step,]
         fracture, face_energy = discrete_fracture(fields)
