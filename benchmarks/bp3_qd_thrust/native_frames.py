@@ -16,7 +16,8 @@ def frames(directory):
     return result
 
 
-def read(path):
+def read(path, extra_fields=()):
+    """Read the physical output and any additional named point fields on the same patches."""
     pieces = [path.parent/e.attrib["Source"] for e in ET.parse(path).findall(".//Piece")]
     if not pieces or not all(f.is_file() for f in pieces):
         raise ValueError(f"Missing piece of {path}")
@@ -36,7 +37,7 @@ def read(path):
     if len(np.unique(keys, axis=0)) != len(keys):
         raise ValueError("Duplicate native patch")
     arrays = {}
-    for name in ("phase_field","velocity","p","fault_tau_xx","fault_tau_yy","fault_tau_xy"):
+    for name in ("phase_field","velocity","p","fault_tau_xx","fault_tau_yy","fault_tau_xy", *extra_fields):
         array = grid.GetPointData().GetArray(name)
         if array is None:
             raise ValueError(f"Missing {name} in {path}")

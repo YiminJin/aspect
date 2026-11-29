@@ -66,6 +66,8 @@ def check_native(clocks):
     frames = ET.parse(OUTPUT / "solution.pvd").findall(".//DataSet")
     require(len(frames) == len(clocks), "Expected one bulk frame at each startup clock")
     paths = set()
+    stress = {"stress_xx", "stress_yy", "stress_xy"}
+    previous_stress = {"fault_" + name for name in stress}
     for frame, clock in zip(frames, clocks):
         # The PVD time label can be rounded by deal.II. Profiles retain 17 digits.
         require(math.isclose(float(frame.attrib["timestep"]), clock, rel_tol=5e-6), f"Wrong bulk clock near {clock}")
@@ -74,8 +76,13 @@ def check_native(clocks):
         paths.add(pvtu)
         grid = ET.parse(pvtu)
         fields = {a.get("Name") for a in grid.findall(".//PPointData/PDataArray")}
-        require({"p", "velocity", "phase_field", "fault_tau_xx", "fault_tau_xy", "fault_tau_yy"} <= fields,
+        require({"p", "velocity", "phase_field", "fault_tau_xx", "fault_tau_yy", "fault_tau_xy"} <= fields,
                 f"Missing native fields in {pvtu}")
+        # Earlier frames retained across a scientific checkpoint migration
+        # can still use the previous names. The new endpoint uses today's names.
+        stored = fields & (stress | previous_stress)
+        require(stored == stress or (clock < clocks[-1] and stored == previous_stress),
+                f"Incomplete or unexpected stored stress components in {pvtu}")
         pieces = [pvtu.parent / p.attrib["Source"] for p in grid.findall(".//Piece")]
         require(pieces and len(set(pieces)) == len(pieces) and all(p.stat().st_size > 0 for p in pieces),
                 f"Missing or empty native pieces for {pvtu}")
@@ -115,7 +122,7 @@ def verify(target, domain=(-60000., 90000., 0., 50000.), expected_ids=5776):
     fields = settings["Compositional fields"]
     names = [s.strip() for s in fields["Names of fields"]["value"].split(",")]
     methods = [s.strip() for s in fields["Compositional field methods"]["value"].split(",")]
-    required = dict.fromkeys(("fault_stress_xx", "fault_stress_yy", "fault_stress_xy"), "mature fault stress")
+    required = dict.fromkeys(("stress_xx", "stress_yy", "stress_xy"), "explicit DG SSPRK3")
     required["phase_field"] = "static"
     require(len(names) == len(methods) == len(required) and dict(zip(names, methods)) == required,
             "Expected transport of all three mature stresses and a static BP3 phase")
