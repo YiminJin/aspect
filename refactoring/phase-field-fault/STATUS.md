@@ -1,5 +1,11 @@
 # Phase-field fault working record
 
+## Band resistance as damage develops
+
+The [whole-band experiment, measured table, figure and replay](results/band-maturation/README.md) start from `849174429`. Keep the existing material law for the measured granite startup. At the 11.25 µs midpoint, spring work divided by slip gave 0.312736 Pa at x = 0.609375 m against a 399.077 Pa friction increase. In the taper it gave 384.709 Pa against 14.580 Pa. In a separate fast-sliding compact band at peak phase 0.98, 84.3% of the excess work came from points below half the peak phase. Refining to 128 normal cells left 0.36654 Pa of spring resistance there on the whole-band slip-work measure. Peak phase alone does not qualify permanent friction-only sliding.
+
+Both ordinary solvers replayed the accepted granite transect. At the common 15 µs endpoint with Δt = 0.234375 µs, their accumulated slips differ by 1.49e−17 m. The loading increments above steady sliding are 4.17081 and 4.15595 fm. Extrapolating the mature result gives a residual difference of about 1.2% of that small loading increment. The high-slip compact specimen retains a millimetre-scale difference under time refinement. The report records the momentum cancellation limit, independent raw-stress check, phase-pause/completion energy test and the distinction between the two-rank granite archive and the new serial matched runs. The new test and existing controls passed, including 78 fixed-phase reference records and the Release unit suite (3,311 assertions). Review this range before applying a mature approximation to a granite slip burst.
+
 ## Formed-fault mechanics review
 
 Start `c9b57c8cb90f8b699754a7015eb266dc4aa4a385` on pf-rsf, after mandatory transport. The shared fixed-age RSF evaluation is in `0759b9c66`, the frame in `e1997cf6f`, and the shared Maxwell tensor and its production callers in `cdba46c6a`. Commits `0f71e6daa` and `6e30a69b1` preserve the contracted plane and weighted tangent evaluations on Release. The final installed mechanics is `6e30a69b1`. Read the [source-order code map, packages and exact replay](results/formed-mechanics/README.md), the [matched-solver experiment and figure](results/formed-mechanics/REDUCTION.md), and the [fixed-phase constitutive derivation](results/formed-mechanics/CONSTITUTIVE.md).
