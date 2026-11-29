@@ -1,5 +1,7 @@
 # Scientific references and verification
 
+For the current stress inputs and deployment archives, use the [initialization, stage-inflow, BP3 and granite checks](results/stress-composition-inputs/README.md). Preserve the same-backend reference directories for the checkpoint and field comparisons.
+
 The completed `MIDPOINT_UPDATE_CLOSEOUT.md` freezes the implemented midpoint update. The audit found that the irreversible phase equation equilibrates at the stage. Extrapolating that solution to the endpoint leaves further admissible downhill directions for the next solve. A fracture-only calculation reproduced the native second phase increment within 0.014% in spatial L². Preserve this update and its known timestep sensitivity. The proposed endpoint-equilibrated alternative belongs to a separate numerical-method study.
 
 ## Coupled Newton for boundary-spanning mature faults

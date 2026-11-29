@@ -1,5 +1,7 @@
 # Phase-field fault migration to ASPECT 3.1.0
 
+**Initial stress and incoming rock.** Both fault formulations take initial Cartesian stress from the initialized DG compositions. During transport, the boundary composition model supplies arriving rock at each SSPRK3 stage. The [assignment](CODEX_STRESS_COMPOSITION_INPUTS.md) and [package qualification](results/stress-composition-inputs/README.md) apply to this interface. The earlier packages below document their respective installations.
+
 **Band resistance during sliding.** The [whole-band traction and common-time slip comparison](results/band-maturation/README.md) qualifies the existing cohesive response in the developed granite seed during startup. Retain separate mature Newton and growing midpoint equations. The compact band's shoulders can carry recoverable shear even with peak phase 0.98. Measure excess work and slip through an actual large-slip granite event before assuming permanent mature friction there.
 
 **Formed-fault mechanics review.** Both solver entries now use the same oriented Maxwell stress and RSF traction operations above the mandatory transported parent. Under sliding at fixed phase the growing strips retain a recoverable cohesive strain and its energy. A transition to the mature traction condition requires a physical decision about this stored energy. The [matched ordinary solves, derivation, packages and qualification](results/formed-mechanics/README.md) give the evidence for this decision.
