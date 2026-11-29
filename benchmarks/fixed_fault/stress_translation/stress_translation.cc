@@ -95,8 +95,14 @@ namespace aspect::Postprocess
           }
       owned.compress(VectorOperation::insert);
       accepted = owned;
+      const Transport::StressInflow inflow = [&](types::boundary_id, const Point<2> &point, double time, Vector<double> &values)
+      {
+        exterior.set_time(time);
+        exterior.vector_value(point, values);
+        return true;
+      };
       const double dt = duration/intervals;
-      auto transported = Transport::advect_stress(sim,fields,accepted,exterior,0.,dt);
+      auto transported = Transport::advect_stress(sim,fields,accepted,inflow,0.,dt);
       for (unsigned int k=1; k<intervals; ++k)
         {
           // The donor pulse uses a smaller timestep on the same fixed grid.
@@ -114,7 +120,7 @@ namespace aspect::Postprocess
               }
           owned.compress(VectorOperation::insert);
           accepted = owned;
-          transported = Transport::advect_stress(sim,fields,accepted,exterior,k*dt,dt);
+          transported = Transport::advect_stress(sim,fields,accepted,inflow,k*dt,dt);
         }
       std::ofstream stream(sim.get_output_directory()+name+'-'+std::to_string(Utilities::MPI::this_mpi_process(comm))+".csv");
       stream << std::setprecision(17) << "cell,i,x,y,xx,yy,xy\n";

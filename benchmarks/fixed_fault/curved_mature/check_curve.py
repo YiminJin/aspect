@@ -224,9 +224,18 @@ def check_rotated_parent(output, fields, v, s, integrals, dt):
                             for prefix, method in tensor_methods)
     material = settings['Material model']['Phase field fault']
     if transports_tensor or material['Advect physical stress']['value'] == 'true':
-        exterior = material['Exterior parent stress']['Function expression']['value']
-        if [float(v) for v in exterior.split(';')] != [0., 0., 0.]:
-            raise ValueError('The public curved replay requires zero exterior stress')
+        boundary = settings['Boundary composition model']
+        if boundary['Fixed composition boundary indicators']['value']:
+            sides = {s.strip() for s in boundary['Fixed composition boundary indicators']['value'].split(',')}
+            if sides != {'top', 'bottom', 'left', 'right'} or boundary['List of model names']['value'] != 'function':
+                raise ValueError('The zero-inlet replay requires the composition function on all four walls')
+            expressions = dict(zip(names, boundary['Function']['Function expression']['value'].split(';'), strict=True))
+            exterior = [expressions['stress_'+c] for c in ('xx', 'yy', 'xy')]
+        else:
+            # Historical transport archives specified the tensor directly in the material.
+            exterior = material['Exterior parent stress']['Function expression']['value'].split(';')
+        if list(map(float, exterior)) != [0., 0., 0.]:
+            raise ValueError('This replay requires zero incoming Cartesian stress')
         translated = replay_stress_transport(previous, dt)
         half_difference = .5*(translated[:,0] - translated[:,1])
         shear = translated[:,2]

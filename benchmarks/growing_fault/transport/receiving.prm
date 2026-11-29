@@ -18,12 +18,11 @@ subsection Boundary velocity model
 end
 subsection Initial composition model
  subsection Function
-  set Function expression = 0;0;0;0.2
+  set Function expression = 15; -8; 30; 0.2
  end
 end
 subsection Material model
  subsection Phase field fault
-  set Initial deviatoric stress = 15, -8, 30
   set Seed tangent angle = 0
   set Target strip width = 1
   set Forward seed tip = 0.74,0.5
@@ -31,9 +30,13 @@ subsection Material model
   set Cohesion = 1e4
   set Resistance law = linear dashpot
   set Dashpot impedance = 1000
-  subsection Exterior parent stress
-   set Function expression = 15+50000*t; -8; 30+30000*t
-  end
+ end
+end
+subsection Boundary composition model
+ set Fixed composition boundary indicators = left, right, bottom, top
+ set List of model names = function
+ subsection Function
+  set Function expression = 15+50000*t; -8; 30+30000*t; 0.2
  end
 end
 subsection Postprocess

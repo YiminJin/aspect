@@ -4,6 +4,7 @@ Build the tests.fixed_fault regression first to produce its observation plugin.
 Each invocation uses a fresh destination. No donor files are required.
 """
 import argparse
+import json
 import math
 import os
 from pathlib import Path
@@ -123,7 +124,12 @@ end
 for step in range(3):
     print("EOS contrast", step, "maximum absolute difference", compare_step(clean, contrast, step))
 
-permuted, _ = run("permuted", """
+parameters = json.loads((clean / "parameters.json").read_text())
+fields = [n.strip() for n in parameters["Compositional fields"]["Names of fields"]["value"].split(",")]
+inlet = parameters["Boundary composition model"]["Function"]["Function expression"]["value"].split(";")
+by_name = dict(zip(fields, inlet, strict=True))
+order = ("phase_field", "stress_xy", "stress_xx", "stress_yy")
+permuted, _ = run("permuted", f"""
 subsection Compositional fields
   set Names of fields = phase_field, stress_xy, stress_xx, stress_yy
   set Types of fields = generic, stress, stress, stress
@@ -132,6 +138,11 @@ end
 subsection Initial composition model
   subsection Function
     set Function expression = 0.35;0;0;0
+  end
+end
+subsection Boundary composition model
+  subsection Function
+    set Function expression = {';'.join(by_name[name] for name in order)}
   end
 end
 """)

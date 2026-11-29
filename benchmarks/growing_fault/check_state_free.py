@@ -84,8 +84,8 @@ def main():
     # As in the installed mature input check, the first incoming rock carries
     # the zero initial stress. After reversal the bottom supplies the uniform
     # shear accepted at 12.5 ms. This preserves the analytic homogeneous drive.
-    inflow = subsection('Exterior parent stress', 'set Function expression = 0;0;if(y==0,.0325,0)')
-    out = run('mature', trace + subsection('Material model', subsection('Phase field fault', inflow)))
+    inflow = subsection('Function', 'set Function expression = 0;0;if(y==0,.0325,0);0')
+    out = run('mature', trace + subsection('Boundary composition model', inflow))
     # The interior-seed path supports a native label checkpoint. The provider
     # decodes the saved records and checks the seven geometric/Maxwell values.
     interior = trace + subsection('Compositional fields', 'set Types of fields = stress, stress, stress, phase field')

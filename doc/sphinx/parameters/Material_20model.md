@@ -1904,7 +1904,7 @@ Units: \si{\pascal\second}
 
 **Pattern:** [List of <[Double -MAX_DOUBLE...MAX_DOUBLE (inclusive)]> of length 3...3 (inclusive)]
 
-**Documentation:** Uniform Cartesian deviatoric stress on a fresh start, in Pa, ordered xx, yy, xy. Plane strain retains zz = -(xx + yy). A restart restores the saved point stresses.
+**Documentation:** Retired. Set stress_xx, stress_yy and stress_xy in Pa through Initial composition model.
 ::::
 
 ::::{dropdown} __Parameter:__ {ref}`Prescribed fault compression<parameters:Material_20model/Growing_20fault/Prescribed_20fault_20compression>`
@@ -3880,7 +3880,7 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 
 **Pattern:** [List of <[Bool]> of length 0...1 (inclusive)]
 
-**Documentation:** Legacy setting. Mature stress transport is mandatory. Select the explicit DG SSPRK3 composition method on stress_xx, stress_yy and stress_xy. Exterior parent stress supplies these incoming components in Pa at stage time in seconds.
+**Documentation:** Legacy setting. Mature DG stress transport is mandatory. Select the explicit DG SSPRK3 composition method on stress_xx, stress_yy and stress_xy. Boundary composition model supplies their inflow in Pa.
 ::::
 
 ::::{dropdown} __Parameter:__ {ref}`Background compression<parameters:Material_20model/Phase_20field_20fault/Background_20compression>`
@@ -4006,7 +4006,7 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 
 **Pattern:** [List of <[Double -MAX_DOUBLE...MAX_DOUBLE (inclusive)]> of length 3...3 (inclusive)]
 
-**Documentation:** Uniform Cartesian deviatoric stress on a fresh start, in Pa, ordered xx, yy, xy. Plane strain retains zz = -(xx + yy). A restart restores the saved point stresses.
+**Documentation:** Retired. Set stress_xx, stress_yy and stress_xy in Pa through Initial composition model.
 ::::
 
 ::::{dropdown} __Parameter:__ {ref}`Initial label ages<parameters:Material_20model/Phase_20field_20fault/Initial_20label_20ages>`
@@ -4179,29 +4179,25 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 
 **Pattern:** [Anything]
 
-**Documentation:** Sometimes it is convenient to use symbolic constants in the expression that describes the function, rather than having to use its numeric value everywhere the constant appears. These values can be defined using this parameter, in the form &lsquo;var1=value1, var2=value2, ...&rsquo;.
-
-A typical example would be to set this runtime parameter to &lsquo;pi=3.1415926536&rsquo; and then use &lsquo;pi&rsquo; in the expression of the actual formula. (That said, for convenience this class actually defines both &lsquo;pi&rsquo; and &lsquo;Pi&rsquo; by default, but you get the idea.)
+**Documentation:** Retired. Set the stress components in Boundary composition model.
 ::::
 
 ::::{dropdown} __Parameter:__ {ref}`Function expression<parameters:Material_20model/Phase_20field_20fault/Exterior_20parent_20stress/Function_20expression>`
 :name: parameters:Material_20model/Phase_20field_20fault/Exterior_20parent_20stress/Function_20expression
-**Default value:** 0; 0; 0
+**Default value:**
 
 **Pattern:** [Anything]
 
-**Documentation:** The formula that denotes the function you want to evaluate for particular values of the independent variables. This expression may contain any of the usual operations such as addition or multiplication, as well as all of the common functions such as &lsquo;sin&rsquo; or &lsquo;cos&rsquo;. In addition, it may contain expressions like &lsquo;if(x>0, 1, -1)&rsquo; where the expression evaluates to the second argument if the first argument is true, and to the third argument otherwise. For a full overview of possible expressions accepted see the documentation of the muparser library at http://muparser.beltoforion.de/.
-
-If the function you are describing represents a vector-valued function with multiple components, then separate the expressions for individual components by a semicolon.
+**Documentation:** Retired. Set the stress components in Boundary composition model.
 ::::
 
 ::::{dropdown} __Parameter:__ {ref}`Variable names<parameters:Material_20model/Phase_20field_20fault/Exterior_20parent_20stress/Variable_20names>`
 :name: parameters:Material_20model/Phase_20field_20fault/Exterior_20parent_20stress/Variable_20names
-**Default value:** x,y,t
+**Default value:**
 
 **Pattern:** [Anything]
 
-**Documentation:** The names of the variables as they will be used in the function, separated by commas. By default, the names of variables at which the function will be evaluated are &lsquo;x&rsquo; (in 1d), &lsquo;x,y&rsquo; (in 2d) or &lsquo;x,y,z&rsquo; (in 3d) for spatial coordinates and &lsquo;t&rsquo; for time. You can then use these variable names in your function expression and they will be replaced by the values of these variables at which the function is currently evaluated. However, you can also choose a different set of names for the independent variables at which to evaluate your function expression. For example, if you work in spherical coordinates, you may wish to set this input parameter to &lsquo;r,phi,theta,t&rsquo; and then use these variable names in your function expression.
+**Documentation:** Retired. Set the stress components in Boundary composition model.
 ::::
 
 (parameters:Material_20model/Prescribed_20viscosity)=

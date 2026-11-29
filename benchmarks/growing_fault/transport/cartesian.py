@@ -32,7 +32,7 @@ def advance(parents, velocities, exterior, dx, start, duration):
         for side in range(2):
             coords = [z, z]
             coords[axis] = np.full_like(z, side)
-            faces.append((axis, side, basis(*coords)[0]))
+            faces.append((axis, side, basis(*coords)[0], np.column_stack(coords)))
 
     def action(fields, time):
         derivative = {}
@@ -40,7 +40,7 @@ def advance(parents, velocities, exterior, dx, start, duration):
             velocity = velocities[cell]
             u = q @ velocity
             volume = q.T @ (-area[:, None] * (u[:, 0, None]*(dxi @ values) + u[:, 1, None]*(deta @ values)))
-            for axis, side, shape in faces:
+            for axis, side, shape, coordinates in faces:
                 inward = np.maximum(0., (1-2*side)*(shape @ velocity)[:, axis])
                 neighbor = list(cell)
                 neighbor[axis] += 2*side-1
@@ -48,13 +48,15 @@ def advance(parents, velocities, exterior, dx, start, duration):
                     opposite = faces[2*axis+1-side][2]
                     upstream = opposite @ fields[tuple(neighbor)]
                 else:
-                    upstream = exterior(time)
+                    upstream = exterior(time, dx*(coordinates + cell))
                 volume += shape.T @ ((w*inward)[:, None]*(upstream-shape @ values))
             derivative[cell] = np.linalg.solve(mass, volume/dx)
         return derivative
 
-    # Exact sign at each Gauss point, including on faces crossed by zero normal velocity.
-    inverse_dt = max(sum(np.max(abs(q @ v), axis=0)) for v in velocities.values())/(dx*.1)
+    # The interior and face quadratures both constrain the accepted-velocity CFL.
+    # In the mixed-wall experiment the extrema occur on the horizontal faces.
+    sample = np.vstack([q, *(shape for _, _, shape, _ in faces)])
+    inverse_dt = max(sum(np.max(abs(sample @ v), axis=0)) for v in velocities.values())/(dx*.1)
     count = math.ceil(duration*inverse_dt)
     fields = parents
     for k in range(count):

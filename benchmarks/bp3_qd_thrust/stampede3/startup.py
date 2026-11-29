@@ -102,6 +102,31 @@ def check_mesh(path, counts, domain):
     require(int(row["bad_coarse"]) == 0, "Cells exceed the outer grid spacing")
 
 
+def check_stress_input(settings):
+    """Check the same merged input on the full box and the solved crop."""
+    require(settings["Initial composition model"]["List of model names"]["value"] == "BP3 historical AT1",
+            "Expected the historical seed with zero initial stress perturbation")
+    fields = settings["Compositional fields"]
+    names = [s.strip() for s in fields["Names of fields"]["value"].split(",")]
+    methods = [s.strip() for s in fields["Compositional field methods"]["value"].split(",")]
+    required = dict.fromkeys(("stress_xx", "stress_yy", "stress_xy"), "explicit DG SSPRK3")
+    required["phase_field"] = "static"
+    require(len(names) == len(methods) == len(required) and dict(zip(names, methods)) == required,
+            "Expected transport of all three mature stresses and a static BP3 phase")
+    material = settings["Material model"]["Phase field fault"]
+    boundary = settings["Boundary composition model"]
+    sides = {s.strip() for s in boundary["Fixed composition boundary indicators"]["value"].split(",")}
+    require(sides == {"bottom", "top", "left", "right"} and
+            boundary["List of model names"]["value"] == "function",
+            "BP3 requires a prescribed perturbation on every potential inlet")
+    values = dict(zip(names, map(float, boundary["Function"]["Function expression"]["value"].split(";")), strict=True))
+    require(all(values[c] == 0. for c in required if c.startswith("stress_")),
+            "Expected incoming BP3 rock with zero perturbation stress")
+    require(float(material["Background compression"]["value"]) == 5e7 and
+            float(material["Background shear traction"]["value"]) == 26546122.365133367,
+            "Wrong background loading in the BP3 friction balance")
+
+
 def verify(target, domain=(-60000., 90000., 0., 50000.), expected_ids=5776):
     records = list(read_statistics(OUTPUT / "statistics"))
     steps = [int(row["Time step number"]) for row in records]
@@ -119,17 +144,8 @@ def verify(target, domain=(-60000., 90000., 0., 50000.), expected_ids=5776):
         reference = [tuple(map(float, line.split())) for line in stream if line.strip()]
     require(len(reference) == expected_ids, "Incomplete historical vertex table")
     settings = json.loads((OUTPUT / "parameters.json").read_text())
-    fields = settings["Compositional fields"]
-    names = [s.strip() for s in fields["Names of fields"]["value"].split(",")]
-    methods = [s.strip() for s in fields["Compositional field methods"]["value"].split(",")]
-    required = dict.fromkeys(("stress_xx", "stress_yy", "stress_xy"), "explicit DG SSPRK3")
-    required["phase_field"] = "static"
-    require(len(names) == len(methods) == len(required) and dict(zip(names, methods)) == required,
-            "Expected transport of all three mature stresses and a static BP3 phase")
+    check_stress_input(settings)
     material = settings["Material model"]["Phase field fault"]
-    exterior = material["Exterior parent stress"]["Function expression"]["value"]
-    require([float(c) for c in exterior.split(";")] == [0., 0., 0.],
-            "Expected incoming BP3 rock with zero perturbation stress")
     dc = float(material["Slip distance"]["value"])
     control = settings["Time stepping"]["Fault RSF"]
     age_cap = float(control["Maximum logarithmic state change"]["value"])

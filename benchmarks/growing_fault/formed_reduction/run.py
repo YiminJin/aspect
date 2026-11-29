@@ -41,9 +41,7 @@ def run_pair(aspect, plugin, destination, case, nx, ny, dt, end, growing_solver=
             shutil.copyfile(destination / "mature" / "initial-velocity.txt",
                             output / "initial-velocity.txt")
         prm = destination / (route + ".prm")
-        stress = f"{normal_stress},{normal_stress},{shear}"
-        initial_stress = (f"set Initial deviatoric stress = {stress}"
-                          if route == "growing" else "")
+        stress = f"{normal_stress};{normal_stress};{shear}"
         prm.write_text((HERE / "common.prm").read_text()
                        + (HERE / (route + ".prm")).read_text() + f"""
 set End time = {end}
@@ -67,15 +65,12 @@ subsection Boundary velocity model
 end
 subsection Initial composition model
  subsection Function
-  set Function expression = {stress.replace(',', ';')};{phase}
+  set Function expression = {stress};{phase}
  end
 end
-subsection Material model
- subsection Phase field fault
-  {initial_stress}
-  subsection Exterior parent stress
-   set Function expression = {stress.replace(',', ';')}
-  end
+subsection Boundary composition model
+ subsection Function
+  set Function expression = {stress};{phase}
  end
 end
 subsection Postprocess

@@ -9,9 +9,6 @@ subsection Material model
     set Friction normal stress = adiabatic pressure
     set Background compression =
     set Record section tractions = true
-    subsection Exterior parent stress
-      set Function expression = .4+.3*(x-8*t);-.2+.3*(x-8*t);.05+.4*(x-8*t)
-    end
   end
 end
 subsection Adiabatic conditions model
@@ -20,6 +17,14 @@ subsection Adiabatic conditions model
     set Function expression = 293;5;1000
   end
 end
+subsection Boundary composition model
+  set Fixed composition boundary indicators = left, right, bottom, top
+  set List of model names = function
+  subsection Function
+    set Function expression = .4+.3*(x-8*t);-.2+.3*(x-8*t);.05+.4*(x-8*t);.35
+  end
+end
+
 subsection Initial composition model
   subsection Function
     set Function expression = .4+.3*x;-.2+.3*x;.05+.4*x;.35

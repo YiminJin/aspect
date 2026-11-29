@@ -74,8 +74,18 @@ subsection Initial composition model
     # taper to zero. Across the fault use the compact quadratic AT1 profile.
     # Support ends on mesh faces. peak is dimensionless. Lengths are in m.
     set Function constants  = yc=0.375, xtip=1.125, taper=0.125, halfwidth=0.125, peak=0.95
-    set Function expression = 0; 0; 0; peak * max(0, 1-abs(y-yc)/halfwidth)^2 * \
+    # Stress slots are xx, yy, xy in Pa. At V0, mu0*pN + eta_rad*V0 sets xy.
+    set Function expression = 0; 0; 52500004.2031734; peak * max(0, 1-abs(y-yc)/halfwidth)^2 * \
                               min(1, max(0, (xtip-x)/taper))^2
+  end
+end
+
+# Rock entering either side carries the initial shear. Both sides also have outflow.
+subsection Boundary composition model
+  set Fixed composition boundary indicators = left, right
+  set List of model names = function
+  subsection Function
+    set Function expression = 0; 0; 52500004.2031734; 0
   end
 end
 
@@ -94,19 +104,11 @@ subsection Material model
     set Reference speed                = 1e-6
     set Slip distance                  = 1e-6
     # Reference steady age Dc/V0. At this age the local resistance at V0,
-    # including radiation damping, sets the initial shear stress below.
+    # including radiation damping, sets the initial shear stress above.
     set Initial age                    = 1
     # G/(2*cs), cs=sqrt(G/rho), rho=2650 kg/m^3.
     set Radiation damping              = 4.2031734e6
 
-    # Uniform native deviatoric stress, ordered xx, yy, xy (Pa).
-    # For V0 = 1 micrometre/s, mu0*pN + eta_rad*V0 = 52500004.2031734 Pa.
-    # Strip rates are solved using the local phase field and section mobility.
-    set Initial deviatoric stress = 0, 0, 52500004.2031734
-    # Rock entering through either vertical side carries the same prestress (Pa).
-    subsection Exterior parent stress
-      set Function expression = 0; 0; 52500004.2031734
-    end
     set Seed tangent angle       = 0
     set Forward seed tip         = 1.125, 0.375
     set Section quadrature order = 6

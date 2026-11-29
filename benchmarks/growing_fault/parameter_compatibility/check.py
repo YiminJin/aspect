@@ -1,6 +1,7 @@
 """Run through installed ASPECT with a separately built resistance-law plugin."""
 import argparse
 import csv
+import json
 from math import expm1, isclose
 import os
 from pathlib import Path
@@ -124,7 +125,7 @@ def check_canonical_settings(growing, run):
     trace = f'include {growing.parent/"fixed_fault/fixed_fault.prm"}\n'
     for key, value in (("Forward seed tip", "0,0"), ("Seed tangent angle", "0"),
                        ("Section quadrature order", "6"), ("Target strip width", "0"),
-                       ("Cohesion", "1000"), ("Initial deviatoric stress", "0,0,0"),
+                       ("Cohesion", "1000"),
                        ("Prescribed fault compression", "200")):
         run("trace-with-"+key.lower().replace(" ", "-"), trace+material(public, f"set {key} = {value}"),
             error=(f"Material model / {public} / {key} requires growing strip mechanics",))
@@ -134,8 +135,24 @@ def check_canonical_settings(growing, run):
         run("seed-with-"+key.lower().replace(" ", "-"), seed+material(public, f"set {key} = {value}"),
             error=(f"Material model / {public} / {key} requires mature trace mechanics",))
 
-    stress = "set Initial deviatoric stress = 7,-2,3"
-    ordinary = run("prestressed-seed", seed+material(public, stress))
+    for spelling in (public, legacy):
+        run("retired-prestress-"+spelling.replace(" ", "-"),
+            seed+material(spelling, "set Initial deviatoric stress = 7,-2,3"),
+            error=("Initial deviatoric stress", "Initial composition model"))
+    for route, deck in (("mature", trace), ("growing", seed)):
+        run("retired-exterior-"+route,
+            deck+material(public, "subsection Exterior parent stress\n set Function expression = 0;0;42*t\nend"),
+            error=("Exterior parent stress has moved", "Boundary composition model", "configured time units"))
+    # Keep the prescribed seed when setting the three signed stress components.
+    baseline = run("unloaded-seed", seed)
+    parameters = json.loads((baseline/"parameters.json").read_text())
+    names = [v.strip() for v in parameters["Compositional fields"]["Names of fields"]["value"].split(",")]
+    initial = parameters["Initial composition model"]["Function"]["Function expression"]["value"].split(";")
+    components = dict(zip(names, initial, strict=True))
+    components.update(stress_xx="7", stress_yy="-2", stress_xy="3")
+    expression = ";".join(components[name] for name in names)
+    stress = f"subsection Initial composition model\n subsection Function\n set Function expression = {expression}\n end\nend\n"
+    ordinary = run("prestressed-seed", seed+stress)
     with (ordinary/"points-0000-r0.csv").open() as stream:
         points = list(csv.DictReader(stream))
     columns = ("tauxx", "tauyy", "tauzz", "tauxy", "Axx", "Ayy", "Azz", "Axy",
@@ -144,18 +161,16 @@ def check_canonical_settings(growing, run):
                          for row in points):
         raise ValueError("The initial native tensor or zero cohesive/slip history changed")
     # The coordinates and angle duplicate the public input in a different numeric spelling.
-    duplicate = material(legacy, """set Initial deviatoric stress = 7.00,-2.0e0,+3.000
-set Seed tangent angle = 30.0
+    duplicate = material(legacy, """set Seed tangent angle = 30.0
 set Forward seed tip = 1.4330127018922194,7.5e-1
 set Cohesion = 1e3""")
-    same = run("equivalent-seed", seed+material(public, stress)+duplicate)
+    same = run("equivalent-seed", seed+stress+duplicate)
     for filename in ("points-0000-r0.csv", "points-0001-r0.csv", "sections-0001.csv", "balance-0001.csv"):
         if (ordinary/filename).read_bytes() != (same/filename).read_bytes():
             raise ValueError(f"Equivalent strip settings changed {filename}")
-    for key, other in (("Forward seed tip", "1,0.75"), ("Cohesion", "1001"),
-                       ("Initial deviatoric stress", "7,-2,-3")):
+    for key, other in (("Forward seed tip", "1,0.75"), ("Cohesion", "1001")):
         run("alias-conflict-"+key.lower().replace(" ", "-"),
-            seed+material(public, stress)+material(legacy, f"set {key} = {other}"),
+            seed+stress+material(legacy, f"set {key} = {other}"),
             error=(f"Material model / {public} / {key}", f"Material model / {legacy} / {key}"))
     selector = "Friction normal stress"
     run("normal-stress-source-conflict", seed+f"subsection Material model\n set {selector} = model default\nend\n",

@@ -25,7 +25,7 @@ def main():
     root.mkdir(parents=True,exist_ok=False)
     data=(here.parent/'growing_seed.prm').read_text()+(here/'receiving.prm').read_text()
     if args.uniform:
-        data+='\nsubsection Material model\n subsection Phase field fault\n  subsection Exterior parent stress\n   set Function expression = 15;-8;30\n  end\n end\nend\n'
+        data+='\nsubsection Boundary composition model\n subsection Function\n  set Function expression = 15;-8;30;0.2\n end\nend\n'
     if args.visualization:
         data += """
 subsection Postprocess

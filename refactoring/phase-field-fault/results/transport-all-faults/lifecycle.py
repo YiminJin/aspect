@@ -43,7 +43,7 @@ end
         base += """
 subsection Initial composition model
  subsection Function
-  set Function expression = 0;0;0;0.2
+  set Function expression = 15;-8;30;0.2
  end
 end
 subsection Boundary velocity model
@@ -53,7 +53,6 @@ subsection Boundary velocity model
 end
 subsection Material model
  subsection Phase field fault
-  set Initial deviatoric stress = 15, -8, 30
   set Seed tangent angle = 0
   set Forward seed tip = 2,.5
   set Resistance law = linear dashpot

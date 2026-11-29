@@ -38,7 +38,7 @@ def check_repeated(output,step):
         tensors.append(project(get(old,selected,('tauxx','tauyy','tauxy','Axx','Ayy','Axy'))))
     parents = {(i,0): a for i,a in enumerate(tensors)}
     flow = {(i,0): v for i,v in enumerate(velocity)}
-    def exterior(time):
+    def exterior(time, _points):
         return np.array([15+50000*time,-8.,30+30000*time,0,0,0])
     fields = advance(parents, flow, exterior, 1., (step-1)*DT, DT)
     result = np.array([fields[i,0] for i in range(2)])

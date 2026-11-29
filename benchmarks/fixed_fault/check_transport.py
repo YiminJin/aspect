@@ -213,11 +213,9 @@ def check_invalid_stage(args, ranks, overflow=False):
     expected = f"Nonfinite {origin} yy on 1 of {ranks} ranks at SSPRK stage {stage}, time"
     output, log = run(args, f"{name}-{ranks}", ranks, extra=f"""
 set Nonlinear solver failure strategy = cut timestep size
-subsection Material model
-  subsection Phase field fault
-    subsection Exterior parent stress
-      set Function expression = 0.4+0.3*(x-8*t); {yy}; 0.05
-    end
+subsection Boundary composition model
+  subsection Function
+    set Function expression = 0.4+0.3*(x-8*t); {yy}; 0.05; 0.35
   end
 end
 """, expected_failure=expected)

@@ -3,12 +3,15 @@
 include granite_fault_growth.prm
 set Output directory = output-granite-fault-growth
 
-subsection Material model
-  subsection Phase field fault
-    set Initial deviatoric stress = 0, 0, 0
-    subsection Exterior parent stress
-      set Function expression = 0; 0; 0
-    end
+subsection Initial composition model
+  subsection Function
+    set Function expression = 0; 0; 0; peak * max(0, 1-abs(y-yc)/halfwidth)^2 * \
+                              min(1, max(0, (xtip-x)/taper))^2
+  end
+end
+subsection Boundary composition model
+  subsection Function
+    set Function expression = 0; 0; 0; 0
   end
 end
 

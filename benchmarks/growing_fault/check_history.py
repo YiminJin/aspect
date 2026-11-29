@@ -179,9 +179,18 @@ def check(output, linear_impedance=None, active_phase=False):
         names = [v.strip() for v in parameters['Compositional fields']['Names of fields']['value'].split(',')]
         stress_components = [4+names.index('stress_'+c) for c in ('xx','yy','xy')]
         phase_component = 4+names.index(parameters['Phase field']['Phase composition']['value'] or 'phase_field')
-        exterior = parameters['Material model']['Phase field fault']['Exterior parent stress']['Function expression']['value']
-        if any(float(v) != 0. for v in exterior.split(';')):
-            raise ValueError('The 8 x 4 manufactured replay assumes zero exterior stress')
+        boundary = parameters['Boundary composition model']
+        if boundary['Fixed composition boundary indicators']['value']:
+            sides = {s.strip() for s in boundary['Fixed composition boundary indicators']['value'].split(',')}
+            if sides != {'top', 'bottom', 'left', 'right'} or boundary['List of model names']['value'] != 'function':
+                raise ValueError('The zero-inlet replay requires the composition function on all four walls')
+            expressions = dict(zip(names, boundary['Function']['Function expression']['value'].split(';'), strict=True))
+            exterior = [expressions['stress_'+c] for c in ('xx', 'yy', 'xy')]
+        else:
+            # Historical transport archives specified the tensor directly in the material.
+            exterior = parameters['Material model']['Phase field fault']['Exterior parent stress']['Function expression']['value'].split(';')
+        if list(map(float, exterior)) != [0., 0., 0.]:
+            raise ValueError('This replay requires zero incoming Cartesian stress')
 
     def read_frame(step):
         tag = f'{step:04}'

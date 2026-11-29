@@ -307,6 +307,11 @@ subsection Initial composition model
     set Function expression = .35; .05+.4*x; .4+.3*x; -.2+.3*x
   end
 end
+subsection Boundary composition model
+  subsection Function
+    set Function expression = .35; .05+.4*(x-8*t); .4+.3*(x-8*t); -.2+.3*(x-8*t)
+  end
+end
 """
     for name, selection, ranks in (("shear-picard", scheme(PICARD)+SAVE, 1),
                                    ("shear-newton", newton, 1),

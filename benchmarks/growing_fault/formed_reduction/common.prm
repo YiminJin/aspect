@@ -40,6 +40,14 @@ subsection Discretization
  set Composition polynomial degree = 2
  set Use discontinuous composition discretization = true
 end
+subsection Boundary composition model
+  set Fixed composition boundary indicators = left, right, bottom, top
+  set List of model names = function
+  subsection Function
+    set Function expression = 4;4;8;0
+  end
+end
+
 subsection Initial composition model
  set List of model names = function
 end
@@ -62,9 +70,6 @@ subsection Material model
   set Reference speed = .1
   set Slip distance = .2
   set Radiation damping = 5
-  subsection Exterior parent stress
-   set Function expression = 4;4;8
-  end
  end
 end
 subsection Adiabatic conditions model

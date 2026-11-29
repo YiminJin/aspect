@@ -91,8 +91,7 @@ end
 For a scalar, the explicit method uses the accepted Q2 velocity on a fixed,
 conforming, nonperiodic Cartesian box in 2-D or 3-D. Generic and chemical tracers
 use signed transport. A field of type `phase field` uses bounded quadratic Bernstein
-transport. Prescribed inflow uses the Cartesian boundary composition function at
-each stage time. Use a single-advection scheme with prescribed, single or iterated
+transport. Prescribed inflow uses the selected boundary composition models at each stage time. Use a single-advection scheme with prescribed, single or iterated
 Stokes velocity. Explicit fields require pure advection with zero reaction increments,
 no prescribed DoFs and the ordinary composition limiter disabled. Operator splitting,
 melt transport and ASPECT elasticity are unsupported in this configuration.
@@ -143,11 +142,11 @@ subsection Compositional fields
   set Types of fields = stress, stress, stress, generic
   set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, static
 end
-subsection Material model
-  subsection Phase field fault
-    subsection Exterior parent stress
-      set Function expression = 0;0;0
-    end
+subsection Boundary composition model
+  set Fixed composition boundary indicators = left, right, bottom, top
+  set List of model names = function
+  subsection Function
+    set Function expression = 0; 0; 0; 0
   end
 end
 ```
@@ -157,17 +156,26 @@ stress in Pa throughout the rock. BP3 stores perturbations relative to its
 prescribed background. The material identifies xx, yy and xy by field name,
 so the field solver transports all three together with the last accepted rock
 velocity in any field order. The three fields use nodal DGQ2 and the tensor
-operator supports hanging faces on the fixed box. The exterior function
-supplies that same tensor on inflow at each stage time in seconds. BP3 assumes
-incoming rock carries only the separately prescribed background loading. The
+operator supports hanging faces. On each face the accepted rock velocity
+selects the upstream value at each quadrature point. Incoming rock takes its
+stress from the named composition slots. Outgoing rock carries the interior
+stress. A wall may contain both kinds of points. List every boundary that
+can admit rock. An impermeable wall needs no entry. BP3 prescribes zero
+incoming perturbation and adds its background shear and compression in the
+fault balance. The
 fault rotates the transported stress with the bulk-minus-slip spin before the
 Maxwell and friction solve. The initial Stokes solve uses the initial stress
 directly. Only the accepted endpoint is written to fields and checkpoints.
 
 An advected interior trace uses Picard. Select `explicit DG SSPRK3` for its
 fourth field of type `phase field` to transport phase with the bounded
-Bernstein method. The scalar boundary composition function supplies phase
-inflow. The separate `Exterior parent stress` function supplies tensor inflow.
+Bernstein method. The same boundary composition model supplies phase and
+stress in their declared slots. Each SSPRK3 substep samples the inlet at the
+substep start, end and midpoint. The `function` model interprets these clocks
+in the input's configured seconds or years. The `box` model supplies constant
+per-face values. External models can implement `BoundaryComposition::StageTimeInterface`
+to evaluate a specified clock, as the layered-column benchmark does. Ordinary
+boundary queries keep the simulator clock for implicit fields.
 The named visualization outputs `fault_tau_xx`, `fault_tau_yy` and
 `fault_tau_xy` continue to report the accepted physical stress.
 ASPECT's ordinary elasticity fields retain their `ve_stress_*` names.
@@ -198,15 +206,22 @@ subsection Compositional fields
 end
 ```
 
-Prepend three zero components to the initial composition function for these
-stress slots. Set the initial physical tensor with `Initial deviatoric stress`
-under `Material model / Phase field fault`. Specify the incoming rock stress
-in its `Exterior parent stress` function. The midpoint solve uses transported
-Cartesian history on each positive-duration attempt. The three DG fields add
+For a prestressed granite seed, set the first three entries of the **initial
+composition** expression to `0; 0; 52500004.2031734` (Pa) and keep the seed
+profile in the fourth slot. At startup the midpoint solver samples these DG
+polynomials at its native integration points and sets zz to −(xx + yy).
+Recoverable cohesive strain starts at zero. To keep supplying the initial shear
+on incoming rock, set the **boundary composition** function to
+`0; 0; 52500004.2031734; 0` on `left, right`. Initial and incoming stresses
+can be different. At each physical attempt the midpoint solve uses the
+transported Cartesian history. The three DG fields add
 storage while the correction still acts on velocity, pressure, phase and strip
 resistance. Growth uses a small-deformation Cartesian Maxwell law without an
 objective spin correction. Start a fresh calculation when migrating an older
-native-only growing input and checkpoint.
+native-only growing input and checkpoint. For a checkpoint already containing
+the three transported stress fields, keep their slots and migrate the input.
+Continuation uses the saved accepted stress. The retired material entries
+`Initial deviatoric stress` and `Exterior parent stress` produce migration errors.
 
 To migrate a no-advection mature input,
 select one of the single-advection schemes above, set all three stress methods

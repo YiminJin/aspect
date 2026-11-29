@@ -4,7 +4,6 @@ subsection Compositional fields
 end
 subsection Material model
  subsection Phase field fault
-  set Initial deviatoric stress = 4,4,8
   set Seed tangent angle = 0
   set Forward seed tip = 1,.5
   set Target strip width = .25

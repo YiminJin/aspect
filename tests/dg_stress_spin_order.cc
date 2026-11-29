@@ -7,6 +7,7 @@
 #include <aspect/postprocess/interface.h>
 #include <aspect/simulator/assemblers/interface.h>
 #include <aspect/simulator/solver/dg_transport.h>
+#include <deal.II/base/function.h>
 #include <aspect/simulator_signals.h>
 
 #include <fstream>
@@ -97,7 +98,16 @@ namespace aspect
       owned.compress(VectorOperation::insert);
       ghost.reinit(sets.system_partitioning,sets.system_relevant_partitioning,comm);
       ghost=owned;
-      const auto transported=Transport::advect_stress(sim,fields,ghost,exterior,0.,interval);
+      const Transport::StressInflow inflow = [&](const types::boundary_id,
+                                                const Point<2> &point,
+                                                const double    time,
+                                                Vector<double> &stress)
+      {
+        exterior.set_time(time);
+        exterior.vector_value(point,stress);
+        return true;
+      };
+      const auto transported=Transport::advect_stress(sim,fields,ghost,inflow,0.,interval);
       double center_xy=0.;
       for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
         if (cell->is_locally_owned() && cell->center()[0]>.5)

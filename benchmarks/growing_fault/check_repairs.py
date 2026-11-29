@@ -190,6 +190,7 @@ def main():
                            '\nset Compositional field methods = midpoint fault phase, explicit DG SSPRK3, field, explicit DG SSPRK3, explicit DG SSPRK3')
         initial['tracer'] = 'x'
         extra += subsection('Initial composition model', function(';'.join(initial[name] for name in order)))
+        extra += subsection('Boundary composition model', function('0;0;x;0;0'))
         mixed=run('phase-first',extra,end='.01')
         def values(path,step,name):
             # Two velocity components, pressure and temperature precede compositions.

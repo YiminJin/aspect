@@ -8,6 +8,7 @@
 #include <aspect/simulator_signals.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator/solver/dg_transport.h>
+#include <deal.II/base/function.h>
 
 #include <fstream>
 #include <iomanip>
@@ -165,7 +166,16 @@ namespace aspect
                                               std::vector<double> {.025};
           for (const double dt : durations)
             {
-              const auto result=Transport::advect_stress(sim,fields,ghost,exterior,0.,dt);
+              const Transport::StressInflow inflow = [&](const types::boundary_id,
+                                                        const Point<2> &point,
+                                                        const double    time,
+                                                        Vector<double> &stress)
+              {
+                exterior.set_time(time);
+                exterior.vector_value(point,stress);
+                return true;
+              };
+              const auto result=Transport::advect_stress(sim,fields,ghost,inflow,0.,dt);
               exterior.set_time(dt);
               for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
                 if (cell->is_locally_owned())

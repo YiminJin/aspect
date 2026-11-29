@@ -8,11 +8,11 @@ end
 subsection Mesh refinement
   set Initial global refinement = 0
 end
-subsection Material model
-  subsection Phase field fault
-    subsection Exterior parent stress
-      set Function expression = 0.4+0.3*(x-8*t); -0.2+0.3*(x-8*t); 0.05
-    end
+subsection Boundary composition model
+  set Fixed composition boundary indicators = left, bottom
+  set List of model names = function
+  subsection Function
+    set Function expression = 0.4+0.3*(x-8*t); -0.2+0.3*(x-8*t); 0.05; 0.35
   end
 end
 subsection Initial composition model

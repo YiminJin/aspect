@@ -1,6 +1,6 @@
 # Example 2 on a locally refined granite specimen
 
-Use the pf-rsf Release installation containing commit `6e30a69b1ff3c6fa5b482070d9855030ccad1b24` for the shared Maxwell rock response and transported growing-fault history. Each input starts from the branch's own initial conditions and has a separate output directory.
+Use the pf-rsf Release installation containing commit `760c4bbd3ecf7a9fa50f20ee4d9b7d462f14ef22` for DG initial stress and stage-time incoming-rock compositions. Each input starts from the branch's own initial conditions and has a separate output directory.
 
 | Input | Target | Accepted output |
 |---|---:|---|
@@ -8,7 +8,7 @@ Use the pf-rsf Release installation containing commit `6e30a69b1ff3c6fa5b482070d
 | `granite_growth.prm` | 25 ms | Visualization every 0.25 ms and periodic checkpoints |
 | `granite_observed.prm` | 25 ms | Survey output plus per-step strip rates, signed slip, formation flags and nonzero phase patches from the included observer |
 
-The granite has 70 MPa prescribed normal compression. The initial shear stress is 52,500,004.2031734 Pa. The material's `Initial deviatoric stress` supplies this value at initialization. The three zero placeholders in the initial composition function keep the phase expression in its declared field slot. The top and bottom walls move at +0.5 and −0.5 mm/s. Where the side-wall velocity brings rock into the model, the exterior stress function supplies that same initial shear stress and zero in-plane normal stresses. The imposed inlet stays at that value as interior rock deforms. The normal flow changes sign at midheight.
+The granite has 70 MPa prescribed normal compression. The initial shear stress is 52,500,004.2031734 Pa. The initial composition function supplies xx, yy and xy in Pa followed by the seed phase. The native midpoint points sample the resulting DG polynomials on the initially refined mesh. The top and bottom walls move at +0.5 and −0.5 mm/s. Where the side-wall velocity brings rock into the model, the boundary composition function supplies that same initial shear stress and zero in-plane normal stresses. The imposed inlet stays at that value as interior rock deforms. The normal flow changes sign at midheight.
 
 The AT1 seed ends at (1.125, 0.375) m. The protected cell edge and strip width are each 31.25 mm. Startup uses 738 active cells and 48 strips. The three DGQ2 stress fields store Cartesian history in Pa, with inferred out-of-plane stress `zz = -(xx + yy)`. Velocity, pressure, phase and strip resistance give 13,800 midpoint unknowns. Automatic selection uses the distributed Krylov solver on this mesh.
 
@@ -17,7 +17,7 @@ The AT1 seed ends at (1.125, 0.375) m. The protected cell edge and strip width a
 Build from this branch using the compiler and MPI environment of your deal.II installation. Set `ASPECT_SOURCE`, `CORE_BUILD`, `DEAL_II_DIR` and `ASPECT_PREFIX` to the source, dedicated build, SDK and installation paths.
 
 ```sh
-git -C "$ASPECT_SOURCE" merge-base --is-ancestor 6e30a69b1ff3c6fa5b482070d9855030ccad1b24 HEAD
+git -C "$ASPECT_SOURCE" merge-base --is-ancestor 760c4bbd3ecf7a9fa50f20ee4d9b7d462f14ef22 HEAD
 cmake -S "$ASPECT_SOURCE" -B "$CORE_BUILD" -DCMAKE_BUILD_TYPE=Release \
   -DUSE_MPI=ON -DDEAL_II_DIR="$DEAL_II_DIR" -DCMAKE_INSTALL_PREFIX="$ASPECT_PREFIX"
 cmake --build "$CORE_BUILD" --target install -j4

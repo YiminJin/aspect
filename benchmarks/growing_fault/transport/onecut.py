@@ -42,7 +42,7 @@ class OnecutParcel:
                                         for j in (0,4,2,6,8,7,1,5,3)])
         native = self.evaluate(parents)
         np.testing.assert_allclose(native[:, :3], old_stress[:, [0,1,3]], atol=1e-9, rtol=1e-12)
-        carried = self.evaluate(advance(parents,velocities,lambda _:np.zeros(6),.25,start,dt))
+        carried = self.evaluate(advance(parents,velocities,lambda _t, _points:np.zeros(6),.25,start,dt))
         stress = np.column_stack((carried[:,0],carried[:,1],-carried[:,0]-carried[:,1],carried[:,2]))
         delta = carried[:,3:]-native[:,3:]
         a = 2*(np.pi/6 + angles[strip])

@@ -140,7 +140,7 @@ def main():
     # The first interval admits the zero initial stress at the top. In the
     # second, upward flow admits the 12.5 ms traction at the bottom. Supply
     # that uniform parent to retain the homogeneous analytic dashpot solution.
-    homogeneous_inflow = material(section("Exterior parent stress", "set Function expression = 0;0;if(y==0,.0325,0)"))
+    homogeneous_inflow = section("Boundary composition model", section("Function", "set Function expression = 0;0;if(y==0,.0325,0);0"))
     for name, expected, settings in (("dashpot-compatibility", .001, "set Reference speed = .001"),
                                      ("dashpot-default", 1e-6, ""),
                                      ("dashpot-explicit", .01, "set Initial slip rate = .01"),

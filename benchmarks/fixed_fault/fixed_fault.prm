@@ -53,6 +53,14 @@ subsection Compositional fields
   set Types of fields = stress, stress, stress, generic
   set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, static
 end
+subsection Boundary composition model
+  set Fixed composition boundary indicators = left, right, bottom, top
+  set List of model names = function
+  subsection Function
+    set Function expression = 0; 0; 0; 0
+  end
+end
+
 subsection Initial composition model
   set List of model names = function
   subsection Function

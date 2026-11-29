@@ -32,6 +32,15 @@ subsection Compositional fields
   set Types of fields = stress, stress, stress, generic
   set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, static
 end
+# Rock entering the box carries zero Cartesian stress perturbation (Pa).
+subsection Boundary composition model
+  set Fixed composition boundary indicators = left, right, bottom, top
+  set List of model names = function
+  subsection Function
+    set Function expression = 0; 0; 0; 0
+  end
+end
+
 subsection Material model
   set Model name = phase field fault
   subsection Simple model
@@ -44,11 +53,6 @@ subsection Material model
     set Fit trace to phase = false
     set Viscosity = 1e26
     set Shear modulus = 32038120320
-    # Incoming rock carries the prescribed background loading only. The DG
-    # fields store the perturbation xx, yy, xy in Pa throughout the run.
-    subsection Exterior parent stress
-      set Function expression = 0; 0; 0
-    end
     set Background compression = 5e7
     set Background shear traction = 26546122.365133367
     set Resistance law = BP3 depth dependent RSF

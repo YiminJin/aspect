@@ -272,6 +272,19 @@ def mixed(args):
                     setting('Variable names','x,y')+setting('Function expression','.3;.3')))
     spatial=run(args,'static-inflow',static_boundary)
     oracle(spatial,'tracer',profile,u,zero,lambda x,y,t:np.full_like(x,.3),False,expected_ranks=1)
+    # A stationary boundary model delegates its stage query to its ordinary
+    # value. Compare every implicit and explicit coefficient with the function.
+    faces = ''.join(setting(face+' composition', '.3, .3') for face in ('Left', 'Right', 'Bottom', 'Top'))
+    box = section('Boundary composition model', setting('List of model names', 'box') + section('Box', faces))
+    print('box/function boundary coefficient defect', compare(spatial, run(args, 'box-inflow', box), 0.), flush=True)
+    ordinary_model = section('Boundary composition model', setting('List of model names', 'initial composition'))
+    still = run(args, 'stationary-ordinary-boundary', ordinary_model + fn('Prescribed Stokes solution', '0;0', 'Velocity function'))
+    for step in still:
+        np.testing.assert_array_equal(field_data(still, step, 'tracer')[1], field_data(still, 0, 'tracer')[1])
+    run(args, 'unsupported-inflow', ordinary_model, ranks=2,
+        fail="stage-time support in boundary composition model 'initial composition'")
+    run(args, 'unlisted-inflow', section('Boundary composition model', setting('Fixed composition boundary indicators', 'right')),
+        ranks=2, fail='Missing prescribed boundary composition for tracer on incoming boundary 0 (left)')
     reaction=section('Material model',setting('Model name','tracer reaction'))
     run(args,'explicit-reaction',reaction,
         fail='cannot omit a reaction increment for tracer')
