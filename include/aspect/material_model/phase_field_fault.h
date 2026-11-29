@@ -74,7 +74,7 @@ namespace aspect
 
         /**
          * Read the strip material after parameter parsing. Its mesh-dependent
-         * rules and history are available from the first midpoint attempt on
+         * rules and history are available after initial composition setup on
          * a fresh run, or after mesh restoration on a resumed run.
          */
         const GrowingFault::StripMaterialHistory<dim> &strip_history() const;

@@ -98,11 +98,12 @@ namespace aspect::GrowingFault
       static void declare_parameters(ParameterHandler &prm);
 
       /**
-       * Build the native rules on the current mesh at startup or after mesh
-       * restoration. On restart install saved native tensors, replicated strip
-       * records and law-owned state before the pre-solve observers. Collective.
+       * Bind native stress (Pa) to the initialized xx, yy and xy DG fields
+       * after each startup mesh pass, before observers and mechanics. On
+       * restart, restore the saved native tensors, replicated strip records
+       * and law-owned state once the mesh is available. Collective.
        */
-      void initialize_native_history();
+      void initialize_native_history(const std::array<unsigned int,3> &stress_fields);
 
       /** Before mesh refinement, attach accepted point history to its owning
        * cells for migration by p4est. A rejected trial is disposable. Collective. */
@@ -149,9 +150,8 @@ namespace aspect::GrowingFault
       /** Publish the staged endpoint and advance law-owned state by the accepted duration (s). */
       void accept_endpoint(double duration);
 
-      /** Discard a rejected trial. At time zero, sample the initialized DG
-       * fields (xx, yy, xy in Pa) on the current mesh before mechanics. Collective. */
-      void begin_attempt(const std::array<unsigned int,3> &stress_fields);
+      /** Clear scratch state from the previous attempt. The accepted parent is unchanged. Local. */
+      void begin_attempt();
 
       /** Project the accepted recoverable cohesive strain (dimensionless) to
        * the stress element on each owned cell before parcel transport. Local. */
@@ -249,8 +249,8 @@ namespace aspect::GrowingFault
 
       void require_native_history() const
       {
-        AssertThrow(geometry, ExcMessage("Growing strip rules and history are available after the first midpoint "
-                                         "attempt begins or after checkpoint mesh restoration."));
+        AssertThrow(geometry, ExcMessage("Growing strip rules and history are available after initial composition "
+                                         "setup or checkpoint mesh restoration."));
       }
 
       /** The owning material supplies the fixed mesh, reference pressure and MPI communicator. */

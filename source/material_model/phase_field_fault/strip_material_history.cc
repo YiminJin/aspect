@@ -130,16 +130,27 @@ namespace aspect::GrowingFault
   }
 
   template <int dim>
-  void StripMaterialHistory<dim>::initialize_native_history()
+  void StripMaterialHistory<dim>::initialize_native_history(const std::array<unsigned int,3> &stress_fields)
   {
     if constexpr (dim == 2)
       {
+        if (geometry)
+          {
+            // ASPECT has evaluated the initial composition model again after
+            // refinement. Its new polynomial may differ from the prolonged
+            // coarse field, even at native points on existing cells.
+            Assert(simulator.get_timestep_number() == 0 && checkpoint_bytes.empty(), ExcInternalError());
+            sample_stress_fields(simulator.get_old_solution(), stress_fields);
+            return;
+          }
         geometry = std::make_unique<MaterialSections>(simulator.get_triangulation(), simulator.get_mpi_communicator(), seed_angle_degrees, quadrature_order, requested_strip_width);
         accepted.sections.resize(geometry->edges.size() - 1);
         resistance_law->initialize(accepted.sections.size());
         for (const auto &[cell_id, rule] : geometry->cells)
           accepted.cells[cell_id].resize(rule.quadrature.size());
-        if (!checkpoint_bytes.empty())
+        if (checkpoint_bytes.empty())
+          sample_stress_fields(simulator.get_old_solution(), stress_fields);
+        else
           {
             std::istringstream input(checkpoint_bytes);
             aspect::iarchive ar(input);
@@ -808,16 +819,11 @@ namespace aspect::GrowingFault
   }
 
   template <int dim>
-  void StripMaterialHistory<dim>::begin_attempt(const std::array<unsigned int,3> &stress_fields)
+  void StripMaterialHistory<dim>::begin_attempt()
   {
+    require_native_history();
     trial.reset();
     parcel_parent.clear();
-    if (!geometry)
-      initialize_native_history();
-    // ASPECT evaluates the initial composition model again after each initial
-    // refinement. Take its final DG field even on cells that did not refine.
-    if (simulator.get_timestep_number() == 0)
-      sample_stress_fields(simulator.get_old_solution(), stress_fields);
   }
 
   template <int dim>

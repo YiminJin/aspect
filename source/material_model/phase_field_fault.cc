@@ -82,10 +82,12 @@ namespace aspect
         {
           this->get_pcout() << "   Fault Maxwell material (growing strips): shear modulus = " << strips->maxwell().G
                             << " Pa, viscosity = " << strips->maxwell().eta << " Pa s." << std::endl;
-          this->get_signals().post_resume_load_user_data.connect([this](parallel::distributed::Triangulation<dim> &)
+          const auto initialize_strips = [this](const auto &)
           {
-            strips->initialize_native_history();
-          });
+            strips->initialize_native_history(stress_fields);
+          };
+          this->get_signals().post_set_initial_state.connect(initialize_strips);
+          this->get_signals().post_resume_load_user_data.connect(initialize_strips);
           this->get_signals().pre_refinement_store_user_data.connect([this](parallel::distributed::Triangulation<dim> &mesh)
           {
             strips->prepare_history_transfer(mesh);

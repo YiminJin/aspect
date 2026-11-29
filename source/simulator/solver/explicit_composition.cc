@@ -52,7 +52,7 @@ namespace aspect
       // changes on a physical step or a retry.
       require_unconstrained_fields(sim, fault.stress_fields, "Fault stress transport");
       if (fault.strips)
-        fault.strips->begin_attempt(fault.stress_fields);
+        fault.strips->begin_attempt();
       CellStress transported;
       CellStress cohesive_strain;
       const double dt = sim.get_timestep();
