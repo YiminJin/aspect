@@ -213,6 +213,8 @@ namespace aspect::StokesSolver
             BlockVector trial(x);
             trial.add(fraction,correction);
             auto trial_rates = rates;
+            // The constrained section solve returned exactly zero increment
+            // at every prescribed station, for every line-search fraction.
             for (unsigned int i=0; i<rates.size(); ++i)
               trial_rates[i] = std::max(fault.minimum_speed(), rates[i]+fraction*rate_correction[i]);
             install_bulk(trial);

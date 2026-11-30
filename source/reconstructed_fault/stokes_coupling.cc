@@ -67,6 +67,20 @@ namespace aspect
         }
     }
 
+    // Both section solvers solve for an increment about a rate field that
+    // already contains its imposed values. A fixed increment is zero, so
+    // eliminating its column leaves the neighboring right hand sides intact.
+    void fix_rate_correction(const unsigned int   vertex,
+                             std::vector<double> &diagonal,
+                             std::vector<double> &upper)
+    {
+      diagonal[vertex] = 1.;
+      if (vertex>0)
+        upper[vertex-1] = 0.;
+      if (vertex<upper.size())
+        upper[vertex] = 0.;
+    }
+
     void solve_factored_section(const std::vector<double> &diagonal,
                                 const std::vector<double> &upper,
                                 std::vector<double>       &rhs)
@@ -232,9 +246,7 @@ namespace aspect
   {
     const double physical_dt = this->get_timestep();
     rates_converged = false;
-    trial_rates.clear();
-    for (const auto &label : material.active_section().trace.labels())
-      trial_rates.push_back(label.rate);
+    trial_rates = initial_rates();
 
     const QGauss<dim> rule(8);
     const auto &dg = stress_element();
@@ -726,9 +738,12 @@ namespace aspect
   template <int dim>
   std::vector<double> FaultStokesCoupling<dim>::initial_rates() const
   {
-    std::vector<double> rates;
-    for (const auto &label : material.active_section().trace.labels())
-      rates.push_back(label.rate);
+    const auto &labels = material.active_section().trace.labels();
+    const auto &prescribed = material.prescribed_slip_speeds();
+    AssertDimension(prescribed.size(),labels.size());
+    std::vector<double> rates(labels.size());
+    for (unsigned int j=0; j<rates.size(); ++j)
+      rates[j] = prescribed[j].value_or(labels[j].rate);
     return rates;
   }
 
@@ -915,15 +930,17 @@ namespace aspect
                     ExcMessage("Nonfinite coupled fault force balance at material vertex "+std::to_string(j)+"."));
         AssertThrow(system.scale[j]>0.,ExcMessage("A material fault label has no resolved bulk support."));
         system.active[j] = rates[j]==material.minimum_speed && system.residual[j]<=0.;
-        if (system.active[j])
-          {
-            system.free_diagonal[j] = 1.;
-            if (j>0) system.free_upper[j-1] = 0.;
-            if (j+1<n) system.free_upper[j] = 0.;
-          }
+        if (system.rate_correction_is_fixed(j))
+          fix_rate_correction(j,system.free_diagonal,system.free_upper);
       }
     factor_section_matrix(system.free_diagonal,system.free_upper);
     return system;
+  }
+
+  template <int dim>
+  bool FaultStokesCoupling<dim>::NewtonSystem::rate_correction_is_fixed(const unsigned int vertex) const
+  {
+    return coupling.material.prescribed_slip_speeds()[vertex].has_value() || active[vertex];
   }
 
   template <int dim>
@@ -931,7 +948,7 @@ namespace aspect
   {
     double largest = 0.;
     for (unsigned int j=0; j<residual.size(); ++j)
-      if (!active[j])
+      if (!rate_correction_is_fixed(j))
         largest = std::max(largest,std::abs(residual[j])/scale[j]);
     return largest;
   }
@@ -960,7 +977,7 @@ namespace aspect
   {
     AssertDimension(rhs.size(),diagonal.size());
     for (unsigned int j=0; j<rhs.size(); ++j)
-      if (active[j])
+      if (rate_correction_is_fixed(j))
         rhs[j]=0.;
     solve_factored_section(free_diagonal,free_upper,rhs);
     return rhs;
@@ -1032,12 +1049,9 @@ namespace aspect
   std::vector<double> FaultStokesCoupling<dim>::solve_rates(const LinearAlgebra::BlockVector &iterate) const
   {
     const auto points = sample_bulk(iterate);
-    // Trial vertices may have moved, but carry the accepted parent speeds.
-    const auto &labels = material.active_section().trace.labels();
-    const unsigned int n = labels.size();
-    std::vector<double> rates(n);
-    for (unsigned int j=0; j<n; ++j)
-      rates[j] = labels[j].rate;
+    auto rates = initial_rates();
+    const auto &prescribed = material.prescribed_slip_speeds();
+    const unsigned int n = rates.size();
 
     for (unsigned int iteration=0; iteration<100; ++iteration)
       {
@@ -1059,7 +1073,14 @@ namespace aspect
         for (unsigned int j=0; j<n; ++j)
           {
             AssertThrow(scale[j] > 0.,ExcMessage("A material fault label has no resolved bulk support."));
-            residual = std::max(residual,std::abs(rhs[j])/scale[j]);
+            if (prescribed[j].has_value())
+              {
+                // The assembled imbalance is the reaction of the imposed rate.
+                fix_rate_correction(j,diagonal,upper);
+                rhs[j] = 0.;
+              }
+            else
+              residual = std::max(residual,std::abs(rhs[j])/scale[j]);
           }
         if (residual <= 64.*std::numeric_limits<double>::epsilon())
           return rates;

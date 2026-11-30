@@ -4,6 +4,7 @@
 */
 
 #include <aspect/material_model/phase_field_fault/input_compatibility.h>
+#include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/reconstructed_fault/fault_vertex_table.h>
@@ -11,6 +12,7 @@
 #include <aspect/material_model/rheology/fault_resistance.h>
 #include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
+#include <aspect/simulator_signals.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/geometry_model/initial_topography_model/zero_topography.h>
 #include <deal.II/physics/transformations.h>
@@ -415,6 +417,7 @@ namespace aspect
                                                  Patterns::List(Patterns::Double()),
                                                  "Optional persistent shear tractions in Pa, ordered by vertex.");
 
+          SlipSpeedPrescription::declare_parameters(prm);
           Rheology::FaultResistance::declare_parameters(prm, Rheology::FaultResistance::Route::mature);
         }
         prm.leave_subsection();
@@ -499,6 +502,8 @@ namespace aspect
                                "without a limiter. Check " + parameters.names_of_compositional_fields[field] + "."));
       if (growing)
         {
+          AssertThrow(prm.get({"Material model", "Phase field fault"}, "Slip speed prescription") == "none",
+                      ExcMessage("Slip speed prescription requires a boundary-spanning mature fault."));
           parameters.surface_energy_model.validate();
           strips = std::make_unique<GrowingFault::StripMaterialHistory<dim>>(*this, prm, phase_field);
         }
@@ -666,6 +671,23 @@ namespace aspect
                                      prescribed_half_width > 0. ? prescribed_half_width : std::numeric_limits<double>::max(),
                                      interior_seed);
           const auto n_vertices = labels().size();
+          station_speed_targets.assign(n_vertices, std::nullopt);
+          if (const auto rule = SlipSpeedPrescription::parse(prm))
+            {
+              AssertThrow(!interior_seed,
+                          ExcMessage("Slip speed prescription requires a boundary-spanning mature fault."));
+              double station = 0.;
+              for (unsigned int i=0; i<n_vertices; ++i)
+                {
+                  const auto speed = rule(station);
+                  AssertThrow(!speed || (std::isfinite(*speed) && *speed >= minimum_speed),
+                              ExcMessage("Invalid prescribed slip speed at material ID " + std::to_string(i) +
+                                         ": expected a finite speed at least equal to Minimum speed (m/s)."));
+                  station_speed_targets[i] = speed;
+                  if (i+1 < n_vertices)
+                    station += accepted->trace.segment(i).length;
+                }
+            }
           friction->initialize(n_vertices);
           if (label_background_shear.empty())
             label_background_shear.assign(n_vertices, background_shear);
@@ -751,6 +773,19 @@ namespace aspect
     }
 
     template <int dim>
+    std::string PhaseFieldFault<dim>::slip_speed_checkpoint_signature() const
+    {
+      // The physical prescription is defined by its evaluated station targets.
+      // A rule that leaves every station free is compatible with older checkpoints.
+      std::ostringstream signature;
+      signature << std::setprecision(17);
+      for (unsigned int i=0; i<station_speed_targets.size(); ++i)
+        if (station_speed_targets[i])
+          signature << i << ' ' << *station_speed_targets[i] << '\n';
+      return signature.str();
+    }
+
+    template <int dim>
     void PhaseFieldFault<dim>::save(std::map<std::string,std::string> &status) const
     {
       if (strips)
@@ -791,6 +826,9 @@ namespace aspect
         archive << friction->name() << friction->parameters();
       }
       status["Mature fault resistance v1"] = signature.str();
+      const auto prescribed_speeds = slip_speed_checkpoint_signature();
+      if (!prescribed_speeds.empty())
+        status["Mature prescribed slip speeds v1"] = prescribed_speeds;
       if (complete_contacts)
         {
           std::ostringstream bytes;
@@ -862,6 +900,10 @@ namespace aspect
           AssertThrow(parameters == friction->parameters(),
                       ExcMessage("Mature fault resistance parameters differ from the checkpoint."));
         }
+      const auto prescribed_speeds = status.find("Mature prescribed slip speeds v1");
+      AssertThrow(slip_speed_checkpoint_signature() ==
+                  (prescribed_speeds == status.end() ? std::string() : prescribed_speeds->second),
+                  ExcMessage("Prescribed slip speeds differ from the mature fault checkpoint."));
       const auto completed = status.find("Mature completed normal integrals v1");
       AssertThrow(complete_contacts==(completed!=status.end()),
                   ExcMessage("Contact completion convention differs from the mature checkpoint."));

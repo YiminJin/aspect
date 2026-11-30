@@ -92,6 +92,15 @@ namespace aspect
         /** Return the accepted trace geometry, slip (m) and rate (m/s) in material ID order. */
         const std::vector<typename MaterialFaultTrace<dim>::Label> &labels() const;
 
+        /** Return the time-independent prescribed speeds (m/s) in material ID order.
+         * An empty entry identifies a free station. The array is replicated and
+         * can be read locally after parameter setup. */
+        const std::vector<std::optional<double>> &prescribed_slip_speeds() const
+        {
+          require_mature_trace();
+          return station_speed_targets;
+        }
+
         /** Replicated material-ID rates (m/s) for timestep selection before publication.
          * The completed vector is empty when the attempt has no converged candidate.
          * Reading either vector leaves the accepted state and the candidate intact. */
@@ -242,6 +251,9 @@ namespace aspect
         /** Return the checkpoint key for the selected resistance law's label records. */
         std::string label_checkpoint_key() const;
 
+        /** Encode prescribed (material ID, speed) pairs; an empty signature denotes all stations free. */
+        std::string slip_speed_checkpoint_signature() const;
+
         /**
          * The phase profile borrows the trace on which it was normalized.
          * Moving the owning pointer publishes both together after acceptance.
@@ -280,6 +292,8 @@ namespace aspect
 
         /** Ordered input positions (m), before any fit or material motion, for checkpoint identity. */
         std::vector<Point<dim>> prescribed_vertices;
+        /** Evaluate the kinematic rule on the reference vertices once, before any fit or solve. */
+        std::vector<std::optional<double>> station_speed_targets;
         /** Initial material support radius (m). Zero denotes the full in-box normal. */
         double prescribed_half_width;
         bool fit_trace;

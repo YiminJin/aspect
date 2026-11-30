@@ -82,7 +82,8 @@ namespace aspect
           double norm() const;
           /** K dV, the negative derivative of the unconstrained force balance. Local. */
           std::vector<double> rate_tangent(const std::vector<double> &rate_direction) const;
-          /** Invert K on the free section rows. Active rate corrections are zero. Local. */
+          /** Invert K on the free section rows. Prescribed speeds and active
+           * lower bounds have zero correction. Local. */
           std::vector<double> solve_rates(std::vector<double> rhs) const;
           /** Apply the section derivative G to a ghosted, physically constrained
            * bulk increment (m/s, Pa). Includes the normal-traction filter. Collective. */
@@ -95,6 +96,7 @@ namespace aspect
         private:
           friend class FaultStokesCoupling<dim>;
           explicit NewtonSystem(const FaultStokesCoupling<dim> &coupling) : coupling(coupling) {}
+          bool rate_correction_is_fixed(unsigned int vertex) const;
           const FaultStokesCoupling<dim> &coupling;
           struct CellBlock
           {
@@ -118,7 +120,8 @@ namespace aspect
        * for the next bulk residual evaluation. No physical history advances. */
       void set_newton_rates(const LinearAlgebra::BlockVector &iterate,
                             const std::vector<double>        &rates);
-      /** Rates staged from the accepted labels at the start of this attempt. */
+      /** Stage prescribed targets and the accepted rates at free vertices
+       * before the first bulk or section assembly of an attempt. */
       std::vector<double> initial_rates() const;
       double minimum_speed() const;
 
