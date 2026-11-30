@@ -97,8 +97,19 @@ namespace aspect::Postprocess
             const auto path=this->get_output_directory()+filename;
             std::ofstream out(path+".tmp");
             out << std::setprecision(17) << "# accepted_clock_s " << clock
-                << "\n# shear is positive up dip and includes radiation damping; compression positive in closure"
-                << "\nid s_m x_m y_m rate_m_s age_s slip_m shear_Pa raw_compression_Pa friction_compression_Pa normal_integral_m\n";
+                << "\n# mechanical shear positive up dip, compression positive in closure; prescribed_id_ranges";
+            // Keep the eleven physical columns readable by existing profile tools.
+            // The inclusive ID ranges come from the constraint used by the solver.
+            const auto &speeds = model.prescribed_slip_speeds();
+            for (unsigned int i=0; i<speeds.size(); ++i)
+              if (speeds[i].has_value())
+                {
+                  const unsigned int first = i;
+                  while (i+1<speeds.size() && speeds[i+1].has_value())
+                    ++i;
+                  out << ' ' << first << '-' << i;
+                }
+            out << "\nid s_m x_m y_m rate_m_s age_s slip_m shear_Pa raw_compression_Pa friction_compression_Pa normal_integral_m\n";
             for (unsigned int i=0; i<labels.size(); ++i)
               out << i << ' ' << labels[i].position.distance(labels.front().position) << ' '
                   << labels[i].position << ' ' << labels[i].rate << ' ' << age.at(i) << ' ' << labels[i].slip << ' '

@@ -95,7 +95,8 @@ def check(directory,figure=None,through_step=None):
     ages=np.sqrt(initial['age_s'][:-1]*initial['age_s'][1:])
     R=5e7*a*np.arcsinh(PLATE/2e-6*np.exp((.6+.015*np.log(ages*1e-6/.008))/a))+4624440*PLATE
     assert max(abs(R-TAU))<1e-6
-    print("initial midpoint forward resistance max error (Pa)", max(abs(R-TAU)))
+    print("initial age table: midpoint RSF plus radiation at plate speed, max error against background shear (Pa)",
+          max(abs(R-TAU)))
     for pos in (0.,15000.,16500.,18000.,40000.,s[-1]):
         if pos<=s[-1]:
             print(f"s={pos:.6f} m: V={np.interp(pos,s,initial['rate_m_s']):.12g} m/s, shear/raw/filtered Pa",

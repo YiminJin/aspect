@@ -2,6 +2,7 @@
 #include <aspect/boundary_velocity/interface.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/initial_composition/interface.h>
+#include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
 #include <aspect/mesh_refinement/interface.h>
 #include <aspect/phase_field/degradation.h>
 #include <aspect/simulator_signals.h>
@@ -13,6 +14,29 @@ namespace aspect
   {
     constexpr double sine = 0.86602540378443864676;
     constexpr double peak = .6, ell = 20., plate_speed = 1.e-9;
+
+    void declare_deep_creep(ParameterHandler &prm)
+    {
+      prm.declare_entry("Deep creep start arclength", "40000", Patterns::Double(0.),
+                        "Distance in metres from the first ordered fault vertex to the shared station "
+                        "where BP3 deep creep begins. Stations at and beyond this arclength slide "
+                        "at the plate speed used by BP3 integrated loading.");
+    }
+
+    MaterialModel::SlipSpeedPrescription::Rule deep_creep(const ParameterHandler &prm)
+    {
+      const double start = prm.get_double("Deep creep start arclength");
+      // The reference polyline accumulates lengths of thousands of segments.
+      // Include a junction station rounded just below the specified arclength.
+      const double roundoff = 64.*std::numeric_limits<double>::epsilon()*std::max(1.,start);
+      return [start, roundoff](const double station) -> std::optional<double>
+      {
+        return station >= start-roundoff ? std::optional<double>(plate_speed) : std::nullopt;
+      };
+    }
+
+    const bool registered_deep_creep = (MaterialModel::SlipSpeedPrescription::register_rule(
+                                          "BP3 deep creep", declare_deep_creep, deep_creep), true);
 
     // The AT1 first integral is tabulated in theta, phi=peak*cos(theta)^2.
     // The common scale of h=1/g-1 cancels in both the ODE and normalized ramp.

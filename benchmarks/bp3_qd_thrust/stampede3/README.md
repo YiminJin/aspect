@@ -1,6 +1,8 @@
 # Historical 60° BP3-QD thrust on Stampede3
 
-Start from zero slip and the 5,776 initial ages in `historical-vertices.txt`. Edit `production.prm` for the scientific inputs. The finite 150 × 50 km box solves friction along the entire 57.735 km fault. SEAS prescribes creep beyond 40 km. Here the plate boundary velocity is the integral of the transverse AT1 slip density. The top is traction-free. The native core supplies mature fault mechanics, aging and timestep selection. The extension supplies the historical spatial law, loading, mesh and observers.
+Start from zero slip and the 5,776 initial ages in `historical-vertices.txt`. Edit `production.prm` for the scientific inputs. The finite 150 × 50 km box solves friction at IDs 0–4000, from the surface to just short of 40 km down dip. The shared ID 4001 at 40 km and IDs 4002–5775 to the base at 57.735 km creep updip at 1e−9 m/s. The last free segment interpolates between its free and prescribed endpoints. The same plate speed sets the wall velocity through the integral of the transverse AT1 slip density. The top is traction-free. The native core supplies mature fault mechanics, aging and timestep selection. The extension supplies the historical spatial law, loading, mesh and observers.
+
+Under `Material model / Phase field fault`, the production input sets `Slip speed prescription = BP3 deep creep` and `Deep creep start arclength = 40000` m. Change only the selection to `set Slip speed prescription = none` to start a fully frictional control in a fresh directory. Initial slip rate sets the free initial guess. Reference speed belongs to RSF. A prescribed station advances its slip and state age at the imposed speed.
 
 The production input selects the coupled Newton correction for velocity, pressure and slip rates with one top-level line.
 
@@ -12,10 +14,10 @@ For a fresh Picard comparison, change this line to `set Nonlinear solver scheme 
 
 ## Build the matching software
 
-Load the same Intel compiler, MPI, deal.II and dependency modules for the core build, extension build and job. Set `ASPECT_SOURCE` to the pf-rsf checkout containing the qualified stress composition input commit `760c4bbd3ecf7a9fa50f20ee4d9b7d462f14ef22`, `DEAL_II_DIR` to the matching MPI deal.II SDK, and `ASPECT_PREFIX` and `CORE_BUILD` to dedicated installation and build directories. Set `BP3_ZIP` to the absolute path of this archive and `TACC_ALLOCATION` to your allocation. Stampede3 supplies `SCRATCH`. Keep icpx and the finite-arithmetic compiler settings for both builds.
+Load the same Intel compiler, MPI, deal.II and dependency modules for the core build, extension build and job. Set `ASPECT_SOURCE` to the pf-rsf checkout at the qualified commit in the shipped `CORE_REVISION`, `DEAL_II_DIR` to the matching MPI deal.II SDK, and `ASPECT_PREFIX` and `CORE_BUILD` to dedicated installation and build directories. Set `BP3_ZIP` to the absolute path of this archive and `TACC_ALLOCATION` to your allocation. Stampede3 supplies `SCRATCH`. Keep icpx and the finite-arithmetic compiler settings for both builds.
 
 ```bash
-git -C "$ASPECT_SOURCE" merge-base --is-ancestor 760c4bbd3ecf7a9fa50f20ee4d9b7d462f14ef22 HEAD
+test "$(git -C "$ASPECT_SOURCE" rev-parse HEAD)" = "$(unzip -p "$BP3_ZIP" bp3/CORE_REVISION)"
 cmake -S "$ASPECT_SOURCE" -B "$CORE_BUILD" -DCMAKE_BUILD_TYPE=Release \
   -DUSE_MPI=ON -DCMAKE_CXX_COMPILER=icpx -DDEAL_II_DIR="$DEAL_II_DIR" \
   -DASPECT_ADDITIONAL_CXX_FLAGS="-fno-finite-math-only -fp-model=precise" \
@@ -25,19 +27,18 @@ cmake --build "$CORE_BUILD" -j4 && cmake --install "$CORE_BUILD"
 
 MPI support is inherited from deal.II. Verify that its installed configuration has DEAL_II_WITH_MPI enabled. The coupled solver is part of the ASPECT core. Rebuild the extension against that installation before validating the new input.
 
-Preserve any previous package and output before unpacking. This creates a new working directory for the fresh run.
+Extract in a fresh parent directory for this deployment. `mkdir` below must succeed before unpacking.
 
 ```bash
-cd "$SCRATCH"
-if test -e bp3; then mv -T --no-clobber bp3 "bp3.saved.$(date +%Y%m%dT%H%M%S)"; fi
-test ! -e bp3 && unzip "$BP3_ZIP" -d "$SCRATCH"
-cd "$SCRATCH/bp3/plugins"
+export BP3_DEPLOY="$SCRATCH/bp3-deep-creep"
+mkdir "$BP3_DEPLOY" && unzip "$BP3_ZIP" -d "$BP3_DEPLOY"
+cd "$BP3_DEPLOY/bp3/plugins"
 cmake -S . -B . -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=icpx \
   -DCMAKE_CXX_FLAGS="-fno-finite-math-only -fp-model=precise" \
   -DAspect_DIR="$ASPECT_PREFIX/lib/cmake/Aspect"
 cmake --build . -j4
 test "$(realpath aspect-release)" = "$(realpath "$ASPECT_PREFIX/bin/aspect-release")"
-cd "$SCRATCH/bp3"
+cd "$BP3_DEPLOY/bp3"
 ./plugins/aspect-release --validate production.prm
 sbatch -A "$TACC_ALLOCATION" submit.sh start
 ```
@@ -46,14 +47,14 @@ The launcher runs on two ICX nodes with 80 MPI ranks per node and one thread per
 
 ## Time and output controls
 
-The Maxwell initialization interval is 100 s. The first physical ceiling is 4e6 s, the subsequent ceiling 4e7 s and the growth cap 25%. For each identity with b > 0 and a ≤ b the slip budget in units of Dc is 0.5 a/b. All ages obey |Δ ln Θ| ≤ 0.2. The 0.99 margin applies to proposals. A solved trial uses the unscaled budgets. At 16 km a=b, so that station allows Dc/2. Deeper strengthening stations can slip freely while their state is resolved. ASPECT checks the bulk nonlinear residual at 1e−8 and solves the linear system at 1e−9.
+The Maxwell initialization interval is 100 s. The first physical ceiling is 4e6 s, the subsequent ceiling 4e7 s and the growth cap 25%. For each identity with b > 0 and a ≤ b the slip budget in units of Dc is 0.5 a/b. All ages obey |Δ ln Θ| ≤ 0.2. The 0.99 margin applies to proposals. A solved trial uses the unscaled budgets. At 16 km a=b, so that station allows Dc/2. Velocity-strengthening stations retain the log-age budget. Stations at and beyond the creep cutoff also maintain the imposed speed. ASPECT checks the bulk nonlinear residual at 1e−8 and solves the linear system at 1e−9.
 
 Quiet bulk output uses the 100-year time cadence, a 1 m per-ID accumulated slip interval and ASPECT's step-count cadence. Full profiles use one year or 0.1 m. Both writers capture the accepted onset and completion. Peak and station statistics cover every accepted step. Onset is the first accepted peak ≥0.001 m/s. Completion is the fifth consecutive subsequent accepted peak below that threshold. The statistics record the two bracketing clocks for each milestone. A run also stops at 1,500 Julian years. During the bounded startup checks both writers emit every accepted step. Cadences do not change the physical timestep.
 
-`shear_Pa` is mechanical shear positive up dip. The analysis tool subtracts ηrad V at the same material ID and clock to obtain frictional shear. It retains raw and friction-used normal compression in Pa.
+`shear_Pa` is the projected mechanical shear in Pa, positive updip. The second comment line lists the inclusive prescribed ID ranges actually used by the solver. The traction tool reports the rate control, mechanical shear, mechanical shear minus ηrad V, raw compression and friction-used compression at each accepted ID and clock. Compression is positive in closure. Free rows solve the weak friction balance. Prescribed rows can carry a reaction, so the CSV leaves their `frictional_shear_Pa` column empty.
 
 ```bash
-cd "$SCRATCH/bp3"
+cd "$BP3_DEPLOY/bp3"
 python3 tools/tractions.py historical-output/fault-profile-0000001.txt > startup-tractions.csv
 python3 tools/history.py historical-output/statistics accepted-history
 # Optional full-field reconstruction requires NumPy 2+, SciPy and VTK.
@@ -65,7 +66,7 @@ OPENBLAS_NUM_THREADS=1 python3 tools/check_historical.py historical-output --thr
 A native wall-time criterion uses the remainder of the 48-hour allocation with 30 minutes reserved for checkpointing. Checkpoints also run every 1,800 wall seconds. Monitor actual solve and filesystem time and increase the reserve if needed. To stop at an accepted boundary, create `historical-output/terminate-aspect` and wait for the checkpoint. Preserve and move aside that file before resuming.
 
 ```bash
-cd "$SCRATCH/bp3"
+cd "$BP3_DEPLOY/bp3"
 cat historical-output/startup-step-{1,3}.ok
 sbatch -A "$TACC_ALLOCATION" submit.sh resume
 ```

@@ -18,6 +18,7 @@ end
 subsection Material model
   subsection Phase field fault
     set Fault vertex file = contact-vertices.txt
+    set Slip speed prescription = none
   end
 end
 subsection Postprocess

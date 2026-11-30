@@ -1,6 +1,7 @@
 """Assemble the standalone deployment from the scientific inputs. Refuse to replace an archive."""
 import argparse
 from pathlib import Path
+import re
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 HERE = Path(__file__).resolve().parent
@@ -38,7 +39,7 @@ def merged_input():
     return "# Historical 60-degree BP3-QD thrust. SI units throughout.\n" + "\n".join(lines(table, "")) + "\n"
 
 
-def package(path):
+def package(path, core_revision=None):
     files = {"production.prm": merged_input().encode()}
     for directory, prefix, names in [
             (SCIENCE, "", ["historical-vertices.txt"]),
@@ -49,6 +50,10 @@ def package(path):
             (HERE, "tools/", ["startup.py", "run.py", "tractions.py"])]:
         for name in names:
             files[prefix + name] = (directory / name).read_bytes()
+    if core_revision is not None:
+        if not re.fullmatch(r"[0-9a-f]{40}", core_revision):
+            raise ValueError("Pass the full Git commit of the matching transport and fault solver")
+        files["CORE_REVISION"] = (core_revision + "\n").encode()
     with ZipFile(path, "x") as archive:
         for name, content in sorted(files.items()):
             entry = ZipInfo("bp3/" + name)
@@ -60,4 +65,6 @@ def package(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("new_zip", type=Path)
-    package(parser.parse_args().new_zip)
+    parser.add_argument("--core-revision", help="Stamp a deployment with the matching core Git commit")
+    args = parser.parse_args()
+    package(args.new_zip, args.core_revision)

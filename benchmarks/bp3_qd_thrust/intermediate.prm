@@ -8,6 +8,7 @@ end
 subsection Material model
   subsection Phase field fault
     set Fault vertex file = intermediate-vertices.txt
+    set Slip speed prescription = none
     # ceil(R + (sin(60)+cos(60))*31.25 m).
     set Profile half width = 83
   end

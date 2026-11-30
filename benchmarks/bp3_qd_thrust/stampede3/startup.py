@@ -6,6 +6,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from history import read_statistics, slip_budget
+from tractions import prescribed_ids
 
 OUTPUT = Path("historical-output")
 VERTICES = Path("historical-vertices.txt")
@@ -30,19 +31,36 @@ def checkpoint():
     return step, clock
 
 
-def read_profile(step, clock, expected_ids):
+def read_profile(step, clock, expected_ids, selection):
     path = OUTPUT / f"fault-profile-{step:07d}.txt"
     with path.open() as stream:
         stamp = stream.readline().split()
         require(stamp[:2] == ["#", "accepted_clock_s"] and float(stamp[2]) == clock, f"Clock mismatch in {path}")
-        stream.readline()
+        imposed = prescribed_ids(stream.readline(), selection)
         require(stream.readline().split() == PROFILE_HEADER.split(), f"Unexpected profile columns in {path}")
         rows = [tuple(map(float, line.split())) for line in stream if line.strip()]
     require(len(rows) == expected_ids, f"Expected all {expected_ids} IDs in {path}")
     for i, row in enumerate(rows):
         require(len(row) == 11 and all(map(math.isfinite, row)) and row[0] == i
                 and min(row[4], row[5], row[9], row[10]) > 0, f"Invalid material ID {i} in {path}")
-    return rows
+    return rows, imposed
+
+
+def expected_prescription(material, reference):
+    """Check the cutoff independently from the ordered coordinates of the straight BP3 trace."""
+    selection = material.get("Slip speed prescription", {}).get("value", "none")
+    if selection == "none":
+        return selection, set()
+    require(selection == "BP3 deep creep", f"Unsupported BP3 speed prescription {selection}")
+    cutoff = float(material["Deep creep start arclength"]["value"])
+    origin = reference[0][1:3]
+    # The BP3 vertex coordinates are in metres. A few ulps cover the
+    # reference-distance evaluation at the included shared station.
+    prescribed = {i for i, row in enumerate(reference)
+                  if math.dist(row[1:3], origin) >= cutoff - 8 * math.ulp(cutoff)}
+    if len(reference) == 5776 and cutoff == 40000:
+        require(prescribed == set(range(4001, 5776)), "Incorrect historical deep-creep IDs")
+    return selection, prescribed
 
 
 def check_cuts(top):
@@ -146,12 +164,15 @@ def verify(target, domain=(-60000., 90000., 0., 50000.), expected_ids=5776):
     settings = json.loads((OUTPUT / "parameters.json").read_text())
     check_stress_input(settings)
     material = settings["Material model"]["Phase field fault"]
+    selection, expected_imposed = expected_prescription(material, reference)
+    print(f"Rate control: {len(reference)-len(expected_imposed)} free, {len(expected_imposed)} prescribed")
     dc = float(material["Slip distance"]["value"])
     control = settings["Time stepping"]["Fault RSF"]
     age_cap = float(control["Maximum logarithmic state change"]["value"])
     previous = None
     for step, (record, clock) in enumerate(zip(records, clocks)):
-        rows = read_profile(step, clock, expected_ids)
+        rows, imposed = read_profile(step, clock, expected_ids, selection)
+        require(imposed == expected_imposed, f"Solver's prescribed IDs disagree with the vertex table at step {step}")
         peak = max(rows, key=lambda r: r[4])
         require(peak[4] == float(record["BP3 peak speed (m/s)"]) and
                 abs(peak[1] - float(record["BP3 peak distance (m)"])) < 1e-7, f"Peak mismatch at step {step}")
@@ -164,6 +185,8 @@ def verify(target, domain=(-60000., 90000., 0., 50000.), expected_ids=5776):
             identity, x, y, age0 = reference[i]
             require(identity == i and abs(row[1]-math.hypot(x, y-domain[3])) < 1e-7, f"Invalid station {i}")
             rate, age, slip = row[4:7]
+            if i in imposed:
+                require(rate == 1e-9, f"Expected plate speed at step {step}, ID {i}, got {rate} m/s")
             require(abs(row[2] - x) < 1e-7 and abs(row[3] - y) < 1e-7, f"Moved ID {i} at step {step}")
             if previous is None:
                 require(slip == 0 and math.isclose(age, age0, rel_tol=1e-13), f"Incorrect initial history at ID {i}")
