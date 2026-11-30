@@ -1,5 +1,29 @@
 # Phase-field fault working record
 
+## BP3 shared junction over a state-evolution time
+
+Both small-box pairs completed 400 physical steps to 8,000,000 s (92.593 days), retaining the 20,000 s cap. The fully frictional junction reached 0.991390 Vp coarse and 0.994479 Vp fine. With prescribed deep creep the strict last-free rate dip disappeared on days 81.713 and 88.426, but accumulated slip there still lagged the junction by 0.186 and 0.215 mm. At the final clock the last-to-junction gradient was +18.658 and +43.126 µm/m on 9.954 and 4.977 m intervals. Over the same 19.909 m the values were +5.040 and +5.841 µm/m. All 1,604 accepted profiles passed the completed-output check, including gradient reconstruction to 4.154×10⁻¹⁸ m/m. The [final report and replay](example1/deep-creep-junction/state-time/README.md), [measured time series](example1/deep-creep-junction/state-time/measured.md), [evolution figure](example1/deep-creep-junction/state-time/state-time.png) and [final station profiles](example1/deep-creep-junction/state-time/end-profiles.png) document the coarse/fine comparison. The local gradient remains resolution sensitive; the production setup and checkpoint were untouched.
+
+## BP3 shared node at the free-to-creep junction
+
+At `2ec4c499a`, the stock two-rank deep-friction crop gave a smooth junction rate of 0.942587 Vp at 80,000 s. Imposing plate rate from the original shared Q1 node down dip produced a dip below both neighbors at the last free station from initialization through eight matched 20,000 s steps. At 160,000 s it measured 2.0210% of Vp at −9.954 m on the coarse pair and 2.0141% at −4.977 m on the fine pair. The half-prominence width decreased from 6.412 to 3.196 m. Halving only the station spacing gave 2.0089% at −4.977 m. At initialization an independent constant-traction Q1 section reproduced the last six free station speeds within 3.1×10⁻⁶ Vp on the coarse mesh and 1.82×10⁻⁶ Vp on the fine mesh. The shared-node effect occurs with native DG history; the historical particle contribution is unresolved.
+
+The [experiment and exact commands](example1/deep-creep-junction/README.md), [profile figure](example1/deep-creep-junction/junction.png) and [station table](example1/deep-creep-junction/tables/neighbors.csv) record both resolutions and the station-only control. All free residuals passed 10⁻¹². Only a scratch executable prescribed rates. Production loading, compression checks and checkpoints are preserved. Review the junction before adopting prescribed creep for production.
+
+## BP3 bottom-contact compression experiment
+
+At `2ec4c499a` the 250 × 125 m historical crop accepted 32 steps of 1,600 s with identical walls under prescribed plate slip and freely solved RSF. Uniform slip has a small basal dip and rise. At 3,200 s halving the band mesh from 3.90625 to 1.953125 m reduces these extrema from −66/+155 to −18/+46 Pa. With RSF the rate drops to about 0.761 plate speed on step two and the extrema persist at −141/+931 Pa on the fine mesh. At 51,200 s the coarse free run reaches 49,985,767.56 Pa at (47.802, 0.078) m and 50,093,814.17 Pa at (74.296, 0.078) m. The pressure contributions are −28.332 and +82.962 kPa. The deviatoric contributions are +14.099 and +10.852 kPa. The minimum lies inside the last portion of the band and the maximum in the continued wedge. Both ranks together reproduce the serial extremum identities. The local time window and shallow RSF coefficients limit extrapolation to the server stall.
+
+The [experiment, figure caption, raw format and exact replay](example1/bottom-compression/README.md) and [measured point extrema](example1/bottom-compression/measurements/extrema.csv) document the wall and transfer checks. All 2,192 coarse wedge points receive slip. The largest Q3 Stokes to independent Q8 source moment difference is 3.7×10⁻²⁵ m²/s or less. The scratch rate override and observer leave the production solver and its compression checks intact. Full-grid measurements from a failing trial remain open.
+
+## BP3 server fault profiles
+
+The [three figures and replay command](example1/server-profiles/README.md) use 97 accepted full-fault profiles through 112.74214 yr. At the last profile the basal compression is 110.45 MPa raw and 67.05 MPa in friction. The log reaches an accepted step at 112.98549 yr with repeated positive-compression checks on rejected trials. It records no first-event onset. The archive does not identify the station that fails the trial check.
+
+## Granite observed survey through 25 ms
+
+The [run report, figure and reproduction command](example2/observed-25ms/REPORT.md) cover 3,334 accepted two-rank Krylov steps without cutbacks on 738 cells. Strip 19 at x = 0.609375 m reached 2.564728 µm/s. Immediately behind the seed tip strip 35 reached +1.023119 µm/s and accumulated 0.025328 Dc. Its acceleration weakened. Neither seed-connected phase contour advanced, and no phase appeared beyond x = 1.125 m. The run ended at the requested clock with checkpoint generation 02. Later burst, extension and arrest remain open.
+
 ## Composition inputs for initial and incoming stress
 
 Starting from `d59b4e5f4`, core commits `3cb00bb11` and `760c4bbd3` give mature and growing faults the same public composition interface. The growing native state is available after ASPECT initializes the fields, including on coarse passes observed before an initial solve. Stress transport evaluates selected boundary models only on incoming rock at the three SSPRK3 stage clocks. Compatible checkpoints retain their saved native and DG state. The [assignment](CODEX_STRESS_COMPOSITION_INPUTS.md), [tested commands, package hashes and excerpts](results/stress-composition-inputs/README.md), [initial/refinement checks](results/stress-composition-inputs/INITIAL.md) and [inflow figure and checks](results/stress-composition-inputs/INFLOW.md) give the evidence.
