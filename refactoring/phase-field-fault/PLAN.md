@@ -1,5 +1,7 @@
 # Phase-field fault migration to ASPECT 3.1.0
 
+**Growing strip friction.** Safeguarded Newton and lagged-state iteration share the signed stage-aged RSF residual, admissible slip interval and condensed derivative. Their physical checkpoint is interchangeable. The [granite qualification and executable identities](example2/friction-solvers/README.md) distinguish local nonlinear agreement from physical timestep accuracy and spatial solver acceptance.
+
 **Fresh BP3 production input.** The boundary-spanning mature model accepts an optional station speed prescribed by initial arclength. BP3 uses its wall plate speed from the 40 km shared station down to the base. The [qualification and fresh-run archive](example1/prescribed-slip/README.md) supersede earlier BP3 deployments for new runs. Full-grid slip evolution under this condition is a server measurement.
 
 **Initial stress and incoming rock.** Both fault formulations take initial Cartesian stress from the initialized DG compositions. During transport, the boundary composition model supplies arriving rock at each SSPRK3 stage. The [assignment](CODEX_STRESS_COMPOSITION_INPUTS.md) and [package qualification](results/stress-composition-inputs/README.md) apply to this interface. The earlier packages below document their respective installations.
