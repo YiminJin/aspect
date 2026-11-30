@@ -8,6 +8,8 @@
 #include <aspect/simulator.h>
 #include <aspect/gravity_model/interface.h>
 #include <deal.II/base/parsed_function.h>
+#include <deal.II/base/scope_exit.h>
+#include <aspect/time_stepping/fault_rsf.h>
 #include <deal.II/dofs/dof_tools.h>
 #include <deal.II/numerics/vector_tools_constraints.h>
 #include <deal.II/numerics/vector_tools_boundary.h>
@@ -217,16 +219,38 @@ namespace aspect::GrowingFault
       owned(n),
       relevant(n),
       fracture(sim, field),
-      friction_pressures(m.section_pressures())
+      friction_pressures(m.section_pressures()),
+      // A derived plugin may override the virtual strip solve. Only the
+      // built-in law uses the selectable algorithms and its own slip distance.
+      rsf(typeid(m.friction()) == typeid(MaterialModel::Rheology::RateStateHistory)
+          ? &static_cast<const MaterialModel::Rheology::RateStateHistory &>(m.friction()) : nullptr),
+      slip_fractions(friction_pressures.values.size(), std::numeric_limits<double>::infinity())
   {
     AssertThrow(h > 0., ExcMessage("Midpoint mechanics needs a positive stage duration."));
     // Both admissibility bounds depend on this attempt's half-duration and
     // hold on every rank. Let the time-step manager retry from the same parent.
     if (h * G > m.maxwell().eta)
       throw ExcNonlinearSolverNoConvergence();
-    for (const double pressure : friction_pressures.values)
-      if (!m.friction().admits_duration(h, pressure))
-        throw ExcNonlinearSolverNoConvergence();
+    const auto &manager = sim.get_timestepping_manager();
+    const auto *controller = rsf && manager.has_matching_active_plugin<TimeStepping::FaultRSF<2>>() ?
+                             &manager.get_matching_active_plugin<TimeStepping::FaultRSF<2>>() : nullptr;
+    for (unsigned int k = 0; k < slip_fractions.size(); ++k)
+      {
+        if (controller)
+          {
+            const auto [fraction, distance] = controller->slip_budget(*rsf, k);
+            if (fraction > 0. && std::isfinite(distance))
+              slip_fractions[k] = fraction;
+          }
+        const double pressure = friction_pressures.values[k];
+        if (!(rsf ? rsf->admits_duration(h, pressure, slip_fractions[k]) :
+              m.friction().admits_duration(h, pressure)))
+          {
+            sim.get_pcout() << "   Strip " << k << " has no monotonicity certificate at midpoint duration "
+                            << h << " s." << std::endl;
+            throw ExcNonlinearSolverNoConvergence();
+          }
+      }
     const auto &old = sim.get_old_solution();
     const auto &fe = sim.get_fe();
     const auto &intro = sim.introspection();
@@ -407,6 +431,29 @@ namespace aspect::GrowingFault
     AssertThrow(std::abs(flux) <= 1.e-12 * flux_scale, ExcMessage("Incompatible prescribed net velocity flux: " + Utilities::to_string(flux) + " m^2/s."));
   }
 
+  MaterialModel::Rheology::SectionRoot
+  MidpointSystem::solve_strip(const unsigned int id, const double free_rate, const double mobility) const
+  {
+    const double pressure = friction_pressures.values[id];
+    if (!rsf)
+      return material.friction().solve_strip(id, free_rate, mobility, h, pressure);
+
+    // Each rank uses identical reduced mechanical inputs and replicated law
+    // history. A missing bracket therefore rejects this attempt on all ranks.
+    try
+      {
+        return rsf->solve_strip(id, free_rate, mobility, h, pressure, material.friction_solver(),
+                                slip_fractions[id], &friction_work);
+      }
+    catch (const MaterialModel::Rheology::ExcInadmissibleStrip &exc)
+      {
+        sim.get_pcout() << "   Midpoint friction rejected strip " << id << " with free rate "
+                        << free_rate << " m/s, mobility " << mobility << " m/(Pa s) and dt "
+                        << 2.*h << " s: " << exc.what() << std::endl;
+        throw ExcNonlinearSolverNoConvergence();
+      }
+  }
+
   MidpointSystem::Evaluation MidpointSystem::assemble_stage(const StageVector &stage_fields,
                                                             const bool         tangent,
                                                             const bool         publish) const
@@ -456,8 +503,7 @@ namespace aspect::GrowingFault
       }
     transfer.sum(comm);
     for (unsigned int k = 0; k < n_strips; ++k)
-      evaluation.roots.push_back(material.friction().solve_strip(k, transfer.free_rate[k], transfer.mobility[k],
-                                                                 h, friction_pressures.values[k]));
+      evaluation.roots.push_back(solve_strip(k, transfer.free_rate[k], transfer.mobility[k]));
     // In exact arithmetic the weighted sum of the returned point rates is V.
     // In cold creep even the rounding error of the scalar resistance can be
     // much larger than V/M. Recover that low part of the traction before
@@ -991,6 +1037,13 @@ namespace aspect::GrowingFault
   {
     TimerOutput::Scope timer(sim.get_computing_timer(), "Coupled midpoint fault");
     MidpointSystem system(sim, material, solution);
+    ScopeExit report_friction_work([&]()
+    {
+      if (system.rsf)
+        sim.get_pcout() << "   Growing RSF work: evaluations=" << system.friction_work.evaluations
+                        << " refreshes=" << system.friction_work.refreshes
+                        << " fallbacks=" << system.friction_work.fallbacks << std::endl;
+    });
     auto x = system.initial;
     system.freeze_direction_neighborhood();
     system.restore_continuity(x);

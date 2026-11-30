@@ -15,6 +15,18 @@ namespace aspect
   {
     namespace Rheology
     {
+      /** Local algorithms for eliminating the stage-aged growing-strip resistance. */
+      enum class GrowingRSFSolver { safeguarded_newton, lagged_state };
+
+      /** Counts for one replica of the strip problem. Include trial and plane-search
+       * evaluations. A refresh is one fixed-age solve in the lagged iteration. */
+      struct StripSolveWork
+      {
+        unsigned long long evaluations = 0, refreshes = 0, fallbacks = 0;
+      };
+
+      DeclException1 (ExcInadmissibleStrip, std::string, << arg1);
+
       /** Regularized rate-and-state friction and the exact constant-speed
        * aging solution. The mature closure evaluates positive speed at the
        * incoming age. The signed strip closure evaluates the same traction
@@ -34,6 +46,26 @@ namespace aspect
                                 double age,
                                 double h,
                                 double compression) const;
+
+        /** Solve for signed slip rate (m/s) and resistance (Pa) with the given
+         * incoming age and half-step duration h (s). A finite slip_fraction
+         * bounds the full-step slip in units of the law's slip distance.
+         * Both algorithms return the derivative of stage-aged resistance with
+         * respect to signed free rate at fixed mobility and accepted age.
+         * Accumulate local work in the optional counter; leave history untouched. */
+        SectionRoot solve_strip(double           free_rate,
+                                double           mobility,
+                                double           age,
+                                double           h,
+                                double           compression,
+                                GrowingRSFSolver solver,
+                                double           slip_fraction = std::numeric_limits<double>::infinity(),
+                                StripSolveWork  *work = nullptr) const;
+
+        /** Does the full-step slip fraction or the global damping bound certify
+         * monotonicity at this half-duration and compression? Infinity denotes
+         * an uncapped strip. */
+        bool admits_duration(double h, double pressure, double slip_fraction) const;
 
         /** Age in seconds after sliding at constant speed for dt seconds. */
         double advance_age(double speed, double age, double dt) const;
@@ -60,6 +92,16 @@ namespace aspect
                                   double       mobility,
                                   double       h,
                                   double       compression) const override;
+          /** Eliminate the signed speed using the strip's full-step slip budget. */
+          SectionRoot solve_strip(unsigned int     i,
+                                  double           free_rate,
+                                  double           mobility,
+                                  double           h,
+                                  double           compression,
+                                  GrowingRSFSolver solver,
+                                  double           slip_fraction,
+                                  StripSolveWork  *work = nullptr) const;
+          bool admits_duration(double h, double pressure, double slip_fraction) const;
           double characteristic_slip_distance() const override
           {
             return law.slip_distance;

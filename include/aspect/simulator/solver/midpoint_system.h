@@ -5,6 +5,7 @@
 #include <aspect/phase_field/midpoint_fracture.h>
 #include <deal.II/lac/la_parallel_block_vector.h>
 #include <aspect/reconstructed_fault/onset_score.h>
+#include <aspect/material_model/rheology/rate_and_state_friction.h>
 
 namespace aspect::GrowingFault
 {
@@ -111,6 +112,13 @@ namespace aspect::GrowingFault
     std::vector<std::shared_ptr<const dealii::Utilities::MPI::Partitioner>> partitioners;
     PhaseField::FractureRows fracture;
     const SectionPressures friction_pressures;
+    /** Solve on a replicated strip after the native moments have been reduced.
+     * Both the residual assembly and the prospective plane search use the
+     * same configuration, midpoint compression and incoming strip age. */
+    MaterialModel::Rheology::SectionRoot solve_strip(unsigned int id, double free_rate, double mobility) const;
+    const MaterialModel::Rheology::RateStateHistory *const rsf;
+    Values slip_fractions; //!< Effective full-step slip budgets; infinity when uncapped.
+    mutable MaterialModel::Rheology::StripSolveWork friction_work; //!< Attempt-local, replicated counters.
     std::map<CellId,Cell> cells;
     StageVector initial, lower, upper, mass;
     Values angles;

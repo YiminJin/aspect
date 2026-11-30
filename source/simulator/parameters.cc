@@ -425,6 +425,13 @@ namespace aspect
 
     prm.enter_subsection ("Solver parameters");
     {
+      prm.declare_entry ("Growing fault friction solver", "safeguarded Newton",
+                         Patterns::Selection("safeguarded Newton|lagged state"),
+                         "Local nonlinear solver for one growing strip's signed rate-and-state friction. "
+                         "Both methods solve the same equation with the state age evaluated at the "
+                         "midpoint. Other growing resistance laws use their own algorithm with the "
+                         "default selection. This choice is independent of the spatial linear solver.");
+
       prm.declare_entry ("Growing fault linear solver", "auto",
                          Patterns::Selection("auto|direct|distributed Krylov"),
                          "Linear solver for the growing fault midpoint correction. The direct solver "

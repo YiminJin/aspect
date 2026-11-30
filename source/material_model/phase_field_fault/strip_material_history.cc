@@ -1,6 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/phase_field_fault/input_compatibility.h>
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
+#include <aspect/material_model/rheology/rate_and_state_friction.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/adiabatic_conditions/interface.h>
@@ -113,6 +114,16 @@ namespace aspect::GrowingFault
     resistance_law->validate_midpoint();
     prm.leave_subsection();
     prm.leave_subsection();
+
+    prm.enter_subsection("Solver parameters");
+    using Solver = MaterialModel::Rheology::GrowingRSFSolver;
+    strip_solver = prm.get("Growing fault friction solver") == "lagged state" ?
+                   Solver::lagged_state : Solver::safeguarded_newton;
+    prm.leave_subsection();
+    AssertThrow(strip_solver == Solver::safeguarded_newton ||
+                typeid(*resistance_law) == typeid(MaterialModel::Rheology::RateStateHistory),
+                ExcMessage("Growing fault friction solver = lagged state requires the built-in "
+                           "rate and state resistance law. Selected law: " + resistance_law->name()));
   }
 
   template <int dim>

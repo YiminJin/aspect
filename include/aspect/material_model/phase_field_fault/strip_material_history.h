@@ -9,6 +9,11 @@
 
 #include <set>
 
+namespace aspect::MaterialModel::Rheology
+{
+  enum class GrowingRSFSolver;
+}
+
 namespace aspect::GrowingFault
 {
   /** A stage is the midpoint of a physical step. Tensors retain zz in plane
@@ -235,6 +240,11 @@ namespace aspect::GrowingFault
       {
         return *resistance_law;
       }
+      /** Numerical method for the signed stage-aged RSF root; independent of checkpoint history. */
+      MaterialModel::Rheology::GrowingRSFSolver friction_solver() const
+      {
+        return strip_solver;
+      }
       const Point<2> &seed_tip() const
       {
         return seed_tip_position;
@@ -265,6 +275,7 @@ namespace aspect::GrowingFault
       MaterialModel::Rheology::FrictionNormalStress normal_stress;
       Point<2> seed_tip_position;
       CohesiveMaxwell point_law;
+      MaterialModel::Rheology::GrowingRSFSolver strip_solver;
       std::unique_ptr<MaterialModel::Rheology::FaultResistance> resistance_law;
       std::unique_ptr<MaterialSections> geometry;
       History accepted;

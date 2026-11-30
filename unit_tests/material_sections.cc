@@ -385,3 +385,94 @@ TEST_CASE("Bent fault graph locates material stations before clipping pressure s
   const auto pressures=strips.pressure_stations(tip,Point<2>(2.,1.),angles,formed);
   REQUIRE(pressures.back().distance(Point<2>(1.5375,.9625))<1.e-14);
 }
+
+TEST_CASE("Growing granite friction selects the slip-admissible stage-aged root")
+{
+  using namespace aspect::MaterialModel::Rheology;
+  const RateAndStateFriction law{.75, .0137, .0156, 1.e-6, 1.e-6, 4.2031734e6};
+  constexpr double h = .00125/2, parent = 1., pressure = 70.e6, mobility = 5.e-9;
+  constexpr double budget = .1, cap = budget*1.e-6/(2*h), target = 56.e6*mobility;
+
+  // Independent magnitude residual, using the steady-state form of the aging
+  // solution and direct asinh in extended precision. The second and third
+  // unrestricted roots lie beyond the maximum admissible speed.
+  const auto traction = [&](const long double v)
+  {
+    if (v == 0.) return 0.L;
+    const long double decay = std::exp(-v*h/law.slip_distance);
+    const long double theta = parent*decay + law.slip_distance/v*(1.L-decay);
+    const long double coefficient = law.reference_coefficient +
+                                    law.evolution_effect*std::log(theta*law.reference_speed/law.slip_distance);
+    return pressure*law.direct_effect*std::asinh(v/(2*law.reference_speed)*std::exp(coefficient/law.direct_effect)) +
+           law.damping*v;
+  };
+  const auto bisect = [&](const double free, long double lo, long double hi)
+  {
+    const auto residual = [&](long double v) { return v + mobility*traction(v) - std::abs(free); };
+    const bool increasing = residual(lo) < 0.;
+    REQUIRE(increasing != (residual(hi) < 0.));
+    for (unsigned int i = 0; i < 90; ++i)
+      {
+        const long double mid = .5L*(lo+hi);
+        if ((residual(mid) < 0.) == increasing)
+          lo = mid;
+        else
+          hi = mid;
+      }
+    return std::copysign(.5L*(lo+hi),free);
+  };
+  const double first = bisect(target,0.,cap);
+  REQUIRE(first == Approx(.0000391915596).epsilon(1.e-9));
+  REQUIRE(bisect(target,.010,.013) == Approx(.0117570913143).epsilon(1.e-9));
+  REQUIRE(bisect(target,.020,.027) == Approx(.0236513798664).epsilon(1.e-9));
+
+  for (const auto solver : {GrowingRSFSolver::safeguarded_newton,GrowingRSFSolver::lagged_state})
+    {
+      StripSolveWork work;
+      for (const double sign : {-1.,1.})
+        {
+          const double free = sign * target;
+          const auto root = law.solve_strip(free,mobility,parent,h,pressure,solver,budget,&work);
+          REQUIRE(std::abs(root.rate/(sign*first)-1.) < 1.e-11);
+          REQUIRE(root.resistance == Approx(double(sign*traction(first))).epsilon(1.e-13));
+          for (const double d : {1.e-6,3.e-7,1.e-7})
+            {
+              // Re-solve the perturbed equation at unchanged mobility and parent.
+              const auto resistance_at = [&](double u)
+              {
+                return std::copysign(traction(std::abs(bisect(u,0.,cap))),u);
+              };
+              const double fd = (resistance_at(free+d)-resistance_at(free-d))/(2*d);
+              REQUIRE(std::abs(root.slope/fd-1.) < 1.e-8);
+              const double fixed = law.resistance(std::abs(root.rate),law.advance_age(first,parent,h),pressure).speed_derivative;
+              REQUIRE(std::abs((fixed/(1.+mobility*fixed))/fd-1.) > 2.e-4);
+            }
+        }
+      REQUIRE(work.evaluations > 0);
+      REQUIRE((work.refreshes != 0) == (solver == GrowingRSFSolver::lagged_state));
+      REQUIRE(work.fallbacks == 0);
+      REQUIRE_THROWS_AS(law.solve_strip(57.e6*mobility,mobility,parent,h,pressure,solver,budget), ExcInadmissibleStrip);
+      const double at_cap = cap+mobility*traction(cap);
+      REQUIRE(law.solve_strip(at_cap,mobility,parent,h,pressure,solver,budget).rate == cap);
+      REQUIRE(law.solve_strip(0.,mobility,parent,h,pressure,solver,budget).rate == 0.);
+      REQUIRE(law.solve_strip(-cap/2,0.,parent,h,pressure,solver,budget).rate == -cap/2);
+      REQUIRE_THROWS_AS(law.solve_strip(2*cap,0.,parent,h,pressure,solver,budget), ExcInadmissibleStrip);
+      // A shorter interval retries from the original age and admits the 57 MPa root.
+      const auto retry = law.solve_strip(57.e6*mobility,mobility,parent,h/4,pressure,solver,budget);
+      REQUIRE(retry.rate > cap);
+      REQUIRE(retry.rate < 4*cap);
+
+      // The global damping certificate admits this cold-creep case even
+      // without a slip cap; both methods must preserve the small signed rate.
+      const RateAndStateFriction cold{.72,.001,0.,.001,.01,1000.};
+      const auto locked = cold.solve_strip(-.0008,.0003,10.,.0025,200.,solver);
+      const long double v = 2.L*cold.reference_speed*std::exp(-static_cast<long double>(cold.reference_coefficient)/cold.direct_effect)
+                            *std::sinh(-.0008L/.0003L/(200*cold.direct_effect));
+      REQUIRE(std::abs(locked.rate/v-1.) < 1.e-12);
+      REQUIRE(locked.slope == Approx(1./.0003).epsilon(1.e-13));
+      const auto other_budget = law.solve_strip(target,mobility,parent,h,pressure,solver,.075);
+      REQUIRE(other_budget.rate == Approx(first).epsilon(1.e-10));
+      REQUIRE_THROWS_AS(law.solve_strip(target,mobility,parent,h,pressure,solver,2.), ExcInadmissibleStrip);
+      REQUIRE_THROWS_AS(law.solve_strip(target,mobility,parent,h,pressure,solver), ExcInadmissibleStrip);
+    }
+}

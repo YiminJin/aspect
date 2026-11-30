@@ -5,14 +5,32 @@
 namespace aspect::TimeStepping
 {
   template <int dim>
+  std::pair<double,double>
+  FaultRSF<dim>::slip_budget(const MaterialModel::Rheology::FaultResistance &law,
+                             const unsigned int                             id) const
+  {
+    if (!weakening_policy)
+      {
+        const double distance = law.characteristic_slip_distance();
+        AssertThrow(distance > 0., ExcMessage("Fault slip distance must be positive."));
+        return {slip_fraction, distance};
+      }
+    const auto local = law.slip_resolution_parameters(id);
+    AssertThrow(local.has_value(),
+                ExcMessage("Weakening-dependent slip resolution requires local RSF coefficients from the resistance law."));
+    const auto [a,b,distance] = *local;
+    AssertThrow(std::isfinite(a) && a>0. && std::isfinite(b) && b>=0. && std::isfinite(distance) && distance>0.,
+                ExcMessage("Invalid local RSF coefficients for weakening-dependent slip resolution."));
+    return {b>0. && a<=b ? slip_fraction*(a/b) : 0., distance};
+  }
+
+  template <int dim>
   double FaultRSF<dim>::execute()
   {
     const auto &material = Plugins::get_plugin_as_type<const MaterialModel::PhaseFieldFault<dim>>(this->get_material_model());
     const auto rates = material.timestep_rates();
     const auto &ages = rates.law.ages_in_seconds();
     const bool check_age = log_age_budget > 0. && !ages.empty();
-    const double uniform_distance = rates.law.characteristic_slip_distance();
-    AssertThrow(uniform_distance > 0., ExcMessage("Fault slip distance must be positive."));
     AssertThrow(ages.empty() || ages.size() == rates.parent.size(), ExcMessage("Fault age and rate identities differ."));
 
     const double dt = this->get_timestep();
@@ -29,19 +47,7 @@ namespace aspect::TimeStepping
       {
         const double rate = completed ? rates.completed[i] : rates.parent[i];
         AssertThrow(std::isfinite(rate), ExcMessage("Nonfinite fault rate for timestep selection."));
-        double distance = uniform_distance;
-        double budget = slip_fraction;
-        if (weakening_policy)
-          {
-            const auto local = rates.law.slip_resolution_parameters(i);
-            AssertThrow(local.has_value(),
-                        ExcMessage("Weakening-dependent slip resolution requires local RSF coefficients from the resistance law."));
-            const auto [a,b,dc] = *local;
-            AssertThrow(std::isfinite(a) && a>0. && std::isfinite(b) && b>=0. && std::isfinite(dc) && dc>0.,
-                        ExcMessage("Invalid local RSF coefficients for weakening-dependent slip resolution."));
-            distance = dc;
-            budget = b>0. && a<=b ? slip_fraction*(a/b) : 0.;
-          }
+        const auto [budget,distance] = slip_budget(rates.law, i);
         const bool check_slip = budget>0. && std::isfinite(distance);
         const double slip_limit = check_slip && rate != 0. ? budget*distance/std::abs(rate) :
                                   std::numeric_limits<double>::infinity();

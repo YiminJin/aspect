@@ -14,6 +14,15 @@
 **Documentation:** The relative tolerance up to which the linear system for the composition system gets solved. See &lsquo;Stokes solver parameters/Linear solver tolerance&rsquo; for more details.
 ::::
 
+::::{dropdown} __Parameter:__ {ref}`Growing fault friction solver<parameters:Solver_20parameters/Growing_20fault_20friction_20solver>`
+:name: parameters:Solver_20parameters/Growing_20fault_20friction_20solver
+**Default value:** safeguarded Newton
+
+**Pattern:** [Selection safeguarded Newton|lagged state ]
+
+**Documentation:** Local nonlinear solver for the signed slip speed on a growing fault strip. Safeguarded Newton updates the speed using the exact midpoint age and its derivative. Lagged state holds the age fixed for one scalar solve, then refreshes it from the same accepted parent and checks the full midpoint residual. Both use the active strip slip budget, return the stage-aged tangent to the coupled mechanics solver and can be interchanged on restart. Other growing resistance laws supply their own algorithm under the default selection. The growing fault linear solver controls the spatial correction independently.
+::::
+
 ::::{dropdown} __Parameter:__ {ref}`Growing fault linear solver<parameters:Solver_20parameters/Growing_20fault_20linear_20solver>`
 :name: parameters:Solver_20parameters/Growing_20fault_20linear_20solver
 **Default value:** auto

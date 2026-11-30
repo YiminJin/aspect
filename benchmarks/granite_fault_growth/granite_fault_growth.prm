@@ -142,6 +142,8 @@ subsection Boundary velocity model
 end
 
 subsection Solver parameters
+  # Solve each growing strip's signed slip rate at its midpoint state age.
+  set Growing fault friction solver = safeguarded Newton
   subsection Stokes solver parameters
     # Both growing midpoint linear solvers require separate velocity and pressure blocks.
     set Stokes solver type = block AMG
