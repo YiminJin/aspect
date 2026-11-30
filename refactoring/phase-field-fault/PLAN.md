@@ -1,5 +1,7 @@
 # Phase-field fault migration to ASPECT 3.1.0
 
+**Fresh BP3 production input.** The boundary-spanning mature model accepts an optional station speed prescribed by initial arclength. BP3 uses its wall plate speed from the 40 km shared station down to the base. The [qualification and fresh-run archive](example1/prescribed-slip/README.md) supersede earlier BP3 deployments for new runs. Full-grid slip evolution under this condition is a server measurement.
+
 **Initial stress and incoming rock.** Both fault formulations take initial Cartesian stress from the initialized DG compositions. During transport, the boundary composition model supplies arriving rock at each SSPRK3 stage. The [assignment](CODEX_STRESS_COMPOSITION_INPUTS.md) and [package qualification](results/stress-composition-inputs/README.md) apply to this interface. The earlier packages below document their respective installations.
 
 **Band resistance during sliding.** The [whole-band traction and common-time slip comparison](results/band-maturation/README.md) qualifies the existing cohesive response in the developed granite seed during startup. Retain separate mature Newton and growing midpoint equations. The compact band's shoulders can carry recoverable shear even with peak phase 0.98. Measure excess work and slip through an actual large-slip granite event before assuming permanent mature friction there.

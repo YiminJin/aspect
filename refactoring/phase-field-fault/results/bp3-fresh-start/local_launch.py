@@ -13,6 +13,8 @@ p.add_argument("extracted",type=Path)
 p.add_argument("destination",type=Path)
 p.add_argument("--ranks",type=int,choices=[1,2],default=1)
 p.add_argument("--linear-tolerance",type=float,help="Diagnostic override of only the Stokes linear tolerance.")
+p.add_argument("--creep-at-id", type=int, choices=range(1,16), metavar="ID",
+               help="Start BP3 deep creep at a shared station on the 16-station crop.")
 args=p.parse_args()
 package=args.extracted.resolve()
 dest=args.destination.resolve()
@@ -50,6 +52,12 @@ end
 """
 if args.linear_tolerance is not None:
     original+=f"subsection Solver parameters\n subsection Stokes solver parameters\n set Linear solver tolerance = {args.linear_tolerance}\n end\nend\n"
+if args.creep_at_id is not None:
+    import math
+    coords = [list(map(float, line.split()[1:3])) for line in Path("historical-vertices.txt").read_text().splitlines()[2:]]
+    cutoff = math.dist(coords[0], coords[args.creep_at_id])
+    original += ("subsection Material model\n  subsection Phase field fault\n"
+                 f"    set Deep creep start arclength = {cutoff:.17g}\n  end\nend\n")
 Path("local-production.prm").write_text(original)
 for step in (1,3):
     reasons=deployment.launch(dest,original,step==3,step,time.time()+7200)
