@@ -1,0 +1,38 @@
+stock
+*** Timestep 6:  t=7.16858e-05 seconds, dt=2.73608e-05 seconds
+   DG physical stress transport: 1 SSPRK3 substeps, wall time 0.0163292 s.
+   Maximum cohesive transport increment outside the crack shear space: 1.52992e-18.
+   Growing fault midpoint linear solver: distributed Krylov, bordered size 13800, MPI ranks 2
+   Growing Krylov returned a lifted correction with free-row residual 1.06701e-12, required 8e-13
+   Growing RSF work: evaluations=0 refreshes=0 fallbacks=0
+
+   WARNING: The nonlinear solver in the current timestep failed to converge.
+   Acting according to the parameter 'Nonlinear solver failure strategy':
+   Trying to cut the current time step.
+
+Fault timestep at 7.1685750000000001e-05 s: dt=2.7360750000000001e-05 raw_limit=0.099862627040482113 proposal=0.099862627040482113 criterion=slip id=19 limiting_budget=0.10000000000000001 measured_increment=0 slip_fraction=0 abs_log_age=0 slip_id=0 age_id=0
+Fault next dt=5.2259032500000001e-05 limiter=growth
+Repeating the current time step based on the time stepping manager ...
+
+
+Step 6 attempts: 10
+Attempts with zero friction evaluations: 10
+instrumented
+*** Timestep 6:  t=7.16858e-05 seconds, dt=2.73608e-05 seconds
+   DG physical stress transport: 1 SSPRK3 substeps, wall time 0.017283 s.
+   Maximum cohesive transport increment outside the crack shear space: 1.52992e-18.
+   Growing fault midpoint linear solver: distributed Krylov, bordered size 13800, MPI ranks 2
+   Growing Krylov returned a lifted correction with free-row residual 1.06701e-12, required 8e-13; absolute residual 2.48257e-37, load scale 2.32667e-25, velocity/pressure/phase rows 2.48257e-37 7.34497e-41 0
+   Growing RSF work: evaluations=0 refreshes=0 fallbacks=0
+
+   WARNING: The nonlinear solver in the current timestep failed to converge.
+   Acting according to the parameter 'Nonlinear solver failure strategy':
+   Trying to cut the current time step.
+
+Fault timestep at 7.1685750000000001e-05 s: dt=2.7360750000000001e-05 raw_limit=0.099862627040482113 proposal=0.099862627040482113 criterion=slip id=19 limiting_budget=0.10000000000000001 measured_increment=0 slip_fraction=0 abs_log_age=0 slip_id=0 age_id=0
+Fault next dt=5.2259032500000001e-05 limiter=growth
+Repeating the current time step based on the time stepping manager ...
+
+
+Step 6 attempts: 10
+Attempts with zero friction evaluations: 10

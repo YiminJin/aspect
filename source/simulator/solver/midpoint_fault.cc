@@ -715,21 +715,60 @@ namespace aspect::GrowingFault
   {
     Evaluation projection;
     projection.residual = stage_vector();
+    // The midpoint wall values are already imposed on x. Measure the actual
+    // weak divergence in every independent Q1 pressure row, including the
+    // omitted gauge row. Its integration scale uses the unsigned terms of
+    // the same mapped integral, before their cancellation.
+    const auto assemble_continuity_residual = [&](StageVector &residual, const char *stage)
+    {
+      auto scale = stage_vector();
+      residual = 0.;
+      for (const auto &[id, cell] : cells)
+        for (const auto &point : cell.points)
+          {
+            double divergence = 0., absolute_sum = 0.;
+            for (unsigned int j = 0; j < cell.indices.size(); ++j)
+              if (cell.indices[j] < nv)
+                {
+                  const double term = point.shapes[j].div * x[cell.indices[j]];
+                  divergence += term;
+                  absolute_sum += std::abs(term);
+                }
+            for (unsigned int i = 0; i < cell.indices.size(); ++i)
+              if (cell.indices[i] >= nv && cell.indices[i] < phase_begin)
+                {
+                  const double weight = point.area * point.shapes[i].pressure;
+                  residual[cell.indices[i]] -= weight * divergence;
+                  scale[cell.indices[i]] += std::abs(weight) * absolute_sum;
+                }
+          }
+      finish_assembly(residual);
+      finish_assembly(scale);
+      const double norm = residual.block(1).l2_norm();
+      const double terms = scale.block(1).l2_norm();
+      AssertThrow(std::isfinite(norm) && std::isfinite(terms), ExcMessage("Nonfinite midpoint continuity integral."));
+      sim.get_pcout() << "   Midpoint continuity " << stage << " projection: residual " << norm
+                      << " m^2, unsigned assembly scale " << terms << " m^2." << std::endl;
+      // Allow roundoff from the Q2 divergence, quadrature and shared-row sums.
+      return norm <= 64. * std::numeric_limits<double>::epsilon() * terms;
+    };
+    // An auxiliary Krylov correction relative to a roundoff-sized load can
+    // fail its true-residual test even for a solenoidal displacement. Keep
+    // the small direct reference solve and the full Newton tests unchanged.
+    if (assemble_continuity_residual(projection.residual, "before") && distributed)
+      return;
+
     for (const auto &[id, cell] : cells)
       {
         const unsigned int size = cell.indices.size();
         FullMatrix<double> block(size, size);
         for (const auto &p : cell.points)
           {
-            double divergence = 0.;
-            for (unsigned int j = 0; j < size; ++j)
-              divergence += p.shapes[j].div * x[cell.indices[j]];
             for (unsigned int i = 0; i < size; ++i)
               {
                 const auto &v = p.shapes[i];
                 if (cell.indices[i] >= phase_begin)
                   continue;
-                projection.residual[cell.indices[i]] -= p.area * v.pressure * divergence;
                 for (unsigned int j = 0; j < size; ++j)
                   if (cell.indices[j] < phase_begin)
                     {
@@ -745,12 +784,12 @@ namespace aspect::GrowingFault
             if (block(i, j) != 0.)
               projection.jacobian[ {cell.indices[i], cell.indices[j]}] += block(i, j);
       }
-    finish_assembly(projection.residual);
     const auto delta = solve_linearized_obstacle(projection, x);
     for (const Index i : owned)
       if (i < phase_begin)
         x[i] += delta[i];
     x.update_ghost_values();
+    assemble_continuity_residual(projection.residual, "after");
   }
 
   void MidpointSystem::use_phase_search_metric(Evaluation &e) const

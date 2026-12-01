@@ -1,0 +1,16 @@
+diff --git a/source/simulator/solver/midpoint_krylov.cc b/source/simulator/solver/midpoint_krylov.cc
+index 9e16cae79..92c117a6a 100644
+--- a/source/simulator/solver/midpoint_krylov.cc
++++ b/source/simulator/solver/midpoint_krylov.cc
+@@ -508,7 +508,10 @@ namespace aspect::GrowingFault
+         if (!(relative <= relative_tolerance))
+           {
+             s.sim.get_pcout() << "   Growing Krylov returned a lifted correction with free-row residual "
+-                              << relative << ", required " << relative_tolerance << std::endl;
++                              << relative << ", required " << relative_tolerance
++                              << "; absolute residual " << free_norm << ", load scale " << physical_scale
++                              << ", velocity/pressure/phase rows " << masked.block(0).l2_norm() << ' '
++                              << masked.block(1).l2_norm() << ' ' << masked.block(2).l2_norm() << std::endl;
+             throw ExcNonlinearSolverNoConvergence();
+           }
+         largest_true_relative_residual = std::max(largest_true_relative_residual,relative);
