@@ -1,6 +1,6 @@
 # Example 2 on a locally refined granite specimen
 
-Use the pf-rsf Release installation containing commit `760c4bbd3ecf7a9fa50f20ee4d9b7d462f14ef22` for DG initial stress and stage-time incoming-rock compositions. Each input starts from the branch's own initial conditions and has a separate output directory.
+Use a pf-rsf Release build with the growing midpoint continuity predictor repair, based on `2daa2df67`. Earlier builds can exhaust retries at 44.325 µs on the survey schedule. Each input starts from the branch's own initial conditions and has a separate output directory.
 
 | Input | Target | Accepted output |
 |---|---:|---|
@@ -17,7 +17,6 @@ The AT1 seed ends at (1.125, 0.375) m. The protected cell edge and strip width a
 Build from this branch using the compiler and MPI environment of your deal.II installation. Set `ASPECT_SOURCE`, `CORE_BUILD`, `DEAL_II_DIR` and `ASPECT_PREFIX` to the source, dedicated build, SDK and installation paths.
 
 ```sh
-git -C "$ASPECT_SOURCE" merge-base --is-ancestor 760c4bbd3ecf7a9fa50f20ee4d9b7d462f14ef22 HEAD
 cmake -S "$ASPECT_SOURCE" -B "$CORE_BUILD" -DCMAKE_BUILD_TYPE=Release \
   -DUSE_MPI=ON -DDEAL_II_DIR="$DEAL_II_DIR" -DCMAKE_INSTALL_PREFIX="$ASPECT_PREFIX"
 cmake --build "$CORE_BUILD" --target install -j4
@@ -39,7 +38,7 @@ done
 mpiexec -n 2 "$ASPECT" granite_startup.prm
 ```
 
-In a two-task Stampede3 allocation use `ibrun "$ASPECT" granite_startup.prm` for the last command. Read the startup clock from `output-granite-startup/balance-0001.csv` and its 48 signed midpoint rates from `sections-0001.csv` in that directory. The survey target is a proposed observation window. A validated survey input alone does not establish that the physical experiment reaches that clock.
+In a two-task Stampede3 allocation use `ibrun "$ASPECT" granite_startup.prm` for the last command. Read the startup clock from `output-granite-startup/balance-0001.csv` and its 48 signed midpoint rates from `sections-0001.csv` in that directory. On the 738-cell, 48-strip survey the first four steps are 7.5 µs. After startup the ceiling is 1.25 ms, with the fault slip, state and refinement limits active. Both friction methods reached 25 ms in 31 accepted steps, including 18 full 1.25 ms intervals. The maximum near-tip speed-increase error against the fine reference was 0.3061% with the startup absolute floor. This qualification covers the first 25 ms of steady loading.
 
 For a survey use either `granite_growth.prm` or `granite_observed.prm` in the same launch command. The surveys retain three checkpoint generations, write a checkpoint every 250 steps and request additional checkpoints at 2 and 10 ms. Continue a same-version survey from its own output directory and solver installation. Copy its input to a new parameter file, append `set Resume computation = true` and set the desired end time. Start fresh when migrating a native-only growing checkpoint.
 

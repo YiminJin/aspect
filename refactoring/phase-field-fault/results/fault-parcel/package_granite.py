@@ -18,21 +18,7 @@ def expand_input(path):
 def write_package(destination):
     startup = expand_input(HERE / "granite_krylov_startup.prm")
     common = startup + "\nset Resume computation = false\n"
-    survey = common + """
-# Survey output at 0.25 ms intervals. All times are in seconds.
-set End time = 0.025
-set Output directory = output-granite-growth
-subsection Checkpointing
-  set Steps between checkpoint = 250
-  set Additional checkpoint times = 0.002, 0.010
-end
-subsection Postprocess
-  set List of postprocessors = visualization
-  subsection Visualization
-    set Time between graphical output = 0.00025
-  end
-end
-"""
+    survey = expand_input(HERE / "granite_growth.prm")
     observed = survey + """
 set Output directory = output-granite-observed
 set Additional shared libraries = ./plugins/build/libgranite_history.release.so

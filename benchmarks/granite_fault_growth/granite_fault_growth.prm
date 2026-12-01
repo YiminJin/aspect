@@ -11,8 +11,8 @@ set Nonlinear solver failure strategy      = cut timestep size
 set Max nonlinear iterations               = 80
 set Nonlinear solver tolerance             = 1e-12
 set Pressure normalization                 = no
-# The midpoint law admits dt <= 2*eta_rad*Dc/(b*pN) = 7.698 microseconds.
-# The fault RSF controller can reduce dt further during slip acceleration.
+# Use the 7.5 us reference step in this base input. The qualified 48-strip
+# survey raises the ceiling after startup, subject to the fault RSF budgets.
 set Maximum first time step                = 7.5e-6
 set Maximum time step                      = 7.5e-6
 
