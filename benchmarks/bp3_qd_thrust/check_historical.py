@@ -36,6 +36,25 @@ def q1(x,y,top,h,origin):
                for i in (0,1) for j in (0,1))
 
 
+def contact_phase(x, y, top, origin):
+    """Independent Q1 field on the two lattices, including coarse edge traces."""
+    h = 3.90625
+    left = origin + h*(np.floor((.5*top/SINE-origin)/h)-20)
+    right = left + 36*h
+    def interior(xx, yy):
+        return (xx > left) & (xx < right) & (yy < 12*h)
+    coarse = q1(x,y,top,h,origin)
+    ix,fx = np.divmod((x-origin)/(h/2),1.)
+    iy,fy = np.divmod(y/(h/2),1.)
+    fine = np.zeros_like(coarse)
+    for i in (0,1):
+        for j in (0,1):
+            xx,yy = origin+(ix+i)*h/2,(iy+j)*h/2
+            node = np.where(interior(xx,yy),phase(xx,yy,top),q1(xx,yy,top,h,origin))
+            fine += (fx if i else 1-fx)*(fy if j else 1-fy)*node
+    return np.where(interior(x,y),fine,coarse)
+
+
 def profile(path):
     with path.open() as stream:
         time=float(stream.readline().split()[-1])
@@ -62,7 +81,12 @@ def check(directory,figure=None,through_step=None):
     h=2*np.min(x1-x0)
     x=np.column_stack((x0,x1,x1,x0))
     y=np.column_stack((y0,y0,y1,y1))
-    expected=q1(x,y,top,h,origin)
+    import json
+    params=json.loads((directory/'parameters.json').read_text())
+    patched=params["Mesh refinement"].get("BP3 historical footprint",{}).get("Refine bottom contact",{}).get("value") == "true"
+    def initialized_phase(xx,yy):
+        return contact_phase(xx,yy,top,origin) if patched else q1(xx,yy,top,h,origin)
+    expected=initialized_phase(x,y)
     phase_error=np.max(abs(expected-fields['phase_field']))
     assert phase_error<3e-7,phase_error
     r=SINE*x+.5*(y-top)
@@ -103,8 +127,6 @@ def check(directory,figure=None,through_step=None):
                   *(np.interp(pos,s,initial[name]) for name in ('shear_Pa','raw_compression_Pa','friction_compression_Pa')))
     # Q8 section mass and tangential stiffness from cell geometry, Q1 phase
     # and accepted normal integrals. Endpoint continuation has zero derivative.
-    import json
-    params=json.loads((directory/'parameters.json').read_text())
     settings=params['Material model']['Phase field fault']
     magnitude=float(settings['Degradation magnitude']['value'])
     integral=initial['normal_integral_m']/magnitude
@@ -141,7 +163,7 @@ def check(directory,figure=None,through_step=None):
             k=np.clip(np.searchsorted(s,pos)-1,0,len(s)-2)
             ds=s[k+1]-s[k]
             xi=np.clip((pos-s[k])/ds,0,1)
-            w=H**2*weights[i]*weights[j]/4*weight(q1(xx,yy,top,h,origin))/np.interp(pos,s,integral)
+            w=H**2*weights[i]*weights[j]/4*weight(initialized_phase(xx,yy))/np.interp(pos,s,integral)
             dx=np.einsum('i,nijc,j->nc',basis(v),nodal,derivative(u))/H[:,None]
             dy=np.einsum('i,nijc,j->nc',derivative(v),nodal,basis(u))/H[:,None]
             pressure=np.einsum('i,nij,j->n',basis(v),nodal[:,:,:,2],basis(u))
@@ -202,7 +224,7 @@ def check(directory,figure=None,through_step=None):
     for yy in (top,top/2,0.):
         xx=(r-.5*(yy-top))/SINE
         pos=.5*xx-SINE*(yy-top)
-        chi=weight(q1(xx,yy,top,h,origin))/np.interp(pos,s,integral)
+        chi=weight(initialized_phase(xx,yy))/np.interp(pos,s,integral)
         cuts.append(chi)
         cut_mass=np.trapezoid(chi,r)
         print(f"y={yy:g} m horizontal cut; integral chi d(normal)={cut_mass:.8g}, integrated slip={np.trapezoid(chi*np.interp(pos,s,initial['rate_m_s']),r):.10g} m/s")
@@ -216,7 +238,7 @@ def check(directory,figure=None,through_step=None):
             assert len(rr)==513 and np.all(np.diff(rr)>0) and rr[0]<-radius[-1] and rr[-1]>radius[-1],yy
             xx=(rr-.5*(yy-top))/SINE
             pos=.5*xx-SINE*(yy-top)
-            predicted=q1(xx,yy,top,h,origin)
+            predicted=initialized_phase(xx,yy)
             np.testing.assert_allclose(line['phase'],predicted,atol=6e-8,rtol=0)
             density=weight(predicted)/np.interp(pos,s,integral)
             np.testing.assert_allclose(line['chi_per_m'],density,atol=3e-8,rtol=0)

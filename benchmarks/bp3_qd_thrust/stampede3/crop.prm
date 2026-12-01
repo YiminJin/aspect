@@ -1,0 +1,30 @@
+# Qualification of the prescribed bottom contact in a 250 x 125 m box.
+include production.prm
+set Output directory = crop-output
+set End time = 51200
+set Maximum first time step = 1600
+set Maximum time step = 1600
+subsection Geometry model
+  subsection Box
+    set Box origin X coordinate = -62.5
+    set X extent = 250
+    set Y extent = 125
+    set X repetitions = 4
+    set Y repetitions = 2
+  end
+end
+subsection Mesh refinement
+  set Minimum refinement level = 0
+  set Initial global refinement = 5
+end
+subsection Material model
+  subsection Phase field fault
+    set Fault vertex file = crop-vertices.txt
+    set Deep creep start arclength = 0
+  end
+end
+subsection Postprocess
+  subsection BP3 profiles
+    set Time interval = 0
+  end
+end

@@ -1,6 +1,8 @@
 # Scientific references and verification
 
-For the current fresh-start BP3 deployment, use the [prescribed-slip qualification](example1/prescribed-slip/README.md). Its frozen reference contains both frictional and prescribed deep-junction crops. The [mixed operator tests](example1/prescribed-slip/MIXED.md) cover both mature solvers, and the [deployment comparison](example1/prescribed-slip/DEPLOYMENT.md) identifies the old server input.
+For the BP3 bottom-patch server trial, use the [package identities, commands, matched-clock measurements and injected single-owner tests](example1/bottom-patch/README.md). The original level-9 package below supplies the reference.
+
+For the original level-9 BP3 deployment, use the [prescribed-slip qualification](example1/prescribed-slip/README.md). Its frozen reference contains both frictional and prescribed deep-junction crops. The [mixed operator tests](example1/prescribed-slip/MIXED.md) cover both mature solvers, and the [deployment comparison](example1/prescribed-slip/DEPLOYMENT.md) identifies the old server input.
 
 For the current stress inputs and deployment archives, use the [initialization, stage-inflow, BP3 and granite checks](results/stress-composition-inputs/README.md). Preserve the same-backend reference directories for the checkpoint and field comparisons.
 

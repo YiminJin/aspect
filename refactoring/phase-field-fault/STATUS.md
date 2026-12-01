@@ -1,5 +1,9 @@
 # Phase-field fault working record
 
+## BP3 bottom-contact package for a fresh server trial
+
+The [extracted package, comparison and replay](example1/bottom-patch/README.md) qualify the local mesh and signed filtered closure on core `3b770593c` (base `5cff4b419`). All 33 ordinary accepted frames through 51,200 s matched the recorder byte for byte. Level 4 and the patch gave +0.30856 and +0.09172 MPa/yr basal drift. The 2,750-cell crop contains 1,728 measured 1.953125 m squares; the distant band retains 3.90625 m spacing. The patched raw minimum moved just below the top edge to −1,663.39 Pa relative to 50 MPa, of which pressure contributes −1,662.63 Pa. At the same point the filtered departure was −4.15 Pa. Just outside, at (31.17244,46.95256) m, raw loading changed from +86.83 to −15.70 Pa. The two-rank adverse-point tests, step-1/step-3 checkpoint continuation, extracted validation and original mature controls passed. The [figure](example1/bottom-patch/contact.png) shows raw and filtered excursions on common clocks. Next measure the native full-grid count and compare free-side rates, tractions and regional violations at the old 86.53-year failure window. Use a fresh 160-rank start.
+
 ## Stock granite continuity repair and 25 ms survey
 
 Starting from `2daa2df67`, the supplied stock control exhausted timestep-6 retries from 44.325 µs. The first rejected auxiliary correction had a free-row norm of 2.48257e−37 relative to a 2.32667e−25 load. No strip friction evaluation ran. The growing midpoint predictor now measures all weak pressure rows against their unsigned assembly scale before requesting distributed restoration. The independent initial Q2/Q1 integral gave 2.48390451522e−10 m². After a real correction it was 3.39e−25 m². At the previously failing step the predictor already had a relative continuity defect of 9.77e−18. The stock 8e−13 true-residual test continues to apply to every Krylov solve.

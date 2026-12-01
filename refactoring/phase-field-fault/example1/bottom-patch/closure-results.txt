@@ -1,0 +1,9 @@
+signed Fault contact closure accepted t_s=0 dt_s=0 inside=1 raw_violations=1 rank=1 cell=4_5:20222 q=56 x_m=62.538779437014128 46.836220562985872 raw_Pa=-5000000 pressure_Pa=-54999999.999480747 minus_tau_nn_Pa=-0.00051925375260641405 filtered_Pa=49999905.272634797
+zero Fault contact closure accepted t_s=0 dt_s=0 inside=1 raw_violations=1 rank=1 cell=4_5:20222 q=56 x_m=62.538779437014128 46.836220562985872 raw_Pa=0 pressure_Pa=-49999999.999480747 minus_tau_nn_Pa=-0.00051925375260641405 filtered_Pa=49999913.883030482
+wedge Fault contact closure accepted t_s=0 dt_s=0 inside=1 raw_violations=1 rank=1 cell=4_5:00110 q=38 x_m=75.973307106849248 1.1556978930621582 raw_Pa=-1 pressure_Pa=-50000000.620868467 minus_tau_nn_Pa=-0.37913153691407325 filtered_Pa=49991143.203700341
+outside Fault contact closure rejected-raw t_s=0 dt_s=0 inside=0 raw_violations=1 rank=1 cell=4_4:2200 q=0 x_m=62.577558874028249 46.952558874028249 raw_Pa=-5000000 pressure_Pa=-55000000 minus_tau_nn_Pa=-0
+mixed Fault contact closure rejected-raw t_s=0 dt_s=0 inside=1 raw_violations=1 rank=1 cell=4_5:20222 q=56 x_m=62.538779437014128 46.836220562985872 raw_Pa=-5000000 pressure_Pa=-55000000 minus_tau_nn_Pa=-0
+unfiltered Fault contact closure rejected-raw t_s=0 dt_s=0 inside=1 raw_violations=1 rank=1 cell=4_5:20222 q=56 x_m=62.538779437014128 46.836220562985872 raw_Pa=-5000000 pressure_Pa=-55000000 minus_tau_nn_Pa=-0
+nonfinite Fault contact closure rejected-raw t_s=0 dt_s=0 inside=1 raw_violations=1 rank=1 cell=4_5:20222 q=56 x_m=62.538779437014128 46.836220562985872 raw_Pa=nan pressure_Pa=nan minus_tau_nn_Pa=-0
+filtered Fault contact closure rejected-filtered t_s=0 dt_s=0 inside=1 raw_violations=1 rank=1 cell=4_5:20222 q=56 x_m=62.538779437014128 46.836220562985872 raw_Pa=-1000000000000000 pressure_Pa=-1000000050000000 minus_tau_nn_Pa=-0 filtered_Pa=-1672079223.2531519
+Signed minus zero filtered nodal response (Pa), amplitude and max error: 9.06912885872203 1.1130280777038593e-06

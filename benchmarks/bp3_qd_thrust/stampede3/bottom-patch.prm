@@ -1,0 +1,11 @@
+subsection Mesh refinement
+  set Initial global refinement = 10
+  subsection BP3 historical footprint
+    set Refine bottom contact = true
+  end
+end
+subsection Material model
+  subsection Phase field fault
+    set Allow filtered prescribed contact closure = true
+  end
+end

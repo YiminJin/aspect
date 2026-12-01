@@ -1,0 +1,14 @@
+# Include the extracted crop and restore the deployed level-4 contact.
+include crop.prm
+set Output directory = level4-output
+subsection Mesh refinement
+  set Initial global refinement = 4
+  subsection BP3 historical footprint
+    set Refine bottom contact = false
+  end
+end
+subsection Material model
+  subsection Phase field fault
+    set Allow filtered prescribed contact closure = false
+  end
+end

@@ -1,8 +1,10 @@
 # Phase-field fault migration to ASPECT 3.1.0
 
+**BP3 bottom contact.** The [local qualification and deployable archive](example1/bottom-patch/README.md) provide the fresh-start mesh for a bounded Stampede3 trial. The post-filter closure requirement applies everywhere. The raw exception covers the prescribed 1.953125 m basal rectangle. The previous level-9 input remains the control for the matched full-grid comparison through 86.53 years.
+
 **Growing strip friction.** Safeguarded Newton and lagged-state iteration share the signed stage-aged RSF residual, admissible slip interval and condensed derivative. Their physical checkpoint is interchangeable. The [granite qualification and executable identities](example2/friction-solvers/README.md) distinguish local nonlinear agreement from physical timestep accuracy and spatial solver acceptance. The [stock continuity repair and four-run comparison](example2/stock-continuity/README.md) qualify the 1.25 ms ceiling for the 48-strip survey through 25 ms.
 
-**Fresh BP3 production input.** The boundary-spanning mature model accepts an optional station speed prescribed by initial arclength. BP3 uses its wall plate speed from the 40 km shared station down to the base. The [qualification and fresh-run archive](example1/prescribed-slip/README.md) supersede earlier BP3 deployments for new runs. Full-grid slip evolution under this condition is a server measurement.
+**Fresh BP3 production input.** The boundary-spanning mature model accepts an optional station speed prescribed by initial arclength. BP3 uses its wall plate speed from the 40 km shared station down to the base. The [qualification and fresh-run archive](example1/prescribed-slip/README.md) document the level-9 deep-creep control. Full-grid slip evolution under this condition is a server measurement.
 
 **Initial stress and incoming rock.** Both fault formulations take initial Cartesian stress from the initialized DG compositions. During transport, the boundary composition model supplies arriving rock at each SSPRK3 stage. The [assignment](CODEX_STRESS_COMPOSITION_INPUTS.md) and [package qualification](results/stress-composition-inputs/README.md) apply to this interface. The earlier packages below document their respective installations.
 

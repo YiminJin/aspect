@@ -106,7 +106,7 @@ def check_native(clocks):
                 f"Missing or empty native pieces for {pvtu}")
 
 
-def check_mesh(path, counts, domain):
+def check_mesh(path, counts, domain, patched=False):
     with path.open() as stream:
         row, = csv.DictReader(stream, delimiter=" ")
     require({int(row["cells"])} == counts, f"Mesh inventory disagrees with statistics: {counts}")
@@ -118,6 +118,16 @@ def check_mesh(path, counts, domain):
     for region in ("support", "base", "surface"):
         require(int(row[region]) > 0 and int(row["bad_"+region]) == 0, f"Underresolved or missing {region}")
     require(int(row["bad_coarse"]) == 0, "Cells exceed the outer grid spacing")
+    if patched:
+        limits = {(-60000.,90000.,0.,50000.): (28789.0625,28929.6875,0.,46.875),
+                  (-62.5,187.5,0.,125.): (-7.8125,132.8125,0.,46.875)}
+        patch_bounds = tuple(float(row[k]) for k in ("patch_xmin","patch_xmax","patch_ymin","patch_ymax"))
+        require(patch_bounds == limits[domain], f"Misplaced bottom rectangle: {patch_bounds}")
+        require(int(row["patch"]) == 72*24 and int(row["bad_patch"]) == 0 and
+                float(row["patch_m"]) == 1.953125, "Missing or unrefined bottom rectangle")
+        require(int(row["distant"]) > 0 and float(row["band_m"]) == 3.90625,
+                "Distant band must retain level-9 physical spacing")
+        require(int(row["exterior"]) > 0, "Missing coarse exterior")
 
 
 def check_stress_input(settings):
@@ -152,7 +162,13 @@ def verify(target, domain=(-60000., 90000., 0., 50000.), expected_ids=5776):
     clocks = [float(row["BP3 clock (s)"]) for row in records]
     require(clocks[0] == 0 and all(a < b for a, b in zip(clocks, clocks[1:])), "Invalid accepted clocks")
     counts = {int(row["Number of mesh cells"]) for row in records}
-    check_mesh(OUTPUT / "bp3-mesh.txt", counts, domain)
+    settings = json.loads((OUTPUT / "parameters.json").read_text())
+    patched = settings["Mesh refinement"].get("BP3 historical footprint", {}).get(
+        "Refine bottom contact", {}).get("value") == "true"
+    if (Path(__file__).resolve().parents[1]/"CORE.patch").exists():
+        require(patched and settings["Material model"]["Phase field fault"][
+            "Allow filtered prescribed contact closure"]["value"] == "true", "Bottom contact controls disabled")
+    check_mesh(OUTPUT / "bp3-mesh.txt", counts, domain, patched)
     next_step, next_time = checkpoint()
     # ASPECT advances time and step number before writing the restart metadata.
     require(next_step == target + 1 and next_time > clocks[-1], "Checkpoint does not continue the last accepted state")
@@ -161,7 +177,6 @@ def verify(target, domain=(-60000., 90000., 0., 50000.), expected_ids=5776):
         next(stream)
         reference = [tuple(map(float, line.split())) for line in stream if line.strip()]
     require(len(reference) == expected_ids, "Incomplete historical vertex table")
-    settings = json.loads((OUTPUT / "parameters.json").read_text())
     check_stress_input(settings)
     material = settings["Material model"]["Phase field fault"]
     selection, expected_imposed = expected_prescription(material, reference)

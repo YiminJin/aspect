@@ -2,18 +2,23 @@
 import argparse
 from pathlib import Path
 import re
+import subprocess
+import sys
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 HERE = Path(__file__).resolve().parent
 SCIENCE = HERE.parent
 
 
-def merged_input():
+def merged_input(bottom_patch=False):
     """Overlay the production keys on the common keys, writing each subsection once."""
     table = {}
-    for name in ("bp3-common.prm", "production.prm"):
+    inputs = [SCIENCE/"bp3-common.prm", SCIENCE/"production.prm"]
+    if bottom_patch:
+        inputs.append(HERE/"bottom-patch.prm")
+    for name in inputs:
         stack = [table]
-        for line in (SCIENCE / name).read_text().splitlines():
+        for line in name.read_text().splitlines():
             line = line.partition("#")[0].strip()
             if line.startswith("set "):
                 key, value = line[4:].split("=", 1)
@@ -39,8 +44,8 @@ def merged_input():
     return "# Historical 60-degree BP3-QD thrust. SI units throughout.\n" + "\n".join(lines(table, "")) + "\n"
 
 
-def package(path, core_revision=None):
-    files = {"production.prm": merged_input().encode()}
+def package(path, core_revision=None, core_patch=None):
+    files = {"production.prm": merged_input(core_patch is not None).encode()}
     for directory, prefix, names in [
             (SCIENCE, "", ["historical-vertices.txt"]),
             (SCIENCE, "plugins/", ["CMakeLists.txt", "bp3_qd.cc", "historical_profile.cc",
@@ -50,6 +55,19 @@ def package(path, core_revision=None):
             (HERE, "tools/", ["startup.py", "run.py", "tractions.py"])]:
         for name in names:
             files[prefix + name] = (directory / name).read_bytes()
+    if core_patch is not None:
+        if not core_revision:
+            raise ValueError("The core patch needs its base commit")
+        files["CORE.patch"] = core_patch.read_bytes()
+        files["crop.prm"] = (HERE/"crop.prm").read_bytes()
+        files["crop-vertices.txt"] = subprocess.check_output(
+            [sys.executable, SCIENCE/"make_historical_vertices.py", "--height", "125"])
+        guide = files["README.md"].decode()
+        # The baseline instructions build the unpatched revision. Retain its
+        # physics and launcher sections, replacing the deployment recipe.
+        start = guide.index("## Build the matching software")
+        end = guide.index("## Time and output controls", start)
+        files["README.md"] = (HERE/"bottom-patch.md").read_bytes() + b"\n" + (guide[:start] + guide[end:]).encode()
     if core_revision is not None:
         if not re.fullmatch(r"[0-9a-f]{40}", core_revision):
             raise ValueError("Pass the full Git commit of the matching transport and fault solver")
@@ -66,5 +84,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("new_zip", type=Path)
     parser.add_argument("--core-revision", help="Stamp a deployment with the matching core Git commit")
+    parser.add_argument("--core-patch", type=Path, help="Build the bottom-patch deployment with this patch against --core-revision")
     args = parser.parse_args()
-    package(args.new_zip, args.core_revision)
+    package(args.new_zip, args.core_revision, args.core_patch)
