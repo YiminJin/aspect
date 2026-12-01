@@ -146,7 +146,9 @@ namespace aspect
         std::vector<unsigned int> quadrature_indices;
       };
       std::vector<BulkPoint> sample_bulk(const LinearAlgebra::BlockVector &iterate,
-                                         std::vector<SampledCell>         *sampled_cells) const;
+                                         std::vector<SampledCell>         *sampled_cells,
+                                         bool                              publishing = false) const;
+      bool allow_filtered_contact_closure = false;
       const FiniteElement<dim> &stress_element() const;
       std::vector<double> solve_rates(const LinearAlgebra::BlockVector &iterate) const;
       void prepare_iteration(const LinearAlgebra::BlockVector &iterate, bool &rebuild);

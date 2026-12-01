@@ -10,6 +10,8 @@
 #include <aspect/simulator/assemblers/stokes.h>
 #include <aspect/simulator.h>
 #include <aspect/prescribed_dilation/interface.h>
+#include <aspect/mesh_refinement/interface.h>
+#include <aspect/reconstructed_fault/prescribed_contact_region.h>
 #include <deal.II/fe/fe_tools.h>
 
 namespace aspect
@@ -322,7 +324,8 @@ namespace aspect
   template <int dim>
   std::vector<typename FaultStokesCoupling<dim>::BulkPoint>
   FaultStokesCoupling<dim>::sample_bulk(const LinearAlgebra::BlockVector &iterate,
-                                        std::vector<SampledCell>         *sampled_cells) const
+                                        std::vector<SampledCell>         *sampled_cells,
+                                        const bool                        publishing) const
   {
     const QGauss<dim> rule(section_quadrature_order);
     FEValues<dim> fe(this->get_mapping(),this->get_fe(),rule,update_values | update_gradients | update_quadrature_points | update_JxW_values);
@@ -331,6 +334,69 @@ namespace aspect
     std::vector<Stress> strain_rate(rule.size());
     std::vector<double> pressure(rule.size()), phase(rule.size());
     std::vector<BulkPoint> samples;
+    std::optional<BoundingBox<dim>> region;
+    if (allow_filtered_contact_closure)
+      {
+        for (const auto &plugin : this->get_mesh_refinement_manager().get_active_plugins())
+          if (const auto *provider = dynamic_cast<const PrescribedContactRegion<dim> *>(plugin.get()))
+            {
+              const auto box = provider->prescribed_contact_region();
+              AssertThrow(!box || !region, ExcMessage("Multiple prescribed contact regions."));
+              if (box)
+                region = box;
+            }
+        AssertThrow(region, ExcMessage("Filtered prescribed contact closure requires a physical region from the mesh plugin."));
+      }
+
+    // Retain only the most adverse point per region on each rank. A nonfinite
+    // raw value takes precedence. The index identifies its filtered value after
+    // projection without adding per-sample diagnostic storage.
+    struct Excursion
+    {
+      unsigned int count = 0;
+      std::size_t index = 0;
+      double raw = 0., pressure = 0., negative_normal_stress = 0.;
+      Point<dim> x;
+      CellId cell;
+      unsigned int q = 0;
+    };
+    std::array<Excursion,2> worst;
+    const auto comm = this->get_mpi_communicator();
+    const auto report = [&](const char *outcome, const bool filtered)
+    {
+      if (!region)
+        return;
+      for (unsigned int inside=0; inside<2; ++inside)
+        {
+          const auto &e = worst[inside];
+          const unsigned int count = Utilities::MPI::sum(e.count,comm);
+          if (count == 0)
+            {
+              if (publishing)
+                this->get_pcout() << "Fault contact closure " << outcome << " t_s=" << this->get_time()
+                                  << " inside=" << inside << " raw_violations=0" << std::endl;
+              continue;
+            }
+          const double priority = !e.count ? std::numeric_limits<double>::infinity() :
+                                  std::isfinite(e.raw) ? e.raw : -std::numeric_limits<double>::infinity();
+          const double minimum = Utilities::MPI::min(priority,comm);
+          const auto winner = Utilities::MPI::min(priority==minimum ? Utilities::MPI::this_mpi_process(comm) :
+                                                  numbers::invalid_unsigned_int,comm);
+          std::ostringstream line;
+          if (Utilities::MPI::this_mpi_process(comm) == winner)
+            {
+              line << std::setprecision(17) << "Fault contact closure " << outcome
+                   << " t_s=" << this->get_time() << " dt_s=" << this->get_timestep()
+                   << " inside=" << inside << " raw_violations=" << count
+                   << " rank=" << winner << " cell=" << e.cell << " q=" << e.q
+                   << " x_m=" << e.x << " raw_Pa=" << e.raw << " pressure_Pa=" << e.pressure
+                   << " minus_tau_nn_Pa=" << e.negative_normal_stress;
+              if (filtered)
+                line << " filtered_Pa=" << samples[e.index].compression;
+            }
+          this->get_pcout() << Utilities::MPI::broadcast(comm,line.str(),winner) << std::endl;
+        }
+    };
     bool locally_closed = true;
     Point<dim> invalid_position;
     double invalid_pressure = 0.;
@@ -379,9 +445,29 @@ namespace aspect
               const double compression = material.normal_compression(position,pressure[q],frame.normal*(stress*frame.normal));
               if (!(std::isfinite(compression) && compression>0.))
                 {
-                  locally_closed = false;
-                  invalid_position = position;
-                  invalid_pressure = compression;
+                  const bool inside = region && region->point_inside(x,0.);
+                  auto &e = worst[inside];
+                  if (region && (e.count++ == 0 || (std::isfinite(e.raw) &&
+                                                    (!std::isfinite(compression) || compression < e.raw))))
+                    {
+                      e.index = samples.size();
+                      e.raw = compression;
+                      e.pressure = pressure[q];
+                      e.negative_normal_stress = -frame.normal*(stress*frame.normal);
+                      e.x = x;
+                      e.cell = cell->id();
+                      e.q = q;
+                    }
+                  const auto &targets = material.prescribed_slip_speeds();
+                  const bool eligible = inside && std::isfinite(compression) && material.normal_filter_length>0. &&
+                                        !material.normal_stress.uses_adiabat() &&
+                                        targets[foot.first_vertex] && targets[foot.first_vertex+1];
+                  if (!eligible)
+                    {
+                      locally_closed = false;
+                      invalid_position = position;
+                      invalid_pressure = compression;
+                    }
                 }
               const double background_shear = foot.interpolate(material.label_background_shear[foot.first_vertex],
                                                                material.label_background_shear[foot.first_vertex+1]);
@@ -410,6 +496,7 @@ namespace aspect
     // All ranks reject this trial before evaluating friction or staging rates.
     if (!Utilities::MPI::min(static_cast<unsigned int>(locally_closed),this->get_mpi_communicator()))
       {
+        report("rejected-raw",false);
         if (material.normal_stress.uses_adiabat())
           {
             const auto comm = this->get_mpi_communicator();
@@ -439,10 +526,12 @@ namespace aspect
           }
         if (!Utilities::MPI::min(static_cast<unsigned int>(closed),this->get_mpi_communicator()))
           {
+            report("rejected-filtered",true);
             this->get_pcout() << "Filtered trial requires finite positive compression." << std::endl;
             throw ExcNonlinearSolverNoConvergence();
           }
       }
+    report(publishing ? "accepted" : "trial",material.normal_filter_length>0.);
     return samples;
   }
 
@@ -634,7 +723,7 @@ namespace aspect
     const double dt = this->get_timestep();
     if (material.record_section_tractions)
       {
-        const auto points = sample_bulk(solution);
+        const auto points = sample_bulk(solution,nullptr,true);
         section_tractions[0] = project_traction(points,0.,[](const BulkPoint &p)
         {
           return p.raw_compression;

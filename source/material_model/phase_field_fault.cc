@@ -388,6 +388,10 @@ namespace aspect
           FaultInputCompatibility::declare_entry(prm, Use::mature, "Normal traction filter length", "0", Patterns::Double(0.),
                                                  "Helmholtz length in metres for the resolved normal traction perturbation "
                                                  "on a mature boundary-spanning trace. Zero uses the pointwise traction.");
+          FaultInputCompatibility::declare_entry(prm, Use::mature, "Allow filtered prescribed contact closure", "false", Patterns::Bool(),
+                                                 "Test closure after filtering finite signed normal traction in the physical contact "
+                                                 "region supplied by the mesh plugin on segments with both speeds prescribed. "
+                                                 "Elsewhere, and with no filter, require positive raw compression.");
           FaultInputCompatibility::declare_entry(prm, Use::mature, "Complete prescribed contact profiles", "false", Patterns::Bool(),
                                                  "Continue the fixed initial phase outside the box for normalization and extend the "
                                                  "endpoint rate into each in-box terminal wedge. Requires a straight, unfitted trace "
@@ -601,6 +605,7 @@ namespace aspect
           normal_integral_subdivisions = prm.get_integer("Normal integral subdivisions");
           if (normal_integral_subdivisions==0)
             normal_integral_subdivisions = interior_seed ? 8 : 1;
+          coupling->allow_filtered_contact_closure = prm.get_bool("Allow filtered prescribed contact closure");
           normal_filter_length = prm.get_double("Normal traction filter length");
           report_section_convergence = prm.get_bool("Report section convergence");
           AssertThrow(!use_coupled_newton || !parameters.use_bfbt,
