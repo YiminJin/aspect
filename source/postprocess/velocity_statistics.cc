@@ -19,6 +19,7 @@
 */
 
 
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/postprocess/velocity_statistics.h>
 #include <aspect/material_model/simple.h>
 #include <aspect/global.h>
@@ -39,6 +40,7 @@ namespace aspect
       // for the maximum velocity (ideally we would use Trapezoidal quadrature) and the RMS velocity
       // (ideally we would use Gauss quadrature).
       const QGaussLobatto<dim> quadrature_formula(this->get_fe().base_element(this->introspection().base_elements.velocities).degree + 2);
+      const auto *reference = FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager());
       const unsigned int n_q_points = quadrature_formula.size();
 
       FEValues<dim> fe_values(this->get_mapping(),
@@ -60,6 +62,9 @@ namespace aspect
               fe_values.reinit (cell);
               fe_values[this->introspection().extractors.velocities].get_function_values (this->get_solution(),
                                                                                           velocity_values);
+              if (reference)
+                for (unsigned int q=0; q<n_q_points; ++q)
+                  velocity_values[q] += reference->velocity(fe_values.quadrature_point(q));
               for (unsigned int q = 0; q < n_q_points; ++q)
                 {
                   local_velocity_square_integral += (velocity_values[q].norm_square() *

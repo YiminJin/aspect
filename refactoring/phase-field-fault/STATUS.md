@@ -1,5 +1,16 @@
 # Phase-field fault working record
 
+## BP3 balanced loading on the ASPECT baseline
+
+The boundary plugin supplies the stationary plate velocity and its normal density. The mature fault solver advances the Stokes correction, and the physical velocity enters transport, timestep selection and output. The BP3 benchmark records accepted and rejected compression observations. The Stampede3 packager provides the balanced 60° deployment through its `--balanced` option.
+
+The baseline packaging check reproduced all 20 members of the previously qualified deployment byte-for-byte using its recorded core patch and base revision. The qualification included fresh and resumed local Release runs. The deployment guide and reference-velocity interface are in
+
+```text
+benchmarks/bp3_qd_thrust/stampede3/balanced.md
+include/aspect/reconstructed_fault/loading_reference.h
+```
+
 ## Example 2 four- and eight-strip taper experiment
 
 The four-strip control reused the 3,318 published accepted intervals through 100.30 ms and added 80 intervals on a private four-rank continuation. It exited normally at 100.35 ms, with a final fixed-patch deficit of 0.53284954 and least eligible row deficit of 0.52907169. Its right 0.01 m/s crossing had retreated to 0.99725388 m. The right taper was still above the 0.01 m/s quiet threshold. The eight-strip calculation starts from the same prestress, age, physical phase and loading. Its 2,322 cells give 15.625 mm local edges across the 0.125 m taper. The initial phase integral agrees across meshes to 2.4e−16 m². Both jobs use four ranks, one thread each. The paired conclusions depend on finishing the eight-strip event and recovering the unpublished historical residuals at their archived coarse clocks.

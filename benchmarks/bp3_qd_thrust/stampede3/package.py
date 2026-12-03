@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 SCIENCE = HERE.parent
 
 
-def merged_input(bottom_patch=False):
+def merged_input(bottom_patch=False, balanced=False):
     """Overlay the production keys on the common keys, writing each subsection once."""
     table = {}
     inputs = [SCIENCE/"bp3-common.prm", SCIENCE/"production.prm"]
@@ -33,6 +33,13 @@ def merged_input(bottom_patch=False):
             raise ValueError(f"Unclosed subsection in {name}")
     table["Additional shared libraries"] = "./plugins/libbp3_qd.so"
 
+    if balanced:
+        del table["End time"]
+        table["Termination criteria"]["Termination criteria"] = "user request"
+        walls = table["Boundary velocity model"]
+        key = "Prescribed velocity boundary indicators"
+        walls[key] = walls[key].replace("BP3 integrated loading", "BP3 balanced loading")
+
     def lines(section, indent):
         for key, value in section.items():
             if isinstance(value, dict):
@@ -44,8 +51,8 @@ def merged_input(bottom_patch=False):
     return "# Historical 60-degree BP3-QD thrust. SI units throughout.\n" + "\n".join(lines(table, "")) + "\n"
 
 
-def package(path, core_revision=None, core_patch=None):
-    files = {"production.prm": merged_input(core_patch is not None).encode()}
+def package(path, core_revision=None, core_patch=None, balanced=False):
+    files = {"production.prm": merged_input(core_patch is not None, balanced).encode()}
     for directory, prefix, names in [
             (SCIENCE, "", ["historical-vertices.txt"]),
             (SCIENCE, "plugins/", ["CMakeLists.txt", "bp3_qd.cc", "historical_profile.cc",
@@ -68,6 +75,10 @@ def package(path, core_revision=None, core_patch=None):
         start = guide.index("## Build the matching software")
         end = guide.index("## Time and output controls", start)
         files["README.md"] = (HERE/"bottom-patch.md").read_bytes() + b"\n" + (guide[:start] + guide[end:]).encode()
+    if balanced:
+        if core_patch is None:
+            raise ValueError("The balanced deployment requires its matching core patch")
+        files["README.md"] = (HERE/"balanced.md").read_bytes()
     if core_revision is not None:
         if not re.fullmatch(r"[0-9a-f]{40}", core_revision):
             raise ValueError("Pass the full Git commit of the matching transport and fault solver")
@@ -85,5 +96,6 @@ if __name__ == "__main__":
     parser.add_argument("new_zip", type=Path)
     parser.add_argument("--core-revision", help="Stamp a deployment with the matching core Git commit")
     parser.add_argument("--core-patch", type=Path, help="Build the bottom-patch deployment with this patch against --core-revision")
+    parser.add_argument("--balanced", action="store_true", help="Deploy the continuous reference lift for one allocation")
     args = parser.parse_args()
-    package(args.new_zip, args.core_revision, args.core_patch)
+    package(args.new_zip, args.core_revision, args.core_patch, args.balanced)

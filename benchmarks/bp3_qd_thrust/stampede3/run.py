@@ -101,8 +101,8 @@ def launch(directory, original, resume, target, deadline):
     return reasons
 
 
-def ended(reasons):
-    if reasons & {"end time", "BP3 first event complete"}:
+def ended(reasons, balanced=False):
+    if not balanced and reasons & {"end time", "BP3 first event complete"}:
         COMPLETE.write_text(", ".join(sorted(reasons)) + "\n")
         print(f"Production target reached. See {COMPLETE}.")
         return True
@@ -120,6 +120,7 @@ def run(mode):
     if mode == "resume":
         print(f"Latest published checkpoint starts at step {next_step}")
     original = PARAMETERS.read_text()
+    balanced = "BP3 balanced loading" in original
     Path("jobs").mkdir(exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix=f"{job}-", dir="jobs"))
     print(f"Run directory {Path.cwd()}, allocation {job}, "
@@ -165,18 +166,18 @@ def run(mode):
         if next_step <= target:
             reasons = launch(directory, original, resume, target, deadline)
             if "end step" not in reasons:
-                if ended(reasons):
+                if ended(reasons, balanced):
                     return
                 raise ValueError(f"Missing end-step termination for step {target}")
         verify(target)
         next_step = target + 1
         passed.write_text(f"{run_id} checked by allocation {job}, see {directory}\n")
         print(f"Verified accepted steps 0..{target} and the terminal checkpoint.", flush=True)
-        if ended(reasons):
+        if ended(reasons, balanced):
             return
         resume = True
     reasons = launch(directory, original, True, None, deadline)
-    require(ended(reasons), f"Unexpected production termination: {reasons}")
+    require(ended(reasons, balanced), f"Unexpected production termination: {reasons}")
 
 
 if __name__ == "__main__":

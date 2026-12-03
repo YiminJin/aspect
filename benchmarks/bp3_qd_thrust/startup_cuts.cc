@@ -1,4 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
@@ -16,6 +17,7 @@ namespace aspect::Postprocess
       std::pair<std::string,std::string> execute(TableHandler &) override
       {
         if (this->get_timestep_number()!=0) return {};
+        const auto *reference=FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager());
         const auto &model=Plugins::get_plugin_as_type<const MaterialModel::PhaseFieldFault<dim>>(this->get_material_model());
         const auto &geometry=Plugins::get_plugin_as_type<const GeometryModel::Box<dim>>(this->get_geometry_model());
         const double top=geometry.get_extents()[1], sine=std::sqrt(.75);
@@ -57,6 +59,8 @@ namespace aspect::Postprocess
                   for (unsigned int q=0; q<unit.size(); ++q)
                     {
                       const auto sample=model.phase_profile().sample(physical[q],phase[q]);
+                      if (reference)
+                        velocity[q]+=reference->velocity(physical[q]);
                       const auto k=indices[q];
                       records[k]=1.;
                       records[k+1]=phase[q];

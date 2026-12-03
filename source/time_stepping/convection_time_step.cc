@@ -19,6 +19,7 @@
 */
 
 
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/time_stepping/convection_time_step.h>
 
 #include <aspect/gravity_model/interface.h>
@@ -46,6 +47,7 @@ namespace aspect
             consider_darcy_timestep = true;
         }
 
+      const auto *loading = FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager());
       const UpdateFlags update_flags
         = UpdateFlags(
             consider_darcy_timestep
@@ -55,7 +57,7 @@ namespace aspect
             update_quadrature_points |
             update_JxW_values
             :
-            update_values);
+            update_values | (loading ? update_quadrature_points : update_default));
 
       FEValues<dim> fe_values (this->get_mapping(),
                                this->get_fe(),
@@ -79,6 +81,9 @@ namespace aspect
             fe_values.reinit (cell);
             fe_values[this->introspection().extractors.velocities].get_function_values (this->get_solution(),
                                                                                         velocity_values);
+              if (loading)
+                for (unsigned int q=0; q<n_q_points; ++q)
+                  velocity_values[q] += loading->velocity(fe_values.quadrature_point(q));
 
             if (consider_darcy_timestep == true)
               {

@@ -3,6 +3,7 @@
   License version 2 or later. See the file LICENSE for details.
 */
 
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/material_model/phase_field_fault/input_compatibility.h>
 #include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
 #include <aspect/material_model/phase_field_fault.h>
@@ -114,7 +115,7 @@ namespace aspect
       {
         // load() has restored the accepted labels. ASPECT has now restored
         // their mesh and old solution, so a fitted seed must not be fitted again.
-        if (!complete_contacts)
+        if (!complete_contacts || FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager()))
           initialize_accepted_profile();
         trace_initialized = true;
       });
@@ -799,6 +800,8 @@ namespace aspect
           return;
         }
 
+      if (const auto *reference = FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager()))
+        status["Mature velocity correction reference"] = reference->checkpoint_identity();
       std::ostringstream records;
       records << std::setprecision(17) << labels().size() << '\n';
       // Keep the original per-label record order. RSF writes age between shear
@@ -861,6 +864,10 @@ namespace aspect
       AssertThrow(!status.count("Native growing fault v1") && !status.count("Native growing fault v2") &&
                   !status.count("Transported growing fault v3"),
                   ExcMessage("Cannot resume a growing fault checkpoint with mature trace mechanics."));
+      const auto saved_reference = status.find("Mature velocity correction reference");
+      const auto *reference = FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager());
+      AssertThrow(reference ? saved_reference != status.end() && saved_reference->second == reference->checkpoint_identity() :
+                  saved_reference == status.end(), ExcMessage("Checkpoint velocity representation differs from the selected fault loading reference."));
       const auto geometry = status.find("Mature fault trace v1");
       if (geometry != status.end())
         {

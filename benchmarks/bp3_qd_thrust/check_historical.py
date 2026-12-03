@@ -84,6 +84,9 @@ def check(directory,figure=None,through_step=None):
     import json
     params=json.loads((directory/'parameters.json').read_text())
     patched=params["Mesh refinement"].get("BP3 historical footprint",{}).get("Refine bottom contact",{}).get("value") == "true"
+    balanced = "BP3 balanced loading" in params["Boundary velocity model"]["Prescribed velocity boundary indicators"]["value"]
+    def continuum_density(xx, yy):
+        return weight(phase(xx,yy,top))/(2*primitive[-1])
     def initialized_phase(xx,yy):
         return contact_phase(xx,yy,top,origin) if patched else q1(xx,yy,top,h,origin)
     expected=initialized_phase(x,y)
@@ -132,7 +135,7 @@ def check(directory,figure=None,through_step=None):
     integral=initial['normal_integral_m']/magnitude
     interval=float(settings['Initialization interval']['value'])
     kappa=-1e26*np.expm1(-interval*32038120320/1e26)
-    sel=np.max(fields['phase_field'],axis=1)>0
+    sel = (np.min(abs(r),axis=1)<=radius[-1]+2*(x1-x0)) if balanced else np.max(fields['phase_field'],axis=1)>0
     cellw=2*(x1-x0)
     all_cells,group=np.unique(np.column_stack((origin+cellw*np.floor((x0-origin)/cellw),
                                               cellw*np.floor(y0/cellw),cellw)),axis=0,return_inverse=True)
@@ -144,6 +147,10 @@ def check(directory,figure=None,through_step=None):
     # the four VTK patches of each active cell. Differentiate in physical metres.
     nodal=np.empty((len(X),3,3,3))
     cell_values=np.concatenate((vel[:,:,:2],fields['p'][:,:,None]),axis=2)
+    if balanced:
+        # Velocity output is physical. Only the stored correction is Q2.
+        cell_values[:,:,0] += .5*PLATE*ramp
+        cell_values[:,:,1] -= SINE*PLATE*ramp
     for q in range(4):
         ix=np.rint(2*(x[rows,q]-X[n])/H[n]).astype(int)
         iy=np.rint(2*(y[rows,q]-Y[n])/H[n]).astype(int)
@@ -163,7 +170,8 @@ def check(directory,figure=None,through_step=None):
             k=np.clip(np.searchsorted(s,pos)-1,0,len(s)-2)
             ds=s[k+1]-s[k]
             xi=np.clip((pos-s[k])/ds,0,1)
-            w=H**2*weights[i]*weights[j]/4*weight(initialized_phase(xx,yy))/np.interp(pos,s,integral)
+            density=continuum_density(xx,yy) if balanced else weight(initialized_phase(xx,yy))/np.interp(pos,s,integral)
+            w=H**2*weights[i]*weights[j]/4*density
             dx=np.einsum('i,nijc,j->nc',basis(v),nodal,derivative(u))/H[:,None]
             dy=np.einsum('i,nijc,j->nc',derivative(v),nodal,basis(u))/H[:,None]
             pressure=np.einsum('i,nij,j->n',basis(v),nodal[:,:,:,2],basis(u))
@@ -173,7 +181,7 @@ def check(directory,figure=None,through_step=None):
             xy_stress=kappa*(dy[:,0]+dx[:,1])
             normal=pressure-(.75*xx_stress+SINE*xy_stress+.25*yy_stress)
             chi=w/(H**2*weights[i]*weights[j]/4)
-            shear=-.5*SINE*(xx_stress-yy_stress)+.5*xy_stress-kappa*chi*np.interp(pos,s,initial['rate_m_s'])
+            shear=-.5*SINE*(xx_stress-yy_stress)+.5*xy_stress-kappa*chi*(np.interp(pos,s,initial['rate_m_s'])-(PLATE if balanced else 0.))
             for rhs,traction in ((normal_rhs,normal),(shear_rhs,shear)):
                 np.add.at(rhs,k,w*(1-xi)*traction);np.add.at(rhs,k+1,w*xi*traction)
             np.add.at(diag,k,w*(1-xi)**2)
@@ -224,7 +232,7 @@ def check(directory,figure=None,through_step=None):
     for yy in (top,top/2,0.):
         xx=(r-.5*(yy-top))/SINE
         pos=.5*xx-SINE*(yy-top)
-        chi=weight(initialized_phase(xx,yy))/np.interp(pos,s,integral)
+        chi=continuum_density(xx,yy) if balanced else weight(initialized_phase(xx,yy))/np.interp(pos,s,integral)
         cuts.append(chi)
         cut_mass=np.trapezoid(chi,r)
         print(f"y={yy:g} m horizontal cut; integral chi d(normal)={cut_mass:.8g}, integrated slip={np.trapezoid(chi*np.interp(pos,s,initial['rate_m_s']),r):.10g} m/s")
@@ -239,8 +247,18 @@ def check(directory,figure=None,through_step=None):
             xx=(rr-.5*(yy-top))/SINE
             pos=.5*xx-SINE*(yy-top)
             predicted=initialized_phase(xx,yy)
+            if params["Mesh refinement"]["BP3 historical footprint"].get("Local qualification mesh", {}).get("value")=="true":
+                # On the reduced mesh the initial function is sampled at the
+                # nine DGQ2 nodes. Recover that FE trace on its owning cell.
+                for m,xm in enumerate(xx):
+                    ox,oy,hc=all_cells[((all_cells[:,0]<=xm)&(xm<all_cells[:,0]+all_cells[:,2])&
+                                         (all_cells[:,1]<=yy)&((yy<all_cells[:,1]+all_cells[:,2])|
+                                         ((yy==top)&(yy==all_cells[:,1]+all_cells[:,2]))))][0]
+                    bx,by=basis((xm-ox)/hc),basis((yy-oy)/hc)
+                    predicted[m]=sum(bx[i]*by[j]*initialized_phase(ox+i*hc/2,oy+j*hc/2)
+                                     for i in range(3) for j in range(3))
             np.testing.assert_allclose(line['phase'],predicted,atol=6e-8,rtol=0)
-            density=weight(predicted)/np.interp(pos,s,integral)
+            density=continuum_density(xx,yy) if balanced else weight(predicted)/np.interp(pos,s,integral)
             np.testing.assert_allclose(line['chi_per_m'],density,atol=3e-8,rtol=0)
             np.testing.assert_allclose(line['returned_rate_per_s'],density*np.interp(pos,s,initial['rate_m_s']),
                                        atol=3e-17,rtol=0)

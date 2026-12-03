@@ -19,6 +19,7 @@
 */
 
 
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/simulator.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/simulator/solver/midpoint_fault.h>
@@ -1466,6 +1467,7 @@ namespace aspect
                                                          false);
       }
 
+    const auto *reference = FaultLoadingReference<dim>::get(boundary_velocity_manager);
     // Compute constraints for prescribed velocity boundaries for each boundary
     for (const auto boundary_id: boundary_velocity_manager.get_prescribed_boundary_velocity_indicators())
       {
@@ -1474,7 +1476,7 @@ namespace aspect
          [&] (const dealii::Point<dim> &x) -> Tensor<1,dim>
         {
           if (!assemble_newton_stokes_system || (assemble_newton_stokes_system && nonlinear_iteration == 0))
-            return boundary_velocity_manager.boundary_velocity(boundary_id, x);
+            return boundary_velocity_manager.boundary_velocity(boundary_id, x) - (reference ? reference->velocity(x) : Tensor<1,dim>());
           else
             return Tensor<1,dim>();
 

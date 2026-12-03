@@ -3,6 +3,7 @@
   License version 2 or later. See the file LICENSE for details.
 */
 
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/simulator/solver/dg_transport.h>
 #include <aspect/phase_field/bernstein_bounds.h>
 #include <aspect/geometry_model/interface.h>
@@ -113,7 +114,8 @@ namespace aspect
         std::unique_ptr<FEValues<dim>> mass_fe;
         if (bounded)
           mass_fe = std::make_unique<FEValues<dim>>(sim.get_mapping(),dg,QGaussLobatto<dim>(4),update_values | update_JxW_values);
-        FEValues<dim> flow(sim.get_mapping(),system,rule,update_values | update_gradients);
+        const auto *reference = FaultLoadingReference<dim>::get(sim.get_boundary_velocity_manager());
+        FEValues<dim> flow(sim.get_mapping(),system,rule,update_values | update_gradients | (reference ? update_quadrature_points : update_default));
         FEValues<dim> fe(sim.get_mapping(),dg,rule,update_values | update_gradients | update_JxW_values);
         const UpdateFlags surface_flags = update_values | update_normal_vectors | update_quadrature_points | update_JxW_values;
         FEFaceValues<dim> face_flow(sim.get_mapping(),system,face_rule,update_values);
@@ -130,6 +132,9 @@ namespace aspect
               flow.reinit(cell);
               fe.reinit(mesh_cell);
               flow[velocity].get_function_values(accepted,u);
+              if (reference)
+                for (unsigned int q=0; q<u.size(); ++q)
+                  u[q] += reference->velocity(flow.quadrature_point(q));
               flow[velocity].get_function_divergences(accepted,divergence);
               auto &row = op.cells[cell->id()];
               double mean_loss_rate = 0.;
@@ -179,6 +184,9 @@ namespace aspect
                                                   const typename DoFHandler<dim>::cell_iterator &neighbor)
                   {
                     velocity_surface[velocity].get_function_values(accepted,face_u);
+                    if (reference)
+                      for (unsigned int q=0; q<face_u.size(); ++q)
+                        face_u[q] += reference->velocity(surface.quadrature_point(q));
                     FullMatrix<double> upstream(n,n);
                     bool receives_from_neighbor = false;
                     double max_outflow = 0.;

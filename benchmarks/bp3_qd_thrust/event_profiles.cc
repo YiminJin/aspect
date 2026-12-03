@@ -1,5 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include "first_event.h"
+#include <aspect/reconstructed_fault/compression_observer.h>
 #include <aspect/postprocess/interface.h>
 #include <aspect/postprocess/visualization_trigger.h>
 #include <aspect/termination_criteria/interface.h>
@@ -62,6 +64,38 @@ namespace aspect::Postprocess
         const auto &labels=model.labels();
         const auto &age=model.label_ages();
         const double clock=this->get_time();
+        if (FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager()))
+          {
+            const std::string name="BP3 maximum absolute correction coefficient (m/s)";
+            statistics.add_value(name,this->get_solution().block(this->introspection().block_indices.velocities).linfty_norm());
+            statistics.set_precision(name,17);
+            statistics.set_scientific(name,true);
+          }
+        if (!reported_95 && clock>=2997972000.)
+          if (const auto *observer=dynamic_cast<const FaultCompressionObserver<dim> *>(
+                FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager())))
+            {
+              AssertThrow(labels.size()==5776,ExcMessage("The 95-year BP3 report requires the production station table."));
+              const auto &tractions=model.section_tractions();
+              bool success=true;
+              if (Utilities::MPI::this_mpi_process(this->get_mpi_communicator())==0)
+                {
+                  const auto path=this->get_output_directory()+"bp3-95-years.txt";
+                  std::ofstream out(path+".tmp");
+                  out << std::setprecision(17) << "accepted_time_s " << clock << " dt_s " << this->get_timestep()
+                      << " slip_4001_minus_4000_m " << labels[4001].slip-labels[4000].slip << '\n';
+                  for (const unsigned int id : {4000u,4001u,5775u})
+                    out << "station " << id << " projected_raw_Pa " << tractions[0].at(id)
+                        << " filtered_Pa " << tractions[1].at(id) << '\n';
+                  out << "outcome step time_s dt_s parent_s cuts region cell q x_m y_m raw_Pa pressure_Pa minus_tau_nn_Pa\n"
+                      << observer->accepted_compression();
+                  out.close();
+                  success=out.good() && std::rename((path+".tmp").c_str(),path.c_str())==0;
+                }
+              AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(success),this->get_mpi_communicator()),
+                          ExcMessage("Failed to publish the 95-year BP3 status."));
+              reported_95=true;
+            }
         double peak=0., increment=0.;
         AssertThrow(slip.empty() || slip.size()==labels.size(),ExcMessage("Restored profile vertex count differs."));
         for (unsigned int i=0; i<labels.size(); ++i)
@@ -133,6 +167,7 @@ namespace aspect::Postprocess
           aspect::oarchive archive(bytes);
           archive << event << last_clock << slip;
         }
+        if (reported_95) status["BP3 95 year accepted report"]="1";
         status["Historical BP3 first event v1"]=bytes.str();
         std::ostringstream clocks;
         clocks << std::setprecision(17) << last_observed << ' ' << onset_parent << ' ' << completion_parent;
@@ -141,6 +176,7 @@ namespace aspect::Postprocess
 
       void load(const std::map<std::string,std::string> &status) override
       {
+        reported_95=status.count("BP3 95 year accepted report");
         std::istringstream bytes(status.at("Historical BP3 first event v1"));
         aspect::iarchive archive(bytes);
         archive >> event >> last_clock >> slip;
@@ -154,6 +190,7 @@ namespace aspect::Postprocess
       }
 
     private:
+      bool reported_95=false;
       BP3::FirstEvent event;
       double last_clock=-1., interval, slip_interval;
       double last_observed=-1., onset_parent=-1., completion_parent=-1.;

@@ -3,6 +3,8 @@
   License version 2 or later. See the file LICENSE for details.
 */
 
+#include <aspect/reconstructed_fault/loading_reference.h>
+#include <aspect/reconstructed_fault/compression_observer.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/boundary_velocity/interface.h>
@@ -301,7 +303,7 @@ namespace aspect
               if (physical_dt>0.)
                 {
                   const auto transfer = material.accepted->profile.sample(fe.quadrature_point(q),phase[q]);
-                  slip = material.accepted->profile.slip_gradient(transfer, transfer.rate(trial_rates));
+                  slip = material.accepted->profile.slip_gradient(transfer, transfer.rate(trial_rates)-transfer.reference_speed);
                 }
               rotated[q] = material.rotate_parent_stress(parent,gradients[q],slip,physical_dt);
             }
@@ -361,6 +363,37 @@ namespace aspect
       unsigned int q = 0;
     };
     std::array<Excursion,2> worst;
+    const auto *observer = dynamic_cast<const FaultCompressionObserver<dim> *>(
+                             FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager()));
+    if (observer)
+      observer->begin_evaluation();
+    const auto record = [&](const std::string &outcome)
+    {
+      if (!observer || !observer->needs_record(publishing))
+        return;
+      const auto points=observer->probe_positions();
+      const auto &profile=material.active_section().profile;
+      for (const auto &cell : this->get_dof_handler().active_cell_iterators())
+        if (cell->is_locally_owned())
+          for (unsigned int i=0; i<points.size(); ++i)
+            {
+              const auto &x=points[i];
+              if (!cell->bounding_box().point_inside(x))
+                continue;
+              const auto unit=this->get_mapping().transform_real_to_unit_cell(cell,x);
+              FEValues<dim> probe(this->get_mapping(),this->get_fe(),Quadrature<dim>(unit),update_values|update_gradients);
+              probe.reinit(cell);
+              std::vector<double> p(1);
+              std::vector<Stress> strain(1);
+              probe[this->introspection().extractors.pressure].get_function_values(iterate,p);
+              probe[this->introspection().extractors.velocities].get_function_symmetric_gradients(iterate,strain);
+              const auto foot=profile.geometry.project(x);
+              const auto &normal=profile.geometry.segment(foot.first_vertex).normal;
+              const double d=-normal*((bulk_stress_offset(cell,x,unit)+material.viscous_stress(strain[0],x))*normal);
+              observer->probe(i,x,cell->id(),material.normal_compression(x,p[0],-d),p[0],d);
+            }
+      observer->finish(outcome);
+    };
     const auto comm = this->get_mpi_communicator();
     const auto report = [&](const char *outcome, const bool filtered)
     {
@@ -443,6 +476,8 @@ namespace aspect
               const Point<dim> position = material.active_section().trace.labels()[foot.first_vertex].position
                                           + (foot.xi*frame.length)*frame.tangent;
               const double compression = material.normal_compression(position,pressure[q],frame.normal*(stress*frame.normal));
+              if (observer)
+                observer->native(x,cell->id(),q,compression,pressure[q],-frame.normal*(stress*frame.normal));
               if (!(std::isfinite(compression) && compression>0.))
                 {
                   const bool inside = region && region->point_inside(x,0.);
@@ -496,7 +531,8 @@ namespace aspect
     // All ranks reject this trial before evaluating friction or staging rates.
     if (!Utilities::MPI::min(static_cast<unsigned int>(locally_closed),this->get_mpi_communicator()))
       {
-        report("rejected-raw",false);
+        if (!observer || observer->needs_record(false)) report("rejected-raw",false);
+        record("rejected-raw");
         if (material.normal_stress.uses_adiabat())
           {
             const auto comm = this->get_mpi_communicator();
@@ -526,12 +562,16 @@ namespace aspect
           }
         if (!Utilities::MPI::min(static_cast<unsigned int>(closed),this->get_mpi_communicator()))
           {
-            report("rejected-filtered",true);
+            if (!observer || observer->needs_record(false)) report("rejected-filtered",true);
+            record("rejected-filtered");
             this->get_pcout() << "Filtered trial requires finite positive compression." << std::endl;
             throw ExcNonlinearSolverNoConvergence();
           }
       }
-    report(publishing ? "accepted" : "trial",material.normal_filter_length>0.);
+    if (publishing)
+      record("accepted");
+    if (!observer || publishing)
+      report(publishing ? "accepted" : "trial",material.normal_filter_length>0.);
     return samples;
   }
 
@@ -572,7 +612,7 @@ namespace aspect
     const auto transfer = profile.sample(position,phase);
     const MaterialModel::Rheology::FaultMaxwellStress maxwell {material.effective_maxwell_viscosity(position)};
     return maxwell.stress_after_slip(Stress(), profile.slip_plane(transfer.foot.first_vertex),
-                                     transfer.chi * transfer.rate(trial_rates));
+                                     transfer.chi * (transfer.rate(trial_rates)-transfer.reference_speed));
   }
 
   template <int dim>
@@ -695,7 +735,7 @@ namespace aspect
                 rotated_parent += basis(q,i)*parent[i];
               const Stress predictor = maxwell.trial_stress(material.stress_relaxation_factor(x) * rotated_parent,
                                                             Utilities::Tensors::consistent_deviator(strain_rate[q]));
-              physical[q] = maxwell.stress_after_slip(predictor, plane, transfer.chi * transfer.rate(trial_rates));
+              physical[q] = maxwell.stress_after_slip(predictor, plane, transfer.chi * (transfer.rate(trial_rates)-transfer.reference_speed));
             }
           auto &frozen=projected_response[cell->id()];
           std::vector<Stress> assembled;
@@ -734,7 +774,7 @@ namespace aspect
         });
         section_tractions[2] = project_traction(points,0.,[&](const BulkPoint &p)
         {
-          return p.driving_shear-p.stiffness*p.transfer.chi*p.transfer.rate(trial_rates);
+          return p.driving_shear-p.stiffness*p.transfer.chi*(p.transfer.rate(trial_rates)-p.transfer.reference_speed);
         });
       }
     if (dt > 0.)
@@ -816,7 +856,7 @@ namespace aspect
     const double N[2]= {1.-transfer.foot.xi,transfer.foot.xi};
     // One chi enters local slip stress, another enters the virtual-work measure.
     const double slip_stiffness=stiffness*transfer.chi;
-    transfer.add_load(volume*(driving_shear-slip_stiffness*speed-resistance.traction),rhs);
+    transfer.add_load(volume*(driving_shear-slip_stiffness*(speed-transfer.reference_speed)-resistance.traction),rhs);
     transfer.add_load(volume*std::max(std::abs(driving_shear),std::abs(resistance.traction)),scale);
     const double tangent=volume*transfer.chi*(slip_stiffness+resistance.speed_derivative);
     for (unsigned int i=0; i<2; ++i)

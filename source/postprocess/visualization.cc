@@ -19,6 +19,7 @@
 */
 
 
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/postprocess/visualization.h>
 #include <aspect/postprocess/visualization_trigger.h>
 
@@ -80,6 +81,13 @@ namespace aspect
                   else
                     computed_quantities[q][i] = input_data.solution_values[q][i];
                 }
+            if (const auto *reference = FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager()))
+              for (unsigned int q=0; q<n_q_points; ++q)
+                {
+                  const auto lift = reference->velocity(input_data.evaluation_points[q]);
+                  for (unsigned int d=0; d<dim; ++d)
+                    computed_quantities[q][this->introspection().component_indices.velocities[d]] += velocity_scaling_factor*lift[d];
+                }
           }
 
 
@@ -130,7 +138,7 @@ namespace aspect
           UpdateFlags
           get_needed_update_flags () const override
           {
-            return update_values;
+            return update_values | (FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager()) ? update_quadrature_points : update_default);
           }
 
 

@@ -2,6 +2,7 @@
   This file is part of ASPECT, distributed under the GNU General Public
   License version 2 or later. See the file LICENSE for details.
 */
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/reconstructed_fault/phase_profile.h>
 #include <aspect/reconstructed_fault/planar_fault_frame.h>
 #include <aspect/geometry_model/box.h>
@@ -11,6 +12,20 @@
 
 namespace aspect
 {
+  template <int dim>
+  const FaultLoadingReference<dim> *FaultLoadingReference<dim>::get(const BoundaryVelocity::Manager<dim> &manager)
+  {
+    const FaultLoadingReference *reference = nullptr;
+    for (const auto &plugin : manager.get_active_plugins())
+      if (const auto *candidate = dynamic_cast<const FaultLoadingReference *>(plugin.get()))
+        {
+          AssertThrow(!reference || reference->checkpoint_identity() == candidate->checkpoint_identity(),
+                      ExcMessage("Inconsistent fault loading references on the prescribed boundaries."));
+          reference = candidate;
+        }
+    return reference;
+  }
+
   namespace
   {
     // Empirical lower undershoot limit of the mature donor. The upper limit
@@ -48,6 +63,14 @@ namespace aspect
         AssertThrow((geometry.segment(j).tangent-geometry.segment(0).tangent).norm()<1.e-9,
                     ExcMessage("Prescribed exterior phase completion requires a straight trace."));
     const unsigned int n = labels.size();
+    reference = FaultLoadingReference<dim>::get(sim.get_boundary_velocity_manager());
+    if (reference)
+      {
+        AssertThrow(completed_contacts, ExcMessage("Reference loading requires a fixed, contact-completed trace."));
+        reference->validate_trace(geometry,slip_sense);
+        integrals.assign(n,degradation_magnitude*reference->normal_integral());
+        return;
+      }
     const QIterated<1> stations(QGauss<1>(3),station_subdivisions);
     const QGauss<1> ray(12);
     std::vector<double> rays((n-1)*stations.size());
@@ -300,6 +323,8 @@ namespace aspect
             (foot.first_vertex+2==geometry.labels().size() && station>=segment.length))
           foot.active=std::abs(offset*segment.normal)<=geometry.normal_support_radius(foot.first_vertex,foot.xi);
       }
+    if (reference)
+      return {foot, foot.active ? reference->density(x) : 0., reference->reference_speed()};
     const double h=weight(phase);
     if (!foot.active || h == 0.)
       return {foot,0.};
@@ -311,6 +336,8 @@ namespace aspect
   template <int dim>
   double FaultPhaseProfile<dim>::Sample::rate(const std::vector<double> &rates) const
   {
+    if (reference_speed != 0.)
+      return rates[foot.first_vertex] + foot.xi*(rates[foot.first_vertex+1]-rates[foot.first_vertex]);
     return foot.interpolate(rates[foot.first_vertex],rates[foot.first_vertex+1]);
   }
 
@@ -339,7 +366,7 @@ namespace aspect
   {
     return (sample.chi*rate)*slip_dyad(sample.foot.first_vertex);
   }
-#define INSTANTIATE(dim) template class FaultPhaseProfile<dim>;
+#define INSTANTIATE(dim) template class FaultPhaseProfile<dim>; template class FaultLoadingReference<dim>;
   ASPECT_INSTANTIATE(INSTANTIATE)
 #undef INSTANTIATE
 }

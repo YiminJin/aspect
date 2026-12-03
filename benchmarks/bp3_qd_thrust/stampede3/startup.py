@@ -63,19 +63,31 @@ def expected_prescription(material, reference):
     return selection, prescribed
 
 
-def check_cuts(top):
+def check_cuts(top, balanced=False):
     path = OUTPUT / "startup-cuts.txt"
     with path.open() as stream:
         cuts = {}
         for row in csv.DictReader(stream, delimiter=" ", skipinitialspace=True):
             values = {k: float(v) for k, v in row.items()}
             require(all(map(math.isfinite, values.values())), f"Nonfinite startup cut in {path}")
-            cuts.setdefault(values["y_m"], []).append((values["r_m"], values["chi_per_m"]))
+            cuts.setdefault(values["y_m"], []).append((values["r_m"], values["chi_per_m"], values["ux_m_s"], values["uy_m_s"]))
     require(sorted(cuts) == [0, top/2, top], "Missing contact or mid-depth cut")
     for y, cut in cuts.items():
         require(len(cut) == 513 and cut[0][0] < -39.529 and cut[-1][0] > 39.529, f"Incomplete cut at y={y}")
         require(all(a[0] < b[0] for a, b in zip(cut, cut[1:])), f"Disordered cut at y={y}")
         mass = sum((b[0] - a[0]) * (a[1] + b[1]) / 2 for a, b in zip(cut, cut[1:]))
+        if balanced:
+            require(abs(mass-1)<2e-6, f"Balanced lift density integral is {mass} at {y} m")
+            if y==0:
+                # This cut follows the driven bottom wall through both endpoint
+                # wedges. Its physical tangent speed is Vp F(r), even on a hanging mesh.
+                tangent = [-.5*a[2]+math.sqrt(.75)*a[3] for a in cut]
+                require(abs(tangent[0]+.5e-9)<1e-22 and abs(tangent[-1]-.5e-9)<1e-22,
+                        "Physical far-field plate velocities missing")
+                error=max(abs((tangent[j+1]-tangent[j-1])/(1e-9*(cut[j+1][0]-cut[j-1][0]))-cut[j][1])
+                          for j in range(1,len(cut)-1))
+                require(error<2e-5, f"Wall derivative differs from volume density by {error} /m")
+                print(f"wall secant vs density max error {error:.9g} /m")
         print(f"y={y:g} m, integrated slip density={mass:.8g}")
         require(abs(mass - 1) < .01, f"Cut integral outside the resolved-mesh 1% budget at y={y}")
 
@@ -223,5 +235,9 @@ def verify(target, domain=(-60000., 90000., 0., 50000.), expected_ids=5776):
         for name, r in (("top", rows[0]), ("base", rows[-1])):
             print(f"  {name}: V={r[4]:.9g} m/s, shear={r[7]:.12g}, raw={r[8]:.12g}, filtered={r[9]:.12g} Pa")
         previous = rows
-    check_cuts(domain[3])
+    balanced="BP3 balanced loading" in settings["Boundary velocity model"]["Prescribed velocity boundary indicators"]["value"]
+    if balanced and expected_ids==5776:
+        require(counts=={553449}, f"Expected deployed 553449-cell mesh, got {counts}")
+        require(float(settings["End time"]["value"])>1.e100, "Finite production horizon")
+    check_cuts(domain[3],balanced)
     check_native(clocks)

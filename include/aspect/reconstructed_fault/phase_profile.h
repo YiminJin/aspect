@@ -9,6 +9,8 @@
 
 namespace aspect
 {
+  template <int dim> class FaultLoadingReference;
+
   /** Finite-strip bulk/section transfer on one oriented trace. ASPECT owns
    * the native DG phase. This operator owns its replicated Q1 normal
    * integrals in metres and uses the same inverse-length weight both ways. */
@@ -27,6 +29,7 @@ namespace aspect
       {
         typename MaterialFaultTrace<dim>::Projection foot;
         double chi; ///< Excess compliance divided by its projected normal integral (1/m).
+        double reference_speed = 0.; ///< Speed already carried by the analytic velocity lift (m/s).
         /** Interpolate the two material speeds (m/s) at the projected foot. */
         double rate(const std::vector<double> &rates) const;
         /** Add the two weighted Q1 test contributions to the supplied rows. */
@@ -65,6 +68,7 @@ namespace aspect
       }
 
     private:
+      const FaultLoadingReference<dim> *reference = nullptr; // borrowed from the boundary manager
       bool completed_contacts = false;
       double magnitude;
       std::vector<double> integrals;
