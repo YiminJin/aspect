@@ -199,7 +199,8 @@ namespace aspect
                                                             MaterialModel::PhaseFieldFault<2> &);
         friend SolverControl GrowingFault::advance_midpoint(const SimulatorAccess<2> &,
                                                             MaterialModel::Interface<2> &,
-                                                            LinearAlgebra::BlockVector &);
+                                                            LinearAlgebra::BlockVector &,
+                                                            GrowingFault::PhaseWorkingSet &);
 
         /** Only the midpoint solver can stage a new strip endpoint. */
         std::unique_ptr<GrowingFault::StripMaterialHistory<dim>> strips;

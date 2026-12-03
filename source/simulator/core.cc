@@ -1495,6 +1495,7 @@ namespace aspect
   void
   Simulator<dim>::setup_dofs ()
   {
+    growing_phase_working_set = {};
     signals.edit_parameters_pre_setup_dofs(*this, parameters);
 
     computing_timer.enter_subsection("Setup dof systems");
@@ -2352,7 +2353,11 @@ namespace aspect
         const double new_time_step_size = time_stepping_manager.get_next_time_step_size();
 
         if (!time_stepping_manager.should_repeat_time_step())
-          signals.post_accept_timestep(solution);
+          {
+            growing_phase_working_set.accepted = std::move(growing_phase_working_set.candidate);
+            signals.post_accept_timestep(solution);
+          }
+        growing_phase_working_set.candidate.reset();
 
         // if we postprocess nonlinear iterations, this function is called within
         // solve_timestep () in the individual solver schemes

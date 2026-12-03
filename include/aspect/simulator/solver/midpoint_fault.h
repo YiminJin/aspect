@@ -3,6 +3,8 @@
 #define _aspect_midpoint_fault_h
 #include <aspect/global.h>
 #include <deal.II/lac/solver_control.h>
+#include <optional>
+#include <set>
 
 namespace aspect
 {
@@ -16,6 +18,18 @@ namespace aspect
 
 namespace aspect::GrowingFault
 {
+  /** Global stage rows of locally owned, unconstrained Bernstein phase coefficients. */
+  using FreePhaseRows = std::set<types::global_dof_index>;
+
+  /** First physical correction's working set on the current DoF layout.
+   * Only timestep acceptance promotes a candidate. A disengaged set means
+   * there is no hint, even on ranks that own no free coefficients. */
+  struct PhaseWorkingSet
+  {
+    std::optional<FreePhaseRows> accepted;
+    std::optional<FreePhaseRows> candidate;
+  };
+
   /** Read the wall function for an independent midpoint clock. */
   template <int dim>
   void parse_midpoint_wall_velocity(ParameterHandler &prm, Parameters<dim> &parameters);
@@ -31,6 +45,7 @@ namespace aspect::GrowingFault
    * is returned to the material owner pending the ordinary repeat decision. */
   SolverControl advance_midpoint(const SimulatorAccess<2>    &sim,
                                  MaterialModel::Interface<2> &material,
-                                 LinearAlgebra::BlockVector  &solution);
+                                 LinearAlgebra::BlockVector  &solution,
+                                 PhaseWorkingSet             &working_set);
 }
 #endif

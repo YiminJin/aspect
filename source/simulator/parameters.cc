@@ -432,6 +432,10 @@ namespace aspect
                          "midpoint. Other growing resistance laws use their own algorithm with the "
                          "default selection. This choice is independent of the spatial linear solver.");
 
+      prm.declare_entry ("Reuse growing fault free phase coefficients", "false", Patterns::Bool(),
+                         "Initialize the first distributed midpoint correction with the phase coefficients "
+                         "left free by the preceding accepted step's first correction on the same mesh.");
+
       prm.declare_entry ("Growing fault linear solver", "auto",
                          Patterns::Selection("auto|direct|distributed Krylov"),
                          "Linear solver for the growing fault midpoint correction. The direct solver "
@@ -1724,6 +1728,7 @@ namespace aspect
 
     prm.enter_subsection ("Solver parameters");
     {
+      reuse_growing_fault_free_phase_coefficients = prm.get_bool ("Reuse growing fault free phase coefficients");
       growing_fault_linear_solver      = prm.get ("Growing fault linear solver");
       temperature_solver_tolerance    = prm.get_double ("Temperature solver tolerance");
       composition_solver_tolerance    = prm.get_double ("Composition solver tolerance");

@@ -1123,7 +1123,7 @@ namespace aspect
           {
             // The composition loop deferred this phase field. Its midpoint
             // solve returns both the mechanical and phase endpoint.
-            const SolverControl control = GrowingFault::advance_midpoint(SimulatorAccess<dim>(*this), *material_model, solution);
+            const SolverControl control = GrowingFault::advance_midpoint(SimulatorAccess<dim>(*this), *material_model, solution, growing_phase_working_set);
             current_linearization_point = solution;
             nonlinear_iteration = control.last_step();
             signals.post_nonlinear_solver(control);

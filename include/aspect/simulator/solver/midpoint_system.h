@@ -3,6 +3,7 @@
 #define _aspect_midpoint_system_h
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/phase_field/midpoint_fracture.h>
+#include <aspect/simulator/solver/midpoint_fault.h>
 #include <deal.II/lac/la_parallel_block_vector.h>
 #include <aspect/reconstructed_fault/onset_score.h>
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
@@ -65,9 +66,12 @@ namespace aspect::GrowingFault
      * from these same stages. The material keeps its accepted parent. */
     Evaluation assemble_stage(const StageVector &stage_fields, bool tangent, bool publish) const;
     /** Solve the linearized obstacle with the selected direct or distributed
-     * solver, including the signed low-rank derivative of each strip. */
+     * solver, including the signed low-rank derivative of each strip. The distributed
+     * solver optionally seeds and returns rank-owned free phase rows. */
     StageVector solve_linearized_obstacle(const Evaluation  &evaluation,
-                                          const StageVector &stage_fields) const;
+                                          const StageVector &stage_fields,
+                                          const FreePhaseRows *hint = nullptr,
+                                          FreePhaseRows       *free_rows = nullptr) const;
     /** Move from a feasible correction toward the unconstrained trial. Return
      * the first blocking fraction and the bound reached on this coefficient.
      * A fraction of one admits the whole trial. All values are phase increments. */

@@ -47,6 +47,7 @@ DEAL_II_ENABLE_EXTRA_DIAGNOSTICS
 #include <aspect/simulator_access.h>
 #include <aspect/lateral_averaging.h>
 #include <aspect/simulator_signals.h>
+#include <aspect/simulator/solver/midpoint_fault.h>
 #include <aspect/material_model/interface.h>
 #include <aspect/heating_model/interface.h>
 #include <aspect/prescribed_dilation/interface.h>
@@ -1788,6 +1789,9 @@ namespace aspect
        * not even allocate it.
        */
       std::unique_ptr<NewtonHandler<dim>> newton_handler;
+
+      /** Rank-local solver hint, cold on restart and after DoF setup. */
+      GrowingFault::PhaseWorkingSet growing_phase_working_set;
 
       SimulatorSignals<dim>               signals;
 

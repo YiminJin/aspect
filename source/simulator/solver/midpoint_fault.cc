@@ -805,10 +805,12 @@ namespace aspect::GrowingFault
   }
 
   MidpointSystem::StageVector MidpointSystem::solve_linearized_obstacle(const Evaluation  &e,
-                                                                        const StageVector &x) const
+                                                                        const StageVector &x,
+                                                                        const FreePhaseRows *hint,
+                                                                        FreePhaseRows *free_rows) const
   {
     if (distributed)
-      return MidpointKrylov(*this, e).solve(x);
+      return MidpointKrylov(*this, e).solve(x, hint, free_rows);
 
     // Gather sparse element blocks only for the direct solve. Strip borders
     // keep its graph sparse; eliminating their linear increments gives the
@@ -1072,7 +1074,9 @@ namespace aspect::GrowingFault
                              const StripMaterialHistory<2> &material,
                              LinearAlgebra::BlockVector    &solution,
                              History                       &next,
-                             Balance                       &balance)
+                             Balance                       &balance,
+                             const FreePhaseRows           *hint,
+                             std::optional<FreePhaseRows>  &candidate)
   {
     TimerOutput::Scope timer(sim.get_computing_timer(), "Coupled midpoint fault");
     MidpointSystem system(sim, material, solution);
@@ -1086,6 +1090,7 @@ namespace aspect::GrowingFault
     auto x = system.initial;
     system.freeze_direction_neighborhood();
     system.restore_continuity(x);
+    bool first_correction = true;
     double initial_merit = 0.;
     bool use_positive_metric = true;
     unsigned int direction_updates = 0;
@@ -1124,7 +1129,15 @@ namespace aspect::GrowingFault
           use_positive_metric = false;
         if (use_positive_metric)
           system.use_phase_search_metric(stage);
-        const auto d = system.solve_linearized_obstacle(stage, x);
+        FreePhaseRows *free_rows = nullptr;
+        if (first_correction && system.distributed && settings.reuse_growing_fault_free_phase_coefficients)
+          {
+            free_rows = &candidate.emplace();
+            sim.get_pcout() << "   First midpoint phase working set: " << (hint ? "previous accepted step" : "cold")
+                            << std::endl;
+          }
+        const auto d = system.solve_linearized_obstacle(stage, x, free_rows ? hint : nullptr, free_rows);
+        first_correction = false;
         for (const auto j : system.owned)
           {
             x[j] += d[j];
@@ -1177,7 +1190,8 @@ namespace aspect::GrowingFault
 
   SolverControl advance_midpoint(const SimulatorAccess<2>    &sim,
                                  MaterialModel::Interface<2> &model,
-                                 LinearAlgebra::BlockVector  &solution)
+                                 LinearAlgebra::BlockVector  &solution,
+                                 PhaseWorkingSet             &working_set)
   {
     auto &fault = dynamic_cast<MaterialModel::PhaseFieldFault<2> &>(model);
     AssertThrow(fault.uses_growing_strips(),
@@ -1215,7 +1229,20 @@ namespace aspect::GrowingFault
     AssertThrow(material.history().step + 1 == sim.get_timestep_number(), ExcMessage("Growing fault accepted parent clock mismatch."));
     History next;
     Balance ledger;
-    solve_midpoint(sim, material, solution, next, ledger);
+    working_set.candidate.reset();
+    const FreePhaseRows *hint = working_set.accepted ? &*working_set.accepted : nullptr;
+    try
+      {
+        solve_midpoint(sim, material, solution, next, ledger, hint, working_set.candidate);
+      }
+    catch (const ExcNonlinearSolverNoConvergence &)
+      {
+        if (!hint)
+          throw;
+        sim.get_pcout() << "   Warm midpoint solve failed; retrying cold at the same timestep." << std::endl;
+        working_set.candidate.reset();
+        solve_midpoint(sim, material, solution, next, ledger, nullptr, working_set.candidate);
+      }
     material.stage_candidate(std::move(next), ledger);
     control.check(ledger.iterations, ledger.mechanical);
     return control;

@@ -248,10 +248,10 @@ namespace aspect::GrowingFault
       dst.compress(VectorOperation::insert);
     }
 
-    StageVector solve(const StageVector &x) const;
+    StageVector solve(const StageVector &x, const FreePhaseRows *hint, FreePhaseRows *free_rows) const;
   };
 
-  MidpointSystem::StageVector MidpointKrylov::Impl::solve(const StageVector &x) const
+  MidpointSystem::StageVector MidpointKrylov::Impl::solve(const StageVector &x, const FreePhaseRows *hint, FreePhaseRows *free_rows) const
   {
     const auto &s = system;
     const auto &r = evaluation.residual;
@@ -261,7 +261,8 @@ namespace aspect::GrowingFault
         fixed[i] = 0.;
       else if (s.fixed.count(i))
         fixed[i] = s.fixed.at(i) - x[i];
-      else if (i >= s.phase_begin && (x[i] == s.lower[i] || x[i] == s.upper[i]))
+      else if (i >= s.phase_begin && (x[i] == s.lower[i] || x[i] == s.upper[i])
+               && !(hint && s.lower[i] != s.upper[i] && hint->count(i)))
         fixed[i] = 0.;
 
     BlockVector feasible(partition,s.comm), result(partition,s.comm), masked(partition,s.comm);
@@ -541,6 +542,13 @@ namespace aspect::GrowingFault
                               << ", free residuals [hv,p/G,phase] [" << max_free_residual[0] << ","
                               << max_free_residual[1] << "," << max_free_residual[2] << "]"
                               << ", setup " << setup << " s, solve " << solve_time << " s" << std::endl;
+            if (free_rows)
+              for (const Index j : partition[2])
+                {
+                  const Index i = s.phase_begin+j;
+                  if (!fixed.count(i) && s.lower[i] != s.upper[i])
+                    free_rows->insert(i);
+                }
             StageVector correction = stage_copy(feasible);
             s.distribute_hanging_values(correction);
             return correction;
@@ -566,8 +574,10 @@ namespace aspect::GrowingFault
     return impl->stage_copy(dst);
   }
 
-  MidpointSystem::StageVector MidpointKrylov::solve(const MidpointSystem::StageVector &stage_fields) const
+  MidpointSystem::StageVector MidpointKrylov::solve(const MidpointSystem::StageVector &stage_fields,
+                                                         const FreePhaseRows                  *hint,
+                                                         FreePhaseRows                        *free_rows) const
   {
-    return impl->solve(stage_fields);
+    return impl->solve(stage_fields, hint, free_rows);
   }
 }

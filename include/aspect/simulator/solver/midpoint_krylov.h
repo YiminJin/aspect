@@ -26,7 +26,9 @@ namespace aspect::GrowingFault
 
       /** Solve the constrained linearized obstacle problem at stage_fields.
        * Reconstruct dependent hanging coefficients after solving for masters. */
-      MidpointSystem::StageVector solve(const MidpointSystem::StageVector &stage_fields) const;
+      MidpointSystem::StageVector solve(const MidpointSystem::StageVector &stage_fields,
+                                        const FreePhaseRows                  *hint,
+                                        FreePhaseRows                        *free_rows) const;
 
     private:
       struct Impl;
