@@ -1,0 +1,85 @@
+{
+  "initial": [
+    {
+      "strips": 48,
+      "taper_strips": 4,
+      "local_cell_mm": 31.25,
+      "checked_taper_neighborhood_cells": 10,
+      "cells": 738,
+      "phase_error": 5.551115123125783e-17,
+      "phase_integral_m2": 0.08246527777777786,
+      "stress_max_VTU_error_Pa": {
+        "stress_xx": 0.0,
+        "stress_yy": 0.0,
+        "stress_xy": 0.20317339897155762
+      }
+    },
+    {
+      "strips": 96,
+      "taper_strips": 8,
+      "local_cell_mm": 15.625,
+      "checked_taper_neighborhood_cells": 40,
+      "cells": 2322,
+      "phase_error": 1.1102230246251565e-16,
+      "phase_integral_m2": 0.0824652777777781,
+      "stress_max_VTU_error_Pa": {
+        "stress_xx": 0.0,
+        "stress_yy": 0.0,
+        "stress_xy": 0.20317339897155762
+      }
+    }
+  ],
+  "coarse_extension": {
+    "accepted_extension_steps": 80,
+    "maximum_phase_bound_ahead": 0.0,
+    "min_formed": 36,
+    "max_formed": 36,
+    "negative_lower_bound_rows": 0,
+    "max_abs_patch_or_best_gradient_J_m": 0.0,
+    "max_abs_patch_or_best_faces_J_m": 0.0
+  },
+  "fine_nonconstant_taper_cell": {
+    "max_volume_J_m": 19.024915031168646,
+    "max_face_J_m": 20.652519197837098,
+    "max_volume_error_J_m": 4.440892098500626e-14,
+    "max_face_error_J_m": 2.575717417130363e-12
+  },
+  "refined_recovery_overlap": [
+    {
+      "step": 0,
+      "time_s": 0.0,
+      "section": 0.0,
+      "xi": 0.0,
+      "formed": 0.0,
+      "V": 0.0,
+      "slip": 0.0,
+      "age_s": 0.0,
+      "beta": 0.0,
+      "phase": 0.0
+    },
+    {
+      "step": 1,
+      "time_s": 0.0,
+      "section": 0.0,
+      "xi": 0.0,
+      "formed": 0.0,
+      "V": 0.0,
+      "slip": 0.0,
+      "age_s": 0.0,
+      "beta": 0.0,
+      "phase": 0.0
+    },
+    {
+      "step": 2,
+      "time_s": 0.0,
+      "section": 0.0,
+      "xi": 0.0,
+      "formed": 0.0,
+      "V": 0.0,
+      "slip": 0.0,
+      "age_s": 0.0,
+      "beta": 0.0,
+      "phase": 0.0
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+--- a/source/simulator/solver/midpoint_replay.h
++++ b/source/simulator/solver/midpoint_replay.h
+@@ -12,4 +12,21 @@
+   inline std::optional<FreeSet> accepted, trial;
+   inline int correction = -1;
+   inline bool use_hint = false;
++  inline unsigned int step = 0, attempt = 0, committed_step = 0, committed_attempt = 0, rank = 0;
++
++  inline void record_set(const char *kind, const std::optional<FreeSet> &ids)
++  {
++    std::ofstream trace("active-set-"+std::to_string(rank)+".txt",std::ios::app);
++    trace << kind << " " << step << " " << attempt << " " << committed_step << " " << committed_attempt;
++    if (ids)
++      for (const auto id : *ids)
++        trace << " " << id;
++    trace << "\n";
++  }
++
++  inline bool selected_step(const char *name, const unsigned int number)
++  {
++    const char *value = std::getenv(name);
++    return value && std::stoul(value) == number;
++  }
+ }
+--- a/source/simulator/solver/midpoint_fault.cc
++++ b/source/simulator/solver/midpoint_fault.cc
+@@ -1226,14 +1226,31 @@
+     History next;
+     Balance ledger;
+     static const auto accepted = sim.get_signals().post_accept_timestep.connect(
+-      [](LinearAlgebra::BlockVector &) { Replay::accepted = std::move(Replay::trial); Replay::trial.reset(); });
++      [](LinearAlgebra::BlockVector &)
++      {
++        Replay::accepted = std::move(Replay::trial);
++        Replay::trial.reset();
++        Replay::committed_step = Replay::step;
++        Replay::committed_attempt = Replay::attempt;
++        Replay::record_set("commit",Replay::accepted);
++      });
+     static const auto layout = sim.get_signals().edit_parameters_pre_setup_dofs.connect(
+-      [](const SimulatorAccess<2> &, Parameters<2> &) { Replay::accepted.reset(); Replay::trial.reset(); });
++      [](const SimulatorAccess<2> &, Parameters<2> &)
++      {
++        Replay::accepted.reset();
++        Replay::trial.reset();
++        Replay::committed_step = Replay::committed_attempt = 0;
++      });
+     (void)accepted;
+     (void)layout;
+     Replay::trial.reset();
+     const char *mode = std::getenv("GRANITE_REPLAY_WARM");
+     Replay::use_hint = mode && std::string(mode) == "1" && Replay::accepted.has_value();
++    const auto step = sim.get_timestep_number();
++    Replay::rank = Utilities::MPI::this_mpi_process(sim.get_mpi_communicator());
++    Replay::attempt = step == Replay::step ? Replay::attempt+1 : 1;
++    Replay::step = step;
++    Replay::record_set("attempt",Replay::use_hint ? Replay::accepted : std::nullopt);
+     const double attempt_start = MPI_Wtime();
+     try
+       {
+--- a/source/simulator/solver/midpoint_krylov.cc
++++ b/source/simulator/solver/midpoint_krylov.cc
+@@ -257,6 +257,9 @@
+     const auto &s = system;
+     const auto &r = evaluation.residual;
+     const bool predict = Replay::correction == 0 && Replay::use_hint;
++    // Stock witness: first Bernstein row of cell 57_2:22 in the intact tip strip.
++    const Index witness = s.phase_begin+5247;
++    const bool inject = predict && Replay::selected_step("GRANITE_TEST_BLOCK",s.sim.get_timestep_number());
+     std::vector<Index> blocks, releases;
+     unsigned int solves = 0;
+     double krylov_seconds = 0., metric_seconds = 0.;
+@@ -267,9 +270,20 @@
+       else if (s.fixed.count(i))
+         fixed[i] = s.fixed.at(i) - x[i];
+       else if (i >= s.phase_begin && (x[i] == s.lower[i] || x[i] == s.upper[i])
+-               && !(predict && s.lower[i] != s.upper[i] && Replay::accepted->count(i)))
++               && !(predict && s.lower[i] != s.upper[i] && (Replay::accepted->count(i) || (inject && i == witness))))
+         fixed[i] = 0.;
+ 
++    if (Replay::correction == 0)
++      {
++        Replay::FreeSet initial;
++        for (const Index j : partition[2])
++          if (!fixed.count(s.phase_begin+j))
++            initial.insert(s.phase_begin+j);
++        Replay::record_set("initial",initial);
++        if (inject && s.owned.is_element(witness))
++          AssertThrow(x[witness] == s.lower[witness] && s.lower[witness] < s.upper[witness]
++                      && !Replay::accepted->count(witness) && initial.count(witness), ExcInternalError());
++      }
+     BlockVector feasible(partition,s.comm), result(partition,s.comm), masked(partition,s.comm);
+     BlockVector load(partition,s.comm), product(partition,s.comm), lift(partition,s.comm);
+     const BlockVector residual = owned_copy(r);
+@@ -503,6 +517,12 @@
+             feasible.sadd(1.-alpha,alpha,result);
+             if (local_blocking == blocking)
+               {
++                std::ofstream trace("active-set-"+std::to_string(Replay::rank)+".txt",std::ios::app);
++                trace << std::setprecision(17) << "hit " << Replay::step << " " << Replay::attempt
++                      << " " << Replay::correction << " " << pass+1 << " " << blocking << " "
++                      << (local_bound == s.lower[blocking]-x[blocking] ? "lower" : "upper")
++                      << " " << x[blocking]+result[blocking] << " " << x[blocking]+local_bound
++                      << " " << alpha << "\n";
+                 feasible[blocking] = local_bound;
+                 fixed[blocking] = local_bound;
+               }
+@@ -558,6 +578,11 @@
+             const unsigned int rank = Utilities::MPI::this_mpi_process(s.comm);
+             std::ofstream trace("active-set-"+std::to_string(rank)+".txt",std::ios::app);
+             trace << std::setprecision(17);
++            if (Replay::correction == 0 && s.owned.is_element(witness))
++              trace << "witness " << Replay::step << " " << Replay::attempt << " " << witness
++                    << " " << x[witness] << " " << s.lower[witness] << " " << s.upper[witness]
++                    << " " << x[witness]+result[witness] << " " << fixed.count(witness)
++                    << " " << product[witness]/s.mass[witness] << "\n";
+             double max_bound_error = 0.;
+             if (Replay::correction == 0)
+               Replay::trial.emplace();
+--- a/source/time_stepping/fault_rsf.cc
++++ b/source/time_stepping/fault_rsf.cc
+@@ -1,5 +1,6 @@
+ /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+ #include <aspect/time_stepping/fault_rsf.h>
++#include "../simulator/solver/midpoint_replay.h"
+ #include <aspect/material_model/phase_field_fault.h>
+ 
+ namespace aspect::TimeStepping
+@@ -142,6 +143,12 @@
+         this->get_pcout() << row.str() << std::endl;
+         material_proposal=next;
+       }
++    if (std::getenv("GRANITE_TEST_CONTROL"))
++      {
++        const auto name = "GRANITE_CONTROL_DT_"+std::to_string(this->get_timestep_number()+1);
++        if (const char *duration = std::getenv(name.c_str()))
++          return std::stod(duration);
++      }
+     return next;
+   }
+ 
+@@ -165,6 +172,16 @@
+       {
+         this->get_pcout() << "   Fault slip/state budget exceeded; retry duration " << retry_duration << " s." << std::endl;
+         return {Reaction::repeat_step, retry_duration};
++      }
++    // Inject only the manager reaction after a converged candidate, leaving the
++    // normal material budget, nonlinear solver and acceptance signal in place.
++    if (GrowingFault::Replay::selected_step("GRANITE_TEST_REJECT",this->get_timestep_number())
++        && GrowingFault::Replay::attempt == 1)
++      {
++        AssertThrow(GrowingFault::Replay::trial.has_value(),ExcInternalError());
++        GrowingFault::Replay::record_set("reject",GrowingFault::Replay::trial);
++        this->get_pcout() << "Replay rejecting converged candidate; retry at half duration" << std::endl;
++        return {Reaction::repeat_step, .5*this->get_timestep()};
+       }
+     return Interface<dim>::determine_reaction(info);
+   }

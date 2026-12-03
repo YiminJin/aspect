@@ -1,5 +1,122 @@
 # Phase-field fault working record
 
+## Example 2 four- and eight-strip taper experiment
+
+The four-strip control reused the 3,318 published accepted intervals through 100.30 ms and added 80 intervals on a private four-rank continuation. It exited normally at 100.35 ms, with a final fixed-patch deficit of 0.53284954 and least eligible row deficit of 0.52907169. Its right 0.01 m/s crossing had retreated to 0.99725388 m. The right taper was still above the 0.01 m/s quiet threshold. The eight-strip calculation starts from the same prestress, age, physical phase and loading. Its 2,322 cells give 15.625 mm local edges across the 0.125 m taper. The initial phase integral agrees across meshes to 2.4e−16 m². Both jobs use four ranks, one thread each. The paired conclusions depend on finishing the eight-strip event and recovering the unpublished historical residuals at their archived coarse clocks.
+
+The first fine attempt failed its auxiliary continuity projection at step 3 across a 512-fold range of durations. Its accepted first two frames and failed trials were preserved. A private recovery uses the exactly solenoidal affine wall function as a new initial guess if that projection fails. It reproduced fine steps 1 and 2 exactly in all 96 strip states and native phase coefficients. It accepted step 3 at the original 7.5 µs duration with zero wall mismatch, a weak divergence norm of 2.16917e−26 m², a final mechanics residual of 7.94393e−19 and a projected phase residual of 1.07142e−12. The accepted step-3 checkpoint holds step 4 pending. The private observer only measures the returned midpoint. The native phase residual and accepted history remain owned by the simulator and material. The method, exact run commands, milestone report and figure are under
+
+```text
+refactoring/phase-field-fault/example2/taper-resolution/README.md
+refactoring/phase-field-fault/example2/taper-resolution/stage.inc
+refactoring/phase-field-fault/example2/taper-resolution/results/REPORT.md
+refactoring/phase-field-fault/example2/taper-resolution/results/taper-resolution.png
+```
+
+## Example 2 right-pulse taper and intact-tip diagnosis
+
+Strip 31 peaked at 0.993887 m/s. Strip 32, the first centre inside the taper, peaked at 0.00468164 m/s. The 0.01 m/s edge at closest approach lay 0.193 mm short of that centre on a 31.25 mm station grid. At that midpoint the integrated phase weight fell by 25.1% across the pair, friction alone rose by 6.312 MPa, and damping fell by 4.133 MPa. Strip 36 remained eligible and unformed. At shutdown its least-cost movable row paid 6.51042 J/m in AT1 cost against 3.06212 J/m drive, leaving +3.44829 J/m. The residual decreased slightly over the last seven returned stages. The report gives the fixed-row history and the limits of the measurement at step 2914.
+
+The read-only private stage recorder and all-rank field comparisons use four MPI ranks and one thread per rank. Independent Q2 recovery at step 3120 uses the native stress and velocity output. The production checkpoint remains at accepted step 3318. The proposed next experiment compares two taper resolutions through 100.35 ms with fixed seed geometry and physical friction, tracking normalized intact-row costs and threshold penetration at matched clocks.
+
+```text
+refactoring/phase-field-fault/example2/pulse-tip-diagnosis/REPORT.md
+refactoring/phase-field-fault/example2/pulse-tip-diagnosis/pulse-tip.png
+```
+
+```sh
+d=refactoring/phase-field-fault/example2/pulse-tip-diagnosis
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VTK_SMP_MAX_THREADS=1
+python3 -B "$d/native_tip.py" && python3 -B "$d/extract.py"
+```
+
+## Example 2 four-rank production completed at 100.30 ms
+
+The four-rank granite continuation accepted all 735 steps from 2584 through 3318, exited 0 on the end-time criterion, and wrote final generation 01 (pending step 3319). The cumulative nonlinear failure count stayed at 647. There were zero retries or cold fallbacks. Warm whole steps took a median 4.33 s and a mean 9.07 s. Strip 36 stayed unformed and the phase bound ahead of the seed stayed zero. The completed observation table restores step 3120 from its intact raw fields. The requested physical endpoint is complete.
+
+```text
+refactoring/phase-field-fault/example2/warm-release/completion/REPORT.md
+refactoring/phase-field-fault/example2/warm-release/completion/completion.png
+```
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B refactoring/phase-field-fault/example2/warm-release/completion/check.py
+```
+
+## Example 2 installed warm solve and four-rank continuation
+
+Four ranks achieved a median 2.502 s per warm step against 3.878 s on two ranks (seven matched steps after cold restart, 1.55× speedup). Timings include normal accepted output and the scheduled checkpoint. The focused solver commit is `b155f2fa81118e5f545e6e8165976410a0b0efc7`. The installed Release build passed 3,403 unit assertions and the growing-fault regression. The step-2567 replay reproduced 127, 3 and 1 first-correction passes on both layouts. All eight clocks and contours agreed exactly with stock, with maximum native phase difference 2.69e−14. The omitted-option control reproduced stock exactly. The installed rejection test used three passes for both the rejected attempt and its accepted half-duration retry, and one for the following step. The accepted fields matched the independent cold control.
+
+The four-rank service `granite-warm-from-2583.service` resumed a verified copy of the production step-2583 generation 02. Steps 2584 and 2585 took 70.88 s (cold, 128 passes) and 2.68 s (warm, two passes). The first new regular checkpoint covered step 2591 at 100.119218084 ms. At that endpoint strip 36 remained unformed and both connected damage contours stayed behind the seed tip. The service continues to the original 100.30 ms endpoint on four physical cores, one thread each. For subsequent checks, use the live accepted observations and restart pointer. The report contains the exact build, verification and launch commands and the figure caption.
+
+```text
+refactoring/phase-field-fault/example2/warm-release/README.md
+refactoring/phase-field-fault/example2/warm-release/release-comparison.png
+build-granite-pulse-front/stage3-warm-from-2583/observations.csv
+build-granite-pulse-front/stage3-warm-from-2583/output/restart/last_good_checkpoint.txt
+```
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B refactoring/phase-field-fault/example2/warm-release/plot.py 2591
+```
+
+## Example 2 granite warm replay through step 2583
+
+The two-rank, one-thread-per-rank granite replay from the saved 2567 parent accepted all 16 steps in 178.32 s including 114.10 s of cold startup, or 182.37 s from launch through exit. All 16 midpoint and endpoint clocks matched the production archive exactly. Across all 48 strips the largest rate difference was 1.27e−14 m/s, and the largest native phase difference was 4.26e−14. The first natural reblock was global coupled row 10625 on rank 1 at step 2582 in the second physical correction. Its lower bound is the preceding accepted value of local Bernstein coefficient 5 on the cell starting at (0.90625, 0.34375) m. Every predicted free row survived the first correction. In the isolated false-positive test, the normal search immediately blocked row 12357 at zero and recovered the stock free set and fields.
+
+A real manager rejection at 2569 followed a converged 128-row trial. The half-duration retry initialized the 126 rows committed at 2568, excluding 10624 and 10822 until the solver rediscovered them. Step 2570 used the retry’s committed 128-row set. Both accepted steps matched a clean cold control at identical physical clocks and durations, within all original gates. Maximum checked true relative residual over all four runs was 2.33e−13 against 8e−13. The reader now keys diagnostics by step and attempt. Production is stopped at 2583. The requested private qualification is complete, and any production adoption remains a separate decision.
+
+```text
+refactoring/phase-field-fault/example2/active-set-followup/README.md
+refactoring/phase-field-fault/example2/active-set-followup/attempts.csv
+refactoring/phase-field-fault/example2/active-set-followup/qualification.png
+```
+
+```sh
+d=refactoring/phase-field-fault/example2/active-set-followup
+python3 "$d/run.py" warm-long
+python3 -B "$d/build_probes.py"
+python3 "$d/run.py" warm-retry warm-block cold-control
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -B "$d/qualify.py"
+```
+
+## Example 2 granite active-set checkpoint replay
+
+On the 738-cell, 48-strip granite specimen, the first physical coupled correction spent 96.0–96.2% of its cold wall time in FGMRES. The first three-step replay used the saved 1943 parent. A second used the saved 2567 parent to catch the 127-to-129-pass transition. On 1945–1946 the preceding accepted free set predicted all 98 coefficients. On 2569 it predicted 126 of 128, released the other two in the ordinary sign check, and on 2570 predicted all 128. The unchanged cold runs reproduced all 42 archived physical CSVs byte for byte. The four paired, timing-order-reversed comparisons gave 21.2–22.4× faster whole steps after cold startup on two ranks with one thread per rank. All 24 attempts accepted with zero retries or fallback. The largest strip-rate difference was 4.22e−15 m/s and the largest native phase difference was 1.04e−14. No wrong-sign linear multiplier or stage bound violation was observed, and the maximum free-row residual was 4.14e−13 against 8e−13.
+
+The isolated patch stages the first-correction free IDs in the distributed midpoint obstacle solver and publishes them through the simulator's acceptance signal. The production run remains stopped after step 2583. Next qualify a longer private replay covering shrinking free sets, rejected attempts and DoF changes. The report includes the per-step tables, operator timings, physical checks and figure caption.
+
+```text
+refactoring/phase-field-fault/example2/active-set-replay/README.md
+refactoring/phase-field-fault/example2/active-set-replay/prototype.patch
+refactoring/phase-field-fault/example2/active-set-replay/active-set-replay.png
+```
+
+```sh
+d=refactoring/phase-field-fault/example2/active-set-replay
+python3 "$d/build.py" base
+python3 "$d/build.py" solver
+python3 "$d/replay.py" cold warm warm-repeat cold-repeat
+python3 "$d/replay.py" --parent 2567 cold warm warm-repeat cold-repeat
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 -B "$d/analyze.py"
+```
+
+## Example 2 granite event timestep comparison
+
+The 0.9/0.2 production continuation was stopped on request after ASPECT published generation 02 at accepted step 2583 (100.117333933 ms). The watcher issued `systemctl --user stop granite-stage2-from-2511.service` after the last-good pointer selected 02, the checkpoint metadata named pending step 2584, and the log confirmed entry to that step. The service was verified inactive. The last accepted frame has 48 strip rows and both phase shards. Use the saved generation in `build-granite-pulse-front/stage2-from-2511/output/restart/02` for any requested continuation.
+
+The production continuation resumed from a private copy of Stage 2 generation 02 after step 2511 at 100.101198855 ms. Its output directory is `build-granite-pulse-front/stage2-from-2511/output`. Earlier production files through step 2515 remain in the original Stage 2 directory. Launch command: `systemd-run --user --unit=granite-stage2-from-2511 --working-directory=/home/ein/repository/aspect-pf-rsf --setenv=LD_LIBRARY_PATH /usr/bin/bash build-granite-pulse-front/launch.sh build-granite-pulse-front/stage2-from-2511`. The effective parameter comparison found exactly the two requested changes, proposal factor 0.9 and slip fraction 0.2. The two-rank run (one thread per rank) accepted the inherited step 2512 at 100.101301935 ms, published 48 strip rows and both phase shards, and began step 2513 with the new slip-limited duration of 0.192940 µs. The target is 100.300 ms.
+
+The [ten private replays and exact commands](example2/event-timesteps/README.md) used two ranks and one thread per rank for 57.30 launch minutes. Factor 0.9, slip fraction 0.2 and logarithmic age budget 0.1 gave 2.08× mean production throughput at 99.890961520–99.902639585 ms (checkpoint 607) and 1.49× at 100.038049646–100.038949973 ms (checkpoint 1943). All five measured arrivals agreed within 0.00833 µs by interpolation and 0.317 µs using the full bracket bounds. Peak and cumulative slip errors stayed below 0.017%. Both contours and all formation flags matched. Stage 2 remains stopped. Recreate the [figure](example2/event-timesteps/granite-event-timesteps.png) and tables with `OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 MPLCONFIGDIR=/tmp/granite-event-plots python3 refactoring/phase-field-fault/example2/event-timesteps/compare.py`. The original two right-going arrivals beyond checkpoint 1943 require a longer replay; first tip advance needs a new qualification.
+
+## Example 2 granite front speed through accepted step 2363
+
+Stage1 reached its configured 100.100 ms end time at accepted step 2496 and wrote generation 03. Stage2 resumed from a byte-identical copy of that checkpoint toward the documented 100.300 ms target. Prepare command: `python3 refactoring/phase-field-fault/example2/granite-pulse/continuation/prepare.py stage2`. Launch command: `systemd-run --user --unit=granite-stage2-from-2496 --working-directory=/home/ein/repository/aspect-pf-rsf --setenv=LD_LIBRARY_PATH /usr/bin/bash build-granite-pulse-front/launch.sh build-granite-pulse-front/stage2`. The two-rank run (one thread per rank) retried its first interval at half duration, published all 48 strip rows and both phase shards for step 2497 at 100.100058279 ms, and entered step 2498. The next checkpoint and terminal status belong to stage2.
+
+Stage1 subsequently resumed from saved generation 02 after accepted step 2423, preserving the previous launch logs and checkpoint in `build-granite-pulse-front/stage1/stopped-2423`. The launch command was `systemd-run --user --unit=granite-stage1-from-2423 --working-directory=/home/ein/repository/aspect-pf-rsf --setenv=LD_LIBRARY_PATH /usr/bin/bash build-granite-pulse-front/launch.sh build-granite-pulse-front/stage1`. The two-rank run wrote all 48 strip rows and both phase shards at step 2424 (100.091921664 ms) and entered step 2425 toward its configured 100.100 ms endpoint. The front-speed analysis below retains its original cutoff.
+
+The right 0.01 m/s edge slowed from 1,316 to 854 m/s over strips 24→27 and 28→31. The left edge slowed from 1,330 to 804 m/s over strips 13→10 and 9→6. Both had accelerated earlier. The 0.1 m/s front also slowed on both branches. The right leading edge reached strip 31, still 15.625 mm before the taper. The [analysis and matched-distance comparisons](example2/front-speed-2363/REPORT.md) and [two-panel figure](example2/front-speed-2363/front-speed.png) use 2,363 unique saved intervals with 48 bracketed arrivals and 38 resolved windows. Reproduce from the root with `PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/granite-front-speed-plot python3 refactoring/phase-field-fault/example2/front-speed-2363/analyze.py`. Later arrivals and arrest remain open beyond this cutoff.
+
 ## BP3 standard friction interpolation at the creep junction
 
 The [coarse-crop test and replay commands](example1/standard-interpolation/README.md) verified the actual pre-constraint equations at revision f30006384. The ideal standard endpoint means were 26.494960 and 26.520738 MPa. Independent resistance forces matched all 54 archived free and prescribed rows to 6.89e−8 Pa after normalization. Giving each mixed-element row its own speed and age changed the last free baseline by −15,209.786 Pa. Six successful two-rank restores of private checkpoint copies recovered both rock points for each law at steps 7, 8, 99, 100, 399 and 400, taking 0.02183 new MPI core-hours. The [two-point figure](example1/standard-interpolation/results/two-point-history.png) adds the original 401 minimum clocks per law. The controlling point moved from 3.54 to 7.78 m updip at day 51.39 under the one-element speed change and day 65.74 under standard friction. At day 92.59 the modified late-point raw compression was 1.154 kPa higher, with only 0.194 kPa from the deviatoric term; the accumulated-slip dip fell from 85.386 to 69.698 µm. The next diagnostic is the local rock strain and Maxwell parent at the late point. The test covers the coarse 40 km junction crop.
@@ -19,6 +136,8 @@ The [two-rank coarse Case B experiment, archived checkpoint, point samples and r
 The [server measurements, figures and exact replay](example1/server-bottom-patch-stall/REPORT.md) match 75 accepted profiles through 88.5503 yr with the 160-rank solver log. Every outside-patch raw rejection located the same Q8 point 3.634 m updip of the imposed-creep junction. On the first failed step-297 proposal the +50 MPa background was offset by −15.356 MPa pressure and −34.726 MPa deviatoric normal stress, giving −82.36 kPa. At 88.55 yr the last free station lagged the first prescribed station by 5.819 cm over 9.995 m. The basal patch independently admitted −35.324 MPa raw with +50.867 MPa filtered at step 877. From steps 310–877 the run advanced 0.29156 s. The log ends during step 878 at 89.0901 yr without a terminal exit reason. The relative roles of junction kinematics and spatial discretization remain open.
 
 ## Granite continuation from step 1559 (resumed after step 1943)
+
+The [along-fault slip-rate figure](example2/granite-pulse/results/slip-rate-through-2363.png) covers all 2,363 accepted intervals through 100.086549 ms, showing the loading history, the pulse near 100 ms and five spatial profiles. Each strip rate is the solved interval-midpoint value. At the last midpoint strip 29 reached 944.976 mm/s, the 1 and 10 mm/s right edges were strips 32 and 31, and strip 35 reached 0.003829 mm/s. Strip 36 remained unformed. Regenerate from the worktree root with `OPENBLAS_NUM_THREADS=1 python3 refactoring/phase-field-fault/example2/granite-pulse/continuation/plot_slip_rate.py --through 2363`.
 
 The two-rank local service `granite-example2-resume-1944` restored slot 02, accepted step 1944 at 0.10003819768315152 s, wrote its strip and phase outputs, and entered step 1945 toward the 100.10 ms checkpoint. The previous logs and a copy of the stopped checkpoint are in `build-granite-pulse-front/stage1/stopped-1943`.
 

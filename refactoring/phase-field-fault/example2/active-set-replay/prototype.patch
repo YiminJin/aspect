@@ -1,0 +1,231 @@
+--- /dev/null
++++ b/source/simulator/solver/midpoint_replay.h
+@@ -0,0 +1,15 @@
++/* Private granite replay instrumentation. One simulation per MPI process. */
++#pragma once
++#include <deal.II/base/types.h>
++#include <fstream>
++#include <iomanip>
++#include <optional>
++#include <set>
++
++namespace aspect::GrowingFault::Replay
++{
++  using FreeSet = std::set<dealii::types::global_dof_index>;
++  inline std::optional<FreeSet> accepted, trial;
++  inline int correction = -1;
++  inline bool use_hint = false;
++}
+--- a/source/simulator/solver/midpoint_fault.cc
++++ b/source/simulator/solver/midpoint_fault.cc
+@@ -5,6 +5,7 @@
+ #include <aspect/material_model/phase_field_fault.h>
+ #include <aspect/phase_field/bernstein_bounds.h>
+ #include <numeric>
++#include "midpoint_replay.h"
+ #include <aspect/simulator.h>
+ #include <aspect/gravity_model/interface.h>
+ #include <deal.II/base/parsed_function.h>
+@@ -1085,13 +1086,18 @@
+     });
+     auto x = system.initial;
+     system.freeze_direction_neighborhood();
++    Replay::correction = -1;
++    const double continuity_start = MPI_Wtime();
+     system.restore_continuity(x);
++    const double continuity = Utilities::MPI::max(MPI_Wtime()-continuity_start,system.comm);
++    sim.get_pcout() << "Replay continuity " << continuity << std::endl;
+     double initial_merit = 0.;
+     bool use_positive_metric = true;
+     unsigned int direction_updates = 0;
+     const auto &settings = sim.get_parameters();
+     for (unsigned int iteration = 0; iteration < settings.max_nonlinear_iterations; ++iteration)
+       {
++        const double physical_start = MPI_Wtime();
+         auto stage = system.assemble_stage(x, true, false);
+         sim.get_pcout() << "   Midpoint iteration " << iteration << ", mechanics " << stage.ledger.mechanical
+                         << ", projected phase " << stage.ledger.kkt << std::endl;
+@@ -1124,7 +1130,10 @@
+           use_positive_metric = false;
+         if (use_positive_metric)
+           system.use_phase_search_metric(stage);
++        ++Replay::correction;
+         const auto d = system.solve_linearized_obstacle(stage, x);
++        const double physical = Utilities::MPI::max(MPI_Wtime()-physical_start,system.comm);
++        sim.get_pcout() << "Replay physical " << Replay::correction << " " << physical << std::endl;
+         for (const auto j : system.owned)
+           {
+             x[j] += d[j];
+@@ -1215,7 +1224,30 @@
+     AssertThrow(material.history().step + 1 == sim.get_timestep_number(), ExcMessage("Growing fault accepted parent clock mismatch."));
+     History next;
+     Balance ledger;
+-    solve_midpoint(sim, material, solution, next, ledger);
++    static const auto accepted = sim.get_signals().post_accept_timestep.connect(
++      [](LinearAlgebra::BlockVector &) { Replay::accepted = std::move(Replay::trial); Replay::trial.reset(); });
++    static const auto layout = sim.get_signals().edit_parameters_pre_setup_dofs.connect(
++      [](const SimulatorAccess<2> &, Parameters<2> &) { Replay::accepted.reset(); Replay::trial.reset(); });
++    (void)accepted;
++    (void)layout;
++    Replay::trial.reset();
++    const char *mode = std::getenv("GRANITE_REPLAY_WARM");
++    Replay::use_hint = mode && std::string(mode) == "1" && Replay::accepted.has_value();
++    const double attempt_start = MPI_Wtime();
++    try
++      {
++        solve_midpoint(sim, material, solution, next, ledger);
++      }
++    catch (const ExcNonlinearSolverNoConvergence &)
++      {
++        if (!Replay::use_hint)
++          throw;
++        const double elapsed = Utilities::MPI::max(MPI_Wtime()-attempt_start,sim.get_mpi_communicator());
++        sim.get_pcout() << "Replay cold fallback after " << elapsed << " s" << std::endl;
++        Replay::use_hint = false;
++        Replay::trial.reset();
++        solve_midpoint(sim, material, solution, next, ledger);
++      }
+     material.stage_candidate(std::move(next), ledger);
+     control.check(ledger.iterations, ledger.mechanical);
+     return control;
+--- a/source/simulator/solver/midpoint_krylov.cc
++++ b/source/simulator/solver/midpoint_krylov.cc
+@@ -2,6 +2,7 @@
+ #include <aspect/simulator/solver/midpoint_krylov.h>
+ 
+ #include <aspect/simulator.h>
++#include "midpoint_replay.h"
+ #include <aspect/simulator/solver/block_stokes_preconditioner.h>
+ 
+ #include <deal.II/lac/block_sparsity_pattern.h>
+@@ -255,13 +256,18 @@
+   {
+     const auto &s = system;
+     const auto &r = evaluation.residual;
++    const bool predict = Replay::correction == 0 && Replay::use_hint;
++    std::vector<Index> blocks, releases;
++    unsigned int solves = 0;
++    double krylov_seconds = 0., metric_seconds = 0.;
+     std::map<Index,double> fixed;
+     for (const Index i : s.owned)
+       if (s.hanging_nodes.count(i))
+         fixed[i] = 0.;
+       else if (s.fixed.count(i))
+         fixed[i] = s.fixed.at(i) - x[i];
+-      else if (i >= s.phase_begin && (x[i] == s.lower[i] || x[i] == s.upper[i]))
++      else if (i >= s.phase_begin && (x[i] == s.lower[i] || x[i] == s.upper[i])
++               && !(predict && s.lower[i] != s.upper[i] && Replay::accepted->count(i)))
+         fixed[i] = 0.;
+ 
+     BlockVector feasible(partition,s.comm), result(partition,s.comm), masked(partition,s.comm);
+@@ -358,6 +364,7 @@
+         has_free_phase = Utilities::MPI::sum(local_free,s.comm) > 0;
+         if (has_free_phase)
+           {
++            const double metric_start = MPI_Wtime();
+             bound_mask.update_ghost_values();
+             if (free_phase_metric.m() == 0)
+               {
+@@ -385,6 +392,7 @@
+             {
+               phase_inverse.initialize(free_phase_metric,ilu);
+             });
++            metric_seconds += MPI_Wtime()-metric_start;
+           }
+         lift = 0.;
+         for (const auto &[i, value] : fixed)
+@@ -439,6 +447,8 @@
+                   std::min(restart[refinement],max_basis),
+                   dealii::LinearAlgebra::OrthogonalizationStrategy::modified_gram_schmidt);
+                 SolverFGMRES<BlockVector> solver(control,arnoldi);
++                const double krylov_start = MPI_Wtime();
++                ++solves;
+                 try
+                   {
+                     solver.solve(constrained_tangent,correction,product,preconditioner);
+@@ -447,6 +457,7 @@
+                   {
+                     // The independently formed residual below decides success.
+                   }
++                krylov_seconds += MPI_Wtime()-krylov_start;
+                 iterations += control.last_step();
+                 result.add(true_norm,correction);
+                 constrained_tangent.vmult(product,result);
+@@ -488,6 +499,7 @@
+         const Index blocking = winning_index(local_alpha,alpha,local_blocking,s.n,s.comm);
+         if (blocking != s.n)
+           {
++            blocks.push_back(blocking);
+             feasible.sadd(1.-alpha,alpha,result);
+             if (local_blocking == blocking)
+               {
+@@ -515,6 +527,7 @@
+         for (unsigned int block = 0; block < 3; ++block)
+           max_free_residual[block] = std::max(max_free_residual[block],masked.block(block).l2_norm());
+ 
++        double max_wrong_sign = 0.;
+         double local_violation = 1.e-12;
+         Index local_release = s.n;
+         for (const auto &[i, bound] : fixed)
+@@ -522,6 +535,7 @@
+             {
+               const bool at_lower = bound == s.lower[i] - x[i];
+               const double violation = MidpointSystem::phase_multiplier_violation(at_lower, product[i], s.mass[i]);
++              max_wrong_sign = std::max(max_wrong_sign,violation);
+               if (violation > local_violation)
+                 {
+                   local_violation = violation;
+@@ -541,10 +555,53 @@
+                               << ", free residuals [hv,p/G,phase] [" << max_free_residual[0] << ","
+                               << max_free_residual[1] << "," << max_free_residual[2] << "]"
+                               << ", setup " << setup << " s, solve " << solve_time << " s" << std::endl;
++            const unsigned int rank = Utilities::MPI::this_mpi_process(s.comm);
++            std::ofstream trace("active-set-"+std::to_string(rank)+".txt",std::ios::app);
++            trace << std::setprecision(17);
++            double max_bound_error = 0.;
++            if (Replay::correction == 0)
++              Replay::trial.emplace();
++            for (const Index j : partition[2])
++              {
++                const Index i = s.phase_begin+j;
++                const double value = x[i]+result[i];
++                max_bound_error = std::max({max_bound_error,s.lower[i]-value,value-s.upper[i]});
++                if (Replay::correction == 0 && !fixed.count(i) && s.lower[i] != s.upper[i])
++                  Replay::trial->insert(i);
++              }
++            if (Replay::correction == 0)
++              {
++                trace << "free " << s.sim.get_timestep_number();
++                for (const auto id : *Replay::trial)
++                  trace << " " << id;
++                trace << "\n";
++              }
++            const double krylov = Utilities::MPI::max(krylov_seconds,s.comm);
++            const double metric = Utilities::MPI::max(metric_seconds,s.comm);
++            const double bound = Utilities::MPI::max(max_bound_error,s.comm);
++            const double sign = Utilities::MPI::max(max_wrong_sign,s.comm);
++            if (rank == 0)
++              {
++                trace << "solve " << s.sim.get_timestep_number() << " " << Replay::correction
++                      << " " << predict << " " << pass+1 << " " << solves << " " << iterations
++                      << " " << setup << " " << solve_time << " " << krylov << " " << metric
++                      << " " << bound << " " << sign << " " << relative
++                      << " " << largest_true_relative_residual << "\n";
++                const auto record_ids = [&](const char *name,const auto &ids)
++                {
++                  trace << name << " " << s.sim.get_timestep_number() << " " << Replay::correction;
++                  for (const auto id : ids)
++                    trace << " " << id;
++                  trace << "\n";
++                };
++                record_ids("release",releases);
++                record_ids("block",blocks);
++              }
+             StageVector correction = stage_copy(feasible);
+             s.distribute_hanging_values(correction);
+             return correction;
+           }
++        releases.push_back(release);
+         fixed.erase(release);
+       }
+     s.sim.get_pcout() << "   Growing Krylov exhausted the linear obstacle working-set passes." << std::endl;

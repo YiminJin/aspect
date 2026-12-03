@@ -1,0 +1,52 @@
+{
+  "whole_s": 178.32029469099962,
+  "startup_s": 114.1018327619995,
+  "launch_s": 182.36553401299943,
+  "archived_publication_s": 1860.523456482,
+  "natural": [
+    {
+      "step": 2582,
+      "correction": 1,
+      "active_pass": 1,
+      "row": 10625,
+      "side": "lower",
+      "trial": 0.7125429914007466,
+      "bound": 0.712542996116137,
+      "alpha": 0.2818394229150916,
+      "rank": 1,
+      "x0_m": 0.90625,
+      "y0_m": 0.34375,
+      "local_bernstein": 5,
+      "stock_endpoints": [
+        0.7125429961161373,
+        0.7125429961161373,
+        0.7125432859950603
+      ]
+    }
+  ],
+  "witness": {
+    "row": 12357,
+    "rank": 1,
+    "x": 0.0,
+    "lower": 0.0,
+    "upper": 0.5,
+    "final": 0.0,
+    "fixed": 1,
+    "multiplier": 0.5433238223396423
+  },
+  "forced": {
+    "correction": 0,
+    "active_pass": 1,
+    "row": 12357,
+    "side": "lower",
+    "trial": -0.0002110979183851279,
+    "bound": 0.0,
+    "alpha": 0.0,
+    "rank": 1
+  },
+  "rejected_extra": [
+    10624,
+    10822
+  ],
+  "rejected_missing": []
+}
