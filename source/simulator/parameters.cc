@@ -434,7 +434,9 @@ namespace aspect
 
       prm.declare_entry ("Reuse growing fault free phase coefficients", "false", Patterns::Bool(),
                          "Initialize the first distributed midpoint correction with the phase coefficients "
-                         "left free by the preceding accepted step's first correction on the same mesh.");
+                         "left free by the preceding accepted step's first correction on the same mesh. "
+                         "When no accepted set is available and the positive phase search metric is active, "
+                         "predict the free coefficients from the current bounded fracture-plus-mass problem.");
 
       prm.declare_entry ("Growing fault linear solver", "auto",
                          Patterns::Selection("auto|direct|distributed Krylov"),

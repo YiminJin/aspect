@@ -1070,13 +1070,91 @@ namespace aspect::GrowingFault
     }
   }
 
+  // The positive search metric replaces the phase test rows by H + M.
+  // Approximate its box-constrained correction to select a working set.
+  // Only row identities enter the full coupled solve, never these increments.
+  static FreePhaseRows predict_free_phase(const MidpointSystem &system,
+                                          const MidpointSystem::StageVector &stage,
+                                          const MidpointSystem::StageVector &residual)
+  {
+    using Index = MidpointSystem::Index;
+    using Iterator = PhaseField::FractureRows::Matrix::const_iterator;
+    struct Row
+    {
+      Index phase;
+      Iterator first, last;
+      double mass, row_norm, gradient, lower_increment, upper_increment;
+    };
+
+    const auto &stiffness = system.fracture.stiffness;
+    std::vector<Row> rows;
+    for (const auto &[phase, mass] : system.fracture.mass)
+      {
+        const Index i = system.phase_begin + phase;
+        if (!system.owned.is_element(i) || system.fixed.count(i) || system.hanging_nodes.count(i)
+            || system.lower[i] == system.upper[i])
+          continue;
+        const auto first = stiffness.lower_bound({phase, 0});
+        auto last = first;
+        double row_norm = mass;
+        for (; last != stiffness.end() && last->first.first == phase; ++last)
+          row_norm += std::abs(last->second);
+        rows.push_back({phase, first, last, mass, row_norm, residual[i],
+                        system.lower[i] - stage[i], system.upper[i] - stage[i]
+                       });
+      }
+
+    // Row sums bound the spectrum for a damped projected Jacobi sweep.
+    // DG test rows are cell-owned. Refresh neighbor trial values after each sweep.
+    dealii::LinearAlgebra::distributed::Vector<double> delta(system.partitioners[2]);
+    std::vector<double> current(rows.size(), 0.), next(rows.size());
+    delta.update_ghost_values();
+    // A hint can be approximate. Bound its cost, and periodically stop early
+    // if the feasible iterate and its extrapolation are both at a fixed point.
+    for (unsigned int sweep = 0; sweep < 512; ++sweep)
+      {
+        const bool check_fixed_point = sweep % 32 == 0;
+        bool stationary = true;
+        for (std::size_t k = 0; k < rows.size(); ++k)
+          {
+            const auto &row = rows[k];
+            double gradient = row.gradient + row.mass * delta[row.phase];
+            for (auto a = row.first; a != row.last; ++a)
+              gradient = std::fma(a->second, delta[a->first.second], gradient);
+            next[k] = std::clamp(delta[row.phase] - gradient / row.row_norm,
+                                 row.lower_increment, row.upper_increment);
+            if (check_fixed_point && (next[k] != current[k] || delta[row.phase] != current[k]))
+              stationary = false;
+          }
+        if (check_fixed_point && Utilities::MPI::min(static_cast<unsigned int>(stationary), system.comm))
+          break;
+        // Extrapolate only the next evaluation point (accelerated projected
+        // gradient). The candidate used for classification remains feasible.
+        const double momentum = static_cast<double>(sweep) / (sweep + 3.);
+        delta.zero_out_ghost_values();
+        for (std::size_t k = 0; k < rows.size(); ++k)
+          delta[rows[k].phase] = next[k] + momentum * (next[k] - current[k]);
+        current.swap(next);
+        delta.update_ghost_values();
+      }
+
+    FreePhaseRows predicted;
+    for (std::size_t k = 0; k < rows.size(); ++k)
+      if ((rows[k].lower_increment != 0. || current[k] > 0.) &&
+          (rows[k].upper_increment != 0. || current[k] < 0.))
+        predicted.insert(system.phase_begin + rows[k].phase);
+    return predicted;
+  }
+
   static void solve_midpoint(const SimulatorAccess<2>      &sim,
                              const StripMaterialHistory<2> &material,
                              LinearAlgebra::BlockVector    &solution,
                              History                       &next,
                              Balance                       &balance,
                              const FreePhaseRows           *hint,
-                             std::optional<FreePhaseRows>  &candidate)
+                             std::optional<FreePhaseRows>  &candidate,
+                             const bool                     allow_prediction,
+                             bool                          &used_hint)
   {
     TimerOutput::Scope timer(sim.get_computing_timer(), "Coupled midpoint fault");
     MidpointSystem system(sim, material, solution);
@@ -1129,14 +1207,31 @@ namespace aspect::GrowingFault
           use_positive_metric = false;
         if (use_positive_metric)
           system.use_phase_search_metric(stage);
+        std::optional<FreePhaseRows> predicted;
+        const FreePhaseRows *initial_free_rows = nullptr;
         FreePhaseRows *free_rows = nullptr;
         if (first_correction && system.distributed && settings.reuse_growing_fault_free_phase_coefficients)
           {
             free_rows = &candidate.emplace();
-            sim.get_pcout() << "   First midpoint phase working set: " << (hint ? "previous accepted step" : "cold")
-                            << std::endl;
+            sim.get_pcout() << "   First midpoint phase working set: ";
+            if (hint != nullptr)
+              {
+                initial_free_rows = hint;
+                sim.get_pcout() << "previous accepted step";
+              }
+            else if (allow_prediction && use_positive_metric)
+              {
+                predicted = predict_free_phase(system, x, stage.residual);
+                initial_free_rows = &*predicted;
+                const auto count = Utilities::MPI::sum(static_cast<types::global_dof_index>(predicted->size()), system.comm);
+                sim.get_pcout() << "Phase metric predicts " << count << " free phase coefficients";
+              }
+            else
+              sim.get_pcout() << "cold";
+            sim.get_pcout() << std::endl;
+            used_hint = (initial_free_rows != nullptr);
           }
-        const auto d = system.solve_linearized_obstacle(stage, x, free_rows ? hint : nullptr, free_rows);
+        const auto d = system.solve_linearized_obstacle(stage, x, initial_free_rows, free_rows);
         first_correction = false;
         for (const auto j : system.owned)
           {
@@ -1231,17 +1326,20 @@ namespace aspect::GrowingFault
     Balance ledger;
     working_set.candidate.reset();
     const FreePhaseRows *hint = working_set.accepted ? &*working_set.accepted : nullptr;
+    bool used_hint = false;
     try
       {
-        solve_midpoint(sim, material, solution, next, ledger, hint, working_set.candidate);
+        solve_midpoint(sim, material, solution, next, ledger, hint, working_set.candidate, /*allow_prediction=*/true, used_hint);
       }
     catch (const ExcNonlinearSolverNoConvergence &)
       {
-        if (!hint)
+        if (!used_hint)
           throw;
-        sim.get_pcout() << "   Warm midpoint solve failed; retrying cold at the same timestep." << std::endl;
+        sim.get_pcout() << "   Hinted midpoint solve failed; retrying cold at the same timestep." << std::endl;
         working_set.candidate.reset();
-        solve_midpoint(sim, material, solution, next, ledger, nullptr, working_set.candidate);
+        // A later nonlinear correction can fail even when the first linear
+        // solve converged. Retry from the parent with both guesses disabled.
+        solve_midpoint(sim, material, solution, next, ledger, nullptr, working_set.candidate, /*allow_prediction=*/false, used_hint);
       }
     material.stage_candidate(std::move(next), ledger);
     control.check(ledger.iterations, ledger.mechanical);

@@ -346,14 +346,18 @@ function(discover_tests)
     # Use the same tree that supplies the dependencies below, even when CTest
     # is invoked from an environment configured to run installed examples.
     set(_benchmark_environment)
-    if(_test_source_name MATCHES "^(growing_fault|layered_moving_fault|layered_fault_traction_step)$")
+    if(_test_source_name MATCHES "^(growing_fault|growing_fault_phase_prediction|layered_moving_fault|layered_fault_traction_step)$")
       get_filename_component(_benchmark_root "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
       set(_benchmark_environment "${CMAKE_COMMAND}" -E env "ASPECT_SOURCE_DIR=${_benchmark_root}")
     endif()
     if(_test_source_name STREQUAL "dg_stress_transport")
       list(APPEND _testdepends "${CMAKE_CURRENT_SOURCE_DIR}/../benchmarks/fixed_fault/check_transport.py")
-    elseif(_test_source_name STREQUAL "growing_fault")
+    elseif(_test_source_name MATCHES "^(growing_fault|growing_fault_phase_prediction|growing_fault_startup_retry)$")
       list(APPEND _testdepends "${CMAKE_CURRENT_SOURCE_DIR}/../benchmarks/growing_fault/onecut.prm")
+      if(_test_source_name STREQUAL "growing_fault_phase_prediction")
+        list(APPEND _testdepends growing_fault "${CMAKE_CURRENT_SOURCE_DIR}/growing_fault.prm"
+             "${CMAKE_CURRENT_SOURCE_DIR}/growing_fault.sh")
+      endif()
     elseif(_test_source_name STREQUAL "layered_moving_fault")
       list(APPEND _testdepends "${CMAKE_CURRENT_SOURCE_DIR}/../benchmarks/layered_moving_fault/layered_vertices.txt"
         "${CMAKE_CURRENT_SOURCE_DIR}/../benchmarks/layered_moving_fault/layered.prm")

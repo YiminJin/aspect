@@ -1,0 +1,7 @@
+Changed: The distributed growing-fault midpoint solver can predict which phase
+coefficients to release when there is no accepted working set to reuse, for
+example at startup. Enable this with the existing Reuse growing fault free
+phase coefficients setting. If a solve initialized with a hint fails, the
+solver retries from the same parent with a cold working set.
+<br>
+(Codex, 2026/12/03)

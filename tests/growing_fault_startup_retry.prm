@@ -1,0 +1,9 @@
+# Enable if: QUICK_TEST
+# EXPECT FAILURE
+# Exhaust the nonlinear iterations after a successful first linear correction.
+include @SOURCE_DIR@/../benchmarks/growing_fault/onecut.prm
+set Max nonlinear iterations = 1
+subsection Solver parameters
+  set Growing fault linear solver = distributed Krylov
+  set Reuse growing fault free phase coefficients = true
+end
