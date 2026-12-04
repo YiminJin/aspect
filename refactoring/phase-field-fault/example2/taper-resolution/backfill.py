@@ -59,14 +59,9 @@ def phase(folder,step):
     assert data,(folder,step)
     return data
 
-def verify(label):
-    start,end,_=CASES[label]
+def compare_steps(label,steps):
     folder=WORK/label/'output'
-    measures=table(WORK/label/'margins.csv')
-    assert [int(r['step']) for r in measures]==list(range(start+1,end+1))
-    result=[]
-    for row in measures:
-        step=int(row['step'])
+    for step in steps:
         original=directory(step)
         a=table(strips(original,step))
         b=table(strips(folder,step))
@@ -88,7 +83,13 @@ def verify(label):
             x,y=ca.get(cell,0.),cb.get(cell,0.)
             assert np.all(np.abs(y-x)<=1e-9+1e-7*np.abs(x)),(step,cell)
         err['phase']=np.max(errors)
-        result.append(err)
+        yield err
+
+def verify(label):
+    start,end,_=CASES[label]
+    measures=table(WORK/label/'margins.csv')
+    assert [int(r['step']) for r in measures]==list(range(start+1,end+1))
+    result=list(compare_steps(label,range(start+1,end+1)))
     with (WORK/label/'verified.csv').open('w') as f:
         w=csv.DictWriter(f,fieldnames=result[0])
         w.writeheader()

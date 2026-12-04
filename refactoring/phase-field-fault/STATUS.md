@@ -1,5 +1,81 @@
 # Phase-field fault working record
 
+## Growing-fault midpoint startup prediction on the shared solver
+
+Commit `cb5737f41` uses the accepted free phase set whenever present. Only a missing set and an active positive phase metric enable prediction in the first distributed correction with working-set reuse enabled. The projected fracture-plus-mass sweeps use the native Bernstein phase mass and DG volume and face stiffness, at the current stage and fixed accepted parent. The prediction supplies local row identities to the existing coupled active-set solve. Initialization uses one ghosted phase vector, two scalars per owned movable row plus the stored row descriptors and resulting indices. A warm step performs zero predictor sweeps or predictor collectives. Only timestep acceptance promotes the returned working set. A nonconvergent hinted attempt retries once from the same parent and duration, with the accepted hint and prediction both bypassed. The solver logs the actual source of the first working set.
+
+On two ranks, the oblique nine-strip regression with reuse enabled took 1, 119 and 98 first-correction passes versus 63, 119 and 98 in the previous release. Steps 2 and 3 reproduced the previous 6,170 and 5,571 FGMRES iterations. The largest native phase and signed strip-rate differences at the three accepted clocks were 1.28e−15 and 1.83e−16 m/s. The four-rank smooth-entry granite first step took 61.02 s including checkpoint and termination versus the archived control's 671.92 s to the next step header. The first correction took one pass and 1,400 iterations versus 261 passes and 162,861 iterations. All ten initial and step-1 strip and phase CSVs matched the earlier qualified predictor byte for byte. The 85-second three-step package run described below used the earlier experimental prediction policy. The shared solver was timed through step 1 on granite. All MPI comparisons used one thread per rank.
+
+The accepted-set and expected-failure startup regression, the pre-existing direct regression, and the ASPECT unit suite (3,403 assertions in 79 cases) passed. A private instrumented replay threw after a successful first correction on step 1 or 2. Both runs recovered with a cold solve at the original timestep, finished through step 3 and agreed with a same-schedule cold control everywhere in the existing midpoint field comparator. Their largest native phase differences were 4.45e−16 and 7.78e−16. The hook exists only in the private probe. The next deployment measurement is startup on the rebuilt SKX executable.
+
+The normal call path is GrowingFault::advance_midpoint → solve_midpoint → MidpointSystem::solve_linearized_obstacle → MidpointKrylov. Physical history belongs to the material and working-set publication to timestep acceptance. The plot compares first-correction pass counts and the accepted step-3 signed strip speeds in mm/s against arclength in metres.
+
+```text
+include/aspect/simulator/solver/midpoint_fault.h
+source/simulator/solver/midpoint_fault.cc
+build-growing-phase-prediction/oblique-prediction.png
+build-growing-phase-prediction/final/ctest-all.log
+build-growing-phase-prediction/final/granite.log
+```
+
+From the worktree root the build, field comparison and figure commands are
+
+```bash
+w=build-growing-phase-prediction
+export PATH=/opt/openmpi/5.0.6/bin:$PATH LD_LIBRARY_PATH=/opt/openmpi/5.0.6/lib
+export OMPI_MCA_accelerator=null OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 DEAL_II_NUM_THREADS=1
+cmake --build build-6b/release --target aspect.exe.release --parallel 3
+cmake -S tests -B build-6b/release/tests
+ctest --test-dir build-6b/release --output-on-failure -R '^growing_fault'
+(cd build-6b/release/unit_tests && ../aspect-release --test)
+python3 -B benchmarks/growing_fault/check_midpoint_solvers.py compare "$w/old-warm/output" build-6b/release/tests/output-growing_fault_phase_prediction
+for replay in startup-recovery warm-recovery; do
+  python3 -B benchmarks/growing_fault/check_midpoint_solvers.py compare "$w/cold/output" "$w/final/$replay/output"
+done
+MPLCONFIGDIR=/tmp/granite-plot python3 -B "$w/plot.py"
+```
+
+## Example 2 smooth-entry server startup
+
+The original smooth-entry package spent 261 active-set passes on its first phase correction and rejected a successful three-step smoke job because strip 72 had formed. The revised server ZIP predicts a feasible working set from the assembled positive phase search metric and checks actual native phase growth at each accepted startup clock. It preserves the input, physical equations, residual checks and timestep schedule. On four local Release MPI ranks with one thread each the complete startup took 84.6 s versus 1,850.2 s. Whole steps took 57.1, 11.2 and 12.5 s versus 671.9, 439.5 and 733.9 s. Each revised first correction took one active-set pass. Native phase matched to 5.81e−15 and signed slip rate to 2.59e−19 m/s. The three newly packaged steps also passed through the wrapper with a local OpenMPI launcher and reproduced all 32 CSV files. The previous SKX failure (one SIGBUS and three SIGKILLs) remains unclassified. The next measurement is the revised smoke run using the rebuilt SKX executable.
+
+```text
+refactoring/phase-field-fault/example2/granite-smooth-entry-benchmark-revised.zip
+refactoring/phase-field-fault/example2/smooth-entry-startup/README.md
+refactoring/phase-field-fault/example2/smooth-entry-startup/startup.png
+```
+
+The report gives the normal solver call path, equation, field ownership, build and run commands. From the root, regenerate the comparison figure and deployment archive with
+
+```bash
+d=refactoring/phase-field-fault/example2/smooth-entry-startup
+w=build-granite-smooth-entry-check/smoke-7Z8C1Q
+OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/granite-plot python3 -B "$d/compare.py" "$w" --figure "$d/startup.png"
+python3 -B "$d/package_zip.py"
+```
+
+## Example 2 coarse intact-tip driving-force replay
+
+The four-rank replay ran from a private copy of coarse parent 2511 at 100.101198855 ms through step 3318 at 100.300 ms. The five copied restart files matched their source at launch. The job exited successfully, and all 807 accepted intervals passed the original strip, clock and native-phase tolerances. The maximum signed-rate and phase differences were 9.4e−14 m/s and 3.8e−13. The 0.9/0.2/0.1 timestep settings and one thread per rank reproduced the archived clocks exactly. From launch to the verified report took 1 h 58 min.
+
+At the furthest 0.01 m/s crossing (step 2914, midpoint 100.193065 ms), the fixed patch had a 53.76304% deficit and the most favorable eligible row had a 53.46187% deficit. That row received 3.02983 J/m of drive against 6.51042 J/m of AT1 cost. During rapid taper slip the driving force peaked at step 3133. The deficit decreased through the end of the replay (52.96577%) and through the saved 80-step extension (52.90717%). Strip 36 remained intact, and local slip remained above the 0.01 m/s quiet threshold. The rank benchmark and Stampede3 run are on hold.
+
+```text
+refactoring/phase-field-fault/example2/intact-tip-replay/REPORT.md
+refactoring/phase-field-fault/example2/intact-tip-replay/history.csv
+refactoring/phase-field-fault/example2/intact-tip-replay/intact-tip.png
+build-granite-taper-resolution/history-late/verified.csv
+```
+
+From the worktree root, the replay and final report commands are
+
+```sh
+d=refactoring/phase-field-fault/example2/taper-resolution
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/granite-taper-plot
+python3 -B "$d/backfill.py" history-late
+python3 -B "$d/intact_tip.py"
+```
+
 ## BP3 balanced loading on the ASPECT baseline
 
 The boundary plugin supplies the stationary plate velocity and its normal density. The mature fault solver advances the Stokes correction, and the physical velocity enters transport, timestep selection and output. The BP3 benchmark records accepted and rejected compression observations. The Stampede3 packager provides the balanced 60° deployment through its `--balanced` option.
