@@ -438,6 +438,13 @@ namespace aspect
                          "When no accepted set is available and the positive phase search metric is active, "
                          "predict the free coefficients from the current bounded fracture-plus-mass problem.");
 
+      prm.declare_entry ("Growing fault working set strategy", "one step",
+                         Patterns::Selection("one step|adaptive"),
+                         "When reuse of growing fault free phase coefficients is enabled, initialize "
+                         "the first distributed correction from the preceding accepted set (one step), "
+                         "or use recent accepted first corrections to choose between the preceding "
+                         "set, the set two steps back and a cold start (adaptive).");
+
       prm.declare_entry ("Growing fault linear solver", "auto",
                          Patterns::Selection("auto|direct|distributed Krylov"),
                          "Linear solver for the growing fault midpoint correction. The direct solver "
@@ -1730,6 +1737,7 @@ namespace aspect
 
     prm.enter_subsection ("Solver parameters");
     {
+      adaptive_growing_fault_working_set = prm.get ("Growing fault working set strategy") == "adaptive";
       reuse_growing_fault_free_phase_coefficients = prm.get_bool ("Reuse growing fault free phase coefficients");
       growing_fault_linear_solver      = prm.get ("Growing fault linear solver");
       temperature_solver_tolerance    = prm.get_double ("Temperature solver tolerance");

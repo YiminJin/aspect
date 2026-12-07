@@ -2356,7 +2356,7 @@ namespace aspect
 
         if (!time_stepping_manager.should_repeat_time_step())
           {
-            growing_phase_working_set.accepted = std::move(growing_phase_working_set.candidate);
+            growing_phase_working_set.accept_candidate(parameters.adaptive_growing_fault_working_set);
             signals.post_accept_timestep(solution);
           }
         growing_phase_working_set.candidate.reset();

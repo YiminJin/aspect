@@ -1146,12 +1146,69 @@ namespace aspect::GrowingFault
     return predicted;
   }
 
+  void PhaseWorkingSet::accept_candidate(const bool adaptive)
+  {
+    if (adaptive && accepted && candidate)
+      {
+        if (older.size() == 3)
+          older.pop_back();
+        older.insert(older.begin(), std::move(*accepted));
+      }
+    else
+      older.clear();
+    accepted = std::move(candidate);
+    candidate.reset();
+  }
+
+  const FreePhaseRows *PhaseWorkingSet::select_hint(const MPI_Comm comm, const ConditionalOStream &out) const
+  {
+    Assert(accepted, ExcInternalError());
+    if (older.empty())
+      {
+        out << "previous accepted step";
+        return &*accepted;
+      }
+
+    // Score every eligible source against the same one or two outcomes.
+    // The preceding-set and empty guesses become comparable one step earlier.
+    const bool two_back = older.size() >= 2;
+    const unsigned int outcomes = two_back ? older.size()-1 : 1;
+    const auto misses = [](const FreePhaseRows &a, const FreePhaseRows &b)
+    {
+      types::global_dof_index common = 0;
+      for (const auto row : a)
+        common += b.count(row);
+      return a.size() + b.size() - 2*common;
+    };
+    types::global_dof_index local[3] = {}, scores[3];
+    for (unsigned int i=0; i<outcomes; ++i)
+      {
+        const auto &actual = i == 0 ? *accepted : older[i-1];
+        local[0] += misses(actual,older[i]);
+        if (two_back)
+          local[1] += misses(actual,older[i+1]);
+        local[2] += actual.size();
+      }
+    Utilities::MPI::sum(local,comm,scores);
+    unsigned int best = two_back && scores[1] < scores[0] ? 1 : 0;
+    if (scores[2] < scores[best])
+      best = 2;
+    out << (best == 0 ? "previous accepted step" : best == 1 ? "two accepted steps back" : "cold")
+        << " (scores one=" << scores[0];
+    if (two_back)
+      out << " two=" << scores[1];
+    out << " empty=" << scores[2] << ')';
+    if (best == 2)
+      return nullptr;
+    return best == 0 ? &*accepted : &older.front();
+  }
+
   static void solve_midpoint(const SimulatorAccess<2>      &sim,
                              const StripMaterialHistory<2> &material,
                              LinearAlgebra::BlockVector    &solution,
                              History                       &next,
                              Balance                       &balance,
-                             const FreePhaseRows           *hint,
+                             const PhaseWorkingSet         *history,
                              std::optional<FreePhaseRows>  &candidate,
                              const bool                     allow_prediction,
                              bool                          &used_hint)
@@ -1214,11 +1271,8 @@ namespace aspect::GrowingFault
           {
             free_rows = &candidate.emplace();
             sim.get_pcout() << "   First midpoint phase working set: ";
-            if (hint != nullptr)
-              {
-                initial_free_rows = hint;
-                sim.get_pcout() << "previous accepted step";
-              }
+            if (history != nullptr && history->accepted)
+              initial_free_rows = history->select_hint(system.comm, sim.get_pcout());
             else if (allow_prediction && use_positive_metric)
               {
                 predicted = predict_free_phase(system, x, stage.residual);
@@ -1325,11 +1379,10 @@ namespace aspect::GrowingFault
     History next;
     Balance ledger;
     working_set.candidate.reset();
-    const FreePhaseRows *hint = working_set.accepted ? &*working_set.accepted : nullptr;
     bool used_hint = false;
     try
       {
-        solve_midpoint(sim, material, solution, next, ledger, hint, working_set.candidate, /*allow_prediction=*/true, used_hint);
+        solve_midpoint(sim, material, solution, next, ledger, &working_set, working_set.candidate, /*allow_prediction=*/true, used_hint);
       }
     catch (const ExcNonlinearSolverNoConvergence &)
       {

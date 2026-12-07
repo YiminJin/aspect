@@ -1,0 +1,7 @@
+New: With growing-fault phase working-set reuse enabled, setting
+<code>Growing fault working set strategy</code> to <code>adaptive</code>
+lets the distributed midpoint solver choose a starting set from recent
+accepted steps or use a cold start. The default, <code>one step</code>,
+continues to reuse the preceding accepted step.
+<br>
+(Codex, 2026/12/07)

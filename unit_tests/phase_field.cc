@@ -7,6 +7,7 @@
 #include <aspect/phase_field/degradation.h>
 #include <aspect/fe_dgq_bernstein.h>
 #include <aspect/phase_field/midpoint_fracture.h>
+#include <aspect/simulator/solver/midpoint_fault.h>
 #include <deal.II/base/quadrature_lib.h>
 
 TEST_CASE("Mature energetic degradation uses the physical phase limits")
@@ -164,4 +165,40 @@ TEST_CASE("Bernstein phase prolongation preserves an irreversible off-node polyn
           REQUIRE(increment >= .02999999999999);
         }
     }
+}
+
+TEST_CASE("Accepted first-correction history selects the growing phase hint")
+{
+  using namespace aspect::GrowingFault;
+  PhaseWorkingSet history;
+  std::ostringstream message;
+  const dealii::ConditionalOStream log(message,true);
+  const auto select = [&]() { return history.select_hint(MPI_COMM_WORLD,log); };
+  const auto accept = [&](FreePhaseRows rows, const bool adaptive = true)
+  {
+    history.candidate = std::move(rows);
+    history.accept_candidate(adaptive);
+    REQUIRE_FALSE(history.candidate.has_value());
+  };
+  // An empty local set remains available even on a rank with no free rows.
+  const FreePhaseRows a = dealii::Utilities::MPI::this_mpi_process(MPI_COMM_WORLD) == 0 ?
+                          FreePhaseRows{1,2} : FreePhaseRows{};
+  accept({});
+  REQUIRE(select() == &*history.accepted);
+  accept(a);
+  REQUIRE(select() == &*history.accepted); // empty and preceding tied on the last outcome
+  accept({});
+  REQUIRE(select() != nullptr);
+  // The guesses for the last empty outcome were a, empty and empty.
+  // Two-back wins the tie with cold, and supplies the intervening nonempty set.
+  CHECK(*select() == a);
+  history.candidate = FreePhaseRows{7};
+  history.candidate.reset(); // rejected trial
+  CHECK(*select() == a);
+  accept(a, false);
+  CHECK(select() == &*history.accepted);
+  accept({});
+  CHECK(select() == nullptr); // cold predicted the empty outcome better
+  history = {};
+  CHECK_FALSE(history.accepted.has_value());
 }

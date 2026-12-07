@@ -3,7 +3,9 @@
 #define _aspect_midpoint_fault_h
 #include <aspect/global.h>
 #include <deal.II/lac/solver_control.h>
+#include <deal.II/base/conditional_ostream.h>
 #include <optional>
+#include <vector>
 #include <set>
 
 namespace aspect
@@ -28,6 +30,19 @@ namespace aspect::GrowingFault
   {
     std::optional<FreePhaseRows> accepted;
     std::optional<FreePhaseRows> candidate;
+
+    /** Promote the completed first correction. Only adaptive reuse retains older sets. */
+    void accept_candidate(bool adaptive);
+
+    /** Select a hint from available accepted history and report its source.
+     * Collectively score prior predictions if at least two accepted sets exist.
+     * A null return requests a cold solve. Requires an engaged accepted set. */
+    const FreePhaseRows *select_hint(MPI_Comm comm, const ConditionalOStream &out) const;
+
+    private:
+      /** Older accepted first corrections on this layout, newest first. */
+      std::vector<FreePhaseRows> older;
+
   };
 
   /** Read the wall function for an independent midpoint clock. */
