@@ -433,15 +433,15 @@ namespace aspect
                          "default selection. This choice is independent of the spatial linear solver.");
 
       prm.declare_entry ("Reuse growing fault free phase coefficients", "false", Patterns::Bool(),
-                         "Initialize the first distributed midpoint correction with the phase coefficients "
-                         "left free by the preceding accepted step's first correction on the same mesh. "
-                         "When no accepted set is available and the positive phase search metric is active, "
-                         "predict the free coefficients from the current bounded fracture-plus-mass problem.");
+                         "Use the free phase coefficients after a preceding accepted step's first correction "
+                         "on the same mesh to initialize a positive phase search direction. When no accepted "
+                         "set is available, predict a feasible phase correction with the bounded fracture-plus-mass "
+                         "model. The trial must reduce the physical midpoint residual.");
 
       prm.declare_entry ("Growing fault working set strategy", "one step",
                          Patterns::Selection("one step|adaptive"),
                          "When reuse of growing fault free phase coefficients is enabled, initialize "
-                         "the first distributed correction from the preceding accepted set (one step), "
+                         "the first midpoint correction from the preceding accepted set (one step), "
                          "or use recent accepted first corrections to choose between the preceding "
                          "set, the set two steps back and a cold start (adaptive).");
 

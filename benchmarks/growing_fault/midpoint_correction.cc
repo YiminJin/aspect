@@ -197,6 +197,141 @@ namespace aspect::Postprocess
         }
     }
 
+    // Add a constant manufactured load to the actual nonlinear FE residual.
+    // At target the reactions are +0.08 m_i and -0.06 m_i on two prescribed
+    // phase rows and zero on all free rows. Re-evaluate the physical stress,
+    // strip roots and DG phase residual at every new stage on the same parent.
+    void check_combined_newton(const System &system)
+    {
+      const Index lower_row = system.phase_begin+1, upper_row = system.phase_begin+2;
+      const Index first_release = system.phase_begin;
+      const Index second_release = first_release+(system.n-system.phase_begin)/2;
+      auto target = system.initial;
+      auto x = system.initial;
+      auto target_reaction = system.stage_vector();
+      for (const Index i : system.owned)
+        if (i >= system.phase_begin)
+          {
+            const double lo = system.lower[i], hi = system.upper[i], width = hi-lo;
+            if (i == lower_row || i == upper_row)
+              {
+                target[i] = i == lower_row ? lo : hi;
+                target_reaction[i] = (i == lower_row ? .08 : -.06)*system.mass[i];
+                x[i] = target[i] + (i == lower_row ? .00005 : -.00005)*width;
+              }
+            else if ((i-system.phase_begin)%9 == 0)
+              {
+                target[i] = lo + .00005*width;
+                // Start these two independent coefficients inside the interval,
+                // with a physical gradient that initially classifies them lower.
+                x[i] = target[i] + (i == first_release || i == second_release ? .00015*width : 0.);
+              }
+            else
+              {
+                target[i] = lo + .4*width;
+                x[i] = target[i];
+              }
+          }
+      x.update_ghost_values();
+      target.update_ghost_values();
+      const auto target_residual = system.assemble_stage(target,false,false).residual;
+
+      std::set<Index> previous_active;
+      unsigned int most_releases = 0;
+      double previous_merit = std::numeric_limits<double>::infinity();
+      for (unsigned int solves=0; solves<12; ++solves)
+        {
+          auto current = system.assemble_stage(x,true,false);
+          for (const Index i : system.owned)
+            current.residual[i] += target_reaction[i] - target_residual[i];
+          current.residual.update_ghost_values();
+          const auto prescribed = system.prescribed_newton_increments(x,current.residual);
+          std::set<Index> active;
+          std::vector<Index> local_lower, local_upper;
+          double mechanical_squared=0., projected=0., error=0., reaction_error=0.;
+          unsigned int wrong=0, released=0;
+          for (const Index i : system.owned)
+            {
+              const double g = current.residual[i];
+              error = std::max(error,std::abs(x[i]-target[i]));
+              if (i < system.phase_begin)
+                {
+                  if (!system.fixed.count(i))
+                    mechanical_squared += g*g;
+                  continue;
+                }
+
+              const double lo = system.lower[i], hi = system.upper[i], s = x[i]-g/system.mass[i];
+              const auto row = prescribed.find(i);
+              wrong |= !std::isfinite(g) || !std::isfinite(x[i]) || x[i]<lo || x[i]>hi;
+              // Independently test both the classification and prescribed
+              // increment as coefficients enter and leave the active set.
+              wrong |= (row != prescribed.end()) != (s <= lo || s >= hi);
+              if (row != prescribed.end())
+                {
+                  active.insert(i);
+                  wrong |= row->second != (s <= lo ? lo-x[i] : hi-x[i]);
+                  (s <= lo ? local_lower : local_upper).push_back(i);
+                }
+              else if (previous_active.count(i) && target[i] > lo && target[i] < hi)
+                ++released;
+              projected = std::max(projected,std::abs(x[i]-std::clamp(s,lo,hi)));
+              reaction_error = std::max(reaction_error,std::abs(g-target_reaction[i])/system.mass[i]);
+            }
+          AssertThrow(!Utilities::MPI::max(wrong,system.comm), ExcMessage("Incorrect combined Newton classification or infeasible trial."));
+          const double mechanical = std::sqrt(Utilities::MPI::sum(mechanical_squared,system.comm));
+          projected = Utilities::MPI::max(projected,system.comm);
+          error = Utilities::MPI::max(error,system.comm);
+          reaction_error = Utilities::MPI::max(reaction_error,system.comm);
+          released = Utilities::MPI::sum(released,system.comm);
+          most_releases = std::max(most_releases,released);
+          const auto lower = Utilities::MPI::gather(system.comm,local_lower);
+          const auto upper = Utilities::MPI::gather(system.comm,local_upper);
+          auto &out = system.sim.get_pcout();
+          out << "   Combined oracle iteration " << solves << std::setprecision(12)
+              << ", physical mechanics " << mechanical << ", projected phase " << projected
+              << ", simultaneous releases " << released << ", lower";
+          for (const auto &part : lower)
+            for (const Index i : part)
+              out << " " << i;
+          out << ", upper";
+          for (const auto &part : upper)
+            for (const Index i : part)
+              out << " " << i;
+          out << std::endl;
+          const double merit = std::max(mechanical/system.sim.get_parameters().nonlinear_tolerance,projected/1.e-7);
+          AssertThrow(merit<=1. || merit<(1.-1.e-4)*previous_merit,
+                      ExcMessage("The manufactured full step failed its physical residual decrease."));
+          previous_merit = merit;
+          if (mechanical < 1.e-11 && projected < 1.e-11)
+            {
+              AssertThrow(solves>0 && most_releases>=2 && error<1.e-8 && reaction_error<1.e-8,
+                          ExcMessage("The combined Newton solve misses a simultaneous release, target stage or signed reaction."));
+              const auto reaction_per_mass = [&](const Index i)
+              {
+                return Utilities::MPI::sum(system.owned.is_element(i) ? current.residual[i]/system.mass[i] : 0.,system.comm);
+              };
+              const double lower_reaction = reaction_per_mass(lower_row);
+              const double upper_reaction = reaction_per_mass(upper_row);
+              out << "   Combined oracle converged after " << solves << " prescribed solves, stage error " << error
+                  << ", reaction/mass error " << reaction_error << ", lower g/m " << lower_reaction
+                  << ", upper g/m " << upper_reaction << std::endl;
+              return;
+            }
+
+          previous_active = std::move(active);
+          const auto direction = system.solve_prescribed_rows(current,prescribed);
+          for (const Index i : system.owned)
+            {
+              x[i] += direction[i];
+              if (i >= system.phase_begin)
+                x[i] = std::clamp(x[i],system.lower[i],system.upper[i]);
+            }
+          x.update_ghost_values();
+        }
+      AssertThrow(false,ExcMessage("Manufactured combined Newton iteration did not converge."));
+    }
+
     void check_correction(const SimulatorAccess<2> &sim)
     {
       const auto &material = dynamic_cast<const MaterialModel::PhaseFieldFault<2> &>(sim.get_material_model()).strip_history();
@@ -207,32 +342,24 @@ namespace aspect::Postprocess
       const auto rank = Utilities::MPI::this_mpi_process(system.comm);
       const auto ranks = Utilities::MPI::n_mpi_processes(system.comm);
       auto x = system.initial;
-      auto expected = system.stage_vector();
       auto direction = system.stage_vector();
-      // The first phase row will leave its lower bound and the next will hit
-      // its upper bound. Other phase rows start and finish strictly interior.
-      const Index released = system.phase_begin, blocked = released + 1;
+      // Hold the first phase row on its lower bound for the centered
+      // difference. Give the supplied-set checks interior upper/lower lifts.
+      const Index pinned = system.phase_begin;
       for (const auto i : system.owned)
         {
-          if (system.fixed.count(i))
-            continue;
-          if (i < system.phase_begin)
-            expected[i] = 2.e-5 * std::sin(i+.3);
-          else
+          if (i >= system.phase_begin)
             {
               const double width = system.upper[i] - system.lower[i];
               AssertThrow(width > .1, ExcMessage("Correction oracle needs nondegenerate phase intervals."));
-              x[i] = i == released ? system.lower[i] : system.lower[i] + .5*width;
-              expected[i] = i == blocked ? system.upper[i]-x[i] :
-                            i == released ? .05*width : .001*std::cos(i+.5);
+              x[i] = i == pinned ? system.lower[i] : system.lower[i] + .5*width;
               // Only rank zero perturbs phase. Away from its cell supports,
               // a receiving mechanical row can respond only through a strip.
-              if (rank == 0 && i != released)
+              if (rank == 0 && i != pinned)
                 direction[i] = .01 * std::cos(i+.7);
             }
         }
       x.update_ghost_values();
-      expected.update_ghost_values();
       direction.update_ghost_values();
 
       auto evaluation = system.assemble_stage(x,true,false);
@@ -325,51 +452,13 @@ namespace aspect::Postprocess
         AssertThrow(ranks == 1 || (remote_action > 1.e-15 && remote_fd_error < 2.e-5*remote_action),
                     ExcMessage("Off-owner mechanical response to phase differs from the residual difference."));
 
-        // Prescribe a negative upper-bound multiplier, normalization by the
-        // phase mass as in the production release test. Thus the requested
-        // pair (correction,multiplier) exactly solves this linearized VI.
-        const auto residual = direct.apply(expected);
-        for (const Index i : system.owned)
-          evaluation.residual[i] = -residual[i] - (i==blocked ? .05*system.mass[i] : 0.);
-        evaluation.residual.update_ghost_values();
-        const auto correction = system.solve_linearized_obstacle(evaluation,x);
-        const auto product = direct.apply(correction);
-        double free_gradient=0., correction_error=0., infeasibility=0., multiplier=0., release_gap=0.;
-        for (const Index i : system.owned)
-          {
-            correction_error=std::max(correction_error,std::abs(correction[i]-expected[i]));
-            const double gradient=evaluation.residual[i]+product[i];
-            invalid |= !std::isfinite(gradient) || !std::isfinite(correction[i]);
-            if (i==blocked)
-              multiplier=gradient/system.mass[i];
-            else if (!system.fixed.count(i))
-              free_gradient=std::max(free_gradient,std::abs(gradient));
-            if (i>=system.phase_begin)
-              {
-                const double next=x[i]+correction[i];
-                infeasibility=std::max({infeasibility,system.lower[i]-next,next-system.upper[i]});
-                if (i==released)
-                  release_gap=next-system.lower[i];
-              }
-          }
-        AssertThrow(!Utilities::MPI::max(invalid,system.comm),ExcMessage("Nonfinite correction or gradient."));
-        free_gradient=Utilities::MPI::max(free_gradient,system.comm);
-        correction_error=Utilities::MPI::max(correction_error,system.comm);
-        infeasibility=Utilities::MPI::max(infeasibility,system.comm);
-        multiplier=Utilities::MPI::sum(multiplier,system.comm);
-        release_gap=Utilities::MPI::sum(release_gap,system.comm);
-        sim.get_pcout() << "   Correction oracle " << (positive_search ? "positive" : "physical")
+        sim.get_pcout() << "   Tangent oracle " << (positive_search ? "positive" : "physical")
                         << std::setprecision(12) << ": action error " << action_error
                         << ", centered relative error " << relative_fd << ", remote action " << remote_action
-                        << ", remote difference error " << remote_fd_error
-                        << ", correction error " << correction_error << ", free gradient " << free_gradient
-                        << ", infeasibility " << infeasibility << ", upper multiplier/mass " << multiplier
-                        << ", released lower gap " << release_gap << std::endl;
-        AssertThrow(correction_error < 1.e-8 && free_gradient < 1.e-10 && infeasibility < 1.e-12 &&
-                    std::abs(multiplier+.05) < 1.e-8 && release_gap > .005,
-                    ExcMessage("Manufactured midpoint correction fails its bounded direct reference."));
+                        << ", remote difference error " << remote_fd_error << std::endl;
         check_prescribed_rows(system,evaluation,x,direct,positive_search);
       }
+      check_combined_newton(system);
     }
   }
 

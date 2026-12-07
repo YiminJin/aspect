@@ -509,6 +509,7 @@ namespace aspect::GrowingFault
     // much larger than V/M. Recover that low part of the traction before
     // forming the native endpoint tensors and shear inventories.
     Values traction_remainder(n_strips);
+    long double signed_work_roundoff = 0.;
     if (publish)
       {
         std::vector<long double> native_rate(n_strips), magnitude(n_strips);
@@ -538,9 +539,15 @@ namespace aspect::GrowingFault
             const long double budget = (64. + 4.*count[k]) * std::numeric_limits<double>::epsilon()
                                        * (magnitude[k] + std::abs(evaluation.roots[k].rate));
             AssertThrow(std::abs(defect) <= budget, ExcMessage("Native transfer disagrees with the signed section root."));
+            // Convert the native rate reconstruction budget to signed work
+            // (J/m). Include summation of the point work over the whole mesh.
+            signed_work_roundoff += 2.*h * lengths[k] * std::abs(evaluation.roots[k].resistance)
+                                    * (magnitude[k] + std::abs(evaluation.roots[k].rate));
             if (transfer.mobility[k] > 0.)
               traction_remainder[k] = defect / transfer.mobility[k];
           }
+        const auto points = std::accumulate(count.begin(), count.end(), types::global_dof_index(0));
+        signed_work_roundoff *= (64. + 4.*points) * std::numeric_limits<double>::epsilon();
       }
     std::vector<unsigned int> admitted(n_strips, 0);
     unsigned int detached = 0;
@@ -669,8 +676,14 @@ namespace aspect::GrowingFault
             squared += evaluation.residual[i] * evaluation.residual[i];
         }
       else
-        evaluation.ledger.kkt = std::max(evaluation.ledger.kkt, std::abs(PhaseField::projected_gradient(stage_fields[i],
-                                                                  evaluation.residual[i], mass[i], lower[i], upper[i])));
+        {
+          const double projected = PhaseField::projected_gradient(stage_fields[i], evaluation.residual[i],
+                                                                  mass[i], lower[i], upper[i]);
+          if (std::isfinite(evaluation.residual[i]) && std::isfinite(projected))
+            evaluation.ledger.kkt = std::max(evaluation.ledger.kkt, std::abs(projected));
+          else
+            evaluation.ledger.kkt = std::numeric_limits<double>::infinity();
+        }
     evaluation.ledger.mechanical = std::sqrt(distributed ? Utilities::MPI::sum(squared, comm) : squared);
     if (distributed)
       evaluation.ledger.kkt = Utilities::MPI::max(evaluation.ledger.kkt, comm);
@@ -695,6 +708,8 @@ namespace aspect::GrowingFault
             b.friction_work += 2.*h * lengths[k] * s.rate * s.resistance;
           }
         b.adjoint_defect -= b.friction_work;
+        AssertThrow(std::abs(b.adjoint_defect) <= signed_work_roundoff,
+                    ExcMessage("Native friction work disagrees with signed strip work at the returned midpoint."));
         for (const auto &[i, v] : fixed)
           if (i < nv) b.prescribed_velocity_work += 2.*G * v * evaluation.residual[i];
         for (const auto i : norm_rows)
@@ -815,8 +830,7 @@ namespace aspect::GrowingFault
     using Index = MidpointSystem::Index;
     using PrescribedRows = std::map<Index,double>;
 
-    // Rank-zero bordered linearization [A B; C I]. Retain the sparse graph
-    // and work vectors across all prescribed sets at this frozen stage.
+    // Rank-zero bordered linearization [A B; C I] for one prescribed solve.
     class DirectMidpointCorrection
     {
       public:
@@ -955,40 +969,50 @@ namespace aspect::GrowingFault
         Vector<double> rhs, linear_residual;
     };
 
-    // The direct path gathers the matrix once. The rank-zero caller chooses
-    // the prescribed set(s) and leaves the final solution in the backend.
-    // Propagate a factorization or policy failure before broadcasting fields.
-    template <typename RootSolve>
+    // Propagate a rank-zero factorization failure before broadcasting fields.
     MidpointSystem::StageVector solve_direct_correction(const MidpointSystem             &system,
                                                         const MidpointSystem::Evaluation &evaluation,
-                                                        MidpointSystem::StageVector      *reaction,
-                                                        const RootSolve                  &solve_on_root)
+                                                        const PrescribedRows             &owned_increments,
+                                                        MidpointSystem::StageVector      *reaction)
     {
       const double setup_start = MPI_Wtime();
       const auto parts = Utilities::MPI::gather(system.comm, evaluation.jacobian);
+      const auto increments = Utilities::MPI::gather(system.comm, owned_increments);
       MidpointSystem::Values update(system.n), gradient;
-      std::string error;
+      std::pair<std::string,bool> failure;
       if (Utilities::MPI::this_mpi_process(system.comm) == 0)
         try
           {
             DirectMidpointCorrection direct(system, evaluation, parts);
             const double solve_start = MPI_Wtime();
-            const auto [prescribed, passes] = solve_on_root(direct);
+            PrescribedRows prescribed;
+            for (const auto &part : increments)
+              prescribed.insert(part.begin(), part.end());
+            direct.solve_prescribed_rows(prescribed);
             const double final_relative = direct.check_condensed_residual(prescribed, reaction ? &gradient : nullptr);
             system.sim.get_pcout() << "   Growing UMFPACK factorizations " << direct.factorizations
-                                   << ", active-set passes " << passes
+                                   << ", prescribed solves 1"
                                    << ", maximum true relative residual " << direct.max_relative_residual
                                    << " (border force scaled by G), final condensed free residual "
                                    << final_relative << ", setup " << solve_start - setup_start
                                    << " s, solve " << MPI_Wtime() - solve_start << " s" << std::endl;
             std::copy_n(direct.result.begin(), system.n, update.begin());
           }
+        catch (const SparseDirectUMFPACK::ExcUMFPACKError &ex)
+          {
+            failure = {ex.what(), true};
+          }
         catch (const std::exception &ex)
           {
-            error = ex.what();
+            failure.first = ex.what();
           }
-      error = Utilities::MPI::broadcast(system.comm, error);
-      AssertThrow(error.empty(), ExcMessage("Sparse midpoint correction failed: " + error));
+      failure = Utilities::MPI::broadcast(system.comm, failure);
+      if (failure.second)
+        {
+          system.sim.get_pcout() << "   UMFPACK midpoint solve failed: " << failure.first << std::endl;
+          throw ExcNonlinearSolverNoConvergence();
+        }
+      AssertThrow(failure.first.empty(), ExcMessage("Sparse midpoint correction failed: " + failure.first));
       update = Utilities::MPI::broadcast(system.comm, update);
       auto correction = system.stage_vector();
       for (const Index i : system.owned)
@@ -1013,79 +1037,25 @@ namespace aspect::GrowingFault
     if (distributed)
       return MidpointKrylov(*this, evaluation).solve_prescribed_rows(prescribed_increments, reaction);
 
-    const auto parts = Utilities::MPI::gather(comm, prescribed_increments);
-    return solve_direct_correction(*this, evaluation, reaction, [&](DirectMidpointCorrection &direct)
-    {
-      PrescribedRows prescribed;
-      for (const auto &part : parts)
-        prescribed.insert(part.begin(), part.end());
-      direct.solve_prescribed_rows(prescribed);
-      return std::make_pair(std::move(prescribed), 0u);
-    });
+    return solve_direct_correction(*this, evaluation, prescribed_increments, reaction);
   }
 
-  MidpointSystem::StageVector MidpointSystem::solve_linearized_obstacle(const Evaluation    &e,
-                                                                        const StageVector   &x,
-                                                                        const FreePhaseRows *hint,
-                                                                        FreePhaseRows       *free_rows) const
+  std::map<MidpointSystem::Index,double>
+  MidpointSystem::prescribed_newton_increments(const StageVector &x, const StageVector &physical_residual) const
   {
-    if (distributed)
-      return solve_distributed_obstacle(e, x, hint, free_rows);
-
-    return solve_direct_correction(*this, e, nullptr, [&](DirectMidpointCorrection &direct)
-    {
-      PrescribedRows prescribed;
-      for (const auto &[i, v] : fixed)
-        prescribed[i] = v - x[i];
-      for (Index i = phase_begin; i < n; ++i)
-        if (x[i] == lower[i] || x[i] == upper[i])
-          prescribed[i] = 0.;
-      Vector<double> feasible(direct.rows);
-      for (Index pass = 0; pass < 4 * (n - phase_begin) + 20; ++pass)
+    std::map<Index,double> increments;
+    for (const Index i : owned)
+      if (const auto wall_or_gauge = fixed.find(i); wall_or_gauge != fixed.end())
+        increments[i] = wall_or_gauge->second - x[i];
+      else if (i >= phase_begin)
         {
-          direct.solve_prescribed_rows(prescribed);
-          double alpha = 1., target = 0.;
-          Index blocking = n;
-          for (Index i = phase_begin; i < n; ++i)
-            if (!prescribed.count(i))
-              {
-                const auto [step, bound] = blocking_phase_increment(feasible[i], direct.result[i],
-                                                                    lower[i] - x[i], upper[i] - x[i]);
-                if (step < alpha)
-                  {
-                    alpha = step;
-                    blocking = i;
-                    target = bound;
-                  }
-              }
-          if (blocking < n)
-            {
-              feasible.sadd(1. - alpha, alpha, direct.result);
-              feasible[blocking] = target;
-              prescribed[blocking] = target;
-              continue;
-            }
-
-          feasible = direct.result;
-          const auto gradient = direct.physical_residual(direct.result, phase_begin);
-          Index release = n;
-          double largest = 1.e-12;
-          for (const auto &[i, v] : prescribed)
-            if (i >= phase_begin && lower[i] != upper[i])
-              {
-                const double violation = phase_multiplier_violation(v == lower[i] - x[i], gradient[i], mass[i]);
-                if (violation > largest)
-                  {
-                    largest = violation;
-                    release = i;
-                  }
-              }
-          if (release == n)
-            return std::make_pair(std::move(prescribed), pass + 1);
-          prescribed.erase(release);
+          const double argument = x[i] - physical_residual[i] / mass[i];
+          if (lower[i] == upper[i] || argument <= lower[i])
+            increments[i] = lower[i] - x[i];
+          else if (argument >= upper[i])
+            increments[i] = upper[i] - x[i];
         }
-      throw ExcMessage("The linearized midpoint obstacle failed to find a feasible working set.");
-    });
+    return increments;
   }
 
   void MidpointSystem::write_candidate_fields(const StageVector          &x,
@@ -1167,12 +1137,12 @@ namespace aspect::GrowingFault
     }
   }
 
-  // The positive search metric replaces the phase test rows by H + M.
-  // Approximate its box-constrained correction to select a working set.
-  // Only row identities enter the full coupled solve, never these increments.
-  static FreePhaseRows predict_free_phase(const MidpointSystem &system,
-                                          const MidpointSystem::StageVector &stage,
-                                          const MidpointSystem::StageVector &residual)
+  // Approximate the box-constrained phase correction of the positive H + M
+  // search matrix. Its mechanics rows are the full coupled physical tangent.
+  static dealii::LinearAlgebra::distributed::Vector<double>
+  positive_phase_correction(const MidpointSystem              &system,
+                            const MidpointSystem::StageVector &stage,
+                            const MidpointSystem::StageVector &residual)
   {
     using Index = MidpointSystem::Index;
     using Iterator = PhaseField::FractureRows::Matrix::const_iterator;
@@ -1206,8 +1176,8 @@ namespace aspect::GrowingFault
     dealii::LinearAlgebra::distributed::Vector<double> delta(system.partitioners[2]);
     std::vector<double> current(rows.size(), 0.), next(rows.size());
     delta.update_ghost_values();
-    // A hint can be approximate. Bound its cost, and periodically stop early
-    // if the feasible iterate and its extrapolation are both at a fixed point.
+    // This phase correction only proposes a direction. Bound its cost and
+    // stop early when both the iterate and its extrapolation are stationary.
     for (unsigned int sweep = 0; sweep < 512; ++sweep)
       {
         const bool check_fixed_point = sweep % 32 == 0;
@@ -1235,12 +1205,11 @@ namespace aspect::GrowingFault
         delta.update_ghost_values();
       }
 
-    FreePhaseRows predicted;
+    delta.zero_out_ghost_values();
     for (std::size_t k = 0; k < rows.size(); ++k)
-      if ((rows[k].lower_increment != 0. || current[k] > 0.) &&
-          (rows[k].upper_increment != 0. || current[k] < 0.))
-        predicted.insert(system.phase_begin + rows[k].phase);
-    return predicted;
+      delta[rows[k].phase] = current[k];
+    delta.update_ghost_values();
+    return delta;
   }
 
   void PhaseWorkingSet::accept_candidate(const bool adaptive)
@@ -1300,6 +1269,65 @@ namespace aspect::GrowingFault
     return best == 0 ? &*accepted : &older.front();
   }
 
+  // Set up a provisional first direction only when its prescribed rows
+  // differ from the cold physical Newton system. The old free rows are a
+  // guess for the positive phase model. A rejection restarts at the parent.
+  static bool initialize_phase_search(const MidpointSystem              &system,
+                                      const MidpointSystem::StageVector &x,
+                                      MidpointSystem::Evaluation        &stage,
+                                      const PhaseWorkingSet             *history,
+                                      const bool                         allow_prediction,
+                                      std::map<MidpointSystem::Index,double> &prescribed)
+  {
+    using Index = MidpointSystem::Index;
+    auto &out = system.sim.get_pcout();
+    out << "   First midpoint phase working set: ";
+    const FreePhaseRows *hint = nullptr;
+    std::optional<dealii::LinearAlgebra::distributed::Vector<double>> prediction;
+    if (history && history->accepted)
+      hint = history->select_hint(system.comm, out);
+    else if (allow_prediction)
+      prediction = positive_phase_correction(system, x, stage.residual);
+    else
+      out << "cold";
+
+    Index local_changed = 0, local_predicted_free = 0;
+    if (hint || prediction)
+      for (const Index i : system.owned)
+        if (i >= system.phase_begin)
+          {
+            std::optional<double> increment;
+            if (prediction)
+              {
+                increment = (*prediction)[i - system.phase_begin];
+                local_predicted_free += *increment > system.lower[i] - x[i] && *increment < system.upper[i] - x[i];
+              }
+            else if (system.lower[i] == system.upper[i] ||
+                     (!hint->count(i) && (x[i] == system.lower[i] || x[i] == system.upper[i])))
+              increment = 0.;
+
+            const auto cold = prescribed.find(i);
+            if (increment)
+              {
+                local_changed += cold == prescribed.end() || *increment != cold->second;
+                prescribed[i] = *increment;
+              }
+            else if (cold != prescribed.end())
+              {
+                ++local_changed;
+                prescribed.erase(cold);
+              }
+          }
+    if (prediction)
+      out << "Phase metric predicts " << Utilities::MPI::sum(local_predicted_free, system.comm) << " free phase coefficients";
+    out << std::endl;
+    const Index changed = Utilities::MPI::sum(local_changed, system.comm);
+    out << "   First midpoint hint changes " << changed << " phase rows." << std::endl;
+    if (changed && hint)
+      system.use_phase_search_metric(stage);
+    return changed > 0;
+  }
+
   static void solve_midpoint(const SimulatorAccess<2>      &sim,
                              const StripMaterialHistory<2> &material,
                              LinearAlgebra::BlockVector    &solution,
@@ -1322,27 +1350,52 @@ namespace aspect::GrowingFault
     auto x = system.initial;
     system.freeze_direction_neighborhood();
     system.restore_continuity(x);
-    bool first_correction = true;
-    double initial_merit = 0.;
-    bool use_positive_metric = true;
-    unsigned int direction_updates = 0;
+    unsigned int directions = 0, prescribed_solves = 0, positive_directions = 0, provisional_directions = 0, backtracks = 0, plane_changes = 0;
+    ScopeExit report_newton_work([&]()
+    {
+      sim.get_pcout() << "   Growing Newton work: directions=" << directions << " prescribed_solves=" << prescribed_solves
+                      << " positive_directions=" << positive_directions << " backtracks=" << backtracks
+                      << " plane_changes=" << plane_changes << " provisional_directions=" << provisional_directions << std::endl;
+    });
     const auto &settings = sim.get_parameters();
-    for (unsigned int iteration = 0; iteration < settings.max_nonlinear_iterations; ++iteration)
+    constexpr double phase_tolerance = 1.e-7;
+    const auto converged = [&](const Balance &ledger)
+    {
+      return std::isfinite(ledger.mechanical) && ledger.mechanical <= settings.nonlinear_tolerance &&
+             std::isfinite(ledger.kkt) && ledger.kkt <= phase_tolerance;
+    };
+    // Zero tolerance requires exact mechanical equilibrium. Give the search
+    // a finite scale for ordering trials while the physical test stays exact.
+    const double mechanical_scale = settings.nonlinear_tolerance > 0. ? settings.nonlinear_tolerance :
+                                    std::numeric_limits<double>::epsilon();
+    const auto merit = [&](const Balance &ledger)
+    {
+      if (!std::isfinite(ledger.mechanical) || !std::isfinite(ledger.kkt))
+        return std::numeric_limits<double>::infinity();
+      return std::max(ledger.mechanical / mechanical_scale, ledger.kkt / phase_tolerance);
+    };
+    // The iteration budget counts accepted correction updates. Recheck the
+    // last permitted update and any prospective plane changes at these fields
+    // before deciding whether another correction is necessary.
+    unsigned int iteration = 0;
+    while (true)
       {
-        auto stage = system.assemble_stage(x, true, false);
+        const bool can_correct = iteration < settings.max_nonlinear_iterations;
+        auto stage = system.assemble_stage(x, can_correct, false);
+        const double current_merit = merit(stage.ledger);
         sim.get_pcout() << "   Midpoint iteration " << iteration << ", mechanics " << stage.ledger.mechanical
                         << ", projected phase " << stage.ledger.kkt << std::endl;
-        if (stage.ledger.mechanical <= settings.nonlinear_tolerance && stage.ledger.kkt <= 1.e-7)
+        if (converged(stage.ledger))
           {
             if (system.select_prospective_planes(x))
               {
-                if (++direction_updates > 12)
+                if (++plane_changes > 12)
                   throw ExcNonlinearSolverNoConvergence();
                 continue;
               }
-            // Bind publication to a fresh evaluation on the final plane map.
-            auto returned = system.assemble_stage(x, true, true);
-            if (returned.ledger.mechanical > settings.nonlinear_tolerance || returned.ledger.kkt > 1.e-7)
+            // Bind publication to a fresh physical evaluation on the final plane map.
+            auto returned = system.assemble_stage(x, false, true);
+            if (!converged(returned.ledger))
               throw ExcNonlinearSolverNoConvergence();
             check_published_section_rates(system, returned.candidate);
             system.write_candidate_fields(x, solution);
@@ -1351,48 +1404,108 @@ namespace aspect::GrowingFault
             balance.iterations = iteration;
             return;
           }
-        // Globalize a newly activated phase obstacle with the convex
-        // fracture-plus-mass metric. A decade of residual reduction switches
-        // back to the full physical Newton matrix for the remaining solve.
-        const double merit = std::max(stage.ledger.mechanical / settings.nonlinear_tolerance, stage.ledger.kkt / 1.e-7);
-        if (iteration == 0)
-          initial_merit = merit;
-        if (merit <= std::max(10., .1 * initial_merit))
-          use_positive_metric = false;
-        if (use_positive_metric)
-          system.use_phase_search_metric(stage);
-        std::optional<FreePhaseRows> predicted;
-        const FreePhaseRows *initial_free_rows = nullptr;
-        FreePhaseRows *free_rows = nullptr;
-        if (first_correction && system.distributed && settings.reuse_growing_fault_free_phase_coefficients)
+        if (!can_correct)
+          throw ExcNonlinearSolverNoConvergence();
+
+        auto prescribed = system.prescribed_newton_increments(x, stage.residual);
+        const bool first_hint = directions == 0 && settings.reuse_growing_fault_free_phase_coefficients;
+        const bool provisional = first_hint && initialize_phase_search(system, x, stage, history, allow_prediction, prescribed);
+        if (provisional)
           {
-            free_rows = &candidate.emplace();
-            sim.get_pcout() << "   First midpoint phase working set: ";
-            if (history != nullptr && history->accepted)
-              initial_free_rows = history->select_hint(system.comm, sim.get_pcout());
-            else if (allow_prediction && use_positive_metric)
+            used_hint = true;
+            ++provisional_directions;
+            ++positive_directions;
+          }
+        FreePhaseRows best_free;
+        std::optional<MidpointSystem::StageVector> best;
+        double best_merit = current_merit;
+        bool good_newton_step = false;
+        for (unsigned int search = 0; search < (provisional ? 1u : 2u) && !good_newton_step; ++search)
+          {
+            ++directions;
+            if (search == 1)
               {
-                predicted = predict_free_phase(system, x, stage.residual);
-                initial_free_rows = &*predicted;
-                const auto count = Utilities::MPI::sum(static_cast<types::global_dof_index>(predicted->size()), system.comm);
-                sim.get_pcout() << "Phase metric predicts " << count << " free phase coefficients";
+                ++positive_directions;
+                // The positive phase model is independent of displacement
+                // and pressure. Lift its feasible correction through the
+                // physical mechanical and strip equations in a single solve.
+                const auto phase_step = positive_phase_correction(system, x, stage.residual);
+                for (const auto i : system.owned)
+                  if (i >= system.phase_begin)
+                    prescribed[i] = phase_step[i - system.phase_begin];
               }
-            else
-              sim.get_pcout() << "cold";
-            sim.get_pcout() << std::endl;
-            used_hint = (initial_free_rows != nullptr);
+            ++prescribed_solves;
+            MidpointSystem::StageVector delta;
+            try
+              {
+                delta = system.solve_prescribed_rows(stage, prescribed);
+              }
+            catch (const ExcNonlinearSolverNoConvergence &)
+              {
+                continue;
+              }
+            // Keep the physical parent and the prospective planes fixed.
+            // Clipping lets several independent Bernstein coefficients meet
+            // or leave their obstacles together along the trial direction.
+            double alpha = 1.;
+            for (unsigned int cut = 0; cut <= 12; ++cut, alpha *= .5)
+              {
+                auto trial = x;
+                for (const auto i : system.owned)
+                  {
+                    trial[i] = x[i] + alpha * delta[i];
+                    if (i >= system.phase_begin)
+                      trial[i] = std::clamp(trial[i], system.lower[i], system.upper[i]);
+                  }
+                trial.update_ghost_values();
+                MidpointSystem::Evaluation physical;
+                try
+                  {
+                    physical = system.assemble_stage(trial, false, false);
+                  }
+                catch (const ExcNonlinearSolverNoConvergence &)
+                  {
+                    // A large trial can exceed a strip's slip budget even
+                    // when a shorter correction is admissible at this dt.
+                    backtracks += cut < 12;
+                    continue;
+                  }
+                const double trial_merit = merit(physical.ledger);
+                const bool trial_converged = converged(physical.ledger);
+                if (trial_converged || trial_merit < (1. - 1.e-4 * alpha) * current_merit)
+                  {
+                    if (trial_converged || trial_merit < best_merit)
+                      {
+                        if (first_hint)
+                          {
+                            const auto classified = system.prescribed_newton_increments(trial, physical.residual);
+                            best_free.clear();
+                            for (const auto i : system.owned)
+                              if (i >= system.phase_begin && !classified.count(i))
+                                best_free.insert(i);
+                          }
+                        best = std::move(trial);
+                        best_merit = trial_merit;
+                      }
+                    // A heavily damped Newton step can remain in a saturated
+                    // branch of the projection. Compare it to the feasible
+                    // phase model and retain the better physical trial.
+                    good_newton_step = search == 0 && (alpha >= .5 || trial_converged);
+                    break;
+                  }
+                backtracks += cut < 12;
+              }
           }
-        const auto d = system.solve_linearized_obstacle(stage, x, initial_free_rows, free_rows);
-        first_correction = false;
-        for (const auto j : system.owned)
+        if (!best)
           {
-            x[j] += d[j];
-            if (j >= system.phase_begin)
-              x[j] = std::clamp(x[j], system.lower[j], system.upper[j]);
+            sim.get_pcout() << "   No feasible Newton or positive-metric trial reduced the physical midpoint residual." << std::endl;
+            throw ExcNonlinearSolverNoConvergence();
           }
-        x.update_ghost_values();
+        x = std::move(*best);
+        if (first_hint)
+          candidate = std::move(best_free);
+        ++iteration;
       }
-    throw ExcNonlinearSolverNoConvergence();
   }
   template <int dim>
   void validate_midpoint_material(const Parameters<dim>               &p,

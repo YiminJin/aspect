@@ -123,17 +123,6 @@ namespace aspect::GrowingFault
           throw ExcNonlinearSolverNoConvergence();
         }
     }
-
-    // Return a global extremum with ties broken by the physical DoF index.
-    // Each rank only scans its owned phase coefficients.
-    Index winning_index(const double local_value,
-                        const double winning_value,
-                        const Index  local_index,
-                        const Index  sentinel,
-                        const MPI_Comm comm)
-    {
-      return Utilities::MPI::min(local_value == winning_value ? local_index : sentinel, comm);
-    }
   }
 
   struct internal::CondensedMidpointOperator
@@ -259,8 +248,7 @@ namespace aspect::GrowingFault
     struct CorrectionSolver;
   };
 
-  // Workspace for one frozen linearization. A change of prescribed rows
-  // retains the bulk operator, sparsity, velocity ILU and Arnoldi budget.
+  // Krylov workspace for one frozen linearization and its prescribed rows.
   struct internal::CondensedMidpointOperator::CorrectionSolver
   {
     explicit CorrectionSolver(const CondensedMidpointOperator &linearization)
@@ -285,8 +273,7 @@ namespace aspect::GrowingFault
     BlockVector result {partition,s.comm}, masked {partition,s.comm}, load {partition,s.comm};
     BlockVector product {partition,s.comm}, lift {partition,s.comm};
     const BlockVector residual = op.owned_copy(op.evaluation.residual);
-    // BlockSchurPreconditioner owns a distributed temporary. Retain it
-    // across all prescribed solves and bind the velocity mask for each call.
+    // Reuse the Schur preconditioner and its distributed temporary throughout Arnoldi.
     Action<Vector> constrained_velocity_inverse;
     const PressureMassInverse schur_inverse;
     using StokesInverse = aspect::internal::BlockSchurPreconditioner<Action<Vector>, PressureMassInverse,
@@ -300,15 +287,13 @@ namespace aspect::GrowingFault
     static constexpr double relative_tolerance = 8.e-13;
     const double start = MPI_Wtime();
 
-    const BlockVector &solve_prescribed_rows(const std::map<Index,double> &fixed,
-                                             const BlockVector            *initial_guess);
+    const BlockVector &solve_prescribed_rows(const std::map<Index,double> &fixed);
     const BlockVector &reaction(const std::map<Index,double> &fixed);
-    void report(const bool obstacle) const;
+    void report() const;
   };
 
   const BlockVector &
-  internal::CondensedMidpointOperator::CorrectionSolver::solve_prescribed_rows(const std::map<Index,double> &fixed,
-                                                                               const BlockVector            *initial_guess)
+  internal::CondensedMidpointOperator::CorrectionSolver::solve_prescribed_rows(const std::map<Index,double> &fixed)
   {
     ++solves;
     const auto clear_fixed = [&](BlockVector &v)
@@ -427,23 +412,6 @@ namespace aspect::GrowingFault
         load *= 1./scale;
         product = load;
         double true_norm = 1.;
-        if (initial_guess)
-          {
-            // Changing one obstacle usually leaves a good initial guess.
-            // Retain only its free part, and discard a guess worse than zero.
-            result = *initial_guess;
-            clear_fixed(result);
-            result *= 1. / scale;
-            constrained_tangent.vmult(product,result);
-            product.sadd(-1.,1.,load);
-            true_norm = product.l2_norm();
-            if (!(true_norm < 1.))
-              {
-                result = 0.;
-                product = load;
-                true_norm = 1.;
-              }
-          }
         for (unsigned int refinement = 0; refinement < 3 && true_norm > relative_tolerance;
              ++refinement)
           {
@@ -486,8 +454,7 @@ namespace aspect::GrowingFault
     return result;
   }
 
-  // Form the physical reaction only when the caller needs it. Blocking a
-  // trial never required this additional distributed matrix-vector product.
+  // Reconstruct the unmasked physical reaction and gate the delivered correction.
   const BlockVector &internal::CondensedMidpointOperator::CorrectionSolver::reaction(const std::map<Index,double> &fixed)
   {
     op.apply(product,result);
@@ -511,12 +478,12 @@ namespace aspect::GrowingFault
     return product;
   }
 
-  void internal::CondensedMidpointOperator::CorrectionSolver::report(const bool obstacle) const
+  void internal::CondensedMidpointOperator::CorrectionSolver::report() const
   {
     const double setup = Utilities::MPI::max(op.setup_seconds,s.comm);
     const double solve_time = Utilities::MPI::max(MPI_Wtime()-start,s.comm);
     s.sim.get_pcout() << "   Growing FGMRES iterations " << iterations
-                      << (obstacle ? ", active-set passes " : ", prescribed solves ") << solves
+                      << ", prescribed solves " << solves
                       << ", maximum true relative residual " << largest_true_relative_residual
                       << " (scaled stage rows, required " << relative_tolerance << ")"
                       << ", free residuals [hv,p/G,phase] [" << max_free_residual[0] << ","
@@ -534,104 +501,14 @@ namespace aspect::GrowingFault
       if (s.owned.is_element(i))
         fixed[i] = 0.;
     internal::CondensedMidpointOperator::CorrectionSolver linear(*op);
-    const auto &result = linear.solve_prescribed_rows(fixed,nullptr);
+    const auto &result = linear.solve_prescribed_rows(fixed);
     const auto &gradient = linear.reaction(fixed);
     if (reaction)
       *reaction = op->stage_copy(gradient);
-    linear.report(false);
+    linear.report();
     auto correction = op->stage_copy(result);
     s.distribute_hanging_values(correction);
     return correction;
-  }
-
-  MidpointSystem::StageVector
-  MidpointSystem::solve_distributed_obstacle(const Evaluation    &evaluation,
-                                             const StageVector   &x,
-                                             const FreePhaseRows *hint,
-                                             FreePhaseRows       *free_rows) const
-  {
-    const internal::CondensedMidpointOperator tangent(*this,evaluation);
-    std::map<Index,double> prescribed;
-    for (const Index i : owned)
-      if (hanging_nodes.count(i))
-        prescribed[i] = 0.;
-      else if (fixed.count(i))
-        prescribed[i] = fixed.at(i) - x[i];
-      else if (i >= phase_begin && (x[i] == lower[i] || x[i] == upper[i])
-               && !(hint && lower[i] != upper[i] && hint->count(i)))
-        prescribed[i] = 0.;
-
-    internal::CondensedMidpointOperator::CorrectionSolver linear(tangent);
-    BlockVector feasible(tangent.partition,comm);
-    for (Index pass = 0; pass < 4 * (n - phase_begin) + 20; ++pass)
-      {
-        const auto &result = linear.solve_prescribed_rows(prescribed,pass > 0 ? &feasible : nullptr);
-        double local_alpha = 1.;
-        Index local_blocking = n;
-        double local_bound = 0.;
-        for (const Index j : tangent.partition[2])
-          {
-            const Index i = phase_begin + j;
-            if (prescribed.count(i))
-              continue;
-            const auto [fraction, bound] = MidpointSystem::blocking_phase_increment(feasible[i], result[i],
-                                                                                    lower[i] - x[i], upper[i] - x[i]);
-            if (fraction < local_alpha)
-              {
-                local_alpha = fraction;
-                local_blocking = i;
-                local_bound = bound;
-              }
-          }
-        const double alpha = Utilities::MPI::min(local_alpha,comm);
-        const Index blocking = winning_index(local_alpha,alpha,local_blocking,n,comm);
-        if (blocking != n)
-          {
-            feasible.sadd(1.-alpha,alpha,result);
-            if (local_blocking == blocking)
-              {
-                feasible[blocking] = local_bound;
-                prescribed[blocking] = local_bound;
-              }
-            feasible.compress(VectorOperation::insert);
-            continue;
-          }
-
-        feasible = result;
-        const auto &gradient = linear.reaction(prescribed);
-        double local_violation = 1.e-12;
-        Index local_release = n;
-        for (const auto &[i, bound] : prescribed)
-          if (i >= phase_begin && lower[i] != upper[i])
-            {
-              const bool at_lower = bound == lower[i] - x[i];
-              const double violation = MidpointSystem::phase_multiplier_violation(at_lower, gradient[i], mass[i]);
-              if (violation > local_violation)
-                {
-                  local_violation = violation;
-                  local_release = i;
-                }
-            }
-        const double largest = Utilities::MPI::max(local_violation,comm);
-        const Index release = winning_index(local_violation,largest,local_release,n,comm);
-        if (release == n)
-          {
-            linear.report(true);
-            if (free_rows)
-              for (const Index j : tangent.partition[2])
-                {
-                  const Index i = phase_begin+j;
-                  if (!prescribed.count(i) && lower[i] != upper[i])
-                    free_rows->insert(i);
-                }
-            StageVector correction = tangent.stage_copy(feasible);
-            distribute_hanging_values(correction);
-            return correction;
-          }
-        prescribed.erase(release);
-      }
-    sim.get_pcout() << "   Growing Krylov exhausted the linear obstacle working-set passes." << std::endl;
-    throw ExcNonlinearSolverNoConvergence();
   }
 
   MidpointKrylov::MidpointKrylov(const MidpointSystem             &system,

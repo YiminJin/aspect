@@ -75,33 +75,12 @@ namespace aspect::GrowingFault
     StageVector solve_prescribed_rows(const Evaluation             &evaluation,
                                       const std::map<Index,double> &prescribed_increments,
                                       StageVector                 *reaction = nullptr) const;
-    /** Solve the linearized obstacle with the selected direct or distributed
-     * solver, including the signed low-rank derivative of each strip. The distributed
-     * solver optionally seeds and returns rank-owned free phase rows. */
-    StageVector solve_linearized_obstacle(const Evaluation  &evaluation,
-                                          const StageVector &stage_fields,
-                                          const FreePhaseRows *hint = nullptr,
-                                          FreePhaseRows       *free_rows = nullptr) const;
-    /** Move from a feasible correction toward the unconstrained trial. Return
-     * the first blocking fraction and the bound reached on this coefficient.
-     * A fraction of one admits the whole trial. All values are phase increments. */
-    static std::pair<double,double> blocking_phase_increment(const double feasible,
-                                                             const double trial,
-                                                             const double lower,
-                                                             const double upper)
-    {
-      if (trial >= lower && trial <= upper)
-        return {1.,trial};
-      const double bound = trial < lower ? lower : upper;
-      return {std::max(0., (bound - feasible) / (trial - feasible)), bound};
-    }
-
-    /** A positive result measures the violation of the multiplier sign on
-     * an active phase bound, in units of the mass-scaled phase residual. */
-    static double phase_multiplier_violation(const bool at_lower, const double gradient, const double mass)
-    {
-      return (at_lower ? -gradient : gradient) / mass;
-    }
+    /** Classify all owned independent phase rows from the projected physical
+     * gradient and supply bound-minus-current increments, together with the
+     * wall and gauge increments. Exact projection ties bind and coincident
+     * bounds always prescribe the unique feasible value. */
+    std::map<Index,double> prescribed_newton_increments(const StageVector &stage_fields,
+                                                        const StageVector &physical_residual) const;
     /** Project the incoming wall increments onto the discrete continuity
      * constraint using the uncoupled Maxwell Stokes metric. */
     void restore_continuity(StageVector &stage_fields) const;
@@ -154,13 +133,6 @@ namespace aspect::GrowingFault
     /** Collective, after a converged stage. Compare candidate planes at the
      * returned fields and request a fresh assembly when a trial angle turns. */
     bool select_prospective_planes(const StageVector &stage_fields);
-
-    private:
-      /** Apply the one-at-a-time bound policy on distributed row owners. */
-      StageVector solve_distributed_obstacle(const Evaluation    &evaluation,
-                                             const StageVector   &stage_fields,
-                                             const FreePhaseRows *hint,
-                                             FreePhaseRows       *free_rows) const;
   };
 }
 #endif
