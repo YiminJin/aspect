@@ -47,12 +47,163 @@ namespace aspect::Postprocess
       System::Matrix matrix;
     };
 
+    // Manufacture r from a known d and signed g using the explicit strip
+    // borders. No nonlinear admissibility condition is imposed on this solve.
+    void check_prescribed_rows(const System                 &system,
+                               System::Evaluation           &evaluation,
+                               const System::StageVector    &x,
+                               const BorderedReference      &reference,
+                               const bool                    positive_search)
+    {
+      const Index upper_row = system.phase_begin + 1;
+      const Index lower_row = system.phase_begin + 2;
+      const Index crossing_row = system.phase_begin + 3;
+      for (const std::string fixture :
+      {"provisional", "all-phase-fixed", "zero-load"
+      })
+      {
+        const bool provisional = fixture == "provisional";
+        const bool zero_load = fixture == "zero-load";
+        std::map<Index, double> prescribed;
+        auto expected = system.stage_vector();
+        auto expected_reaction = system.stage_vector();
+        for (const Index i : system.owned)
+          {
+            if (system.fixed.count(i))
+              {
+                // Shift the prescribed displacement (m) on the frozen
+                // wall. Keep the prescribed pressure datum (p/G).
+                expected[i] = i < system.nv && !zero_load ? 2.e-5 * std::cos(i+.3) : 0.;
+                prescribed[i] = expected[i];
+              }
+            else if (i < system.phase_begin)
+              // With all phase rows fixed, the nonzero lift cancels
+              // the free RHS exactly in the explicit bordered equations.
+              expected[i] = provisional ? 1.e-5 * std::sin(i+.3) : 0.;
+            else if (i == upper_row || i == lower_row || !provisional)
+              {
+                expected[i] = zero_load ? 0. : i == lower_row ? system.lower[i]-x[i] : system.upper[i]-x[i];
+                prescribed[i] = expected[i];
+                // The provisional upper reaction has the wrong sign.
+                expected_reaction[i] = (i == upper_row ? .07 : .03) * system.mass[i];
+              }
+            else
+              expected[i] = i == crossing_row ? system.upper[i]-x[i]+.02 : .001*std::cos(i+.5);
+          }
+        expected.update_ghost_values();
+        const auto applied = reference.apply(expected);
+        for (const Index i : system.owned)
+          evaluation.residual[i] = expected_reaction[i] - applied[i];
+        evaluation.residual.update_ghost_values();
+
+        const auto input = prescribed;
+        System::StageVector reaction;
+        const auto correction = system.solve_prescribed_rows(evaluation,prescribed,&reaction);
+        AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(prescribed == input),system.comm),
+                    ExcMessage("The prescribed-row solve changed its input constraints."));
+        const auto product = reference.apply(correction);
+        double correction_error=0., equality_error=0., free_residual=0., reaction_error=0.;
+        Index first_bad = system.n;
+        for (const Index i : system.owned)
+          {
+            const double gradient = evaluation.residual[i]+product[i];
+            const double error = std::abs(correction[i]-expected[i]);
+            const double equality = input.count(i) ? std::abs(correction[i]-input.at(i)) : 0.;
+            const double free_error = input.count(i) ? 0. : std::abs(gradient);
+            const double signed_error = std::max(std::abs(reaction[i]-gradient),
+                                                 std::abs(reaction[i]-expected_reaction[i]));
+            if (!std::isfinite(gradient) || !std::isfinite(correction[i]) || !std::isfinite(reaction[i]) ||
+                error >= 1.e-8 || equality >= 1.e-12 || free_error >= 1.e-10 || signed_error >= 1.e-10)
+              first_bad = std::min(first_bad,i);
+            correction_error = std::max(correction_error,error);
+            equality_error = std::max(equality_error,equality);
+            free_residual = std::max(free_residual,free_error);
+            reaction_error = std::max(reaction_error,signed_error);
+          }
+        first_bad = Utilities::MPI::min(first_bad,system.comm);
+        if (first_bad < system.n)
+          {
+            if (system.owned.is_element(first_bad))
+              std::cerr << std::setprecision(17) << "First failing global row " << first_bad << " (" << fixture
+                        << ", " << (positive_search ? "positive" : "physical") << "), "
+                        << (input.count(first_bad) ? "prescribed" : "free") << ", expected/observed increment "
+                        << expected[first_bad] << "/" << correction[first_bad] << ", r " << evaluation.residual[first_bad]
+                        << ", bordered Jd " << product[first_bad] << ", expected/returned reaction "
+                        << expected_reaction[first_bad] << "/" << reaction[first_bad] << std::endl;
+            AssertThrow(false,ExcMessage("Prescribed midpoint correction fails the explicit bordered equations."));
+          }
+        correction_error = Utilities::MPI::max(correction_error,system.comm);
+        equality_error = Utilities::MPI::max(equality_error,system.comm);
+        free_residual = Utilities::MPI::max(free_residual,system.comm);
+        reaction_error = Utilities::MPI::max(reaction_error,system.comm);
+        system.sim.get_pcout() << "   Prescribed oracle " << (positive_search ? "positive " : "physical ")
+                               << fixture << std::setprecision(12) << ": correction error " << correction_error
+                               << ", equality error " << equality_error << ", free residual " << free_residual
+                               << ", reaction error " << reaction_error << std::endl;
+      }
+    }
+
+    void check_continuity_projection(const System &system)
+    {
+      // The seed's imposed walls give the incoming predictor a genuine weak
+      // divergence. Measure every Q1 test, including the omitted pressure
+      // datum, from the ordinary physical residual assembled at these fields.
+      auto stage = system.initial;
+      const auto pressure_residual = [&](const System::StageVector &fields)
+      {
+        return system.assemble_stage(fields, false, false).residual.block(1).l2_norm();
+      };
+      const double before = pressure_residual(stage);
+      system.restore_continuity(stage);
+      const double after = pressure_residual(stage);
+      unsigned int changed = 0;
+      for (const Index i : system.owned)
+        if (system.fixed.count(i) || i >= system.phase_begin)
+          changed |= stage[i] != system.initial[i];
+      AssertThrow(before > 1.e-8 && after <= 1.e-10 * before && !Utilities::MPI::max(changed, system.comm),
+                  ExcMessage("Continuity projection failed its weak pressure rows, prescribed values or phase invariance."));
+      system.sim.get_pcout() << "   Continuity oracle divergence before " << before << " m^2, after " << after
+                             << " m^2, wall/gauge and phase changes 0." << std::endl;
+      if (system.distributed)
+        {
+          // Extend the seed's affine solenoidal wall field into its interior.
+          // The roundoff bypass must leave every coefficient exactly as given.
+          const auto &sim = system.sim;
+          const auto &fe = sim.get_fe();
+          const auto &velocity = fe.base_element(sim.introspection().base_elements.velocities);
+          std::vector<Index> ids(fe.n_dofs_per_cell());
+          for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
+            if (cell->is_locally_owned())
+              {
+                cell->get_dof_indices(ids);
+                for (unsigned int j = 0; j < ids.size(); ++j)
+                  if (ids[j] < system.nv && system.owned.is_element(ids[j]))
+                    {
+                      const auto &unit = velocity.unit_support_point(fe.system_to_base_index(j).second);
+                      const auto position = sim.get_mapping().transform_unit_to_real_cell(cell, unit);
+                      const auto v = sim.get_parameters().midpoint_wall_velocity(sim.get_geometry_model(), position,
+                                                                                 sim.get_time()-system.h);
+                      stage[ids[j]] = system.h * v[fe.system_to_component_index(j).first];
+                    }
+              }
+          stage.update_ghost_values();
+          const auto affine = stage;
+          system.restore_continuity(stage);
+          changed = 0;
+          for (const Index i : system.owned)
+            changed |= stage[i] != affine[i];
+          AssertThrow(!Utilities::MPI::max(changed, system.comm),
+                      ExcMessage("Distributed continuity projection changed an affine solenoidal field."));
+        }
+    }
+
     void check_correction(const SimulatorAccess<2> &sim)
     {
       const auto &material = dynamic_cast<const MaterialModel::PhaseFieldFault<2> &>(sim.get_material_model()).strip_history();
       System system(sim,material,sim.get_solution());
       system.freeze_direction_neighborhood();
       AssertThrow(system.n < 2500, ExcMessage("The bordered correction oracle is for a small specimen."));
+      check_continuity_projection(system);
       const auto rank = Utilities::MPI::this_mpi_process(system.comm);
       const auto ranks = Utilities::MPI::n_mpi_processes(system.comm);
       auto x = system.initial;
@@ -217,6 +368,7 @@ namespace aspect::Postprocess
         AssertThrow(correction_error < 1.e-8 && free_gradient < 1.e-10 && infeasibility < 1.e-12 &&
                     std::abs(multiplier+.05) < 1.e-8 && release_gap > .005,
                     ExcMessage("Manufactured midpoint correction fails its bounded direct reference."));
+        check_prescribed_rows(system,evaluation,x,direct,positive_search);
       }
     }
   }
@@ -229,7 +381,7 @@ namespace aspect::Postprocess
       {
         if constexpr (dim==2)
           this->get_signals().post_advection_solver.connect([this](const SimulatorAccess<2> &sim, const bool temperature,
-                                                            const unsigned int field, const SolverControl &)
+                                                                   const unsigned int field, const SolverControl &)
           {
             if (!temperature && field == sim.introspection().compositional_index_for_name("stress_xx") &&
                 this->get_timestep_number()==1)

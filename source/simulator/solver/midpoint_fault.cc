@@ -784,7 +784,13 @@ namespace aspect::GrowingFault
             if (block(i, j) != 0.)
               projection.jacobian[ {cell.indices[i], cell.indices[j]}] += block(i, j);
       }
-    const auto delta = solve_linearized_obstacle(projection, x);
+    std::map<Index,double> prescribed;
+    for (const Index i : owned)
+      if (i >= phase_begin)
+        prescribed[i] = 0.;
+      else if (const auto wall_or_gauge = fixed.find(i); wall_or_gauge != fixed.end())
+        prescribed[i] = wall_or_gauge->second - x[i];
+    const auto delta = solve_prescribed_rows(projection, prescribed);
     for (const Index i : owned)
       if (i < phase_begin)
         x[i] += delta[i];
@@ -804,191 +810,282 @@ namespace aspect::GrowingFault
       e.jacobian[ {phase_begin + i, phase_begin + i}] += value;
   }
 
-  MidpointSystem::StageVector MidpointSystem::solve_linearized_obstacle(const Evaluation  &e,
-                                                                        const StageVector &x,
-                                                                        const FreePhaseRows *hint,
-                                                                        FreePhaseRows *free_rows) const
+  namespace
   {
-    if (distributed)
-      return MidpointKrylov(*this, e).solve(x, hint, free_rows);
+    using Index = MidpointSystem::Index;
+    using PrescribedRows = std::map<Index,double>;
 
-    // Gather sparse element blocks only for the direct solve. Strip borders
-    // keep its graph sparse; eliminating their linear increments gives the
-    // exact condensed tangent without forming any dense strip outer products.
-    const double setup_start = MPI_Wtime();
-    const auto parts = Utilities::MPI::gather(comm, e.jacobian);
-    Values update(n);
-    std::string error;
-    if (Utilities::MPI::this_mpi_process(comm) == 0)
-      try
+    // Rank-zero bordered linearization [A B; C I]. Retain the sparse graph
+    // and work vectors across all prescribed sets at this frozen stage.
+    class DirectMidpointCorrection
+    {
+      public:
+        DirectMidpointCorrection(const MidpointSystem                      &system,
+                                 const MidpointSystem::Evaluation          &evaluation,
+                                 const std::vector<MidpointSystem::Matrix> &parts)
+          : n(system.n),
+            rows(n + system.angles.size()),
+            G(system.G),
+            residual(evaluation.residual),
+            result(rows),
+            rhs(rows),
+            linear_residual(rows)
         {
-          const Index rows = n + angles.size();
-          Matrix entries;
           for (const auto &part : parts)
             for (const auto &[ij, v] : part)
               entries[ij] += v;
-          // Preserve ASPECT global numbering. No physical row or strip
-          // border uses these dependent slots in the conforming basis.
-          for (const auto &line : hanging_nodes)
-            entries[{line.first, line.first}] = 1.;
+          // Hanging shapes already use their independent masters. Keep the
+          // unused global slots invertible until physical reconstruction.
+          for (const auto &line : system.hanging_nodes)
+            entries[ {line.first, line.first}] = 1.;
           for (Index i = n; i < rows; ++i)
             entries[ {i, i}] = 1.;
           DynamicSparsityPattern graph(rows, rows);
           for (const auto &[ij, v] : entries)
-            if (v != 0.) graph.add(ij.first, ij.second);
+            if (v != 0.)
+              graph.add(ij.first, ij.second);
           for (Index i = 0; i < rows; ++i)
             graph.add(i, i);
-          SparsityPattern sp;
-          sp.copy_from(graph);
-          // Solve the linearized VI to feasibility before taking a nonlinear
-          // step. A row leaves the working set only when its multiplier has
-          // the wrong sign. Shorten a search to the first blocking bound.
-          std::map<Index, double> constraints;
-          for (const auto &[i, v] : fixed)
-            constraints[i] = v - x[i];
-          for (Index i = phase_begin; i < n; ++i)
-            if (x[i] == lower[i] || x[i] == upper[i])
-              constraints[i] = 0.;
-          Vector<double> feasible(rows), result(rows), rhs(rows);
-          SparseMatrix<double> matrix(sp);
-          Vector<double> linear_residual(rows);
-          double max_relative_residual = 0.;
-          const double solve_start = MPI_Wtime();
-          bool solved = false;
-          for (Index pass = 0; pass < 4 * (n - phase_begin) + 20; ++pass)
-            {
-              matrix = 0.;
-              rhs = 0.;
-              for (Index i = 0; i < n; ++i)
-                rhs[i] = -e.residual[i];
-              for (const auto &[ij, v] : entries)
-                if (v != 0. && !constraints.count(ij.first))
-                  {
-                    const auto column = constraints.find(ij.second);
-                    if (column == constraints.end())
-                      matrix.set(ij.first, ij.second, v);
-                    else rhs[ij.first] -= v * column->second;
-                  }
-              for (const auto &[i, v] : constraints)
-                {
-                  matrix.set(i, i, 1.);
-                  rhs[i] = v;
-                }
-              SparseDirectUMFPACK direct;
-              direct.initialize(matrix);
-              direct.vmult(result, rhs);
-              matrix.residual(linear_residual, result, rhs);
-              // Bulk rows are already in midpoint stage units. The scalar
-              // border equation is a resistance increment in Pa: report it
-              // in the same stress units p/G as the mechanical unknowns.
-              double squared_rhs = 0.;
-              for (Index i = 0; i < rows; ++i)
-                {
-                  const double scale = i < n ? 1. : G;
-                  linear_residual[i] /= scale;
-                  squared_rhs += std::pow(rhs[i] / scale, 2);
-                }
-              const double true_residual = linear_residual.l2_norm();
-              max_relative_residual = std::max(max_relative_residual,
-                                               squared_rhs > 0. ? true_residual / std::sqrt(squared_rhs) : true_residual);
-              double alpha = 1., target = 0.;
-              Index blocking = n;
-              for (Index i = phase_begin; i < n; ++i)
-                if (!constraints.count(i))
-                  {
-                    const auto [step, bound] = MidpointSystem::blocking_phase_increment(feasible[i], result[i],
-                                                                                   lower[i] - x[i], upper[i] - x[i]);
-                    if (step < alpha)
-                      {
-                        alpha = step;
-                        blocking = i;
-                        target = bound;
-                      }
-                  }
-              if (blocking < n)
-                {
-                  feasible.sadd(1. - alpha, alpha, result);
-                  feasible[blocking] = target;
-                  constraints[blocking] = target;
-                  continue;
-                }
-              feasible = result;
-              Vector<double> gradient(n);
-              for (Index i = 0; i < n; ++i)
-                gradient[i] = e.residual[i];
-              for (const auto &[ij, v] : entries)
-                if (ij.first >= phase_begin && ij.first < n)
-                  gradient[ij.first] += v * result[ij.second];
-              Index release = n;
-              double largest = 1.e-12;
-              for (const auto &[i, v] : constraints)
-                if (i >= phase_begin && lower[i] != upper[i])
-                  {
-                    const double violation = MidpointSystem::phase_multiplier_violation(v == lower[i] - x[i], gradient[i], mass[i]);
-                    if (violation > largest)
-                      {
-                        largest = violation;
-                        release = i;
-                      }
-                  }
-              if (release == n)
-                {
-                  // Check the delivered physical correction independently
-                  // of the auxiliary strip unknowns from factorization.
-                  // Apply A - B C to it and to the prescribed lift to use
-                  // the same free-row backward-error scale as Krylov.
-                  Vector<double> condensed(result), lift(rows);
-                  for (const auto &[i, value] : constraints)
-                    lift[i] = value;
-                  for (Index k = n; k < rows; ++k)
-                    condensed[k] = 0.;
-                  for (const auto &[ij, value] : entries)
-                    if (ij.first >= n && ij.second < n)
-                      {
-                        condensed[ij.first] -= value * result[ij.second];
-                        lift[ij.first] -= value * lift[ij.second];
-                      }
-                  Vector<double> free_error(n), lift_load(n), parent_load(n);
-                  for (Index i = 0; i < n; ++i)
-                    if (!constraints.count(i))
-                      parent_load[i] = e.residual[i];
-                  free_error = parent_load;
-                  for (const auto &[ij, value] : entries)
-                    if (ij.first < n && !constraints.count(ij.first))
-                      {
-                        free_error[ij.first] += value * condensed[ij.second];
-                        lift_load[ij.first] += value * lift[ij.second];
-                      }
-                  double scale = std::max(parent_load.l2_norm(), lift_load.l2_norm());
-                  lift_load += parent_load;
-                  scale = std::max(scale, lift_load.l2_norm());
-                  const double final_error = free_error.l2_norm();
-                  sim.get_pcout() << "   Growing UMFPACK factorizations " << pass + 1
-                                  << ", active-set passes " << pass + 1
-                                  << ", maximum true relative residual " << max_relative_residual
-                                  << " (border force scaled by G), final condensed free residual "
-                                  << (scale > 0. ? final_error / scale : final_error) << ", setup " << solve_start - setup_start
-                                  << " s, solve " << MPI_Wtime() - solve_start << " s" << std::endl;
-                  solved = true;
-                  break;
-                }
-              constraints.erase(release);
-            }
-          AssertThrow(solved, ExcMessage("The linearized midpoint obstacle failed to find a feasible working set."));
-          std::copy_n(feasible.begin(), n, update.begin());
+          sparsity.copy_from(graph);
+          matrix.reinit(sparsity);
         }
-      catch (const std::exception &ex)
+
+        // Elimination includes the strip test rows, whose physical load is
+        // zero. The prescribed lift therefore acts through both A and C.
+        void solve_prescribed_rows(const PrescribedRows &prescribed)
         {
-          error = ex.what();
+          matrix = 0.;
+          rhs = 0.;
+          for (Index i = 0; i < n; ++i)
+            rhs[i] = -residual[i];
+          for (const auto &[ij, v] : entries)
+            if (v != 0. && !prescribed.count(ij.first))
+              {
+                const auto column = prescribed.find(ij.second);
+                if (column == prescribed.end())
+                  matrix.set(ij.first, ij.second, v);
+                else
+                  rhs[ij.first] -= v * column->second;
+              }
+          for (const auto &[i, v] : prescribed)
+            {
+              matrix.set(i, i, 1.);
+              rhs[i] = v;
+            }
+          SparseDirectUMFPACK direct;
+          direct.initialize(matrix);
+          direct.vmult(result, rhs);
+          ++factorizations;
+
+          matrix.residual(linear_residual, result, rhs);
+          // The border row is a resistance increment in Pa. Scale it as p/G.
+          double squared_rhs = 0.;
+          for (Index i = 0; i < rows; ++i)
+            {
+              const double scale = i < n ? 1. : G;
+              linear_residual[i] /= scale;
+              squared_rhs += std::pow(rhs[i] / scale, 2);
+            }
+          const double true_residual = linear_residual.l2_norm();
+          max_relative_residual = std::max(max_relative_residual,
+                                           squared_rhs > 0. ? true_residual / std::sqrt(squared_rhs) : true_residual);
         }
-    error = Utilities::MPI::broadcast(comm, error);
-    AssertThrow(error.empty(), ExcMessage("Sparse midpoint correction failed: " + error));
-    update = Utilities::MPI::broadcast(comm, update);
-    StageVector correction = stage_vector();
-    for (const Index i : owned)
-      correction[i] = update[i];
-    distribute_hanging_values(correction);
-    return correction;
+
+        // Evaluate original physical rows of the bordered system, including
+        // the auxiliary strip response. Identity rows used to solve a set
+        // never enter the multiplier sign test.
+        Vector<double> physical_residual(const Vector<double> &bordered, const Index first_row) const
+        {
+          Vector<double> gradient(n);
+          for (Index i = first_row; i < n; ++i)
+            gradient[i] = residual[i];
+          for (const auto &[ij, v] : entries)
+            if (ij.first >= first_row && ij.first < n)
+              gradient[ij.first] += v * bordered[ij.second];
+          return gradient;
+        }
+
+        // Reconstruct the strip increments from the delivered bulk solution
+        // independently of the factorization. Use the separate free parent
+        // load, lift action, and their sum for the backward-error scale.
+        double check_condensed_residual(const PrescribedRows    &prescribed,
+                                        MidpointSystem::Values *reaction) const
+        {
+          Vector<double> condensed(result), lift(rows);
+          for (const auto &[i, value] : prescribed)
+            lift[i] = value;
+          for (Index k = n; k < rows; ++k)
+            condensed[k] = 0.;
+          for (const auto &[ij, value] : entries)
+            if (ij.first >= n && ij.second < n)
+              {
+                condensed[ij.first] -= value * result[ij.second];
+                lift[ij.first] -= value * lift[ij.second];
+              }
+          Vector<double> free_error = physical_residual(condensed, 0);
+          if (reaction)
+            reaction->assign(free_error.begin(), free_error.end());
+          Vector<double> lift_load(n), parent_load(n);
+          for (Index i = 0; i < n; ++i)
+            if (prescribed.count(i))
+              free_error[i] = 0.;
+            else
+              parent_load[i] = residual[i];
+          for (const auto &[ij, value] : entries)
+            if (ij.first < n && !prescribed.count(ij.first))
+              lift_load[ij.first] += value * lift[ij.second];
+          double scale = std::max(parent_load.l2_norm(), lift_load.l2_norm());
+          lift_load += parent_load;
+          scale = std::max(scale, lift_load.l2_norm());
+          const double final_error = free_error.l2_norm();
+          return scale > 0. ? final_error / scale : final_error;
+        }
+
+        const Index n, rows;
+        const double G;
+        const MidpointSystem::StageVector &residual;
+        Vector<double> result;
+        unsigned int factorizations = 0;
+        double max_relative_residual = 0.;
+
+      private:
+        MidpointSystem::Matrix entries;
+        SparsityPattern sparsity;
+        SparseMatrix<double> matrix;
+        Vector<double> rhs, linear_residual;
+    };
+
+    // The direct path gathers the matrix once. The rank-zero caller chooses
+    // the prescribed set(s) and leaves the final solution in the backend.
+    // Propagate a factorization or policy failure before broadcasting fields.
+    template <typename RootSolve>
+    MidpointSystem::StageVector solve_direct_correction(const MidpointSystem             &system,
+                                                        const MidpointSystem::Evaluation &evaluation,
+                                                        MidpointSystem::StageVector      *reaction,
+                                                        const RootSolve                  &solve_on_root)
+    {
+      const double setup_start = MPI_Wtime();
+      const auto parts = Utilities::MPI::gather(system.comm, evaluation.jacobian);
+      MidpointSystem::Values update(system.n), gradient;
+      std::string error;
+      if (Utilities::MPI::this_mpi_process(system.comm) == 0)
+        try
+          {
+            DirectMidpointCorrection direct(system, evaluation, parts);
+            const double solve_start = MPI_Wtime();
+            const auto [prescribed, passes] = solve_on_root(direct);
+            const double final_relative = direct.check_condensed_residual(prescribed, reaction ? &gradient : nullptr);
+            system.sim.get_pcout() << "   Growing UMFPACK factorizations " << direct.factorizations
+                                   << ", active-set passes " << passes
+                                   << ", maximum true relative residual " << direct.max_relative_residual
+                                   << " (border force scaled by G), final condensed free residual "
+                                   << final_relative << ", setup " << solve_start - setup_start
+                                   << " s, solve " << MPI_Wtime() - solve_start << " s" << std::endl;
+            std::copy_n(direct.result.begin(), system.n, update.begin());
+          }
+        catch (const std::exception &ex)
+          {
+            error = ex.what();
+          }
+      error = Utilities::MPI::broadcast(system.comm, error);
+      AssertThrow(error.empty(), ExcMessage("Sparse midpoint correction failed: " + error));
+      update = Utilities::MPI::broadcast(system.comm, update);
+      auto correction = system.stage_vector();
+      for (const Index i : system.owned)
+        correction[i] = update[i];
+      system.distribute_hanging_values(correction);
+      if (reaction)
+        {
+          gradient = Utilities::MPI::broadcast(system.comm, gradient);
+          *reaction = system.stage_vector();
+          for (const Index i : system.owned)
+            (*reaction)[i] = gradient[i];
+          reaction->update_ghost_values();
+        }
+      return correction;
+    }
+  }
+
+  MidpointSystem::StageVector MidpointSystem::solve_prescribed_rows(const Evaluation             &evaluation,
+                                                                    const std::map<Index,double> &prescribed_increments,
+                                                                    StageVector                 *reaction) const
+  {
+    if (distributed)
+      return MidpointKrylov(*this, evaluation).solve_prescribed_rows(prescribed_increments, reaction);
+
+    const auto parts = Utilities::MPI::gather(comm, prescribed_increments);
+    return solve_direct_correction(*this, evaluation, reaction, [&](DirectMidpointCorrection &direct)
+    {
+      PrescribedRows prescribed;
+      for (const auto &part : parts)
+        prescribed.insert(part.begin(), part.end());
+      direct.solve_prescribed_rows(prescribed);
+      return std::make_pair(std::move(prescribed), 0u);
+    });
+  }
+
+  MidpointSystem::StageVector MidpointSystem::solve_linearized_obstacle(const Evaluation    &e,
+                                                                        const StageVector   &x,
+                                                                        const FreePhaseRows *hint,
+                                                                        FreePhaseRows       *free_rows) const
+  {
+    if (distributed)
+      return solve_distributed_obstacle(e, x, hint, free_rows);
+
+    return solve_direct_correction(*this, e, nullptr, [&](DirectMidpointCorrection &direct)
+    {
+      PrescribedRows prescribed;
+      for (const auto &[i, v] : fixed)
+        prescribed[i] = v - x[i];
+      for (Index i = phase_begin; i < n; ++i)
+        if (x[i] == lower[i] || x[i] == upper[i])
+          prescribed[i] = 0.;
+      Vector<double> feasible(direct.rows);
+      for (Index pass = 0; pass < 4 * (n - phase_begin) + 20; ++pass)
+        {
+          direct.solve_prescribed_rows(prescribed);
+          double alpha = 1., target = 0.;
+          Index blocking = n;
+          for (Index i = phase_begin; i < n; ++i)
+            if (!prescribed.count(i))
+              {
+                const auto [step, bound] = blocking_phase_increment(feasible[i], direct.result[i],
+                                                                    lower[i] - x[i], upper[i] - x[i]);
+                if (step < alpha)
+                  {
+                    alpha = step;
+                    blocking = i;
+                    target = bound;
+                  }
+              }
+          if (blocking < n)
+            {
+              feasible.sadd(1. - alpha, alpha, direct.result);
+              feasible[blocking] = target;
+              prescribed[blocking] = target;
+              continue;
+            }
+
+          feasible = direct.result;
+          const auto gradient = direct.physical_residual(direct.result, phase_begin);
+          Index release = n;
+          double largest = 1.e-12;
+          for (const auto &[i, v] : prescribed)
+            if (i >= phase_begin && lower[i] != upper[i])
+              {
+                const double violation = phase_multiplier_violation(v == lower[i] - x[i], gradient[i], mass[i]);
+                if (violation > largest)
+                  {
+                    largest = violation;
+                    release = i;
+                  }
+              }
+          if (release == n)
+            return std::make_pair(std::move(prescribed), pass + 1);
+          prescribed.erase(release);
+        }
+      throw ExcMessage("The linearized midpoint obstacle failed to find a feasible working set.");
+    });
   }
 
   void MidpointSystem::write_candidate_fields(const StageVector          &x,

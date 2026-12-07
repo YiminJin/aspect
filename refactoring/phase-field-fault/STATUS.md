@@ -1,5 +1,23 @@
 # Phase-field fault working record
 
+## Increment 1 — prescribed-row linear corrections ready for architecture review
+
+The direct and distributed solvers take an explicit read-only map of independent stage rows to increments. The obstacle caller chooses each blocker and release. Continuity prescribes every phase increment to zero. The original nonlinear and acceptance paths remain the behavioral reference.
+
+All 24 supplied-set comparisons passed on one and two MPI ranks. The worst correction error was 4.703e−13 and the worst free-row residual was 2.18e−15. Each manufactured full-obstacle trace took three passes and reproduced the original choices. All 146 accepted CSVs in the same-backend seed, remesh, granite-startup and pressure-datum controls matched byte for byte. The 48-strip warm granite restart also matched all 21 physical CSVs through step 2570. An additional ten-step adaptive run preserved the hint decisions and passed the physical budgets, with a first byte difference at 20 ms. The strict direct-versus-Krylov remesh angle and near-zero granite DG stress coefficient gates still fail on both builds. The report identifies the first rows, reproducing commands, matched costs, MPI recovery tests and the archived production parent of step 2521. Next action is author review of this extraction before combined active-set Newton.
+
+```text
+refactoring/phase-field-fault/results/linear-solve-1/README.md
+include/aspect/simulator/solver/midpoint_system.h
+source/simulator/solver/midpoint_fault.cc
+source/simulator/solver/midpoint_krylov.cc
+refactoring/phase-field-fault/results/linear-solve-1/seed-rates.png
+```
+
+```sh
+OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/aspect-lincorr-plot python3 -B build-linear-increment-1/measure.py all
+```
+
 ## Example 2 production resumed with a 1.0 slip budget and 0.5 log-age budget
 
 The author stopped the private larger-step comparison after accepted step 2273, before the strip 64–65 transfer. Its partial results remain under the private replay directory. Production resumed from the verified generation 01 checkpoint at accepted step 2519 (100.085153353 ms) with four ranks, proposal safety 0.9, slip fraction 1.0, log-age budget 0.5 and end time 100.200 ms. The restart driver archived the prior steps 2520–2521. The effective parameters and first resumed timestep header confirm the launch.

@@ -6,6 +6,11 @@
 
 namespace aspect::GrowingFault
 {
+  namespace internal
+  {
+    struct CondensedMidpointOperator;
+  }
+
   /**
    * Distributed linearization at one growing-fault midpoint iterate.
    * Eliminate the increment of each converged strip resistance from the
@@ -24,15 +29,17 @@ namespace aspect::GrowingFault
        * constraints. The input and result include locally relevant ghosts. */
       MidpointSystem::StageVector apply(const MidpointSystem::StageVector &direction) const;
 
-      /** Solve the constrained linearized obstacle problem at stage_fields.
-       * Reconstruct dependent hanging coefficients after solving for masters. */
-      MidpointSystem::StageVector solve(const MidpointSystem::StageVector &stage_fields,
-                                        const FreePhaseRows                  *hint,
-                                        FreePhaseRows                        *free_rows) const;
+      /** Solve on the free rows for the supplied increments on locally owned
+       * independent rows. Include all wall and pressure datum increments.
+       * Return the physical correction with hanging coefficients reconstructed.
+       * When requested, reaction receives the unmasked residual r + (A-BC)d
+       * on the independent rows, with locally relevant ghosts. */
+      MidpointSystem::StageVector solve_prescribed_rows(
+        const std::map<MidpointSystem::Index,double> &prescribed_increments,
+        MidpointSystem::StageVector                  *reaction = nullptr) const;
 
     private:
-      struct Impl;
-      std::unique_ptr<Impl> impl;
+      std::unique_ptr<internal::CondensedMidpointOperator> op;
   };
 }
 

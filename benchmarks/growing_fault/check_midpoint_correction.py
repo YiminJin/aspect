@@ -35,11 +35,34 @@ def main():
             if result.returncode:
                 failures.append(f'{solver} on {ranks} rank(s) exited {result.returncode}. See {log}')
                 continue
-            recorded = [line.strip() for line in log.read_text().splitlines() if "Correction oracle " in line]
+            lines = [line.strip() for line in log.read_text().splitlines()]
+            recorded = [line for line in lines if "Correction oracle " in line]
+            supplied = [line for line in lines if "Prescribed oracle " in line]
+            cases = {line.split(":")[0] for line in supplied}
+            expected = {f"Prescribed oracle {matrix} {fixture}"
+                        for matrix in ("physical", "positive")
+                        for fixture in ("provisional", "all-phase-fixed", "zero-load")}
+            if len(supplied) != len(expected) or cases != expected:
+                failures.append(f'{log}: missing or duplicate prescribed-set checks')
+                continue
+            # Between the full obstacle result and each fixture result there
+            # must be exactly one linear solve, even for a provisional mask.
+            solves = []
+            one_solve = ("UMFPACK factorizations 1, active-set passes 0," if solver == "direct"
+                         else ", prescribed solves 1,")
+            for line in lines:
+                if line.startswith(("Growing UMFPACK factorizations ", "Growing FGMRES iterations ")):
+                    solves.append(line)
+                elif line.startswith("Correction oracle "):
+                    solves.clear()
+                elif line.startswith("Prescribed oracle "):
+                    if len(solves) != 1 or one_solve not in solves[0]:
+                        failures.append(f'{log}: {line.partition(":")[0]} used unexpected solves {solves}')
+                    solves.clear()
             if len(recorded) != 2:
                 failures.append(f'{log}: expected both physical and positive matrix checks')
                 continue
-            print(solver, ranks, *recorded, sep='\n', flush=True)
+            print(solver, ranks, *recorded, *supplied, sep='\n', flush=True)
     if failures:
         raise SystemExit('\n'.join(failures))
 

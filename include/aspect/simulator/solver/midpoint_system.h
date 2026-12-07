@@ -65,6 +65,16 @@ namespace aspect::GrowingFault
      * at (h v, p/G, b). With publish enabled, recover a candidate endpoint
      * from these same stages. The material keeps its accepted parent. */
     Evaluation assemble_stage(const StageVector &stage_fields, bool tangent, bool publish) const;
+    /** Solve one frozen linearization for explicit correction values on
+     * locally owned independent stage rows. Supply wall and pressure datum
+     * increments together with any prescribed phase increments. All other
+     * independent rows satisfy (r + J d)_i = 0. The returned correction has
+     * reconstructed hanging DoFs and updated ghosts. If requested, reaction
+     * receives the unmasked r + J d on independent rows, including the
+     * condensed strip response. All ranks must agree on requesting reaction. */
+    StageVector solve_prescribed_rows(const Evaluation             &evaluation,
+                                      const std::map<Index,double> &prescribed_increments,
+                                      StageVector                 *reaction = nullptr) const;
     /** Solve the linearized obstacle with the selected direct or distributed
      * solver, including the signed low-rank derivative of each strip. The distributed
      * solver optionally seeds and returns rank-owned free phase rows. */
@@ -144,6 +154,13 @@ namespace aspect::GrowingFault
     /** Collective, after a converged stage. Compare candidate planes at the
      * returned fields and request a fresh assembly when a trial angle turns. */
     bool select_prospective_planes(const StageVector &stage_fields);
+
+    private:
+      /** Apply the one-at-a-time bound policy on distributed row owners. */
+      StageVector solve_distributed_obstacle(const Evaluation    &evaluation,
+                                             const StageVector   &stage_fields,
+                                             const FreePhaseRows *hint,
+                                             FreePhaseRows       *free_rows) const;
   };
 }
 #endif
