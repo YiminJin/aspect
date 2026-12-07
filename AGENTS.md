@@ -23,19 +23,23 @@ New physics is usually added as a plugin under matching directories in ``source/
 
 
 <!-- phase-field-fault-refactor:begin -->
-## Phase-field fault development on ASPECT 3.1.0
+## Phase-field fault solver refactoring on ASPECT 3.1.0
 
-These project instructions apply to the research transplant. Read the [migration plan](refactoring/phase-field-fault/PLAN.md) and the [working record](refactoring/phase-field-fault/STATUS.md) on arrival. Use the [reference and verification guide](refactoring/phase-field-fault/VERIFICATION.md) for the current increment. A new session should be able to resume from these files and the actual Git diff.
+For this solver refactor, start from the current `pf-rsf` working sources and the user's assigned increment. The first assignment is [baseline and fixed-row linear corrections](refactoring/phase-field-fault/LINEAR_SOLVE_INCREMENT_1.md). The [working record](refactoring/phase-field-fault/STATUS.md) records completed work. The earlier [transplant plan](refactoring/phase-field-fault/PLAN.md) and [verification guide](refactoring/phase-field-fault/VERIFICATION.md) explain the origin of code and tests. A historical next action gives context for the assignment currently requested by the user.
 
-### What counts as a good change
+### Scientific acceptance and design priorities
 
-1. Preserve the selected equations, discretization, and accepted history. Compare against a reproducible small case and state what it establishes.
-2. Make the change readable to an ASPECT maintainer. Ownership, public interfaces, comments and consistency with neighboring code are acceptance criteria on every increment.
-3. Measure resource use where the change affects it. Account for candidate copies and MPI replication.
-4. Carry an experimental option only when a paper example or a discriminating test needs it.
-5. Name public operations so a caller can tell what entity they change and what data they use. Define project-specific physical and geometric terms in the owning header before using them in method contracts.
+**Scientific correctness is a condition of acceptance.** State the discrete equations, admissible states, stage times, units, constraints and accepted-history update. Check an operation that affects the result against an independent reference. Agreement with an older executable establishes behavioral agreement. Localize a discrepancy with the equations before adopting the result.
 
-The implementation belongs in this worktree. The research donor is `../aspect-pf-rsf-particle-free/`, relative to this root. Treat its source, dirty changes, executables, build trees and checkpoints as evidence. Direct new builds, outputs, patches and replays to separate destinations. Linked worktrees can share Git refs. Preserve the donor and any incoming work. Installed code, regression tests and normal runs must work without that sibling.
+**A production algorithm must be usable over its declared range.** Check numerical stability under relevant timestep and mesh changes, convergence under representative loads, bounded failure with clean recovery, and computational cost at matched physical accuracy. Count rejected attempts, full-system solves, time per simulated interval, and memory where scale matters. Repeated rejection of valid supported states or prohibitive cost requires a change in algorithm or an explicit qualification of support. Record these measurements early enough to inform the choice of algorithm. The fixed-row extraction in Increment 1 is a behavioral comparison. Production algorithm selection follows in the combined-Newton increment.
+
+Among candidates that meet those conditions:
+
+1. **Prefer clear ownership, readability, generic use and modularity.** A new friction law should enter through the resistance interface. A different fault trace should enter through geometry and transfer. A change in phase-bound policy should reuse either fixed-row linear backend. Check one such substitution relevant to the current change. Keep a concrete implementation while one suffices.
+2. **Use measurements to decide on further optimization.** Prefer the simpler implementation when cost and robustness are comparable. A substantial, reproducible improvement on the intended workload can justify added complexity in the module that owns it. Show the benefit and the test that protects it.
+3. **Deliver the three paper applications through ordinary inputs and plugins.** These are a final capability target. Use them to test the general implementation. BP3 exercises a prescribed mature fault. Granite exercises evolving cohesive damage and friction. The regional subduction case exercises a prescribed curved mature fault with gravity, regional material properties and the selected pressure model. Provide a runnable configuration and a verified physical interval for each before paper-code closeout. Keep specimen names, station numbers and case constants in inputs, plugins or tests.
+
+Name public operations so the caller can tell which entity they change and which data they use. Define project-specific quantities in the owning header. Preserve the user's uncommitted sources, configurations, outputs and checkpoints. Pin the actual implementation baseline, including relevant local changes. The historical donor, if present, is read-only evidence. Use separate destinations for baseline and candidate runs.
 
 ### How to make a change
 
@@ -56,6 +60,10 @@ The implementation belongs in this worktree. The research donor is `../aspect-pf
 
 ### Phase-field fault architecture
 
+The target is one coupled Newton driver with a growing cohesive formulation and an explicitly mature frictional specialization. The nonlinear driver owns bound classification and step selection. A linear backend solves for the rows and increments supplied by its caller. ASPECT owns physical-time scheduling and acceptance. The material owns accepted physical history. A previous active set is a numerical guess. Preserve this distinction on restart, rejection and mesh changes.
+
+A mature frictional fault has prescribed phase and zero recoverable cohesive traction and storage. Its fault-rate floor and prescribed rates still apply. A formed cohesive strip can retain stored shear even when its tip is stationary. The growing midpoint discretization is established. Selection of a mature midpoint or endpoint update belongs to a later accuracy study. Keep these scientific choices explicit wherever they affect the residual and tangent.
+
 - Phase-field laws, reference profiles and field operators must be usable without a reconstructed fault. Fault reconstruction consumes the bulk phase. Trace ownership, section membership, normal integrals and slip transfer belong on the fault side. The ASPECT storage mechanism for a field does not decide who owns its physics.
 - Document a constitutive choice where it is selected. Qualify crack geometry, energetic degradation and their coupled calibration separately. At handoff name the supported combinations and a test that would fail for an unsupported substitution. An observer comparing two exports must be paired with an independent check of the operation the paper example relies on.
 - The fault owns its Maxwell update, stress history, stress contribution to Stokes and physical stress diagnostics. Fault cases run with ASPECT's original elasticity disabled. Use its generic Stokes assembly, material output base interfaces, FE infrastructure and compositional storage where their contracts match. All fault-specific physics remains independent of the original elasticity rheology, its stress conventions and its two output types.
@@ -65,11 +73,11 @@ The implementation belongs in this worktree. The research donor is `../aspect-pf
 
 ### Working agreement
 
-The midpoint audit is closed and its discrete update is frozen. Read the active assignment at the top of the working record. Finish that increment and present the code for the author's architecture review. Make routine implementation decisions locally. Record a missing scientific reference, ambiguous model choice, or failed comparison against the exact path it affects. Proceed with independent work. Preserve failed evidence and explain a difference before changing a reference value.
+Finish the requested increment and present the code and evidence for review. In the first increment retain the existing nested working-set algorithm as the end-to-end comparator and production policy while extracting the fixed-row solve. Combined active-set Newton is the following increment. Make routine implementation decisions locally. If a baseline disagrees with an independent check, locate the first failing equation, row and physical state. Isolate an unambiguous implementation defect for a separately reviewable fix. Bring a choice that changes the intended model or accepted discretization to the author. Continue independent work in either case. If an instruction would compromise the equations, obscure a significant failure or force a benchmark-specific rule, say so plainly, show the consequence and propose the smallest sound alternative.
 
 At handoff, update the working record with the exact commands, results and next action. Show the normal call path, the equation and state owner, and the smallest representative public header and implementation a human should read. Keep the active design in one guide as code lands. Use the project's scoped tests and the checkout’s formatter. Default to four or fewer total local workers on the author's laptop and record the rank/thread layout for comparisons. Publishing changes or submitting cluster jobs requires a separate request.
 
-Include a reproducible figure from the computed fields that answers the experiment’s main question, with units, a caption, and copyable paths to the figure and plotting command.
+Use the evidence suited to the question. For solver equivalence, give a compact table of corrections, true residuals, bound reactions and acceptance outcomes with their tolerances. For a physical or performance experiment whose result depends on a spatial pattern or trajectory, include a reproducible figure with units, caption and command.
 
 When referring me to a local file, print its full path relative to the worktree root in a fenced text code block, one path per line. Use the actual path in the relevant worktree so I can distinguish the refactor from the donor. Put line numbers and explanations outside the block so I can copy the path directly into my editor. Omit clickable Markdown links for local files. Apply this rule to both progress updates and final replies.
 
