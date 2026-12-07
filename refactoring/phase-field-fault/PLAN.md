@@ -1,5 +1,7 @@
 # Phase-field fault migration to ASPECT 3.1.0
 
+**Shared Maxwell stress update.** Use the growing implicit-midpoint formula for both growing and mature faults. The midpoint stress enters force balance and the extrapolated endpoint stress is published once on physical acceptance. Keep the present stress integrators in the growing combined-Newton comparison. A subsequent increment will verify the shared constitutive tangent, stage work, endpoint stress, timestep range and BP3 stage/endpoint accuracy. The evaluation time for mature frictional age remains open.
+
 **BP3 bottom contact.** The [local qualification and deployable archive](example1/bottom-patch/README.md) provide the fresh-start mesh for a bounded Stampede3 trial. The post-filter closure requirement applies everywhere. The raw exception covers the prescribed 1.953125 m basal rectangle. The previous level-9 input remains the control for the matched full-grid comparison through 86.53 years.
 
 **Growing strip friction.** Safeguarded Newton and lagged-state iteration share the signed stage-aged RSF residual, admissible slip interval and condensed derivative. Their physical checkpoint is interchangeable. The [granite qualification and executable identities](example2/friction-solvers/README.md) distinguish local nonlinear agreement from physical timestep accuracy and spatial solver acceptance. The [stock continuity repair and four-run comparison](example2/stock-continuity/README.md) qualify the 1.25 ms ceiling for the 48-strip survey through 25 ms.

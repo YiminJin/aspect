@@ -1,5 +1,34 @@
 # Phase-field fault working record
 
+## Increment 2 — combined active-set Newton ready for author review
+
+**Hold production adoption.** The growing-fault driver now classifies the physical projected phase rows together and uses one prescribed coupled solve per proposed direction. It reevaluates the last permitted correction on the final prospective plane map. Only finite mechanical and projected phase residuals within their physical tolerances can publish. The growing and mature stress integrators are the preserved Increment 1 equations. The chosen shared midpoint Maxwell update is a separately verified subsequent increment.
+
+The two direct 5 ms controls at one permitted correction distinguish success (mechanics 1.686e−12, projected phase zero) from normal failure (9.628e−9 against 1e−9, no endpoint). The latter passed with two corrections at 5 ms, or with one after two timestep cuts leading to a clean 1.25 ms match. Reselecting planes for sections 7 and 8 on the last permitted correction raised a second test's mechanical norm from 3.169e−11 to 1.602e−10, with acceptance at 1e−9 and rejection at 1e−10. A zero-tolerance unloaded case reached exact equilibrium with zero corrections. All 24 prescribed-row checks passed. Three necessary phase releases occurred on the same reclassification on both backends and both MPI layouts.
+
+The compact advancing taper needed 13 prescribed solves versus 314 over two physical intervals. Formation, connected contours and supported tip agreed, but a small DG yy coefficient exceeded its strict budget at 5 ms. The warm 48-strip granite restart used 11 prescribed solves versus 8 and exceeded the native xx stress and phase-work budgets on step 2568 from an identical parent. Quiet seed, remesh and granite startup also have strict field discrepancies. The report gives their first rows, the timestep-refinement evidence, matched physical clocks, interval costs, genuine retry/restart results and the unchanged BP3 control. Next action is author review of the nonlinear globalization, returned-state checks, and strict discrepancies before selecting the production policy.
+
+```text
+refactoring/phase-field-fault/results/combined-newton/README.md
+refactoring/phase-field-fault/results/combined-newton/primary-sensitivity.md
+refactoring/phase-field-fault/results/combined-newton/compact-front.png
+include/aspect/simulator/solver/midpoint_system.h
+source/simulator/solver/midpoint_fault.cc
+benchmarks/growing_fault/check_midpoint_iteration_limit.py
+build-combined-newton/runs/iteration-limit-release.log
+```
+
+```sh
+python3 -B benchmarks/growing_fault/check_midpoint_iteration_limit.py \
+  build-combined-newton/final-release/aspect-release /tmp/aspect-increment2-limit-replay
+python3 -B benchmarks/growing_fault/check_midpoint_solvers.py compare \
+  build-combined-newton/baseline/warm-krylov/output \
+  build-combined-newton-final/final-hard/warm-krylov/output --from-step 2568
+OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/combined-newton-plot python3 -B \
+  refactoring/phase-field-fault/results/combined-newton/compact_front.py \
+  --run-root build-combined-newton-final --candidate final-hard
+```
+
 ## Increment 1 — prescribed-row linear corrections ready for architecture review
 
 The direct and distributed solvers take an explicit read-only map of independent stage rows to increments. The obstacle caller chooses each blocker and release. Continuity prescribes every phase increment to zero. The original nonlinear and acceptance paths remain the behavioral reference.
