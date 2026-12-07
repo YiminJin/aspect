@@ -1,5 +1,271 @@
 # Phase-field fault working record
 
+## Example 2 production resumed with a 1.0 slip budget and 0.5 log-age budget
+
+The author stopped the private larger-step comparison after accepted step 2273, before the strip 64–65 transfer. Its partial results remain under the private replay directory. Production resumed from the verified generation 01 checkpoint at accepted step 2519 (100.085153353 ms) with four ranks, proposal safety 0.9, slip fraction 1.0, log-age budget 0.5 and end time 100.200 ms. The restart driver archived the prior steps 2520–2521. The effective parameters and first resumed timestep header confirm the launch.
+
+```text
+build-granite-adaptive-taper/larger-timestep/run.log
+build-granite-adaptive-taper/slip05/production/case-100200-slip10.prm
+build-granite-adaptive-taper/slip05/production/run-100200-slip10.log
+build-granite-adaptive-taper/slip05/production/before-resume-step-2519
+```
+
+## Example 2 resumed with a 0.5 slip budget and 0.2 log-age budget
+
+**Four-rank slowdown through step 2521.** The resumed 100.200 ms segment used 19.30 awake seconds per accepted step over 2492–2501 and 628.13 over 2512–2521. Both windows took two nonlinear corrections per step. Mean phase working-set passes across both corrections rose from 2.6 to 111.4. The distributed solves consumed 99.69% of the latter window. Reconstructing realized first-correction set differences from the rolling scores gives 57.7 missed coefficients per step with the selected two-step hint, versus 158.1 for the one-step set over the same ten steps. The mean accepted timestep fell from 0.971 to 0.413 µs, with strip 7 setting the log-age proposal throughout the slow window. The aggregate evidence identifies the solver mechanism. Locating individual first-correction bound changes would require a row trace. The job continued during the read-only analysis.
+
+```sh
+OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/granite-slip-rate python3 -B build-granite-adaptive-taper/slip05/slowdown/diagnose.py
+```
+
+```text
+build-granite-adaptive-taper/slip05/slowdown/step-cost.png
+build-granite-adaptive-taper/slip05/production/run-100200.log
+```
+
+**Strips 64–67 and the 100.100 ms continuation.** Steps 2324–2328 are the five accepted midpoints when rates on 64 and 65 both exceed +0.1 m/s. Strip 65 accumulated 11.362 Dc over 99.940–100.000 ms, with falling inferred resistance throughout. The step-2304 native midpoint projection on 65 was 55.827 MPa, compared with 55.892 MPa of strip resistance. This is the sole native stress snapshot in the window and predates the overlap. The saved diagnosis and reproducible figure are below. The guarded continuation uses generation 03 (accepted step 2372 at 0.100000 s), the successful four-rank placement, and a copied production input with end time 0.100100 s. Both MPI output streams go to the fresh segment log.
+
+```text
+build-granite-adaptive-taper/slip05/strips-64-67/REPORT.md
+build-granite-adaptive-taper/slip05/strips-64-67/stations.png
+build-granite-adaptive-taper/slip05/strips-64-67/station-summary.csv
+build-granite-adaptive-taper/slip05/production/run-100100.log
+```
+
+```sh
+OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/granite-slip-rate python3 -B build-granite-adaptive-taper/slip05/strips-64-67/diagnose.py
+systemd-run --user --unit=granite-example2-100100us --property=Type=exec --working-directory=/home/ein/repository/aspect-pf-rsf /usr/bin/python3 -B /home/ein/repository/aspect-pf-rsf/build-granite-adaptive-taper/slip05/resume_poweroff.py --expect 03 2372 0.100000 --prm case-100100.prm --segment-log run-100100.log
+```
+
+**100 ms completion.** The four-rank continuation accepted steps 2248–2372, wrote final restart generation 03, and exited normally on the end-time criterion. At the last midpoint the right-branch maximum had recovered to 0.87968 m/s on strip 65. Its 0.01 m/s edge was at x = 1.044197 m, following a maximum of 1.045478 m. The boundary patch stayed separate on the left. All forward phase coefficients matched the pre-pulse field throughout the continuation. The least normalized intact-row margin closed from 52.647% at restart to 52.363% at cutoff. The report records the 99.95 ms comparison, the boundary traces, the fixed-row and patch budgets, elapsed times, and the commands to regenerate the figures. The final checkpoint is available for any later continuation.
+
+```text
+build-granite-adaptive-taper/slip05/stall-review/step-2372/REPORT.md
+build-granite-adaptive-taper/slip05/stall-review/step-2372/right-taper.png
+build-granite-adaptive-taper/slip05/production/output/restart/03
+```
+
+Production resumed from generation 02, accepted step 2247 at 99.941256854 ms, with the end time set to 0.100000 s. The previous exports for steps 2248–2252 and the restart generation are archived under the production directory in `before-resume-step-2247`. The four-rank run accepted step 2248 at 99.941797320 ms, wrote all 96 strip rows and entered step 2249. Its effective proposal, slip and log-age settings are 0.9, 0.5 and 0.2. The run continues independently of the terminal as a user service.
+
+```sh
+systemd-run --user --unit=granite-example2-100ms --working-directory=/home/ein/repository/aspect-pf-rsf /usr/bin/python3 -B /home/ein/repository/aspect-pf-rsf/build-granite-adaptive-taper/slip05/resume_poweroff.py
+```
+
+**Boundary patch and right-tip plateau.** Step 2250 triggered early review when strip 66 crossed +0.01 m/s between midpoint clocks 99.942050163 and 99.942540490 ms. The subsequent last accepted step 2252 ended at 99.943649773 ms. From step 2116 to 2252 the interpolated right edge advanced 0.979 mm to x = 1.039205383 m on a 15.625 mm station pitch. The +0.1 m/s edge retreated from its furthest position of 1.022321882 m to 1.019249653 m.
+
+The connected strip-0 patch stayed distinct from the incoming interior pulse at both thresholds. At step 2252 the nearest interior strips were 7 (+0.01 m/s) and 11 (+0.1 m/s), with interpolated gaps of 87.80 and 144.95 mm respectively. Strip 0 peaked at 1.333345 m/s at 99.913933473 ms and fell to 0.488170 m/s. Strips 1, 2 and 3 peaked earlier at 0.005043, 0.003167 and 0.002938 m/s. The native step-2048 quadrature files give the same 15.625 mm length, 0.01171875 m² integrated area and 70 MPa compression on all four. Reconstructing the stage-aged friction plus radiation damping reproduces their recorded section resistance to within 6e−8 Pa there. At the step-2188 strip-0 rate maximum, reconstructed resistance was 56.36 MPa on strip 0 and 57.20 MPa on strip 1. The sparse native exports do not measure the separate mechanical driving terms at the spike.
+
+With step 169 as the pre-pulse reference, both connected damage contours stayed at x = 1.126312643 m (φ = 0.01) and 1.110276241 m (φ = 0.05). These use eight sampling intervals per fine edge, a 2.762 mm diagonal, face-connected excursions and quadratic x crossings. Every native coefficient ahead of 1.125 m matched the reference at every accepted endpoint from step 2116 through 2252. The ahead-phase maximum was 0.011918394 and the trace at x = 1.1328125 m was 0.002979599. Slip increased by 2.3603 nm on strip 71 and 0.2339 nm on strip 72 relative to pre-pulse, including 0.7707 nm and 0.0786 nm during the plateau.
+
+Intact cell 57_3:223, coefficient 6, was selected once as the least normalized margin among the first eligible intact rows at step 2116. Its pre-pulse, step-2116 and step-2252 drives were 0.713753, 0.762312 and 0.770923 J/m. Cost remained 1.627604 J/m, with zero gradient and face contributions. The corresponding remaining margins were 56.147%, 53.164% and 52.634%. Force and slip rate are midpoint measurements, phase and accumulated slip are endpoint measurements.
+
+The preserved pre-merge case includes generation 02, its restart pointer, both input decks, all nine accepted exports and the executable/plugin identities. All five restart file hashes and the embedded accepted material clock agree with the live generation at step 2223 (99.927600391 ms). Use a copy of the preserved case for any replay. Production ran on four MPI ranks with one thread each and the 0.9/0.5/0.2 controller. The launch session subsequently exited with status 143 during step 2253. No MPI ranks remained at the host check. The latest production checkpoint held accepted step 2247, ahead of the preserved pre-merge case. The first review trigger was reached before termination.
+
+```text
+build-granite-adaptive-taper/slip05/stall-review/premerge-2223/manifest.json
+build-granite-adaptive-taper/slip05/stall-review/step-2252/left-patches.png
+build-granite-adaptive-taper/slip05/stall-review/step-2252/right-tip.png
+```
+
+The left figure follows the two contiguous regions in space and time and shows strips 0–3 individually. Region edges interpolate between formed strip centres, with no extrapolation from the first centre to the boundary. The right figure compares the rate contours, damage, near-tip slip and fixed-row phase balance through the plateau.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B refactoring/phase-field-fault/example2/adaptive-taper/stall_review.py --through 2252
+```
+
+At the step-2164 midpoint (99.907574395 ms), the right and left branches still reached 0.89227 and 0.77716 m/s at x = 1.0078125 and 0.2109375 m, respectively. The interpolated right +0.01 m/s edge was at 1.038080362 m, within 0.36 mm of its furthest position at 99.896350190 ms. The near-tip strip at x = 1.1171875 m was slipping at 1.37e-5 m/s. Subsequent accepted histories can show whether the edge resumes advancing or retreats across a full strip.
+
+```text
+build-granite-adaptive-taper/slip05/slip-rate-step-2164.png
+```
+
+```sh
+python3 -B refactoring/phase-field-fault/example2/adaptive-taper/slip_rate.py --slip05 --through 2164
+```
+
+After the December 5 poweroff, generation 03 was verified against its embedded material clock and the step-2159 strip export (99.906028225 ms). ASPECT restored the 2,322-cell mesh and started pending step 2160 on four ranks using the existing 0.9/0.5/0.2 input. The previous trajectory had written steps 2160–2163 and was solving 2164 at poweroff. Its superseded exports, log and a verified copy of the restart generation are preserved separately. The live log has a dated restart marker. The launch command was `python3 -B build-granite-adaptive-taper/slip05/resume_poweroff.py`.
+
+```text
+build-granite-adaptive-taper/slip05/production/run.log
+build-granite-adaptive-taper/slip05/production/before-poweroff-step-2159/restart-info.json
+```
+
+Through step 2116 at 99.889661040 ms the positive 0.01 m/s edge reached x = 1.038226872 m, 38.227 mm into the taper. It crossed the entrance between midpoint clocks 99.780951464 and 99.781290316 ms. Its mean speed in the last 10 simulated µs was 61 m/s. The 0.1 m/s edge reached x = 1.018945675 m. The figure joins all three production segments by accepted step, using the new branch starting at 1728. It plots signed midpoint strip rates and the threshold contours against physical time.
+
+```text
+build-granite-adaptive-taper/slip05/slip-rate-step-2116.png
+```
+
+```sh
+python3 -B refactoring/phase-field-fault/example2/adaptive-taper/slip_rate.py --slip05 --through 2116
+```
+
+At the step-1744 midpoint (99.750902 ms), the connected +0.01 m/s edge was at x = 0.971670 m. The last three adjacent strip transits gave 1138, 1080 and 1026 m/s. Applying their median speed and the resumed run's first 17-step throughput of 28.05 simulated µs per wall hour gives 0.94 wall hours to the taper entrance and 5.06 wall hours to the seed end from this snapshot. The latter is an extrapolation through the entire taper; arrival remains unobserved. The figure shows measured front position versus time, the median-speed extrapolation and the spread from the three strip intervals.
+
+```text
+build-granite-adaptive-taper/slip05/tip-estimate-1744.png
+```
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B build-granite-adaptive-taper/slip05/estimate_tip.py --through 1744
+```
+
+The former adaptive trajectory stopped during step 1733 after accepting step 1732. The serial driver exited and the ordinary control did not start. A byte-verified copy of production generation 03 contains accepted step 1727 and pending step 1728. The replacement four-rank adaptive trajectory resumes there in a separate output directory, so its step numbers supersede the old branch beginning at 1728. Its 100.35 ms endpoint, affinity, mesh, physics and solver tolerances are the same. Both the early and late controls apply 0.9 proposal safety and 0.5 maximum slip fraction, with the uniform maximum log-age change set to 0.2.
+
+A private fully coupled replay from the saved step-1639 parent compared the new settings against the 57 archived production intervals through step 1696 at the same physical clock. It passed the established 1 µs arrival-bracket and 2% peak and slip-increment tests. It used 18 steps, with zero retries, through 99.742984708 ms. The largest bracket error was 0.2943 µs, peak rate changed by −0.00683%, largest accumulated slip increment by +0.01023%, and both seed-connected contours and the ahead-of-seed bound agreed. Elapsed time was 27.74 versus 43.15 minutes. The terminal 0.01849 µs interval needed 156 active-set passes and 298,900 FGMRES iterations in its first correction, accounting for most of the comparison runtime. The qualification covers this pre-taper pulse interval.
+
+```text
+build-granite-adaptive-taper/slip05/production/run.log
+build-granite-adaptive-taper/slip05/production/case.prm
+build-granite-adaptive-taper/slip05/preserved-1727.sha256.json
+build-granite-adaptive-taper/slip05/REPORT.md
+build-granite-adaptive-taper/slip05/assessment.json
+build-granite-adaptive-taper/slip05/coupled-test.png
+```
+
+The figure compares the measured arrival rates on strips 61 and 20 and the accepted durations. Regenerate it from the worktree root.
+
+```sh
+python3 -B build-granite-adaptive-taper/slip05/assess.py
+```
+
+## Example 2 paired working-set continuation from production step 855
+
+At step 1722 the early 0.1 slip budget limited the next production duration to 85.85 ns. The strip-rate-history replay from saved parent 1639 through 1722 tested early slip budget 0.2 with safety 0.9 and the existing 0.1 log-age limit. The baseline controller reproduced all 83 endpoint clocks. The candidate traversed the same 7.54546 µs in 46 steps, with peak normalized slip increment 0.18262 and peak absolute log-age increment 0.09293. Enforcing twice each original duration at its measured rate would have exceeded the age budget on 45 of those 83 intervals. The figure compares physical endpoint durations and measured replay increments with their budgets. The replay prescribes the measured rate path, so a coupled same-parent run is still required to qualify wall time and pulse and phase accuracy for this mesh. Production continues on its original schedule.
+
+```text
+build-granite-adaptive-taper/timestep-study/timestep-replay.png
+build-granite-adaptive-taper/timestep-study/metrics.json
+```
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B build-granite-adaptive-taper/timestep-study/analyze.py
+```
+
+The step-1719 slip-rate snapshot joins the original trajectory through 855 to its adaptive continuation. At midpoint 99.744954699 ms the maximum signed rate was 1.04959002 m/s. The right edges at +0.01 and +0.1 m/s were 0.965705519 and 0.897212825 m. The figure shows the full loading history, event-local strip traces and both branches on the physical midpoint clock.
+
+```text
+build-granite-adaptive-taper/progress/slip-rate-step-1719.png
+```
+
+```sh
+python3 -B refactoring/phase-field-fault/example2/adaptive-taper/slip_rate.py --through 1719
+```
+
+The optional adaptive working-set selector is implemented in the shared distributed growing-fault solver. The default remains one step. The simulator moves the first physical correction’s settled free rows into history only at timestep acceptance and clears history at DoF setup. Adaptive mode stores up to four sets of locally owned rows and reduces three scores together. Ordinary reuse retains one accepted set and performs no score reduction. The installed granite executable includes the original specimen’s affine continuity recovery and diagnostic stage observer. The shared source diff excludes those two private overlays.
+
+The current experiment owns the following independent directories. The preserved generation 02 contains step 855 at 0.09966176986966722 s immediately before step 856. The original run used the same release build flags, four MPI ranks on CPUs 0, 1, 3 and 6, one thread per rank, and the 0.9 proposal override. Both independent inputs passed ASPECT validation. Both preserve production output cadence, with additional native comparison samples at steps 856–864, every 256 steps, and the endpoint. The fixed schedule is used only in the ten-step implementation replay (including its two history-fill steps).
+
+```text
+build-granite-adaptive-taper/provenance/identity.json
+build-granite-adaptive-taper/provenance/hashes.json
+build-granite-adaptive-taper/provenance/adaptive-working-set.patch
+build-granite-adaptive-taper/installed-sha256.json
+build-granite-adaptive-taper/production/adaptive
+build-granite-adaptive-taper/production/one
+```
+
+The Release unit suite passed 3,416 assertions in 80 cases. The growing-fault, startup-prediction and cold-retry CTests passed. The installed executable also passed the focused two-rank case with one empty owner. The changing oblique case chose empty on 6–10 (184 → 105 passes), and the quiet case chose one-step on every tie (3 → 3 passes). Both passed the unchanged native comparator. The installed granite replay selected one-step at 842 and two-step at 843–849. Timing from the header at 842 through process exit was 349.57 s ordinary and 251.92 s adaptive. Each granite branch reproduced all 150 native and compact exports of its own archived reference byte for byte. The cross-policy comparator reproduced exactly the six archived normal-stress exceptions, with a maximum of 1.81517e−7 Pa. Quadrature stresses, slip and phase passed. On the adaptive production branch, the first seven recomputed clocks agree exactly with the stopped run; the largest absolute strip-rate difference through 862 was 1.47e−14 m/s. Generation 03 is the first new checkpoint with accepted step 863 and pending step 864.
+
+```sh
+cmake --build build-6b/release --target aspect --parallel 4
+ctest --test-dir build-6b/release -R '^(unit_tests|growing_fault.*)$' --output-on-failure -j1
+python3 build-granite-adaptive-taper/test_installed.py
+python3 build-granite-adaptive-taper/continue_pair.py
+python3 build-granite-adaptive-taper/analyze.py
+```
+
+Inspect the existing run logs and exit files before launching any continuation. The supervisor serializes the two long runs. At the frozen parent, the positive 0.01 and 0.1 m/s edges are at 0.869894 and 0.787392 m on the physical midpoint. The pre-pulse connected 0.01 and 0.05 phase contours were already at 1.126313 and 1.110276 m, respectively. The endpoint comparison requires both branches at 100.35 ms. The analysis reads signed midpoint strip rates and reconstructs endpoint contours from the native Bernstein coefficients.
+
+```text
+include/aspect/simulator/solver/midpoint_fault.h
+source/simulator/solver/midpoint_fault.cc
+source/simulator/core.cc
+build-granite-adaptive-taper/continuations.log
+build-granite-adaptive-taper/qualification.json
+refactoring/phase-field-fault/example2/adaptive-taper/fronts.py
+refactoring/phase-field-fault/example2/adaptive-taper/agreement.py
+```
+
+## Example 2 full smooth-entry run on the local host
+
+The local four-rank run was stopped at the author's request on December 4 at 20:58 PST during step 863. The launcher and all four ranks exited and the run lock was released. The last accepted strip history is step 862 at 99.662538623 ms. The last completed restart generation is 02, containing accepted step 855 at 99.661769870 ms and pending step 856. A continuation from this generation will recompute steps 856–862.
+
+The period-two pattern on steps 785–795 comes from alternating magnitudes of eight accepted phase increments on formed interior strips 33, 34, 43, 44 and 45. In the cell starting at (0.703125, 0.359375) m, Bernstein coefficient 5 grew by 4.67e−8, zero, 4.56e−8, zero, 4.50e−8 and zero on steps 786–791. Its strip slip rate declined smoothly. Some other coefficients grew by small positive amounts even on the steps when they fell below the 1e−9 diagnostic threshold. The midpoint solver publishes twice the stage phase minus the accepted parent, with the parent as the lower bound. This permits an alternating endpoint increment about a smoothly advancing midpoint. The recorder covers tip residuals, so the interior rows' local driving and bound multipliers on these steps remain unmeasured. The observed alternation is consistent with midpoint carryover, while its origin in the coupled solve remains unresolved.
+
+The figure plots the phase increments in two adjacent cells and their strip slip rates. From the worktree root regenerate it with `OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/granite-friction-plot python3 -B build-granite-smooth-entry-local/analysis/proposal-throughput/phase_parity.py`.
+
+```text
+build-granite-smooth-entry-local/analysis/proposal-throughput/phase-parity.png
+```
+
+The live four-rank input enables reuse of free phase coefficients. At restart step 688 the in-memory hint was empty. The phase metric predicted seven free coefficients and the first correction took one pass. Every accepted step 689–795 logged reuse of the previous accepted step, with no cold retry or timestep cut. Steps 764–795 all converged in two outer corrections, averaging 7.81 and 4.03 inner active-set passes and 64.99 and 21.96 s in the respective solves, out of 89.13 s per whole step.
+
+The fine-grid native phase increments show a two-step pattern. Using the set of cell-local coefficients whose accepted increment exceeds 1e−9, the symmetric difference averaged 8.41 coefficients from the preceding step and 1.16 from two steps back on 764–795. The two-step difference was also smaller at 1e−12 and 1e−8. These endpoint sets are a proxy for the first-correction working set. A matched private replay comparing one- and two-step first-correction hints at the same clocks would measure whether the alternating pattern can reduce whole-step cost while satisfying the existing physical and solver checks.
+
+The figure shows inner passes by outer correction and differences in membership of the accepted increment sets. Reproduce from the worktree root with `OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/granite-friction-plot python3 -B build-granite-smooth-entry-local/analysis/proposal-throughput/warm_hint.py`.
+
+```text
+build-granite-smooth-entry-local/analysis/proposal-throughput/warm-hint-764-795.png
+```
+
+At the first 0.01 m/s arrivals on fine strips 52–54, cumulative midpoint slip declined from 4.98 to 4.70 µm, stage age rose from 8.39 to 11.08 ms, and reconstructed RSF resistance including damping rose from 56.154 to 56.458 MPa. At the preceding strip's crossing, the receiving strip's traction gap to 0.01 m/s at its then-current age grew from 254.7 to 277.5 kPa. The gap closed at 24.35 to 24.79 kPa/µs. Traversal times for the same 15.625 mm increased from 10.46 to 11.20 µs. This local balance measures differing slip histories inside the flat seed. It leaves the cause of the spatial loading pattern open. The recent computational cost over steps 760–791 was 92.38 s per step, 97.6% in the coupled solve, with zero cuts.
+
+The figure compares the initial traction gap and its mean rate of closure for successive receiving strips. Reproduce from the worktree root with `OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/granite-friction-plot python3 -B build-granite-smooth-entry-local/analysis/pulse-arrival/crossing_resistance.py`.
+
+```text
+build-granite-smooth-entry-local/analysis/pulse-arrival/crossing-resistance.png
+```
+
+At accepted step 788 (99.654632 ms), the four-rank run had recorded zero timestep retries since resuming. The right-going 0.01 m/s front lay at x = 0.860724 m at the accepted interval midpoint, interpolating signed slip rates between strips 54 and 55. The three latest strip-to-strip first arrivals gave 1,494, 1,439 and 1,395 m/s. Extrapolating their median and using the most recent 32-step throughput gives 23 wall hours to taper entry at x = 1.000 m and 43 hours to the seed tip at x = 1.125 m. The conditional arrival clocks are 99.7514 and 99.8383 ms. Combining the measured speed range and 16–96-step wall throughputs gives 20–28 h and 37–54 h respectively. The tip estimate assumes the event survives the taper. The earlier coarse specimen's leading edge faded near x = 1.0154 m. Reassess the projection when the current front reaches the taper.
+
+The figure tracks the measured front and the conditional extrapolation. Reproduce it from the worktree root with `OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/granite-friction-plot python3 -B build-granite-smooth-entry-local/analysis/pulse-arrival/estimate.py --through 788`.
+
+```text
+build-granite-smooth-entry-local/analysis/pulse-arrival/right-front-788.png
+```
+
+The active four-rank run resumed from checkpoint 02 with an early timestep proposal safety factor of 0.9. The original MPI job stopped after saving accepted step 687 at 99.6433774322 ms. ASPECT had already stored the duration for step 688. The restart accepted that 132.520514 ns interval at 99.6435099527 ms and proposed 119.743404 ns for step 689 from a 133.048226 ns raw slip limit. Step 689 accepted that proposal on its first attempt at 99.6436296961 ms, then step 690 began at 120.205583 ns. The effective input diff contains the proposal factor (1 to 0.9) and explicit checkpoint resumption (auto to true). Safeguarded Newton, both early 0.1 budgets and the later 0.2 slip schedule are in effect as specified in the package. The same supervisor log records the stop and restart. A private copy of the restart generation and baseline effective parameters preserves the previous analysis.
+
+The resume command from the worktree root is `python3 -u build-granite-smooth-entry-local/run_local.py resume-0.9.prm`. The running supervisor holds the run lock. Monitor its progress with `tail -f build-granite-smooth-entry-local/run.log`.
+
+The 28 accepted steps before restart (660–687) advanced 0.14038 simulated µs per wall minute. The first 28 steps with newly proposed durations (689–716) advanced 0.05683 µs/min. Accepted durations averaged 122.32 and 113.60 ns, and whole steps including retries and checkpoint writes averaged 52.28 and 119.94 wall seconds, respectively. There were two cuts before and zero after. Total phase active-set passes per accepted step rose from 6.61 to 17.89, and FGMRES iterations per step rose from 11,450 to 29,800. The reported coupled solves took 98.45% of the later wall time. The cost increase was already visible at factor 1.0. Successive eight-step means over steps 664–687 were 37.64, 61.53 and 72.56 s with zero retries. These consecutive windows sample different physical states, so the timing evidence leaves the effect of the factor on coupled solve cost unresolved. The run continues with factor 0.9 as requested.
+
+The figure plots physical advance per wall minute over eight accepted steps and total phase active-set passes for individual steps. Each throughput window lies within one policy segment. The dashed line marks the inherited step 688, whose duration was stored in the checkpoint. From the worktree root, rebuild the figure and the two CSV tables with `MPLCONFIGDIR=/tmp/granite-friction-plot OPENBLAS_NUM_THREADS=1 python3 -B build-granite-smooth-entry-local/analysis/proposal-throughput/compare.py`.
+
+```text
+build-granite-smooth-entry-local/analysis/proposal-throughput/throughput-and-phase-work.png
+build-granite-smooth-entry-local/analysis/proposal-throughput/comparison.csv
+```
+
+```text
+build-granite-smooth-entry-local/granite-smooth-entry-cb5737f41/resume-0.9.prm
+build-granite-smooth-entry-local/before-proposal-0.9/restart-02
+```
+
+Launched the committed Stampede3 package on BEBOP at 13:35:33 PST on December 4, 2026. The full input uses the packaged end time of 100.35 ms and the packaged checkpoint schedule. The local run started from the physical initial conditions in a fresh directory. OpenMPI 5.0.6 uses four ranks pinned to CPUs 0, 1, 3 and 6 with one thread each. A private Release executable builds the committed midpoint solver with the package's granite recorder and affine projection recovery. The package checksums and parameter validation passed. A detached supervisor owns the run lock and logs elapsed seconds. Step 1 accepted at 7.5 µs after 55.98 s from launch, with all ten initial/step-1 strip and phase CSVs byte-identical to the committed startup reference. The recorder wrote 2,547 margin rows. Step 2 entered the previous accepted working set at 56.50 s from launch. For current progress, read the live log. The supervisor records MPI termination in an exit-status file when the run ends.
+
+```text
+build-granite-smooth-entry-local/run.log
+build-granite-smooth-entry-local/granite-smooth-entry-cb5737f41/output-granite-smooth-entry
+build-granite-smooth-entry-local/run_local.py
+build-granite-smooth-entry-local/build-identities.sha256
+```
+
+The initial production command was `python3 -u build-granite-smooth-entry-local/run_local.py`. It invokes the private executable with the packaged `granite.prm` under four-rank MPI. The first scheduled checkpoint after step 1 was at 15 µs.
+
+The four-rank smooth-entry run reached step 660 at 99.640072 ms using safeguarded Newton. All 299 timestep cuts reached the common slip-cap check and accepted on the subsequent half step. In a private scalar replay with the same executable, both friction solvers rejected the first offending strip from all 299 attempts at the logged duration. Both solved all 299 at half duration with identical mechanical inputs, agreeing within 1.32e−13 m/s. Newton needed 2,520 evaluations and lagged state 9,605 for the half-duration calls. On the earlier fully coupled 48-strip comparison both solvers took the same 155 accepted intervals and 122 retries. This baseline used safeguarded Newton and the packaged timestep schedule. At the 96-strip run's last 128 sampled accepted states, applying its scheduled late budgets in the proposal calculation alone gave a median factor of 1.73. The package switches at 100.101199 ms.
+
+On steps 620–639 every other first proposal was halved. Accepted steps averaged 94.34 ns versus 126.66 ns first proposed. The 20 accepted solves cost 196.56 wall seconds and the ten rejected attempts cost 3.52 s. At 90% of the original duration both local solvers cleared all 299 first-offending strips through step 660 with the original mechanical inputs and the same 0.1 slip cap. Newton needed 2,859 evaluations and lagged state 11,192. A proposal safety factor of 0.9 is the recommended first change to address these cuts at the existing resolution. In the earlier coupled coarse interior replay this single change reduced retries from 25 to zero. The fine-mesh restart above applies the new proposal factor.
+
+The report and figure are reproduced from the worktree root with `nice -n 10 taskset -c 15 bash build-granite-smooth-entry-local/analysis/friction-schemes/reproduce.sh`. The script extracts physical fields, distinguishes cuts from accepted intervals, and calls the scalar friction law in a separate validation process. The figure shows attempted durations in the recent four-rank window and the measured overlap of both schemes in the earlier coupled comparison.
+
+```text
+build-granite-smooth-entry-local/analysis/friction-schemes/REPORT.md
+build-granite-smooth-entry-local/analysis/friction-schemes/timesteps.png
+```
+
 ## Growing-fault midpoint startup prediction on the shared solver
 
 Commit `cb5737f41` uses the accepted free phase set whenever present. Only a missing set and an active positive phase metric enable prediction in the first distributed correction with working-set reuse enabled. The projected fracture-plus-mass sweeps use the native Bernstein phase mass and DG volume and face stiffness, at the current stage and fixed accepted parent. The prediction supplies local row identities to the existing coupled active-set solve. Initialization uses one ghosted phase vector, two scalars per owned movable row plus the stored row descriptors and resulting indices. A warm step performs zero predictor sweeps or predictor collectives. Only timestep acceptance promotes the returned working set. A nonconvergent hinted attempt retries once from the same parent and duration, with the accepted hint and prediction both bypassed. The solver logs the actual source of the first working set.
@@ -33,6 +299,12 @@ for replay in startup-recovery warm-recovery; do
   python3 -B benchmarks/growing_fault/check_midpoint_solvers.py compare "$w/cold/output" "$w/final/$replay/output"
 done
 MPLCONFIGDIR=/tmp/granite-plot python3 -B "$w/plot.py"
+```
+
+The Stampede3 package for the committed solver uses the `plugins` launch layout. On extraction the plugin compiled locally and ASPECT validated both inputs. The preparation script produced the same committed solver plus granite recorder from the clean baseline, the original granite overlay, the experimental predictor with or without the overlay, and the committed checkout. Reapplication passed for all five. The SHA-256 is `838e8b258d0df395264fdc46433991cfb6439ec8286aa162ff305e24bec93465`. Rebuild the archive from the worktree root with `python3 -B refactoring/phase-field-fault/example2/smooth-entry-startup/package_committed.py`.
+
+```text
+refactoring/phase-field-fault/example2/granite-smooth-entry-cb5737f41.zip
 ```
 
 ## Example 2 smooth-entry server startup
@@ -4809,3 +5081,23 @@ Three alternating, single-rank Release runs used the fixed-tight donor input and
 ### Increment 1 architecture review (historical)
 
 Read [the public header](../../include/aspect/material_model/fixed_fault.h), then [the equations, measure and commit](../../source/material_model/fixed_fault.cc). The review decision is whether the fixed material should retain the section reduction and accepted section state when geometry acquires independent labels. The Simulator currently owns the global vectors and the decision to accept. The material exposes a preparation call before assembly, a publication call and read-only accepted section access. The fixed case establishes homogeneous Stokes feedback and transaction lifetime. The next action is the author's review of this implementation at the end of increment 1.
+
+## BP3 server event cumulative slip, December 6
+
+The 187 archived accepted profiles span 5,776 fixed stations and steps 0–4850. The full-fault panel shows signed cumulative updip slip from the stored slip column. The event panel subtracts each station's slip at step 948, when peak speed first reached the 1 mm/s onset criterion (1.12238 mm/s at 11.65 km down dip). At the final clock, 19.660949 s later, the maximum added slip was 1.451159 m at 6.97 km. Peak speed was still 2.404509 m/s, 90 m down dip from the surface. The surface station gained 1.42 nm after onset. Over 139.919831 Julian years the prescribed deep section accumulated 4.415534 m, consistent with 1 nm/s throughout. The last 64 accepted steps averaged 0.000737801 s, measured from two saved clocks. The archive ends during rapid slip.
+
+Figure and replay from the worktree root:
+
+```text
+refactoring/phase-field-fault/example1/server-event-slip/cumulative-slip.png
+```
+
+```sh
+python3 refactoring/phase-field-fault/example1/server-event-slip/plot.py
+```
+
+The December 6 BP3 profiles also locate the next fault timestep proposal. Replaying both deployed limits from all 5,776 accepted station rates and ages at step 4850 gives a minimum age proposal of 0.658796 ms at ID 9, 90 m down dip and 77.94 m below the free surface. The tightest slip-distance proposal was 1.097937 ms. During the last 0.240016 s of saved history the age-limiting station moved from 530 to 90 m down dip. The observed average over the final 64 steps was 0.737801 ms. Individual accepted intervals and cutbacks between exports require the matching log.
+
+```sh
+python3 refactoring/phase-field-fault/example1/server-event-slip/timestep_spot.py
+```
