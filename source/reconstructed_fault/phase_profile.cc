@@ -323,6 +323,15 @@ namespace aspect
             (foot.first_vertex+2==geometry.labels().size() && station>=segment.length))
           foot.active=std::abs(offset*segment.normal)<=geometry.normal_support_radius(foot.first_vertex,foot.xi);
       }
+    return sample(x,phase,foot);
+  }
+
+  template <int dim>
+  typename FaultPhaseProfile<dim>::Sample
+  FaultPhaseProfile<dim>::sample(const Point<dim>                                 &x,
+                                 const double                                      phase,
+                                 const typename MaterialFaultTrace<dim>::Projection &foot) const
+  {
     if (reference)
       return {foot, foot.active ? reference->density(x) : 0., reference->reference_speed()};
     const double h=weight(phase);

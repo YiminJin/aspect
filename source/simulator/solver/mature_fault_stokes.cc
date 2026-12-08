@@ -701,12 +701,19 @@ namespace aspect
   {
     const auto &profile = material.active_section().profile;
     const auto transfer = profile.sample(position,phase);
-    const MaterialModel::Rheology::FaultMaxwellStress maxwell
-    {
-      material.maxwell_midpoint(position).stage_viscosity()
-    };
-    return maxwell.stress_after_slip(Stress(), profile.slip_plane(transfer.foot.first_vertex),
-                                     transfer.chi * (transfer.rate(trial_rates)-transfer.reference_speed));
+    return projected_slip_stress(transfer,profile.slip_plane(transfer.foot.first_vertex),
+                                 material.maxwell_midpoint(position).stage_viscosity(),trial_rates);
+  }
+
+  template <int dim>
+  SymmetricTensor<2,dim>
+  FaultStokesCoupling<dim>::projected_slip_stress(const typename FaultPhaseProfile<dim>::Sample &transfer,
+                                                  const SymmetricTensor<2,dim>                 &plane,
+                                                  const double                                  coefficient,
+                                                  const std::vector<double>                    &rates)
+  {
+    const MaterialModel::Rheology::FaultMaxwellStress maxwell {coefficient};
+    return maxwell.stress_after_slip(Stress(),plane,transfer.chi * (transfer.rate(rates)-transfer.reference_speed));
   }
 
   template <int dim>

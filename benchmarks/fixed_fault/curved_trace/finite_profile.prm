@@ -1,0 +1,24 @@
+# With 128x128 cells the DG0 phase lies wholly inside the 0.04 m support.
+# Its values are prescribed on a narrow strip around the eight-span trace.
+include experiment.prm
+subsection Mesh refinement
+  set Initial global refinement = 6
+end
+subsection Compositional fields
+  set Number of fields = 1
+  set Names of fields = phase
+  set Compositional field methods = static
+end
+subsection Discretization
+  set Composition polynomial degree = 0
+  set Use discontinuous composition discretization = true
+end
+subsection Initial composition model
+  set List of model names = function
+  subsection Function
+    set Function expression = if(abs(sqrt((x-.6)^2+(y-1.5)^2)-1)<.014 && x>.58 && y<1.52,.25,0)
+  end
+end
+subsection Postprocess
+  set List of postprocessors = finite quarter curve profile
+end

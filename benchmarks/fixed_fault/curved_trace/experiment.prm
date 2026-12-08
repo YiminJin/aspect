@@ -1,0 +1,33 @@
+# The fault-transfer fixture uses the owned cells of an interior 2 m box.
+set Dimension = 2
+set End time = 0
+set Use years instead of seconds = false
+set Nonlinear solver scheme = no Advection, single Stokes
+subsection Geometry model
+  set Model name = box
+  subsection Box
+    set X extent = 2
+    set Y extent = 2
+    set X repetitions = 2
+    set Y repetitions = 2
+  end
+end
+subsection Gravity model
+  set Model name = vertical
+  subsection Vertical
+    set Magnitude = 0
+  end
+end
+subsection Boundary velocity model
+  set Zero velocity boundary indicators = left, right, top, bottom
+end
+subsection Material model
+  set Model name = simple
+end
+subsection Mesh refinement
+  set Initial global refinement = 0
+  set Initial adaptive refinement = 0
+end
+subsection Postprocess
+  set List of postprocessors = prescribed curve experiment
+end

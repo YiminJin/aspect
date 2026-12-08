@@ -42,6 +42,14 @@ namespace aspect
                                            const Point<dim> &position,
                                            double phase) const;
 
+      /** Bulk stress contribution (Pa) from the signed plane at the projected
+       * point and the interpolated label speeds. The stage or endpoint caller
+       * supplies its stress coefficient (Pa s). */
+      static SymmetricTensor<2,dim> projected_slip_stress(const typename FaultPhaseProfile<dim>::Sample &transfer,
+                                                           const SymmetricTensor<2,dim>                  &plane,
+                                                           double                                        coefficient,
+                                                           const std::vector<double>                    &rates);
+
       /** One bulk quadrature contribution to section balance. The tangent
        * is minus the fixed-state derivative with respect to label rates.
        * add_balance accumulates into the two residual rows, the two diagonal

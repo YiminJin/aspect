@@ -51,6 +51,9 @@ namespace aspect
       void restore_completed_integrals(double scale, const std::vector<double> &saved);
       double weight(double phase) const;
       Sample sample(const Point<dim> &x, double phase) const;
+      /** Apply the bound Q1 normal integrals to a projection supplied by a
+       * trace geometry. The geometry owns the finite-support and cap decision. */
+      Sample sample(const Point<dim> &x, double phase, const typename MaterialFaultTrace<dim>::Projection &foot) const;
       /** Unit slip dyad for a segment: slip_sense times the outer product of
        * the tangent and geometric normal. Contract stress with this tensor to obtain
        * the shear traction that drives positive slip speed. */
