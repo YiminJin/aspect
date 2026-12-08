@@ -338,6 +338,14 @@ The fault material installs its single acceptance subscriber in [`PhaseFieldFaul
 
 Both delegates stream cell-local xx, yy and xy coefficients in Pa through [`write_fault_stress_fields`](../../include/aspect/material_model/phase_field_fault/stress_fields.h). It assigns owned compositional DoFs, compresses the three vectors with insert semantics and installs those blocks. The [mature delegate](../../source/simulator/solver/fault_stokes_coupling.cc) owns cut-cell projection and recovery of interior endpoint moments. The [growing material history](../../source/material_model/phase_field_fault/strip_material_history.cc) owns constant-preserving projection, reconstructs native zz as −(xx+yy), and accounts for the resulting storage change. [Physical equations, structural comparisons and replay commands](results/fault-timing-publication/README.md).
 
+Growing midpoint mechanics uses ASPECT's cell pressure–velocity coupling on
+its native strip-split quadrature. The signed block is
+$B_{ij}=-\int q_i\,\nabla\!\cdot v_j\,dA$. With stage fields $hu$ and $p/G$,
+multiply the native momentum row by $G$ for Pa m and divide the native
+continuity row by $h$ for m²/s. The residual and its derivative use the same
+cell entries, including contributions to prescribed masters on hanging faces.
+[Physical row checks, constraints and cost](results/pressure-velocity/README.md)
+
 ### A phase independent of faults
 
 The simulator parameters own one immutable `SurfaceEnergyModel`. The reporter reads it when enabled. The midpoint assembler obtains the same instance from the simulator parameters with reporting disabled. For phase $d$ in $[0,1]$, the local and gradient densities are $G_c\alpha(d)/(c_0\ell)$ and $G_c\ell|\nabla d|^2/c_0$. The pairs $(\alpha,c_0)$ are $(d,8/3)$ for AT1, $(d^2,2)$ for AT2 and $(2d-d^2,\pi)$ for CZM. The reporter integrates the broken FE gradient over owned cells and sums over MPI. A collective range check admits 64 machine epsilons at the ends, using admitted values as sampled. It reports J/m out of plane in 2-D and J in 3-D. Selecting AT2 or CZM here changes the measured functional. Coupled calibration of their degradation and friction remains open. The growing solver also has DG face contributions to fracture energy. Use its ledger for a discrete work balance. [Configuration owner](../../include/aspect/phase_field/surface_energy_model.h) · [Three laws](../../source/phase_field/crack_geometry.cc) · [Reporter](../../source/postprocess/phase_field_surface_energy.cc) · [Midpoint fracture operator](../../source/phase_field/at1_fracture_rows.cc)

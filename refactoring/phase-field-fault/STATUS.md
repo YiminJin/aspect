@@ -5254,3 +5254,53 @@ python3 -B benchmarks/fixed_fault/midpoint_patch/check.py "$exe" \
 ```
 
 Next review the standalone Picard cleanup against its regression.
+
+## Cell pressure–velocity coupling on the native growing quadrature
+
+Starting from `b2095dfd71e9f185f62cee82e224dca38d57a6e2`, `ac8153ffc`
+renamed the public fault Stokes coupling header and implementation, and
+`995dde26f` extracted the ordinary ASPECT mixed cell assembly for growing
+midpoint mechanics. Growing caches one rectangular block after hanging-node
+interpolation. The physical pressure force and continuity are recovered
+from its native rows by multiplying by $G$ and dividing by $h$, respectively.
+The native integration rule, global solve count and accepted-history owner
+are preserved. [Equations, measured rows, costs and replay instructions](results/pressure-velocity/README.md)
+
+The original direct patch and the matched direct/Krylov comparison passed
+on one and two ranks. At the common finite-slip trial the mature-minus-growing
+free x-momentum difference at (0.1875, 0.4375) m is +0.0056762578721 Pa m.
+The mature and growing powers are 0.0282352941174 and 0.0282352941176 W/m.
+On the 77-cell adaptive patch the maximum wall-reaction and continuity
+errors are 7.43e−16 Pa m and 7.19e−19 m²/s. Skipping the nonzero prescribed
+velocity changes continuity by 5.99e−4 m²/s. The measured ridge timestep
+still took two linear solves with direct and three with Krylov, including
+one continuity projection in each case. Median linearization times on two
+ranks were 9.819 → 9.312 ms (direct) and 9.363 → 9.056 ms (Krylov).
+
+The existing $10^{-30}$ m/s ridge startup fails signed-rate reconstruction
+on strip 0 with distributed Krylov on both revisions. The matched reruns use
+$10^{-22}$ m/s at startup and a growing nonlinear tolerance of $10^{-15}$.
+The physical probe state and acceptance comparisons retain their original
+budgets. The stock two-rank DG test has two initial heat-flux statistics that
+differ from its archived fixture on both revisions. All ordinary statistics
+match between the two executables, the nine-strip seed accepted 15 ms on
+both backends, and all 3,459 unit assertions passed.
+
+These commands replay the saved results from the worktree root. The full
+qualification record gives the commands to regenerate them in fresh directories.
+
+```sh
+source build-pressure-velocity/env-bulk.sh
+exe="$work/candidate/prefix/bin/aspect-release"
+python3 -B "$patch/run.py" "$exe" "$cprobe" "$work/original-final-direct" --inspect
+python3 -B "$patch/run.py" "$exe" "$cprobe" "$work/refined-final-krylov" \
+  --backend 'distributed Krylov' --ridge-speed 1e-22 --growing-nonlinear-tolerance 1e-15 --inspect
+python3 -B "$patch/cost.py" "$bexe" "$bprobe" "$exe" "$cprobe" "$work/cost" --pairs 5 --inspect
+python3 -B benchmarks/growing_fault/check_stage_constraints.py "$exe" \
+  "$work/hanging-plugin-candidate/libgrowing_fault_checks.release.so" "$work/replay-adaptive-candidate" \
+  --group pressure --mpiexec "$mpi"
+```
+
+Next review the shared assembly and the independently committed rename. The
+minimum resolvable signed ridge startup rate for distributed Krylov remains
+unqualified below the demonstrated case.
