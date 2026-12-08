@@ -1,6 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/simulator/solver/fault_coupling_system.h>
 #include <aspect/simulator/solver/fault_coupling.h>
+#include <aspect/simulator/solver/fault_newton.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/phase_field/bernstein_bounds.h>
 #include <numeric>
@@ -286,154 +287,132 @@ namespace aspect::GrowingFault
                       << " plane_changes=" << plane_changes << " provisional_directions=" << provisional_directions << std::endl;
     });
     const auto &settings = sim.get_parameters();
-    constexpr double phase_tolerance = 1.e-7;
-    const auto converged = [&](const Balance &ledger)
+    const auto residual = [&](const Balance &ledger)
     {
-      return std::isfinite(ledger.mechanical) && ledger.mechanical <= settings.nonlinear_tolerance &&
-             std::isfinite(ledger.kkt) && ledger.kkt <= phase_tolerance;
+      return FaultNewton::Residual {ledger.mechanical, settings.nonlinear_tolerance, ledger.kkt, 1.e-7};
     };
-    // Zero tolerance requires exact mechanical equilibrium. Give the search
-    // a finite scale for ordering trials while the physical test stays exact.
-    const double mechanical_scale = settings.nonlinear_tolerance > 0. ? settings.nonlinear_tolerance :
-                                    std::numeric_limits<double>::epsilon();
-    const auto merit = [&](const Balance &ledger)
-    {
-      if (!std::isfinite(ledger.mechanical) || !std::isfinite(ledger.kkt))
-        return std::numeric_limits<double>::infinity();
-      return std::max(ledger.mechanical / mechanical_scale, ledger.kkt / phase_tolerance);
-    };
-    // The iteration budget counts accepted correction updates. Recheck the
-    // last permitted update and any prospective plane changes at these fields
-    // before deciding whether another correction is necessary.
-    unsigned int iteration = 0;
-    while (true)
-      {
-        const bool can_correct = iteration < settings.max_nonlinear_iterations;
-        auto stage = system.assemble_stage(x, can_correct ? MidpointSystem::EvaluationMode::linearization : MidpointSystem::EvaluationMode::residual);
-        const double current_merit = merit(stage.ledger);
-        sim.get_pcout() << "   Midpoint iteration " << iteration << ", mechanics " << stage.ledger.mechanical
-                        << ", projected phase " << stage.ledger.kkt << std::endl;
-        if (converged(stage.ledger))
-          {
-            if (system.select_prospective_planes(x))
-              {
-                if (++plane_changes > 12)
-                  throw ExcNonlinearSolverNoConvergence();
-                continue;
-              }
-            // Bind publication to a fresh physical evaluation on the final plane map.
-            auto returned = system.assemble_stage(x, MidpointSystem::EvaluationMode::candidate_recovery);
-            if (!converged(returned.ledger))
-              throw ExcNonlinearSolverNoConvergence();
-            check_published_section_rates(system, returned.candidate);
-            system.write_candidate_fields(x, solution);
-            next = std::move(returned.candidate);
-            balance = returned.ledger;
-            balance.iterations = iteration;
-            return;
-          }
-        if (!can_correct)
-          throw ExcNonlinearSolverNoConvergence();
 
-        auto prescribed = system.prescribed_newton_increments(x, stage.residual);
-        const bool first_hint = directions == 0 && settings.reuse_growing_fault_free_phase_coefficients;
-        const bool provisional = first_hint && initialize_phase_search(system, x, stage, history, allow_prediction, prescribed);
-        if (provisional)
-          {
-            used_hint = true;
-            ++provisional_directions;
-            ++positive_directions;
-          }
-        FreePhaseRows best_free;
-        std::optional<MidpointSystem::StageVector> best;
-        double best_merit = current_merit;
-        bool good_newton_step = false;
-        for (unsigned int search = 0; search < (provisional ? 1u : 2u) && !good_newton_step; ++search)
-          {
-            ++directions;
-            if (search == 1)
-              {
-                ++positive_directions;
-                // The positive phase model is independent of displacement
-                // and pressure. Lift its feasible correction through the
-                // physical mechanical and strip equations in a single solve.
-                const auto phase_step = positive_phase_correction(system, x, stage.residual);
-                for (const auto i : system.owned)
-                  if (i >= system.phase_begin)
-                    prescribed[i] = phase_step[i - system.phase_begin];
-              }
-            ++prescribed_solves;
-            MidpointSystem::StageVector delta;
-            try
-              {
-                delta = system.solve_prescribed_rows(stage, prescribed);
-              }
-            catch (const ExcNonlinearSolverNoConvergence &)
-              {
-                continue;
-              }
-            // Keep the physical parent and the prospective planes fixed.
-            // Clipping lets several independent Bernstein coefficients meet
-            // or leave their obstacles together along the trial direction.
-            double alpha = 1.;
-            for (unsigned int cut = 0; cut <= 12; ++cut, alpha *= .5)
-              {
-                auto trial = x;
-                for (const auto i : system.owned)
-                  {
-                    trial[i] = x[i] + alpha * delta[i];
-                    if (i >= system.phase_begin)
-                      trial[i] = std::clamp(trial[i], system.lower[i], system.upper[i]);
-                  }
-                trial.update_ghost_values();
-                MidpointSystem::Evaluation physical;
-                try
-                  {
-                    physical = system.assemble_stage(trial, MidpointSystem::EvaluationMode::residual);
-                  }
-                catch (const ExcNonlinearSolverNoConvergence &)
-                  {
-                    // A large trial can exceed a strip's slip budget even
-                    // when a shorter correction is admissible at this dt.
-                    backtracks += cut < 12;
-                    continue;
-                  }
-                const double trial_merit = merit(physical.ledger);
-                const bool trial_converged = converged(physical.ledger);
-                if (trial_converged || trial_merit < (1. - 1.e-4 * alpha) * current_merit)
-                  {
-                    if (trial_converged || trial_merit < best_merit)
-                      {
-                        if (first_hint)
-                          {
-                            const auto classified = system.prescribed_newton_increments(trial, physical.residual);
-                            best_free.clear();
-                            for (const auto i : system.owned)
-                              if (i >= system.phase_begin && !classified.count(i))
-                                best_free.insert(i);
-                          }
-                        best = std::move(trial);
-                        best_merit = trial_merit;
-                      }
-                    // A heavily damped Newton step can remain in a saturated
-                    // branch of the projection. Compare it to the feasible
-                    // phase model and retain the better physical trial.
-                    good_newton_step = search == 0 && (alpha >= .5 || trial_converged);
-                    break;
-                  }
-                backtracks += cut < 12;
-              }
-          }
-        if (!best)
-          {
-            sim.get_pcout() << "   No feasible Newton or positive-metric trial reduced the physical midpoint residual." << std::endl;
+    using Mode = MidpointSystem::EvaluationMode;
+    std::optional<MidpointSystem::Evaluation> stage;
+    const auto current = [&](const unsigned int iteration, const bool can_correct)
+    {
+      stage.emplace(system.assemble_stage(x, can_correct ? Mode::linearization : Mode::residual));
+      sim.get_pcout() << "   Midpoint iteration " << iteration << ", mechanics " << stage->ledger.mechanical
+                      << ", projected phase " << stage->ledger.kkt << std::endl;
+      return residual(stage->ledger);
+    };
+    const auto finish = [&](const unsigned int iteration)
+    {
+      stage.reset();
+      if (system.select_prospective_planes(x))
+        {
+          if (++plane_changes > 12)
             throw ExcNonlinearSolverNoConvergence();
-          }
-        x = std::move(*best);
-        if (first_hint)
-          candidate = std::move(best_free);
-        ++iteration;
-      }
+          return false;
+        }
+      // Recover and check the endpoint on the final plane map at the same fields.
+      auto returned = system.assemble_stage(x, Mode::candidate_recovery);
+      if (!residual(returned.ledger).converged())
+        throw ExcNonlinearSolverNoConvergence();
+      check_published_section_rates(system, returned.candidate);
+      system.write_candidate_fields(x, solution);
+      next = std::move(returned.candidate);
+      balance = returned.ledger;
+      balance.iterations = iteration;
+      return true;
+    };
+
+    bool first_hint = false, provisional = false;
+    std::map<MidpointSystem::Index,double> prescribed;
+    MidpointSystem::StageVector delta;
+    const auto direction = [&](const unsigned int index)
+    {
+      if (index == 0)
+        {
+          prescribed = system.prescribed_newton_increments(x, stage->residual);
+          first_hint = directions == 0 && settings.reuse_growing_fault_free_phase_coefficients;
+          provisional = first_hint && initialize_phase_search(system, x, *stage, history, allow_prediction, prescribed);
+          if (provisional)
+            {
+              used_hint = true;
+              ++provisional_directions;
+              ++positive_directions;
+            }
+        }
+      else
+        {
+          if (provisional)
+            return false;
+          ++positive_directions;
+          // Lift the feasible phase direction through the physical mechanical
+          // and strip equations in one prescribed-row solve.
+          const auto phase_step = positive_phase_correction(system, x, stage->residual);
+          for (const auto i : system.owned)
+            if (i >= system.phase_begin)
+              prescribed[i] = phase_step[i - system.phase_begin];
+        }
+      ++directions;
+      ++prescribed_solves;
+      try
+        {
+          delta = system.solve_prescribed_rows(*stage, prescribed);
+          return true;
+        }
+      catch (const ExcNonlinearSolverNoConvergence &)
+        {
+          return false;
+        }
+    };
+
+    MidpointSystem::StageVector trial_fields, trial_residual(x.n_blocks()), best(x.n_blocks());
+    const auto trial = [&](const double fraction) -> std::optional<FaultNewton::Residual>
+    {
+      // Hold the physical parent and prospective planes fixed; independent
+      // Bernstein coefficients can meet or leave their obstacles together.
+      trial_fields = x;
+      for (const auto i : system.owned)
+        {
+          trial_fields[i] = x[i] + fraction * delta[i];
+          if (i >= system.phase_begin)
+            trial_fields[i] = std::clamp(trial_fields[i], system.lower[i], system.upper[i]);
+        }
+      trial_fields.update_ghost_values();
+      try
+        {
+          auto physical = system.assemble_stage(trial_fields, Mode::residual);
+          if (first_hint)
+            trial_residual.swap(physical.residual);
+          return residual(physical.ledger);
+        }
+      catch (const ExcNonlinearSolverNoConvergence &)
+        {
+          // A shorter trial can still satisfy the strip slip budget.
+          return std::nullopt;
+        }
+    };
+    FreePhaseRows best_free;
+    const auto remember = [&]()
+    {
+      if (first_hint)
+        {
+          const auto classified = system.prescribed_newton_increments(trial_fields, trial_residual);
+          best_free.clear();
+          for (const auto i : system.owned)
+            if (i >= system.phase_begin && !classified.count(i))
+              best_free.insert(i);
+        }
+      best.swap(trial_fields);
+    };
+    const auto accept = [&]()
+    {
+      x.swap(best);
+      if (first_hint)
+        candidate = std::move(best_free);
+      stage.reset();
+    };
+
+    FaultNewton::iterate(settings.max_nonlinear_iterations, FaultNewton::Search {12, 2, false},
+                         {current, finish, direction, trial, remember, accept}, backtracks);
   }
   template <int dim>
   void validate_midpoint_material(const Parameters<dim>               &p,

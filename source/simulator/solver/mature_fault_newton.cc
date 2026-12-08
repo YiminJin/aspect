@@ -7,6 +7,7 @@
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/block_stokes_preconditioner.h>
+#include <aspect/simulator/solver/fault_newton.h>
 #include <deal.II/lac/solver_gmres.h>
 
 namespace aspect::StokesSolver
@@ -72,7 +73,7 @@ namespace aspect::StokesSolver
                             const LinearAlgebra::PreconditionAMG  &velocity_amg,
                             const LinearAlgebra::PreconditionBase &pressure_preconditioner,
                             const double                           pressure_adjustment,
-                              const std::function<void()>           &assemble_rhs,
+                            const std::function<void()>           &assemble_rhs,
                             unsigned int                          &iteration)
   {
     TimerOutput::Scope timer(sim.get_computing_timer(),"Coupled mature fault Newton");
@@ -154,95 +155,123 @@ namespace aspect::StokesSolver
                                       });
     const double section_goal = std::max(roundoff,std::min(1.e-12,parameters.nonlinear_tolerance));
     SolverControl control(parameters.max_nonlinear_iterations,1.);
-    while (true)
+    const auto current = [&](const unsigned int index, const bool)
+    {
+      iteration = index;
+      const double section_norm = section->norm();
+      const FaultNewton::Residual physical {bulk_norm, bulk_goal, section_norm, section_goal};
+      sim.get_pcout() << "      Coupled fault Newton " << iteration << ": bulk " << bulk_norm
+                      << " (target " << bulk_goal << "), section " << section_norm
+                      << " (target " << section_goal << ")." << std::endl;
+      control.check(iteration,physical.merit());
+      return physical;
+    };
+
+    std::vector<double> rate_correction;
+    const auto compute_direction = [&](const unsigned int)
+    {
+      // Momentum residual = b(V)-Ax; section residual = driving-resistance.
+      // G dx-K dV = -r, so the condensed right hand side includes B K^-1 r
+      // even for an initial rate that does not equilibrate the section.
+      CondensedStokes jacobian {matrix,*section,homogeneous,sim.get_pressure_scaling(),ghosted,work};
+      BlockVector rhs(residual);
+      section->add_slip_rhs(section->solve_rates(section->residual),rhs);
+      correction = 0.;
+      const double rhs_norm = rhs.l2_norm();
+      if (rhs_norm > 0.)
+        {
+          SolverControl linear_control(parameters.n_cheap_stokes_solver_steps + parameters.n_expensive_stokes_solver_steps,
+                                       rhs_norm*parameters.linear_stokes_solver_tolerance);
+          linear_control.enable_history_data();
+          const SolverControl unused_cheap_control(0,0.);
+          const unsigned int old_velocity_iterations = velocity_inverse.n_iterations();
+          const unsigned int old_pressure_iterations = pressure_inverse.n_iterations();
+          SolverFGMRES<BlockVector> solver(linear_control,
+                                           SolverFGMRES<BlockVector>::AdditionalData(parameters.stokes_gmres_restart_length));
+          try
+            {
+              solver.solve(jacobian,correction,rhs,preconditioner);
+            }
+          catch (const SolverControl::NoConvergence &)
+            {
+              sim.get_pcout() << "      Condensed Stokes solve failed at residual " << linear_control.last_value()
+                              << " after " << linear_control.last_step() << " iterations." << std::endl;
+              throw ExcNonlinearSolverNoConvergence();
+            }
+          sim.get_signals().post_stokes_solver(sim,
+                                               pressure_inverse.n_iterations()-old_pressure_iterations,
+                                               velocity_inverse.n_iterations()-old_velocity_iterations,
+                                               unused_cheap_control,linear_control);
+        }
+
+      auto recovered = jacobian.section_action(correction);
+      for (unsigned int i=0; i<rates.size(); ++i)
+        recovered[i] += section->residual[i];
+      rate_correction = section->solve_rates(std::move(recovered));
+      AssertThrow(std::all_of(rate_correction.begin(),rate_correction.end(),
+                              [](const double value) { return std::isfinite(value); }),
+                  ExcNonlinearSolverNoConvergence());
+      return true;
+    };
+
+    BlockVector trial(x);
+    std::vector<double> trial_rates(rates.size());
+    std::unique_ptr<FaultStokesCoupling<2>::NewtonSystem> trial_section;
+    double trial_bulk = 0.;
+    bool trial_installed = false;
+    const auto evaluate_trial = [&](const double fraction) -> std::optional<FaultNewton::Residual>
+    {
+      // The Stokes assembly reads its physical fields and projected slip load
+      // in place. Construct every trial from the retained iterate and rates.
+      trial = x;
+      trial.add(fraction,correction);
+      for (unsigned int i=0; i<rates.size(); ++i)
+        trial_rates[i] = std::max(fault.minimum_speed(),rates[i]+fraction*rate_correction[i]);
+      trial_section.reset();
+      trial_installed = true;
+      install_bulk(trial);
+      try
+        {
+          trial_section = std::make_unique<FaultStokesCoupling<2>::NewtonSystem>(fault.linearize_newton(iterate,trial_rates));
+          fault.set_newton_rates(iterate,trial_rates);
+          assemble_rhs();
+          trial_bulk = bulk_residual(trial);
+          return FaultNewton::Residual {trial_bulk, bulk_goal, trial_section->norm(), section_goal};
+        }
+      catch (const ExcNonlinearSolverNoConvergence &)
+        {
+          // An open fault on the trial bulk state can close at a shorter fraction.
+          return std::nullopt;
+        }
+    };
+    const auto accept = [&]()
+    {
+      x = trial;
+      rates.swap(trial_rates);
+      section = std::move(trial_section);
+      bulk_norm = trial_bulk;
+      trial_installed = false;
+    };
+
+    unsigned int backtracks = 0;
+    try
       {
-        const double merit = std::max(bulk_norm/bulk_goal,section->norm()/section_goal);
-        sim.get_pcout() << "      Coupled fault Newton " << iteration << ": bulk " << bulk_norm
-                        << " (target " << bulk_goal << "), section " << section->norm()
-                        << " (target " << section_goal << ")." << std::endl;
-        const auto status = control.check(iteration,merit);
-        if (status == SolverControl::success)
-          return control;
-        AssertThrow(status != SolverControl::failure,ExcNonlinearSolverNoConvergence());
-
-        // Momentum residual = b(V)-Ax; section residual = driving-resistance.
-        // G dx-K dV = -r, so the condensed right hand side includes B K^-1 r
-        // even for an initial rate that does not equilibrate the section.
-        CondensedStokes jacobian {matrix,*section,homogeneous,sim.get_pressure_scaling(),ghosted,work};
-        BlockVector rhs(residual);
-        section->add_slip_rhs(section->solve_rates(section->residual),rhs);
-        correction = 0.;
-        const double rhs_norm = rhs.l2_norm();
-        if (rhs_norm > 0.)
-          {
-            SolverControl linear_control(parameters.n_cheap_stokes_solver_steps + parameters.n_expensive_stokes_solver_steps,
-                                         rhs_norm*parameters.linear_stokes_solver_tolerance);
-            linear_control.enable_history_data();
-            const SolverControl unused_cheap_control(0,0.);
-            const unsigned int old_velocity_iterations = velocity_inverse.n_iterations();
-            const unsigned int old_pressure_iterations = pressure_inverse.n_iterations();
-            SolverFGMRES<BlockVector> solver(linear_control,
-                                             SolverFGMRES<BlockVector>::AdditionalData(parameters.stokes_gmres_restart_length));
-            try
-              {
-                solver.solve(jacobian,correction,rhs,preconditioner);
-              }
-            catch (const SolverControl::NoConvergence &)
-              {
-                sim.get_pcout() << "      Condensed Stokes solve failed at residual " << linear_control.last_value()
-                                << " after " << linear_control.last_step() << " iterations." << std::endl;
-                throw ExcNonlinearSolverNoConvergence();
-              }
-            sim.get_signals().post_stokes_solver(sim,
-                                                 pressure_inverse.n_iterations()-old_pressure_iterations,
-                                                 velocity_inverse.n_iterations()-old_velocity_iterations,
-                                                 unused_cheap_control,linear_control);
-          }
-
-        auto recovered = jacobian.section_action(correction);
-        for (unsigned int i=0; i<rates.size(); ++i)
-          recovered[i] += section->residual[i];
-        const auto rate_correction = section->solve_rates(std::move(recovered));
-        AssertThrow(std::all_of(rate_correction.begin(),rate_correction.end(),
-                                [](const double value) { return std::isfinite(value); }),
-                    ExcNonlinearSolverNoConvergence());
-
-        bool improved = false;
-        for (double fraction=1.; fraction>=std::ldexp(1.,-24); fraction*=.5)
-          {
-            BlockVector trial(x);
-            trial.add(fraction,correction);
-            auto trial_rates = rates;
-            // The constrained section solve returned exactly zero increment
-            // at every prescribed station, for every line-search fraction.
-            for (unsigned int i=0; i<rates.size(); ++i)
-              trial_rates[i] = std::max(fault.minimum_speed(), rates[i]+fraction*rate_correction[i]);
-            install_bulk(trial);
-            try
-              {
-                auto candidate = std::make_unique<FaultStokesCoupling<2>::NewtonSystem>(fault.linearize_newton(iterate,trial_rates));
-                fault.set_newton_rates(iterate,trial_rates);
-                assemble_rhs();
-                const double trial_bulk = bulk_residual(trial);
-                const double trial_merit = std::max(trial_bulk/bulk_goal,candidate->norm()/section_goal);
-                if (std::isfinite(trial_merit) && (trial_merit <= 1. || trial_merit <= (1.-1.e-4*fraction)*merit))
-                  {
-                    x = trial;
-                    rates.swap(trial_rates);
-                    section.swap(candidate);
-                    bulk_norm = trial_bulk;
-                    improved = true;
-                    break;
-                  }
-              }
-            catch (const ExcNonlinearSolverNoConvergence &)
-              {
-                // An open fault on the trial bulk state can close at a shorter
-                // line-search length. Only admissible candidates can advance.
-              }
-          }
-        AssertThrow(improved,ExcNonlinearSolverNoConvergence());
-        ++iteration;
+        FaultNewton::iterate(parameters.max_nonlinear_iterations, FaultNewton::Search{24, 1, true},
+                             {current, [](unsigned int) { return true; }, compute_direction,
+                             evaluate_trial, []() {}, accept}, backtracks);
       }
+    catch (const ExcNonlinearSolverNoConvergence &)
+      {
+        if (trial_installed)
+          {
+            // All fractions failed. Restore the retained mechanical state and
+            // its matching load before ASPECT considers this attempt for retry.
+            install_bulk(x);
+            fault.set_newton_rates(iterate,rates);
+            assemble_rhs();
+          }
+        throw;
+      }
+    return control;
   }
 }

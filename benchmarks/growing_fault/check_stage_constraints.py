@@ -44,7 +44,8 @@ def main():
 
     if args.group in ('stage', 'all'):
         cases = {}
-        for label, years, repeat in [('si', False, False), ('years', True, False), ('repeat', False, True)]:
+        for label, years, repeat in [('si', False, False), ('years', True, False),
+                                     ('repeat', False, True), ('nonzero-start', False, False)]:
             unit = 365.2425*24*3600 if years else 1
             time = f'(t*{unit:.17g})'
             names = ', '.join(f'{wall} x:{model}' for wall in ['left','right','top','bottom'] for model in ['function','test stage ramp'])
@@ -64,6 +65,8 @@ def main():
             text += subsection('Termination criteria','set Termination criteria = end step\nset End step = 2')
             text += f'\nset Use years instead of seconds = {str(years).lower()}\nset Maximum first time step = {.005/unit:.17g}\n'
             text += f'set Maximum time step = {(.01 if repeat else .005)/unit:.17g}\nset End time = {.05/unit:.17g}\n'
+            start = .001 if label == 'nonzero-start' else 0.
+            text += f'set Start time = {start/unit:.17g}\n'
             if repeat:
                 text += subsection('Time stepping','set List of model names = retry growing fault')
                 text += '\nset Maximum relative increase in time step = 100\n'
@@ -72,13 +75,17 @@ def main():
             matches = re.findall(r'Stage prescription check: parent ([\d.e+-]+), endpoint ([\d.e+-]+), midpoint ([\d.e+-]+), '
                                  r'active interior x ([\d.e+-]+), datum ([\d.e+-]+) Pa',log)
             expected = [(.0,.005,.0025,.75,102.5),(.005,.01,.0075,1.25,107.5)]
+            if label == 'nonzero-start':
+                # The unadvanced strip history clock begins at zero. The first
+                # boundary query uses the physical start of this simulation.
+                expected = [(0.,.006,.0035,.75,103.5),(.006,.011,.0085,1.25,108.5)]
             if repeat:
                 expected[1:1] = [(.005,.015,.01,1.25,110.),(.005,.01,.0075,1.25,107.5)]
             if (len(matches)!=len(expected) or
                 any(not math.isclose(float(a),b,rel_tol=1e-11,abs_tol=1e-14)
                     for row,ref in zip(matches,expected) for a,b in zip(row,ref))):
                 raise ValueError(f'{label}: wrong attempted clocks or rows: {matches}')
-            for step, clock in ((1,.005),(2,.01)):
+            for step, clock in ((1,start+.005),(2,start+.01)):
                 with (work/'output'/f'balance-{step:04}.csv').open() as f:
                     book, = csv.DictReader(f)
                 if not (abs(float(book['time'])-clock)<1e-14 and abs(float(book['mechanical_residual']))<=1e-9

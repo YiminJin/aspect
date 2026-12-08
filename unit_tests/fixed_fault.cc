@@ -9,6 +9,58 @@
 #include <aspect/material_model/rheology/friction_normal_stress.h>
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
 #include <aspect/reconstructed_fault/material_fault_trace.h>
+#include <aspect/simulator/solver/fault_newton.h>
+
+TEST_CASE("Fault Newton line search at its last permitted fraction")
+{
+  using namespace aspect::FaultNewton;
+  // The physical merit exactly meets the Armijo threshold at the smallest
+  // admissible fraction. All larger fractions give inadmissible states.
+  const auto check = [](const Search search)
+  {
+    double state = 2., trial = 0.;
+    unsigned int evaluations = 0, accepted = 0, backtracks = 0;
+    const auto current = [&](unsigned int, bool)
+    {
+      return Residual {state, 1., 0., 1.};
+    };
+    const auto evaluate = [&](const double alpha) -> std::optional<Residual>
+    {
+      ++evaluations;
+      if (!accepted && alpha > std::ldexp(1., -static_cast<int>(search.max_halvings)))
+        return std::nullopt;
+      trial = accepted ? 0. : state * (1. - 1.e-4 * alpha);
+      return Residual{trial, 1., 0., 1.};
+    };
+    const auto accept = [&]()
+    {
+      state = trial;
+      ++accepted;
+    };
+    const Equations equations
+    {
+      current, [](unsigned int) { return true; },
+      [](unsigned int) { return true; }, evaluate, []() {}, accept
+    };
+    if (search.inclusive_decrease)
+      {
+        iterate(2, search, equations, backtracks);
+        CHECK(accepted == 2);
+        CHECK(state == 0.);
+        CHECK(evaluations == search.max_halvings + 2);
+      }
+    else
+      {
+        CHECK_THROWS(iterate(2, search, equations, backtracks));
+        CHECK(accepted == 0);
+        CHECK(state == 2.);
+        CHECK(evaluations == search.max_halvings + 1);
+      }
+    CHECK(backtracks == search.max_halvings);
+  };
+  check({24, 1, true});
+  check({12, 1, false});
+}
 
 TEST_CASE("Mature midpoint Maxwell shear, slip sign and temporal order")
 {

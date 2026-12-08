@@ -1,0 +1,27 @@
+# The rounded endpoint minus the parent is 0.09999999403953552 s.
+# The Maxwell and DG transport operators still receive the requested 0.1 s.
+include $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/midpoint_patch/patch.prm
+set Start time = 67108864
+set End time = 67108865
+set Max nonlinear iterations = 1
+set Pressure normalization = surface
+set Nonlinear solver scheme = single Advection, iterated Newton Stokes
+subsection Termination criteria
+  set Termination criteria = end step
+  set End step = 1
+end
+subsection Boundary velocity model
+  subsection Function
+    set Function expression = if(t==67108864,.125,if(t<67108864.075,.1375,.15));0
+  end
+end
+subsection Prescribed solution
+  subsection Velocity function
+    subsection Indicator function
+      set Function expression = abs(x-.75)+abs(y-.5)<1e-10 & t<67108864.075;0
+    end
+    subsection Function
+      set Function expression = if(t==67108864,.125,if(t<67108864.075,.1375,.15));0
+    end
+  end
+end
