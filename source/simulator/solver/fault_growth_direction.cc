@@ -191,9 +191,8 @@ namespace aspect::GrowingFault
             const Stress predictor = B * maxwell.trial_stress(old.stress, increment);
             const double u0 = .5 * (predictor[1][1] - predictor[0][0]), v0 = predictor[0][1];
             const double u = cos2 * u0 - sin2 * v0, v = sin2 * u0 + cos2 * v0;
-            const double fraction = material.maxwell().degradation(stage_phase).fraction();
-            const double disk_weight = p.area * (1. - fraction) * (1. - fraction) * p.kernel;
-            const auto local = onset_moments(p.area, p.kernel, fraction, u, v);
+            const auto local = onset_moments(p.area, p.kernel, material.maxwell().degradation(stage_phase), u, v);
+            const double disk_weight = local[8];
             for (unsigned int j = 0; j < 9; ++j)
               moments[9 * k + j] += local[j];
             if (disk_weight > 0.)

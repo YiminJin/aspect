@@ -9,6 +9,7 @@
 #include <deal.II/fe/fe_values.h>
 #include <deal.II/dofs/dof_tools.h>
 #include <fstream>
+#include <sstream>
 
 namespace aspect::Postprocess
 {
@@ -25,8 +26,8 @@ namespace aspect::Postprocess
           op.freeze_direction_neighborhood();
           // A two-point candidate with unequal stresses, support and phase.
           // The independent checker uses the pointwise score and its own RSF root.
-          const auto a = onset_moments(.03,.8,.4,-70.,210.);
-          const auto b = onset_moments(.02,.6,.7,155.,140.);
+          const auto a = onset_moments(.03,.8, {.5,2./9.},-70.,210.);
+          const auto b = onset_moments(.02,.6, {.5,7./9.},155.,140.);
           std::array<double,9> moments;
           for (unsigned int j=0; j<9; ++j) moments[j]=a[j]+b[j];
           const double centered[3] = {a[8] *b[8]/moments[8]*225.*225.,
@@ -196,6 +197,68 @@ namespace aspect::Postprocess
       }
   };
   ASPECT_REGISTER_POSTPROCESSOR(GrowingFaultSamples,"growing fault samples","Observe the published midpoint bulk and strip histories.")
+
+  /** Exercise the actual strip reduction and angular search on two prescribed
+   * seed-frame predictors before the ordinary two-cell FE solve. */
+  template <int dim>
+  class TwoPointDirection : public Interface<dim>, public SimulatorAccess<dim>
+  {
+    public:
+      std::pair<std::string,std::string> execute(TableHandler &) override
+      {
+        return {};
+      }
+
+      void initialize() override
+      {
+        if constexpr (dim==2)
+          this->get_signals().post_advection_solver.connect([](const SimulatorAccess<2> &sim, const bool temperature,
+                                                               const unsigned int field, const SolverControl &)
+          {
+            if (temperature || field!=sim.introspection().compositional_index_for_name("stress_xx") || sim.get_timestep_number()!=1)
+              return;
+            const auto &material = dynamic_cast<const MaterialModel::PhaseFieldFault<2> &>(sim.get_material_model()).strip_history();
+            FaultStageSystem op(sim,material,sim.get_solution());
+            op.freeze_direction_neighborhood();
+            AssertThrow(op.eligible.size()==2 && op.eligible[1] && op.angles[1]==0., ExcInternalError());
+            const double phase = 1.-std::ldexp(1.,-27);
+            // Two unit-area, unit-kernel samples, one per physical cell. A
+            // single coefficient of one supplies the prescribed phase and
+            // the deviatoric strain increment that produces (u,v) in Pa.
+            // The transported stress is zero. Only this private stage is edited.
+            for (auto &[id,cell] : op.cells)
+              {
+                const bool lower = cell.points.front().position[1]<.5;
+                const double u = lower ? 1. : -.5, v = lower ? 2. : 1.;
+                cell.indices.resize(1);
+                cell.points.resize(1);
+                auto &point = cell.points.front();
+                point.strip = 1;
+                point.area = point.kernel = 1.;
+                point.shapes.assign(1, {});
+                auto &shape = point.shapes.front();
+                shape.phase = phase;
+                shape.strain[1][1] = u/(2.*op.G*op.B);
+                shape.strain[0][0] = -shape.strain[1][1];
+                shape.strain[0][1] = v/(2.*op.G*op.B);
+              }
+            auto ones = op.stage_vector();
+            ones = 1.;
+            ones.update_ghost_values();
+            const auto count = Utilities::MPI::sum(static_cast<unsigned int>(op.cells.size()),op.comm);
+            AssertThrow(count==2, ExcMessage("Expected two material cells in the direction control."));
+            const bool changed = op.select_prospective_planes(ones);
+            const double expected = .25*std::atan(.8);
+            std::ostringstream message;
+            message << std::setprecision(17) << "   Two-point direction: selected " << op.angles[1]
+                    << ", expected " << expected << " rad.";
+            sim.get_pcout() << message.str() << std::endl;
+            AssertThrow(changed && std::abs(op.angles[1]-expected)<1.e-8, ExcMessage("Lost the near-complete disk direction."));
+          });
+      }
+  };
+
+  ASPECT_REGISTER_POSTPROCESSOR(TwoPointDirection,"two point fault direction","Check the angular search on two unit-area samples.")
 
   /** Observe the accepted checkpoint on both sides of a restart, and the
    * ordinary solver-completion notification before the repeat decision. */

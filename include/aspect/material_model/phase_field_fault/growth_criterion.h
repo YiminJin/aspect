@@ -1,6 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #ifndef _aspect_material_model_phase_field_fault_growth_criterion_h
 #define _aspect_material_model_phase_field_fault_growth_criterion_h
+#include <aspect/phase_field/degradation.h>
 #include <deal.II/base/numbers.h>
 #include <array>
 #include <cmath>
@@ -21,19 +22,21 @@ namespace aspect::GrowingFault
 
   /** Contributions of one native point to a prospective plane's direction.
    * Resolve the seed-frame shear predictor (Pa) as u sin(2 beta) + v cos(2 beta).
-   * Entries 0--2 integrate (u, v, 1) against area*fraction on the full strip
-   * (Pa m², Pa m², m²). Entries 3--8 integrate (u², v², uv, u, v, 1)
-   * on the forward disk with weight area*(1-fraction)²*kernel.
-   * Sum the point contributions across ranks before selecting a plane. */
-  inline std::array<double, 9> onset_moments(double area,
-                                             double kernel,
-                                             double fraction,
-                                             double u,
-                                             double v)
+   * Entries 0--2 integrate (u, v, 1) with the mobile area on the full strip.
+   * Entries 3--8 integrate (u², v², uv, u, v, 1) with the disk weight
+   * area * kernel * locked_fraction². Entry 8 is also the weight (m²)
+   * for the centered second pass. Sum across ranks before selecting a plane. */
+  inline std::array<double, 9> onset_moments(const double                          area,
+                                             const double                          kernel,
+                                             const PhaseField::CohesiveDegradation &degradation,
+                                             const double                          u,
+                                             const double                          v)
   {
-    const double w = area * (1. - fraction) * (1. - fraction) * kernel;
+    const double mobile_area = area * degradation.fraction();
+    const double locked = degradation.locked_fraction();
+    const double w = area * locked * locked * kernel;
     return {{
-        area *fraction*u, area *fraction*v, area*fraction,
+        mobile_area*u, mobile_area*v, mobile_area,
         w *u*u, w *v*v, w *u*v, w*u, w*v, w
       }
     };

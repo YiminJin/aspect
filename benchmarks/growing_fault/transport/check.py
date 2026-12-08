@@ -62,7 +62,8 @@ def predicted(points, gradients, phi0, angle, translate, ramp):
     yy = B*(yy+2*G*H*(vy-div3))
     xy = B*(xy+G*H*(vx+uy))
     phi = (phi0+phi1)/2
-    fraction = M*phi*(1+phi)/(M*phi*(1+phi)+(1-phi)**2)
+    n, d = M*phi*(1+phi), (1-phi)**2
+    fraction, locked = n/(n+d), d/(n+d)
     kernel = np.maximum(0, 1-((x-.74)**2+(y-.5)**2)/.5**2)**2
 
     def response(beta):
@@ -71,7 +72,7 @@ def predicted(points, gradients, phi0, angle, translate, ramp):
         rate = np.dot(weight,shear)/(1+sum(weight)*IMPEDANCE)
         excess = shear-IMPEDANCE*rate
         work = np.dot(area, xy-fraction*excess*math.cos(2*beta))
-        score = np.dot(area*kernel, ((1-fraction)*excess)**2)
+        score = np.dot(area*kernel, (locked*excess)**2)
         return rate, work, score
 
     # Independent pointwise score. Scan for all peaks before polishing.

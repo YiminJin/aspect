@@ -365,12 +365,77 @@ TEST_CASE("A fully damaged uniform segment releases its cohesive storage")
     }
 }
 
+TEST_CASE("Prospective disk retains the locked area just below complete damage")
+{
+  using namespace aspect::GrowingFault;
+  const double almost = 1.-std::ldexp(1.,-27);
+  const std::array<double,4> phases = {{0., .5, almost, 1.}};
+  for (const double phase : phases)
+    {
+      const long double p = phase, d = (1.L-p)*(1.L-p), n = p*(1.L+p);
+      const long double locked = d/(n+d), w = locked*locked;
+      const auto m = onset_moments(1.,1.,{phase,1.},1.,2.);
+      const auto outside = onset_moments(1.,0.,{phase,1.},1.,2.);
+      INFO("phase " << std::setprecision(17) << phase);
+      REQUIRE(m[2] == static_cast<double>(n/(n+d)));
+      REQUIRE(outside[2] == m[2]);
+      REQUIRE(outside[8] == 0.);
+      REQUIRE(outside[4] == 0.);
+      REQUIRE(std::abs(m[8]-w) <= 8.*std::numeric_limits<double>::epsilon()*w);
+      REQUIRE(std::abs(m[4]-4.*w) <= 8.*std::numeric_limits<double>::epsilon()*4.*w);
+    }
+
+  // Exact binary input gives C = 1/36028796616310786. The two seed-frame
+  // predictors yield a resolved interior maximum with a free, zero-drag root.
+  const long double locked = 1.L/36028796616310786.L;
+  const double weight = locked*locked;
+  auto moments = onset_moments(1.,1., {almost,1.},1.,2.);
+  const auto other = onset_moments(1.,1., {almost,1.},-.5,1.);
+  for (unsigned int j=0; j<moments.size(); ++j)
+    moments[j] += other[j];
+  const std::array<double,9> expected = {{.5,3.,2.,1.25*weight,5.*weight,1.5*weight,.5*weight,3.*weight,2.*weight}};
+  for (unsigned int j=0; j<moments.size(); ++j)
+    REQUIRE(std::abs(moments[j]/expected[j]-1.) < 1.e-15);
+  const auto free_slip = [](const double free, const double)
+  {
+    return aspect::MaterialModel::Rheology::SectionRoot {free,0.,0.};
+  };
+  const double centered[3] = {1.125*weight,.75*weight,.5*weight};
+  const std::array<double,3> angles = {{0., .25*std::atan(.8), .23}};
+  for (const double beta : angles)
+    {
+      const auto score = candidate_onset(moments.data(),centered,free_slip,1.,beta);
+      const double s = std::sin(2.*beta), c = std::cos(2.*beta);
+      REQUIRE(std::abs(score.score/(weight*(1.25*s*s+3.*s*c+5.*c*c))-1.) < 1.e-15);
+    }
+
+  // At beta=0 these two shears straddle 1 Pa by 2^-28 Pa. With unit
+  // mobility and impedance 2^55, the resistance rounds to 1 Pa. Only
+  // the centered variance resolves the leading contribution to the score.
+  const double spread = std::ldexp(1.,-28), impedance = std::ldexp(1.,55);
+  moments = onset_moments(1.,1., {almost,1.},0.,1.+spread);
+  const auto second = onset_moments(1.,1., {almost,1.},0.,1.-spread);
+  for (unsigned int j=0; j<moments.size(); ++j)
+    moments[j] += second[j];
+  const auto dashpot = [impedance](const double free, const double mobility)
+  {
+    const double rate = free/(1.+mobility*impedance);
+    return aspect::MaterialModel::Rheology::SectionRoot {rate,impedance*rate,impedance/(1.+mobility*impedance)};
+  };
+  const double variance[3] = {0.,0.,2.*weight *spread*spread};
+  const auto score = candidate_onset(moments.data(),variance,dashpot,2.,0.);
+  const double mean_excess = 1./(1.+impedance);
+  const double reference = 2.*weight*(spread*spread+mean_excess*mean_excess);
+  REQUIRE(score.resistance == 1.);
+  REQUIRE(std::abs(score.score/reference-1.) < 1.e-15);
+}
+
 TEST_CASE("Remote shear controls the resistance inside an onset disk")
 {
   using namespace aspect::GrowingFault;
   const aspect::MaterialModel::Rheology::RateAndStateFriction law= {.6,.015,.02,.001,.01,1000.};
-  const auto local=onset_moments(.13,.64,.12,0.,0.);
-  const auto remote=onset_moments(.78,0.,.42,30.,220.);
+  const auto local=onset_moments(.13,.64, {.5,1./22.},0.,0.);
+  const auto remote=onset_moments(.78,0., {.5,7./29.},30.,220.);
   for (unsigned int j=3; j<remote.size(); ++j) REQUIRE(remote[j]==0.);
   auto total=local;
   for (unsigned int j=0; j<total.size(); ++j) total[j]+=remote[j];
@@ -407,8 +472,8 @@ TEST_CASE("Cold creep resolves the disk traction under either loading sign")
   const double centered[3] = {};
   for (const double sign : {-1., 1.})
     {
-      auto moments = onset_moments(1.,1.,.5,0.,sign * (1. + contrast));
-      const auto remote = onset_moments(1.,0.,.5,0.,sign * (1. - contrast));
+      auto moments = onset_moments(1.,1.,{.5,1./3.},0.,sign * (1. + contrast));
+      const auto remote = onset_moments(1.,0.,{.5,1./3.},0.,sign * (1. - contrast));
       for (unsigned int j=0; j<moments.size(); ++j)
         moments[j] += remote[j];
       const auto score = candidate_onset(moments.data(),centered,dashpot,scale,0.);
@@ -423,7 +488,7 @@ TEST_CASE("Cold creep resolves the disk traction under either loading sign")
 
   // F = 0 gives zero mobility and zero free rate. The small disk shear
   // still drives onset and exercises the centered score at zero mobility.
-  const auto intact = onset_moments(1.,1.,0.,1.,1.e-8);
+  const auto intact = onset_moments(1.,1., {0.,1.},1.,1.e-8);
   const auto score = candidate_onset(intact.data(),centered,dashpot,scale,0.);
   REQUIRE(score.resistance == 0.);
   REQUIRE(std::abs(score.score / 1.e-16 - 1.) < 1.e-14);

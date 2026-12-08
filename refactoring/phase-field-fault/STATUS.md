@@ -1,12 +1,28 @@
 # Phase-field fault working record
 
+## Nearly complete phase in the prospective direction score
+
+On baseline `d9364255aa0c279c5f45580848f923409cee975d` the first lost quantity was the locked disk area. At φ = 1 − 2⁻²⁷ the one-point weight was zero. The repaired raw and centered sums use the degradation law’s locked fraction and recover 7.703719949740504e−34 m². The two-point test selected 0.168685236155 rad on one and two ranks (absolute error 5.99e−10 rad). The ordinary two-cell FE solve turned at 25 ms, with an error below 3.04e−9 rad against its pointwise peak and 36 contributing disk points per rank on two ranks. The pinned solver kept zero.
+
+The seed and frozen-cohesive controls reproduced every compared value. In the loaded remesh control, strips 13–17 change angle at 5 ms, strips 13–16 retain the change, and strip 17 turns again at 10 and 15 ms. Both same-rank strict field comparisons fail. The first differing xx stress row outside budget is cell `25_0:`, component 4, coefficient 8 at 5 ms. The one-rank difference is +4.54071e−7 Pa (allowance 2.9084e−7 Pa). An independent projection reproduced each build’s value on both rank layouts within 8e−14 Pa. Both angles on both builds’ native decision fields are scored in the CSV. All 86 unit cases passed (3,525 assertions). The report records the separate pre-existing mature endpoint assertion.
+
+Review the strict remesh field difference before adopting a changed reference. The prescribed-row backend regrouping is the next organizational increment.
+
+```text
+include/aspect/material_model/phase_field_fault/growth_criterion.h
+source/simulator/solver/fault_growth_direction.cc
+benchmarks/growing_fault/direction_weight.prm
+refactoring/phase-field-fault/results/direction-weight/README.md
+refactoring/phase-field-fault/results/direction-weight/scores.csv
+```
+
 ## Frozen cohesive phase and storage-free trace
 
 The fully formed cohesive solve on reviewed parent `ea27d3d08` can prescribe the accepted phase and planes with `Fix cohesive phase = true` (production `792f8b9ec`). [Uniform trial results, commands, timings and plot](results/frozen-cohesive/README.md). Prescribing 0.04 m/s from zero inventory gives 8/255 Pa excess at midpoint and 16/255 Pa at the endpoint. The storage-free original force rows recover zero excess. On free slip the final speeds are 0.0565889213 and 0.0671043708 m/s. The private driven trial, 1/2-rank comparisons, two-rank restart and default evolving-seed replay passed. The report includes the separate near-zero Krylov stress comparison and the Newton accuracy needed to resolve it.
 
 The one-rank, 0.30 s fixed/natural cohesive trajectories give identical fields and medians of 8.053 / 8.045 wall s/s after initialization. The mature trace took 1.283 wall s/s with a different backend. All three accepted 12 steps with zero retries. See the [implementation guide](IMPLEMENTATION.md) for the input choice. The local checks used the commands in the report with `build-frozen-phase/clean` (diagnostics), `build-frozen-phase/clean-time` (timing), `build-frozen-phase/clean-bulk`, and `build-frozen-phase/{ea27d3d-seed,evolving}`. BP3 parameter validation used a rebuilt benchmark plugin and a fresh directory containing its pilot, production and included inputs.
 
-Next review the frozen-phase specialization and cost evidence. The direction-weight roundoff repair and source-file regrouping remain separate pending increments.
+At this handoff the direction-weight repair and solver regrouping were separate pending increments.
 
 ## File ownership review after Increment 2
 

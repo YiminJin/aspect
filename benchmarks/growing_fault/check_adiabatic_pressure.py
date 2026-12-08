@@ -64,7 +64,12 @@ def check_profile(out, p0, slope):
 
 
 def check_score(out):
-    samples = ((.03,.8,.4,-70.,210.),(.02,.6,.7,155.,140.))
+    area, kernel, phase, magnitude, u, v = np.array([
+        [.03,.8,.5,2/9,-70.,210.], [.02,.6,.5,7/9,155.,140.]
+    ]).T
+    numerator, intact = magnitude*phase*(1+phase), (1-phase)**2
+    mobile_area = area*numerator/(numerator+intact)
+    disk_weight = area*kernel*(intact/(numerator+intact))**2
     pressures=rows([out/'friction-pressure-0001.csv'],('section',))
     observed = []
     for path in sorted(out.glob('operator-r*.txt')):
@@ -77,11 +82,11 @@ def check_score(out):
             beta=float(angle)
             # Pointwise reference, independent bisection on the signed rate.
             def oracle(n):
-                tau=[u*math.sin(2*beta)+v*math.cos(2*beta) for a,w,F,u,v in samples]
+                tau=u*math.sin(2*beta)+v*math.cos(2*beta)
                 ds=(math.sqrt(3)+.5)/9/math.cos(beta)
                 gbh_ds=1e6/(1+.0025*1e6/1e8)*.0025*ds
-                free=sum(a*F*t for (a,w,F,u,v),t in zip(samples,tau))/gbh_ds
-                mu=sum(a*F for a,w,F,u,v in samples)/gbh_ds
+                free=(mobile_area @ tau)/gbh_ds
+                mu=sum(mobile_area)/gbh_ds
                 lo,hi=sorted([0.,free])
                 for _ in range(210):
                     mid=.5*(lo+hi)
@@ -90,7 +95,7 @@ def check_score(out):
                     else:
                         lo=mid
                 force=resistance(.5*(lo+hi),n)
-                return force,sum(a*w*(1-F)**2*(t-force)**2 for (a,w,F,u,v),t in zip(samples,tau))
+                return force,disk_weight @ (tau-force)**2
             correct=oracle(float(pressures[k,]['compression']))
             np.testing.assert_allclose([float(f),float(score)],correct,atol=1e-10,rtol=1e-11)
             if abs(correct[1]-oracle(200.)[1])<.01:

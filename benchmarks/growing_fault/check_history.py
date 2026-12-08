@@ -40,11 +40,13 @@ def fracture_energy(patches, dx, penalty=10.):
     return Kf*(energy+face_energy), Kf*face_energy
 
 
-def check_linear_direction(stress, coordinates, area, fraction, GBh, length, angle, impedance):
+def check_linear_direction(stress, coordinates, area, phase, magnitude, GBh, length, angle, impedance):
     """Find the first-step maximum by differentiating the pointwise disk work."""
     delta = coordinates-np.array([1.4330127018922194,.75])
     kernel = np.maximum(0.,1-np.sum(delta**2, axis=1)/.5**2)**2
-    weight = area*kernel*(1-fraction)**2
+    n, d = magnitude*phase*(1+phase), (1-phase)**2
+    fraction = n/(n+d)
+    weight = area*kernel*(d/(n+d))**2
     width = length*math.cos(angle)
     U, W = (stress[:,1]-stress[:,0])/2, stress[:,3]
 
@@ -315,7 +317,7 @@ def check(output, linear_impedance=None, active_phase=False):
                 for k in turned:
                     selected = strip==k
                     check_linear_direction(predictor[selected], coordinates[selected], area[selected],
-                                           fraction[selected], modulus*B*h, sections['ds'][k],
+                                           phi[selected], magnitude, modulus*B*h, sections['ds'][k],
                                            sections['beta'][k], linear_impedance)
             if step==3:
                 slope = linear_impedance/(1+linear_impedance*mobility)

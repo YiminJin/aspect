@@ -1,0 +1,44 @@
+# Two equal cells above and below the horizontal trace. Each owns part of
+# the eligible second strip. Supply libgrowing_fault_checks via the run input.
+include formed_reduction/common.prm
+include formed_reduction/growing.prm
+set End time = .025
+set Maximum first time step = .025
+set Maximum time step = .025
+subsection Geometry model
+  subsection Box
+    set Y repetitions = 2
+  end
+end
+subsection Phase field
+  set Fracture energy = 4
+  set Length scale = .75
+end
+subsection Material model
+  subsection Phase field fault
+    # G=100 Pa, Kf=2 Pa. This cohesion gives m=1.
+    set Cohesion = 20
+    set Forward seed tip = .49,.5
+    set Target strip width = .5
+    set Resistance law = linear dashpot
+    set Dashpot impedance = 0
+  end
+end
+subsection Initial composition model
+  subsection Function
+    set Function expression = 0;0;0;1-2^(-27)
+  end
+end
+subsection Boundary composition model
+  subsection Function
+    set Function expression = 0;0;0;1-2^(-27)
+  end
+end
+subsection Boundary velocity model
+  subsection Function
+    set Function expression = -.15*x+y;.15*y
+  end
+end
+subsection Postprocess
+  set List of postprocessors = phase field fault history, two point fault direction
+end
