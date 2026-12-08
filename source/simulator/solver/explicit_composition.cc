@@ -1,4 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/time_stepping/step_interval.h>
 #include <aspect/simulator/solver/explicit_composition.h>
 #include <aspect/simulator/solver/dg_transport.h>
 #include <aspect/parameters.h>
@@ -55,8 +56,8 @@ namespace aspect
         fault.strips->begin_attempt();
       CellStress transported;
       CellStress cohesive_strain;
-      const double dt = sim.get_timestep();
-      if (dt > 0.)
+      const TimeStepping::StepInterval step(sim);
+      if (step.duration > 0.)
         {
           TimerOutput::Scope timer(sim.get_computing_timer(), "Transport DG stress");
           if (fault.strips)
@@ -77,12 +78,12 @@ namespace aspect
             return true;
           };
           transported = advect_stress(sim, fault.stress_fields, sim.get_old_solution(),
-                                      inflow, sim.get_time()-dt, dt,
+                                      inflow, step.start(), step.duration,
                                       fault.strips ? &cohesive_strain : nullptr);
         }
       if (!fault.strips)
         fault.coupling->prepare_parent(transported);
-      else if (dt > 0.)
+      else if (step.duration > 0.)
         fault.strips->prepare_transported_parent(transported, cohesive_strain, fault.stress_fields[0]);
     }
 

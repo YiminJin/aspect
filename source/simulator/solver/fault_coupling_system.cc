@@ -1,6 +1,8 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/time_stepping/step_interval.h>
 #include <aspect/simulator/solver/fault_coupling_system.h>
 #include <aspect/phase_field/bernstein_bounds.h>
+#include <aspect/material_model/rheology/fault_maxwell.h>
 #include <numeric>
 #include <aspect/simulator.h>
 #include <aspect/gravity_model/interface.h>
@@ -248,8 +250,7 @@ namespace aspect::GrowingFault
   void MidpointSystem::impose_stage_constraints()
   {
     const auto &intro = sim.introspection();
-    const double parent_time = material.history().step == 0 ? sim.get_parameters().start_time : material.history().time;
-    const auto constraints = sim.get_stage_stokes_constraints(parent_time + h);
+    const auto constraints = sim.get_stage_stokes_constraints(TimeStepping::StepInterval(sim).midpoint());
 
     const auto boundary = DoFTools::extract_boundary_dofs(sim.get_dof_handler(), intro.component_masks.velocities);
     unsigned int invalid = 0;
@@ -590,7 +591,9 @@ namespace aspect::GrowingFault
             {
               // The converged stage lies halfway between the transported parcel
               // and the candidate endpoint for both native tensors.
-              PointHistory endpoint_state {{2.*response.stress - old.stress, 2.*response.cohesive_strain - old.cohesive_strain},
+              using MaterialModel::Rheology::MaxwellMidpoint;
+              PointHistory endpoint_state {{MaxwellMidpoint::endpoint(old.stress, response.stress),
+                                            MaxwellMidpoint::endpoint(old.cohesive_strain, response.cohesive_strain)},
                 accepted.signed_shear + 2.*h * response.rate, accepted.absolute_shear + 2.*h *std::abs(response.rate)
               };
               AssertThrow(std::isfinite(accepted.signed_shear) && std::isfinite(accepted.absolute_shear),

@@ -3,6 +3,7 @@
   License version 2 or later. See the file LICENSE for details.
 */
 
+#include <aspect/time_stepping/step_interval.h>
 #include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/simulator/solver/fault_compression_observer.h>
 #include <aspect/material_model/phase_field_fault.h>
@@ -22,7 +23,7 @@ namespace aspect
   template <int dim>
   void Simulator<dim>::prepare_mature_stokes_stage ()
   {
-    const double stage_time = time - .5 * time_step;
+    const double stage_time = TimeStepping::StepInterval(SimulatorAccess<dim>(*this)).midpoint();
     const auto stage = compute_stage_stokes_constraints(stage_time);
     boundary_traction_manager.prepare_stokes_stage(stage_time);
     pressure_scaling = compute_pressure_scaling_factor();
