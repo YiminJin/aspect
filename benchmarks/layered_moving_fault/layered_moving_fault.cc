@@ -87,7 +87,7 @@ namespace aspect
           prm.leave_subsection();
           prm.leave_subsection();
           std::ostringstream id;
-          id<<std::setprecision(17)<<"layered-Maxwell-v1:G=10:eta=1..10:width=.35:du="<<reference.velocity_contrast<<":init=.1:pref=0:panels=64:U="<<translation<<":constant="<<reference.homogeneous;
+          id<<std::setprecision(17)<<"layered-Maxwell-midpoint-v2:G=10:eta=1..10:width=.35:du="<<reference.velocity_contrast<<":init=.1:pref=0:panels=64:U="<<translation<<":constant="<<reference.homogeneous;
           identity=id.str();
         }
         void initialize() override
@@ -111,6 +111,12 @@ namespace aspect
             }
           return component==2 ? reference.value(accepted.xy,y) :
                  (component==0 ? 1. : -1.)*reference.value(accepted.a,y);
+        }
+        void check_stage_time(const double time) const
+        {
+          const double stage = candidate_time - (candidate_step ? .5*candidate_dt : 0.);
+          AssertThrow(pending && std::abs(time-stage)<1.e-11,
+                      ExcMessage("Layered column wall and traction require the current midpoint."));
         }
         double horizontal_velocity(double y) const
         {
@@ -300,9 +306,14 @@ namespace aspect
   }
   namespace BoundaryVelocity
   {
-    template<int dim> class LayeredVelocity : public Interface<dim>, public SimulatorAccess<dim>
+    template<int dim> class LayeredVelocity : public StageTimeInterface<dim>, public SimulatorAccess<dim>
     {
       public:
+        Tensor<1,dim> boundary_velocity_at_time(const types::boundary_id id, const Point<dim> &x, const double time) const override
+        {
+          this->get_postprocess_manager().template get_matching_active_plugin<Postprocess::LayeredBackground<dim>>().check_stage_time(time);
+          return boundary_velocity(id,x);
+        }
         Tensor<1,dim> boundary_velocity(const types::boundary_id,const Point<dim> &x) const override
         {
           Tensor<1,dim> v;
@@ -314,9 +325,17 @@ namespace aspect
   }
   namespace BoundaryTraction
   {
-    template<int dim> class LayeredTraction : public Interface<dim>, public SimulatorAccess<dim>
+    template<int dim> class LayeredTraction : public StageTimeInterface<dim>, public SimulatorAccess<dim>
     {
       public:
+        typename StageTimeInterface<dim>::Evaluator traction_at_time(const double time) override
+        {
+          this->get_postprocess_manager().template get_matching_active_plugin<Postprocess::LayeredBackground<dim>>().check_stage_time(time);
+          return [this](const auto id, const auto &x, const auto &normal)
+          {
+            return boundary_traction(id,x,normal);
+          };
+        }
         Tensor<1,dim> boundary_traction(const types::boundary_id,const Point<dim> &,const Tensor<1,dim> &) const override
         {
           Tensor<1,dim> t;
@@ -393,9 +412,9 @@ namespace aspect
                     const auto &x=fe.quadrature_point(q);
                     const auto transfer=material.phase_profile().sample(x,composition[3][q]);
                     const auto &seg=material.phase_profile().geometry.segment(transfer.foot.first_vertex);
-                    // At zero strain rate the endpoint law returns just the additive
-                    // stress from the parent and slip (Pa), before DG projection.
-                    const auto offset=material.endpoint_stress(cell,x,composition[3][q],SymmetricTensor<2,dim>());
+                    // At zero strain rate the mechanical stage returns its
+                    // additive parent and slip stress (Pa).
+                    const auto offset=material.stage_stress(cell,x,composition[3][q],SymmetricTensor<2,dim>());
                     fields<<cell->id()<<','<<x[0]<<','<<x[1]<<','<<q<<','<<composition[3][q]<<','<<velocity[q][0]<<','<<velocity[q][1];
                     for (unsigned int c=0; c<3; ++c) fields<<','<<composition[c][q];
                     fields<<','<<grad[q][0][0]<<','<<grad[q][0][1]<<','<<grad[q][1][0]<<','<<grad[q][1][1]

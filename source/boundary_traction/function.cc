@@ -30,7 +30,8 @@ namespace aspect
     template <int dim>
     Function<dim>::Function ()
       :
-      boundary_traction_function (dim)
+      boundary_traction_function (dim),
+      stage_traction_function (dim)
     {}
 
 
@@ -42,11 +43,33 @@ namespace aspect
                        const Point<dim> &position,
                        const Tensor<1,dim> &) const
     {
+      return evaluate(boundary_traction_function,position);
+    }
+
+
+
+    template <int dim>
+    typename StageTimeInterface<dim>::Evaluator
+    Function<dim>::traction_at_time(const double time)
+    {
+      stage_traction_function.set_time(this->convert_output_to_years() ? time / year_in_seconds : time);
+      return [this](const auto, const auto &position, const auto &)
+      {
+        return evaluate(stage_traction_function,position);
+      };
+    }
+
+
+
+    template <int dim>
+    Tensor<1,dim> Function<dim>::evaluate(const Functions::ParsedFunction<dim> &function,
+                                          const Point<dim> &position) const
+    {
       Tensor<1,dim> traction;
       Utilities::NaturalCoordinate<dim> point =
         this->get_geometry_model().cartesian_to_other_coordinates(position, coordinate_system);
       for (unsigned int d=0; d<dim; ++d)
-        traction[d] = boundary_traction_function.value(Utilities::convert_array_to_point<dim>(point.get_coordinates()),d);
+        traction[d] = function.value(Utilities::convert_array_to_point<dim>(point.get_coordinates()),d);
       if (use_spherical_unit_vectors)
         traction = Utilities::Coordinates::spherical_to_cartesian_vector(traction, position);
 
@@ -121,6 +144,7 @@ namespace aspect
         try
           {
             boundary_traction_function.parse_parameters (prm);
+            stage_traction_function.parse_parameters (prm);
           }
         catch (...)
           {

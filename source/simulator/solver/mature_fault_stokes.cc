@@ -15,11 +15,113 @@
 #include <aspect/mesh_refinement/interface.h>
 #include <aspect/material_model/phase_field_fault/prescribed_contact_region.h>
 #include <deal.II/fe/fe_tools.h>
+#include <deal.II/numerics/vector_tools.h>
 
 namespace aspect
 {
+  template <int dim>
+  void Simulator<dim>::prepare_mature_stokes_stage ()
+  {
+    const double stage_time = time - .5 * time_step;
+    const auto stage = compute_stage_stokes_constraints(stage_time);
+    boundary_traction_manager.prepare_stokes_stage(stage_time);
+    pressure_scaling = compute_pressure_scaling_factor();
+
+    // ASPECT solves for p/pressure_scaling. Under a balanced loading lift
+    // it also solves for u-u_ref. Apply both changes of variables to the
+    // physical stage constraints, including already-eliminated masters.
+    const auto &partition = introspection.index_sets;
+    const auto nv = introspection.system_dofs_per_block[0];
+    const auto n_stokes = nv + introspection.system_dofs_per_block[1];
+    unsigned int prescribed_pressure = 0;
+    for (const auto &line : stage.get_lines())
+      if (line.index >= nv && line.index < n_stokes && line.entries.empty() && !constraints.is_constrained(line.index) &&
+          dof_handler.locally_owned_dofs().is_element(line.index))
+        ++prescribed_pressure;
+    const auto *reference = FaultLoadingReference<dim>::get(boundary_velocity_manager);
+    LinearAlgebra::BlockVector lift;
+    if (reference)
+      {
+        LinearAlgebra::BlockVector owned(partition.system_partitioning, mpi_communicator);
+        const Utilities::VectorFunctionFromVelocityFunctionObject<dim> velocity(
+          introspection.n_components, [reference](const Point<dim> &x)
+        {
+          return reference->velocity(x);
+        });
+        VectorTools::interpolate(*mapping, dof_handler, velocity, owned, introspection.component_masks.velocities);
+        lift.reinit(partition.system_partitioning, partition.system_relevant_partitioning, mpi_communicator);
+        lift = owned;
+      }
+
+    AffineConstraints<double> combined(dof_handler.locally_owned_dofs(), partition.system_relevant_set);
+    for (const auto &line : current_constraints.get_lines())
+      if (line.index >= n_stokes)
+        combined.add_constraint(line.index, line.entries, line.inhomogeneity);
+    for (const auto &line : stage.get_lines())
+      if (line.index < n_stokes)
+        {
+          double value = line.inhomogeneity;
+          const double row_scale = line.index < nv ? 1. : pressure_scaling;
+          if (reference && line.index < nv)
+            value -= lift(line.index);
+          auto entries = line.entries;
+          for (auto &[master, weight] : entries)
+            {
+              AssertThrow(master < n_stokes, ExcMessage("Mature Stokes stage constraint refers to a non-Stokes component."));
+              if (reference && master < nv)
+                value += weight * lift(master);
+              weight *= (master < nv ? 1. : pressure_scaling) / row_scale;
+            }
+          combined.add_constraint(line.index, entries, value / row_scale);
+        }
+    combined.close();
+
+    // The active interior region may move between the endpoint and midpoint.
+    // The assembled sparsity must include rows released at the stage and
+    // any new master couplings. Pure changes of value reuse the pattern.
+    bool pattern_changed = false;
+    for (const auto &line : current_constraints.get_lines())
+      if (line.index < n_stokes)
+        {
+          const auto *entries = combined.get_constraint_entries(line.index);
+          pattern_changed |= !entries || *entries != line.entries;
+        }
+    for (const auto &line : combined.get_lines())
+      if (line.index < n_stokes && !line.entries.empty())
+        pattern_changed |= !current_constraints.is_constrained(line.index);
+    current_constraints = std::move(combined);
+    dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(*material_model).check_stage_pressure_datum(
+      Utilities::MPI::sum(prescribed_pressure, mpi_communicator));
+    if (Utilities::MPI::max(static_cast<unsigned int>(pattern_changed), mpi_communicator))
+      {
+        setup_system_matrix(partition.system_partitioning);
+        setup_system_preconditioner(partition.system_partitioning);
+      }
+    rebuild_stokes_matrix = rebuild_stokes_preconditioner = true;
+
+    // The first section residual needs the prescribed stage velocity and
+    // the physical pressure datum even before the first bulk iteration.
+    LinearAlgebra::BlockVector initial(partition.stokes_partitioning, mpi_communicator);
+    initial.block(0) = current_linearization_point.block(0);
+    initial.block(1) = current_linearization_point.block(1);
+    initial.block(1) /= pressure_scaling;
+    IndexSet rows(dof_handler.n_dofs());
+    rows.add_range(0, n_stokes);
+    current_constraints.get_view(rows).distribute(initial);
+    initial.block(1) *= pressure_scaling;
+    current_linearization_point.block(0) = initial.block(0);
+    current_linearization_point.block(1) = initial.block(1);
+  }
+
+
+
   namespace
   {
+    // Only a finite opening can be an artifact of applying new wall values
+    // to the initial bulk predictor. Later openings use ordinary recovery.
+    class ExcOpenFaultTrial : public ExcNonlinearSolverNoConvergence
+    {};
+
     // Both directions of the boundary-spanning slip transfer use this measure.
     constexpr unsigned int section_quadrature_order = 8;
 
@@ -96,32 +198,7 @@ namespace aspect
         rhs[j-1]=(rhs[j-1]-upper[j-1]*rhs[j])/diagonal[j-1];
     }
 
-    // A constant pressure changes the weak momentum balance if an exterior
-    // face admits normal test velocity. A prescribed tangential component
-    // still allows this flux. A periodic pair cancels it.
-    template <int dim>
-    bool has_normal_traction_boundary(const SimulatorAccess<dim> &sim)
-    {
-      const auto &geometry = sim.get_geometry_model();
-      const auto &velocity = sim.get_boundary_velocity_manager();
-      auto faces = geometry.get_used_boundary_indicators();
-      for (const auto &pair : geometry.get_periodic_boundary_pairs())
-        {
-          faces.erase(pair.first.first);
-          faces.erase(pair.first.second);
-        }
-      for (const auto face : faces)
-        {
-          // Opposite faces of the supported Cartesian box are 2*d and 2*d+1.
-          const auto normal_component = sim.introspection().component_indices.velocities[face/2];
-          if (!velocity.get_zero_boundary_velocity_indicators().count(face) &&
-              !velocity.get_tangential_boundary_velocity_indicators().count(face) &&
-              (!velocity.get_prescribed_boundary_velocity_indicators().count(face) ||
-               !velocity.get_component_mask(face)[normal_component]))
-            return true;
-        }
-      return false;
-    }
+
   }
 
   template <int dim>
@@ -135,14 +212,6 @@ namespace aspect
     auto &signals = this->get_signals();
     signals.set_assemblers.connect([this](const SimulatorAccess<dim> &sim, Assemblers::Manager<dim> &assemblers)
     {
-      const bool anchored = has_normal_traction_boundary(sim);
-      AssertThrow(material.normal_stress.uses_adiabat() || anchored,
-                  ExcMessage("Fault friction requires a pressure datum from a nonperiodic box face "
-                             "with unconstrained normal velocity (prescribed or natural normal traction)."));
-      if (material.normal_stress.uses_adiabat())
-        AssertThrow(anchored == (sim.get_parameters().pressure_normalization=="no"),
-                    ExcMessage("Use a normal-traction boundary with no pressure normalization, or normalize "
-                               "the bulk pressure in a closed velocity box with adiabatic fault friction."));
       // For the 3-D deviator in plane strain the velocity matrix needs
       // -2*kappa/3 div(u) div(v), even with incompressible continuity.
       AssertThrow(sim.get_prescribed_dilation_manager().get_active_plugin_names().empty(),
@@ -181,7 +250,20 @@ namespace aspect
   {
     rates_converged = false;
     material.prepare_trial_section(iterate);
-    trial_rates = solve_rates(iterate);
+    try
+      {
+        trial_rates = solve_rates(iterate);
+      }
+    catch (const ExcOpenFaultTrial &)
+      {
+        if (this->get_nonlinear_iteration() != 0)
+          throw;
+        // A prescribed velocity lift on an extrapolated interior can give
+        // tensile contact before bulk equilibrium. Equilibrate the bulk once
+        // at accepted/prescribed rates. Every returned state must be closed.
+        this->get_pcout() << "Equilibrating the initial Stokes field at the incoming fault rates." << std::endl;
+        trial_rates = initial_rates();
+      }
     if (material.interior_seed)
       project_interior_response(iterate,false);
     else
@@ -430,7 +512,7 @@ namespace aspect
           this->get_pcout() << Utilities::MPI::broadcast(comm,line.str(),winner) << std::endl;
         }
     };
-    bool locally_closed = true;
+    bool locally_closed = true, locally_finite = true;
     Point<dim> invalid_position;
     double invalid_pressure = 0.;
     for (const auto &cell : this->get_dof_handler().active_cell_iterators())
@@ -457,7 +539,10 @@ namespace aspect
               const auto &profile = material.active_section().profile;
               const auto slip_plane = profile.slip_plane(transfer.foot.first_vertex);
               const auto &frame = material.active_section().trace.segment(transfer.foot.first_vertex);
-              const MaterialModel::Rheology::FaultMaxwellStress maxwell {material.effective_maxwell_viscosity(x)};
+              const MaterialModel::Rheology::FaultMaxwellStress maxwell
+              {
+                material.maxwell_midpoint(x).stage_viscosity()
+              };
               Stress stress = maxwell.trial_stress(Stress(), Utilities::Tensors::consistent_deviator(strain_rate[q]));
               if (material.interior_seed && this->get_timestep()>0. && !projected_response.empty())
                 {
@@ -471,7 +556,7 @@ namespace aspect
                 }
               else
                 for (unsigned int i=0; i<parent.size(); ++i)
-                  stress+=basis(q,i)*parent[i]*material.stress_relaxation_factor(x);
+                  stress+=basis(q,i)*parent[i]*material.maxwell_midpoint(x).parent_weight();
               const auto &foot=transfer.foot;
               const Point<dim> position = material.active_section().trace.labels()[foot.first_vertex].position
                                           + (foot.xi*frame.length)*frame.tangent;
@@ -500,6 +585,7 @@ namespace aspect
                   if (!eligible)
                     {
                       locally_closed = false;
+                      locally_finite &= std::isfinite(compression);
                       invalid_position = position;
                       invalid_pressure = compression;
                     }
@@ -545,6 +631,8 @@ namespace aspect
             AssertThrow(false,ExcMessage(diagnostic));
           }
         this->get_pcout() << "Fault trial requires finite, positive normal compression." << std::endl;
+        if (Utilities::MPI::min(static_cast<unsigned int>(locally_finite),comm))
+          throw ExcOpenFaultTrial();
         throw ExcNonlinearSolverNoConvergence();
       }
     if (material.normal_filter_length > 0.)
@@ -554,17 +642,20 @@ namespace aspect
         {
           return point.raw_compression-material.background_compression;
         });
-        bool closed = true;
+        bool closed = true, finite = true;
         for (auto &point : samples)
           {
             point.compression = material.background_compression + point.transfer.rate(coefficients);
             closed &= point.compression > 0. && std::isfinite(point.compression);
+            finite &= std::isfinite(point.compression);
           }
         if (!Utilities::MPI::min(static_cast<unsigned int>(closed),this->get_mpi_communicator()))
           {
             if (!observer || observer->needs_record(false)) report("rejected-filtered",true);
             record("rejected-filtered");
             this->get_pcout() << "Filtered trial requires finite positive compression." << std::endl;
+            if (Utilities::MPI::min(static_cast<unsigned int>(finite),comm))
+              throw ExcOpenFaultTrial();
             throw ExcNonlinearSolverNoConvergence();
           }
       }
@@ -610,7 +701,10 @@ namespace aspect
   {
     const auto &profile = material.active_section().profile;
     const auto transfer = profile.sample(position,phase);
-    const MaterialModel::Rheology::FaultMaxwellStress maxwell {material.effective_maxwell_viscosity(position)};
+    const MaterialModel::Rheology::FaultMaxwellStress maxwell
+    {
+      material.maxwell_midpoint(position).stage_viscosity()
+    };
     return maxwell.stress_after_slip(Stress(), profile.slip_plane(transfer.foot.first_vertex),
                                      transfer.chi * (transfer.rate(trial_rates)-transfer.reference_speed));
   }
@@ -666,10 +760,18 @@ namespace aspect
           offset+=stress_element().shape_value(i,unit)*(frozen.stress[i]-material.viscous_stress(frozen.strain_rate[i],position));
         return offset;
       }
+    return material.maxwell_midpoint(position).parent_weight() * parent_stress(cell,unit);
+  }
+
+  template <int dim>
+  typename FaultStokesCoupling<dim>::Stress
+  FaultStokesCoupling<dim>::parent_stress(const typename DoFHandler<dim>::active_cell_iterator &cell,
+                                          const Point<dim> &unit) const
+  {
     Stress result;
     const auto &parent = rotated_parent_stress.at(cell->id());
     for (unsigned int i=0; i<parent.size(); ++i)
-      result += material.stress_relaxation_factor(position)*stress_element().shape_value(i,unit)*parent[i];
+      result += stress_element().shape_value(i,unit)*parent[i];
     return result;
   }
 
@@ -729,11 +831,14 @@ namespace aspect
               const auto &x = fe.quadrature_point(q);
               const auto transfer=material.active_section().profile.sample(x,phase[q]);
               const auto plane = material.active_section().profile.slip_plane(transfer.foot.first_vertex);
-              const MaterialModel::Rheology::FaultMaxwellStress maxwell {material.effective_maxwell_viscosity(x)};
+              const MaterialModel::Rheology::FaultMaxwellStress maxwell
+              {
+                material.maxwell_midpoint(x).stage_viscosity()
+              };
               Stress rotated_parent;
               for (unsigned int i=0; i<parent.size(); ++i)
                 rotated_parent += basis(q,i)*parent[i];
-              const Stress predictor = maxwell.trial_stress(material.stress_relaxation_factor(x) * rotated_parent,
+              const Stress predictor = maxwell.trial_stress(material.maxwell_midpoint(x).parent_weight() * rotated_parent,
                                                             Utilities::Tensors::consistent_deviator(strain_rate[q]));
               physical[q] = maxwell.stress_after_slip(predictor, plane, transfer.chi * (transfer.rate(trial_rates)-transfer.reference_speed));
             }
@@ -813,7 +918,14 @@ namespace aspect
                 FETools::compute_projection_from_quadrature_points(projection,physical,coefficients);
               };
               if (material.interior_seed)
-                coefficients=projected_response.at(cell->id()).stress;
+                {
+                  // Projection is linear. Recover endpoint DG moments from
+                  // the converged Q8 stage moments and the same DG parent.
+                  const auto &parent = rotated_parent_stress.at(cell->id());
+                  const auto &stage = projected_response.at(cell->id()).stress;
+                  for (unsigned int i=0; i<coefficients.size(); ++i)
+                    coefficients[i] = MaterialModel::Rheology::MaxwellMidpoint::endpoint(parent[i], stage[i]);
+                }
               else if (cut.size())
                 {
                   FEValues<dim> cut_fe(this->get_mapping(),system,cut,fe.get_update_flags());
@@ -1244,7 +1356,9 @@ namespace aspect
   }
 
 
-#define INSTANTIATE(dim) template class FaultStokesCoupling<dim>;
+#define INSTANTIATE(dim) \
+  template void Simulator<dim>::prepare_mature_stokes_stage(); \
+  template class FaultStokesCoupling<dim>;
   ASPECT_INSTANTIATE(INSTANTIATE)
 #undef INSTANTIATE
 }

@@ -24,7 +24,7 @@ namespace aspect
     // uniform, with t=e_y, n=-e_x and chi=1.
     double section_rate(const double xx_minus_yy, const double xy, const double dt)
     {
-      const double beta = std::exp(-dt);
+      const double beta = 1./(1.+.5*dt);
       double lo = 0., hi = 2.;
       for (unsigned int k=0; k<60; ++k)
         {
@@ -85,9 +85,10 @@ namespace aspect
           const double dt = this->get_timestep();
           // The test has unit xx strain. Integrate minus the relaxed xx
           // stress over the receiving half-cell (area 0.5 m²).
-          const double exact = -.5*std::exp(-dt)*first_parent(.75,dt)[0][0];
+          const double stage_weight = 1./(1.+.5*dt);
+          const double exact = -.5*stage_weight*first_parent(.75,dt)[0][0];
           std::ofstream out(this->get_output_directory()+"load-"+std::to_string(dt));
-          out << std::setprecision(17) << work << ' ' << exact << ' ' << exact-.5*std::exp(-dt)*.3*8.*dt << '\n';
+          out << std::setprecision(17) << work << ' ' << exact << ' ' << exact-.5*stage_weight*.3*8.*dt << '\n';
           AssertThrow(std::abs(work-exact)<2.e-11,ExcMessage("Actual Stokes stress load missed the transported receiving-cell parent."));
         }
     };
@@ -247,8 +248,8 @@ namespace aspect
             {
               const auto parent=first_parent(0.,dt);
               const double rate=section_rate(parent[0][0]-parent[1][1],parent[0][1],dt);
-              endpoint_at_origin = std::exp(-dt)*parent;
-              endpoint_at_origin[0][1] += 10.*(1.-std::exp(-dt))*(shear_rate+rate);
+              endpoint_at_origin = ((1.-.5*dt)/(1.+.5*dt))*parent;
+              endpoint_at_origin[0][1] += 10.*dt/(1.+.5*dt)*(shear_rate+rate);
               const double decay=std::exp(-rate*dt/.008);
               for (unsigned int i=0; i<labels.size(); ++i)
                 {
@@ -277,7 +278,7 @@ namespace aspect
                       snapshot << cell->id() << ' ' << c << ' ' << i << ' ' << actual << '\n';
                       if (step==1)
                         {
-                          const double expected=endpoint_at_origin.access_raw_entry(c)+(c<2 ? .3*x[0]*std::exp(-dt) : 0.);
+                          const double expected=endpoint_at_origin.access_raw_entry(c)+(c<2 ? .3*x[0]*(1.-.5*dt)/(1.+.5*dt) : 0.);
                           error=std::max(error,std::abs(actual-expected));
                           AssertThrow(std::abs(actual-expected)<2.e-10,
                                       ExcMessage("Accepted DG stress differs from translated, rotated and reacted parent."));

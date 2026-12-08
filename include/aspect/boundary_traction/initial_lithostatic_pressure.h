@@ -37,7 +37,7 @@ namespace aspect
      * @ingroup BoundaryTractions
      */
     template <int dim>
-    class InitialLithostaticPressure : public Interface<dim>, public SimulatorAccess<dim>
+    class InitialLithostaticPressure : public TimeIndependent<dim>, public SimulatorAccess<dim>
     {
       public:
 

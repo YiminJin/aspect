@@ -113,7 +113,8 @@ def check_moments(directory,grid,step,dt):
     material=json.loads((output/"parameters.json").read_text())["Material model"]
     eta=float(material["Simple model"]["Viscosity"]["value"])
     modulus=float(material["Phase field fault"]["Shear modulus"]["value"])
-    kappa=-eta*np.expm1(-modulus*dt/eta)
+    # The published stress uses twice the stage slip coefficient.
+    kappa=modulus*dt/(1.+.5*modulus*dt/eta)
     peak=scale=uncertainty=unsplit_defect=0.
     worst=largest=uncertain=None
     count=0

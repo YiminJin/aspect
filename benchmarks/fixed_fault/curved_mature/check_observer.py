@@ -44,7 +44,7 @@ def check_observations(output, viscosity, modulus, initial_interval, has_age):
         # For opposite-tangent slip the offset is +kappa chi V (t⊗n + n⊗t).
         xx, yy = (2*tangent*normal).T
         shear = tangent[:, 0]*normal[:, 1]+tangent[:, 1]*normal[:, 0]
-        kappa = -viscosity*np.expm1(-modulus*dt/viscosity)
+        kappa = .5*modulus*dt / (1. + .5*modulus*dt/viscosity)
         expected = np.column_stack([xx, yy, shear])*(kappa*chi*speed)[:, None]
         measured = np.array([[float(r['offset_'+c]) for c in ('xx', 'yy', 'xy')] for r in fields])
         observed_eta = np.array([float(r['eta']) for r in labels+fields])

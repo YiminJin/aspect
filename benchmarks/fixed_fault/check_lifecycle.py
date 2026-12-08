@@ -64,8 +64,8 @@ for row in samples:
             raise ValueError(f"{graphics}: physical {component} disagrees with its accepted DG field")
 if args.case == "fixed_fault":
     # At this endpoint kappa*dv_y/dx is only the viscous part of tau_xy.
-    viscous = -10.*math.expm1(-.0125)*.098036219175796038
-    if any(abs(row[names.index("fault_tau_xy")] - .0325) > 1.e-10 or
+    viscous = 10.*.00625/(1.+.00625)*.25547340828525283
+    if any(abs(row[names.index("fault_tau_xy")] - .0525) > 1.e-10 or
            abs(row[names.index("fault_tau_xy")] - viscous) < .01 for row in samples):
         raise ValueError("Homogeneous physical stress failed the nonzero-history comparison")
 print("Physical stress matches all three accepted DG fields at", len(samples), "graphical points")
@@ -255,8 +255,7 @@ subsection Material model
 end
 """, expected_error="The fault material requires the zero initial topography model")
 
-    # Opposite tensile tractions on the horizontal faces shift the pressure
-    # by -3 Pa at 12.5 ms. Extrapolating to 25 ms opens the trial fault.
+    # Opposite tensile tractions on the horizontal faces lower compression.
     traction_boundaries = """
 subsection Boundary traction model
   set Prescribed traction boundary indicators = right y:function, top y:function, bottom y:function
@@ -269,7 +268,9 @@ end
                     expected_error="Fault trial requires finite, positive normal compression")
     if (opened / "fault-checks").exists():
         raise RuntimeError("Published an open initial fault")
-    pulse = traction_boundaries.format(tension="3*max(0,1-abs(t/0.0125-1))")
+    # The 12.5–25 ms midpoint sees the 6 Pa peak. The two shorter
+    # midpoints at 15.625 and 21.875 ms both see zero tensile traction.
+    pulse = traction_boundaries.format(tension="6*max(0,1-abs((t-.01875)/.003125))")
     recovered, log = run("pulse_cutback", pulse + "set Nonlinear solver failure strategy = cut timestep size\n")
     if (log.count("Fault trial requires finite, positive normal compression") != 1 or
             log.count("Repeating the current time step") != 1):

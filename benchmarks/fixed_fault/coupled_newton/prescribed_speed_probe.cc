@@ -22,7 +22,7 @@ namespace aspect::MaterialModel
                      internal::Assembly::CopyData::CopyDataBase<dim> &data) const override
         {
           Assemblers::FaultStressLoad<dim>::execute(scratch_base,data);
-          if (this->get_timestep_number() != 0 || this->get_nonlinear_iteration() != 0)
+          if (this->get_timestep_number() != 0)
             return;
           const auto &scratch = dynamic_cast<const internal::Assembly::Scratch::StokesSystem<dim>&>(scratch_base);
           const auto &fe = scratch.finite_element_values;

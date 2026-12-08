@@ -2,7 +2,7 @@
 import argparse
 import csv
 import json
-from math import expm1, isclose
+from math import isclose
 import os
 from pathlib import Path
 import re
@@ -36,8 +36,10 @@ set Thermal expansion coefficient = .001""")
             counter, *values = frame.split()
             if int(counter) != step:
                 raise ValueError(f"{name}: unexpected step {counter}")
-            expected = ((12*(1-.001*(320-300)), 127., 2.7, .001,
-                         -10*expm1(-(.1 if step == 0 else dt)), 2)
+            # With G=10 Pa and eta=10 Pa s, the implicit midpoint shear
+            # coefficient in Stokes is G*h/(1+h*G/eta), h=interval/2.
+            h = (.1 if step == 0 else dt)/2
+            expected = ((12*(1-.001*(320-300)), 127., 2.7, .001, 10*h/(1+h), 2)
                         if trace else (1., 1., 0., 0., 1e8, 1))
             if any(not isclose(float(x), y, rel_tol=1e-12, abs_tol=0.)
                    for x, y in zip(values[:6], expected, strict=True)):

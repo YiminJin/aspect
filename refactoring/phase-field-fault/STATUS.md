@@ -5177,3 +5177,9 @@ The December 6 BP3 profiles also locate the next fault timestep proposal. Replay
 ```sh
 python3 refactoring/phase-field-fault/example1/server-event-slip/timestep_spot.py
 ```
+
+## Mature Maxwell midpoint and stage prescriptions
+
+Starting at `73f1fe97d886edf6e5173d0d78312b1982ead968`, the mature fault uses the same implicit-midpoint Maxwell weights as growing mechanics. Bulk and section rows use stage stress. The material publishes the DG endpoint and advances slip and the existing age law after acceptance. The [qualification record](results/mature-midpoint/README.md) contains the commands, units, rank layout, baseline mismatch, two private negative controls, retry/restart and pressure checks. The [manufactured patch](../../benchmarks/fixed_fault/midpoint_patch/README.md) independently integrates the constrained momentum row, mixed velocity/slip tangent and DG mass moments.
+
+At one relaxation time the zero-strain stage and endpoint are 2/3 and 1/3 of the parent. Halving the step at fixed final time gave orders 2.0184, 2.0045 and 2.0011. On 28 cells the largest stage-row defect across Newton/Picard and one/two ranks was 8.29e−16 Pa m. The largest published coefficient defect was 7.58e−12 Pa. The preserved solver's first free-row mismatch was row 16, x at (0.0625, 0.0625) m. The growing seed conserved the preceding two-rank reference through 15 ms. The separately committed curve experiment follows this production change.

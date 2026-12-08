@@ -16,6 +16,7 @@
 #include <aspect/simulator_signals.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/geometry_model/initial_topography_model/zero_topography.h>
+#include <deal.II/dofs/dof_tools.h>
 #include <deal.II/physics/transformations.h>
 
 namespace aspect
@@ -167,6 +168,42 @@ namespace aspect
     }
 
     template <int dim>
+    void PhaseFieldFault<dim>::check_stage_pressure_datum(const unsigned int n_data) const
+    {
+      // A normal-traction face anchors absolute pressure through the weak
+      // momentum equation. A closed box may instead prescribe one physical
+      // pressure coefficient. Normalization would shift either datum.
+      const auto &stage = this->get_current_constraints();
+      const auto &dofs = this->get_dof_handler();
+      unsigned int locally_free_normal = 0;
+      for (unsigned int d=0; d<dim; ++d)
+        {
+          // In the nonperiodic box, faces 2d and 2d+1 have normal ±e_d.
+          // Closed rows retain only independent masters. A fully prescribed
+          // normal component has no free test variation, including at a
+          // hanging node whose masters have all been prescribed.
+          const auto velocity = FEValuesExtractors::Scalar(this->introspection().component_indices.velocities[d]);
+          const std::set<types::boundary_id> faces = {2*d, 2*d+1};
+          const auto normal_dofs = DoFTools::extract_boundary_dofs(dofs,this->get_fe().component_mask(velocity),faces);
+          for (const auto row : normal_dofs)
+            if (dofs.locally_owned_dofs().is_element(row))
+              {
+                const auto *masters = stage.get_constraint_entries(row);
+                locally_free_normal |= !masters || !masters->empty();
+              }
+        }
+      const bool normal_traction = Utilities::MPI::max(locally_free_normal,this->get_mpi_communicator());
+      AssertThrow(n_data <= 1 && !(normal_traction && n_data),
+                  ExcMessage("Mature Stokes requires a single pressure datum from normal traction or one pressure coefficient."));
+      const bool anchored = normal_traction || n_data == 1;
+      AssertThrow(normal_stress.uses_adiabat() || anchored,
+                  ExcMessage("Fault friction requires a pressure datum from normal traction or a prescribed stage pressure."));
+      AssertThrow(anchored == (this->get_parameters().pressure_normalization=="no"),
+                  ExcMessage("Use no pressure normalization with a pressure datum. A closed velocity box "
+                             "with adiabatic friction and no prescribed pressure requires normalization."));
+    }
+
+    template <int dim>
     double PhaseFieldFault<dim>::normal_compression(const Point<dim> &trace_position,
                                                     const double      pressure,
                                                     const double      normal_deviatoric_stress) const
@@ -178,16 +215,9 @@ namespace aspect
     }
 
     template <int dim>
-    double PhaseFieldFault<dim>::effective_maxwell_viscosity(const Point<dim> &position) const
+    Rheology::MaxwellMidpoint PhaseFieldFault<dim>::maxwell_midpoint(const Point<dim> &position) const
     {
-      const double eta = bulk_viscosity(position);
-      return -eta * std::expm1(-modulus * interval / eta);
-    }
-
-    template <int dim>
-    double PhaseFieldFault<dim>::stress_relaxation_factor(const Point<dim> &position) const
-    {
-      return std::exp(-modulus * interval / bulk_viscosity(position));
+      return {modulus, bulk_viscosity(position), .5 * interval};
     }
 
     template <int dim>
@@ -195,8 +225,22 @@ namespace aspect
     PhaseFieldFault<dim>::viscous_stress(const Stress     &strain_rate,
                                          const Point<dim> &position) const
     {
-      const Rheology::FaultMaxwellStress maxwell {effective_maxwell_viscosity(position)};
+      const Rheology::FaultMaxwellStress maxwell
+      {
+        maxwell_midpoint(position).stage_viscosity()
+      };
       return maxwell.trial_stress(Stress(), Utilities::Tensors::consistent_deviator(strain_rate));
+    }
+
+    template <int dim>
+    SymmetricTensor<2,dim>
+    PhaseFieldFault<dim>::stage_stress(const typename DoFHandler<dim>::active_cell_iterator &cell,
+                                       const Point<dim> &position,
+                                       const double phase,
+                                       const Stress &strain_rate) const
+    {
+      require_mature_trace();
+      return viscous_stress(strain_rate, position) + coupling->stress_offset(cell, position, phase);
     }
 
     template <int dim>
@@ -207,7 +251,11 @@ namespace aspect
                                           const Stress &strain_rate) const
     {
       require_mature_trace();
-      return viscous_stress(strain_rate, position) + coupling->stress_offset(cell, position, phase);
+      const auto unit = this->get_mapping().transform_real_to_unit_cell(cell,position);
+      const auto parent = coupling->parent_stress(cell,unit);
+      if (this->get_timestep() == 0.)
+        return parent;
+      return Rheology::MaxwellMidpoint::endpoint(parent, stage_stress(cell,position,phase,strain_rate));
     }
 
     template <int dim>
@@ -271,7 +319,7 @@ namespace aspect
           out.entropy_derivative_pressure[q] = background.entropy_derivative_pressure[0];
           out.entropy_derivative_temperature[q] = background.entropy_derivative_temperature[0];
           out.thermal_conductivities[q] = conductivity;
-          out.viscosities[q] = effective_maxwell_viscosity(in.position[q]);
+          out.viscosities[q] = maxwell_midpoint(in.position[q]).stage_viscosity();
           std::fill(out.reaction_terms[q].begin(), out.reaction_terms[q].end(), 0.);
           if (physical)
             for (unsigned int c = 0; c < stress_fields.size(); ++c)
@@ -768,8 +816,9 @@ namespace aspect
           if (candidate && dt > 0.)
             {
               const auto &position = candidate->trace.labels()[i].position;
-              maxwell_memory[i] = stress_relaxation_factor(position) * maxwell_memory[i]
-                                  + effective_maxwell_viscosity(position) * rates[i];
+              const auto midpoint = maxwell_midpoint(position);
+              const double stage = midpoint.parent_weight() * maxwell_memory[i] + midpoint.stage_viscosity() * rates[i];
+              maxwell_memory[i] = Rheology::MaxwellMidpoint::endpoint(maxwell_memory[i], stage);
             }
         }
       if (candidate)

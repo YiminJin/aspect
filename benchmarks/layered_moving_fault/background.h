@@ -54,16 +54,19 @@ namespace LayeredReference
         for (unsigned i=0; i<y.size(); ++i)
           {
             const double theta=parent.gamma[i]*dt,c=std::cos(theta),s=std::sin(theta);
-            const double beta=std::exp(-G*dt/eta[i]),kappa=-eta[i]*std::expm1(-G*dt/eta[i]);
-            next.a[i]=beta*(c*parent.a[i]+s*parent.xy[i]);
-            b[i]=beta*(c*parent.xy[i]-s*parent.a[i]);
+            const double beta=1./(1.+.5*G*dt/eta[i]),kappa=.5*G*dt*beta;
+            next.a[i]=(2.*beta-1.)*(c*parent.a[i]+s*parent.xy[i]);
+            // Retain the transported shear until the common stage traction
+            // has been solved. The next stress is 2*stage-parent.
+            next.xy[i]=c*parent.xy[i]-s*parent.a[i];
+            b[i]=beta*next.xy[i];
             inv[i]=1./kappa;
             ratio[i]=b[i]/kappa;
           }
         shear_traction = (velocity_contrast+integral(ratio))/integral(inv);
         for (unsigned i=0; i<y.size(); ++i)
           {
-            next.xy[i] = shear_traction;
+            next.xy[i] = 2.*shear_traction-next.xy[i];
             next.gamma[i] = (shear_traction-b[i])*inv[i];
           }
         return next;

@@ -40,7 +40,7 @@ def check_wall_loading(output, contrast, translation):
         u, w = gauss(160)
         viscosity = 5.5 + 4.5*np.tanh((-2 + 4*u)/.35)
         dt = .1 if step == 0 else .0125
-        kappa = -viscosity*np.expm1(-10*dt/viscosity)
+        kappa = 5*dt/(1+5*dt/viscosity)
         predicted = contrast/(4*np.dot(w, 1/kappa))
         measured = read(output/'layered-background.csv')['q'][step]
         same(measured, predicted, 1e-12, 'background shear traction in Pa')
@@ -136,12 +136,13 @@ end
     cell, actual = (gate/'load-1.txt').read_text().split()
     data = frame.rows[frame.rows['cell']==cell]
     w = .25*np.outer(gauss(3)[1],gauss(3)[1]).ravel()
-    k = -data['eta']*np.expm1(-.125/data['eta'])
+    k = .0625/(1+.0625/data['eta'])
     shear = 1.4+data['x']
     implicit = w@(2*k*(data['y']*(data['Lxx']-(data['Lxx']+data['Lyy'])/3) +
                        .5*shear*(data['Lxy']+data['Lyx'])))
-    published = -w@(data['y']*data['tauxx']+shear*data['tauxy'])
-    work_error = same(float(actual)-implicit, published, .001, 'traction-step weak work at publication')
+    xx, _, xy = frame.at(np.column_stack([data['x'], data['y']]),frame.stage_grid).T
+    returned = -w@(data['y']*xx+shear*xy)
+    work_error = same(float(actual)-implicit, returned, .001, 'traction-step weak work at returned stage')
     print(f'traction step: Stokes {residuals[0]}, returned change {changes[0]}, '
           f'{len(residuals)} assemblies, final cell work error {work_error:.3g}', flush=True)
 

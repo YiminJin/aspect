@@ -6,6 +6,7 @@
 #ifndef _aspect_material_model_phase_field_fault_h
 #define _aspect_material_model_phase_field_fault_h
 
+#include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/material_model/equation_of_state/linearized_incompressible.h>
 #include <aspect/simulator/solver/mature_fault_stokes.h>
 #include <aspect/material_model/rheology/friction_normal_stress.h>
@@ -142,6 +143,19 @@ namespace aspect
           return accepted->profile;
         }
 
+        /** Check pressure anchoring against the number of independent prescribed
+         * stage pressure coefficients, the traction boundaries and the friction model. */
+        void check_stage_pressure_datum(unsigned int n_data) const;
+
+        /** Mature stage stress (Pa), including signed slip, for the supplied
+         * symmetric stage velocity gradient (1/s). Uses the current attempt's
+         * rotated parent and trial rates, before the boundary slip projection. */
+        SymmetricTensor<2,dim>
+        stage_stress(const typename DoFHandler<dim>::active_cell_iterator &cell,
+                     const Point<dim> &position,
+                     double phase,
+                     const SymmetricTensor<2,dim> &strain_rate) const;
+
         /**
          * Evaluate the deviatoric endpoint stress (Pa) at a point in the
          * given cell using its phase and symmetric velocity gradient (1/s).
@@ -220,11 +234,10 @@ namespace aspect
         Stress viscous_stress(const Stress     &strain_rate,
                               const Point<dim> &position) const;
 
-        /** Effective viscosity (Pa s) multiplying twice the deviatoric strain rate in Stokes. */
-        double effective_maxwell_viscosity(const Point<dim> &position) const;
-
-        /** Dimensionless fraction of the parent stress retained over the Maxwell interval. */
-        double stress_relaxation_factor(const Point<dim> &position) const;
+        /** Mature midpoint coefficients for the local viscosity and this attempt's
+         * mechanical interval. Initialization has a finite solve interval but
+         * zero physical duration for transport and accepted history. */
+        Rheology::MaxwellMidpoint maxwell_midpoint(const Point<dim> &position) const;
 
         /**
          * On the first Stokes iterate of an interior-seed attempt, copy the

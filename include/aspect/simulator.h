@@ -509,6 +509,11 @@ namespace aspect
        */
       void solve_no_advection_iterated_stokes ();
 
+      /** Install midpoint wall, interior, pressure and traction data for the
+       * mature Stokes solve after transport. The stage lift is expressed in
+       * correction velocity and solver-scaled pressure. */
+      void prepare_mature_stokes_stage ();
+
       /**
        * Solve the 2-D bulk Stokes and mature section equations together after
        * the selected field stage. Both supported schedules use the same solve.

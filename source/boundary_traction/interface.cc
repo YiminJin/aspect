@@ -59,6 +59,44 @@ namespace aspect
                                      const Point<dim> &position,
                                      const Tensor<1,dim> &normal_vector) const
     {
+      return evaluate_traction(boundary_indicator,position,normal_vector,false);
+    }
+
+
+
+    template <int dim>
+    void Manager<dim>::prepare_stokes_stage(const double time)
+    {
+      stage_tractions.clear();
+      for (const auto &plugin : this->plugin_objects)
+        {
+          auto *model = dynamic_cast<StageTimeInterface<dim> *>(plugin.get());
+          AssertThrow(model, ExcMessage("Explicit Stokes stage traction requires support from boundary traction model '" +
+                                        this->plugin_names[stage_tractions.size()] + "'."));
+          stage_tractions.emplace_back(model->traction_at_time(time));
+        }
+    }
+
+
+
+    template <int dim>
+    Tensor<1,dim>
+    Manager<dim>::stokes_boundary_traction(const types::boundary_id boundary_indicator,
+                                           const Point<dim> &position,
+                                           const Tensor<1,dim> &normal_vector) const
+    {
+      return evaluate_traction(boundary_indicator,position,normal_vector,!stage_tractions.empty());
+    }
+
+
+
+    template <int dim>
+    Tensor<1,dim>
+    Manager<dim>::evaluate_traction(const types::boundary_id boundary_indicator,
+                                    const Point<dim> &position,
+                                    const Tensor<1,dim> &normal_vector,
+                                    const bool use_stage) const
+    {
       Tensor<1,dim> traction;
 
       bool found_plugin = false;
@@ -68,9 +106,8 @@ namespace aspect
           if (boundary_indicators[i] == boundary_indicator)
             {
               found_plugin = true;
-              const Tensor<1,dim> plugin_traction = plugin->boundary_traction(boundary_indicator,
-                                                                              position,
-                                                                              normal_vector);
+              const Tensor<1,dim> plugin_traction = use_stage ? stage_tractions[i](boundary_indicator,position,normal_vector)
+                                                    : plugin->boundary_traction(boundary_indicator,position,normal_vector);
               for (unsigned int d=0; d<dim; ++d)
                 if (component_masks[i][d] == true)
                   traction[d] += plugin_traction[d];

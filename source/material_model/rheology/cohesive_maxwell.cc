@@ -13,7 +13,7 @@ namespace aspect::GrowingFault
 
   double CohesiveMaxwell::relaxation(const double half_duration) const
   {
-    return 1. / (1. + half_duration * G / eta);
+    return MaterialModel::Rheology::MaxwellMidpoint {G, eta, half_duration} .parent_weight();
   }
 
   PhaseField::CohesiveDegradation CohesiveMaxwell::degradation(const double phase) const

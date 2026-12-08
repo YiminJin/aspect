@@ -4,6 +4,8 @@
 #include <aspect/adiabatic_conditions/ascii_data.h>
 #include <aspect/geometry_model/interface.h>
 
+#include <regex>
+
 namespace aspect::MaterialModel::Rheology
 {
   void FrictionNormalStress::declare_parameters(ParameterHandler &prm)
@@ -48,6 +50,23 @@ namespace aspect::MaterialModel::Rheology
             const std::vector<std::string> path = {"Adiabatic conditions model","Compute profile"};
             result.table_size = prm.get_integer(path,"Number of points");
             result.time_dependent_table = prm.get_bool(path,"Use surface condition function");
+            if (model_default == Source::resolved_traction && result.time_dependent_table)
+              {
+                // The one-dimensional ParsedFunction treats its optional
+                // second variable as time. Both pressure and temperature can
+                // change the hydrostatic column. Match whole identifiers so
+                // that a named constant such as 'start' does not match 't'.
+                const std::vector<std::string> surface = {"Adiabatic conditions model","Compute profile","Surface condition function"};
+                const auto variables = Utilities::split_string_list(prm.get(surface,"Variable names"));
+                const auto expressions = prm.get(surface,"Function expression");
+                const std::regex identifier("[A-Za-z_][A-Za-z_0-9]*");
+                if (variables.size() == 2)
+                  for (std::sregex_iterator token(expressions.begin(),expressions.end(),identifier), end; token!=end; ++token)
+                    AssertThrow(token->str() != variables.back(),
+                                ExcMessage("Mature midpoint friction requires an adiabatic pressure profile at its stage. "
+                                           "The computed profile uses the time variable '" + variables.back() +
+                                           "' in its surface pressure or temperature and is evaluated only at the ASPECT endpoint."));
+              }
           }
       }
     else

@@ -183,8 +183,8 @@ def check_rotated_parent(output, fields, v, s, integrals, dt):
     previous = Fields(output, 1)
     epsilon = -1.  # This example prescribes opposite-tangent motion.
     shear_modulus, viscosity = 10., 10.
-    relax = np.exp(-dt*shear_modulus/viscosity)
-    kappa = -viscosity*np.expm1(-dt*shear_modulus/viscosity)
+    relax = 1. / (1. + .5*dt*shear_modulus/viscosity)
+    kappa = .5*dt*shear_modulus*relax
     tangents = np.diff(v, axis=0)/np.diff(s)[:, None]
     normals = np.column_stack([-tangents[:, 1], tangents[:, 0]])
 

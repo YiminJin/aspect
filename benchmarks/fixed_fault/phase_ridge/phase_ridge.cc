@@ -326,7 +326,7 @@ namespace aspect
           const auto &labels=m.labels();
           const unsigned int n=labels.size(),step=this->get_timestep_number();
           const double dt=step ? this->get_timestep() : initial_dt;
-          const double kappa=-eta*std::expm1(-G*dt/eta);
+          const double kappa=.5*G*dt/(1.+.5*G*dt/eta);
           const auto comm=this->get_mpi_communicator();
           const auto rank=Utilities::MPI::this_mpi_process(comm);
           const auto prefix=this->get_output_directory();
@@ -513,9 +513,10 @@ namespace aspect
                       const auto s=profile.sample(x,phi[q]);
                       if (order==8 && s.chi==0.) continue;
                       const auto &frame=profile.geometry.segment(s.foot.first_vertex);
-                      const auto stress=m.endpoint_stress(cell,x,phi[q],symmetrize(grad[q]));
-                      const double tau=shear+profile.slip_sense*(frame.tangent*(stress*frame.normal));
-                      const double sigma=compression+p[q]-frame.normal*(stress*frame.normal);
+                      const auto stage=m.stage_stress(cell,x,phi[q],symmetrize(grad[q]));
+                      const auto stress=order==8 ? stage : m.endpoint_stress(cell,x,phi[q],symmetrize(grad[q]));
+                      const double tau=shear+profile.slip_sense*(frame.tangent*(stage*frame.normal));
+                      const double sigma=compression+p[q]-frame.normal*(stage*frame.normal);
                       if (order==3)
                         {
                           bulk<<cell->id()<<' '<<q<<' '<<x<<' '<<phi[q]<<' '<<profile.weight(phi[q])<<' '<<s.chi<<' '<<s.foot.first_vertex<<' '<<s.foot.xi<<' '<<s.rate(rates)<<' '<<p[q];
@@ -528,9 +529,9 @@ namespace aspect
                               // for the donor comparison. The initial
                               // parent is identically zero. On a physical step cancel
                               // the same parent with a zero-phase material evaluation.
-                              Stress slip=m.endpoint_stress(cell,x,phi[q],Stress());
+                              Stress slip=m.stage_stress(cell,x,phi[q],Stress());
                               if (this->get_timestep_number())
-                                slip-=m.endpoint_stress(cell,x,0.,Stress());
+                                slip-=m.stage_stress(cell,x,0.,Stress());
                               for (unsigned int c=0; c<3; ++c) bulk<<' '<<slip.access_raw_entry(c);
                             }
                           bulk<<'\n';

@@ -134,7 +134,7 @@ def check(directory,figure=None,through_step=None):
     magnitude=float(settings['Degradation magnitude']['value'])
     integral=initial['normal_integral_m']/magnitude
     interval=float(settings['Initialization interval']['value'])
-    kappa=-1e26*np.expm1(-interval*32038120320/1e26)
+    kappa=.5*interval*32038120320/(1.+.5*interval*32038120320/1e26)
     sel = (np.min(abs(r),axis=1)<=radius[-1]+2*(x1-x0)) if balanced else np.max(fields['phase_field'],axis=1)>0
     cellw=2*(x1-x0)
     all_cells,group=np.unique(np.column_stack((origin+cellw*np.floor((x0-origin)/cellw),

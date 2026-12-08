@@ -16,7 +16,7 @@ namespace aspect
 {
   namespace Postprocess
   {
-    /** Compare the whole native field with the homogeneous reduced donor run.
+    /** Compare the whole native field with the homogeneous midpoint equations.
      * Export the same samples at full precision for clean-run and retry comparisons. */
     template <int dim>
     class FixedFaultProbe : public Interface<dim>, public SimulatorAccess<dim>
@@ -28,7 +28,7 @@ namespace aspect
           prm.enter_subsection("Fixed fault probe");
           prm.declare_entry("Compare homogeneous reference", "true",
                             Patterns::Bool(),
-                            "Check both equivalent labels and every bulk sample against the homogeneous donor.");
+                            "Check both equivalent labels and every bulk sample against the homogeneous midpoint solution.");
           prm.leave_subsection();
           prm.leave_subsection();
         }
@@ -82,26 +82,53 @@ namespace aspect
             }
           snapshot << '\n';
 
-          // Accepted donor frames in time order (0, 12.5, 25 ms). Rates are
-          // in m/s, ages in seconds, velocity gradients in 1/s and stress in Pa.
-          const double rate[] = {0.17074374817067778,0.16359216623205453,0.16724399270585846};
-          const double age[] = {10.,7.7554483265394705,5.9829702628709551};
-          const double shear_gradient[] = {-0.14972708428112763,0.098036219175796038,-0.063366308920228251};
-          const double stress_xy[] = {0.,.0325,.045};
-          const double stress_yy[] = {0.,0.,.00010496603196585};
+          // In the unit-width vertical band, -tau_xy is resolved shear and
+          // p=tau_yy. The right wall applies 0.02+t Pa at the stage time.
+          double rate=0., age=10., slip=0., shear_gradient=0., stress_xy=0., stress_yy=0., pressure=0.;
+          if (homogeneous)
+            for (unsigned int n=0; n<=step; ++n)
+              {
+                const double dt=n ? .0125 : 0., h=n ? dt/2. : .05;
+                const double B=1./(1.+h), kappa=10.*h*B; // eta=10 Pa s, G=10 Pa
+                const double angle=dt*(shear_gradient+rate);
+                const double parent_xy=std::cos(angle)*stress_xy-std::sin(angle)*stress_yy;
+                const double parent_yy=std::sin(angle)*stress_xy+std::cos(angle)*stress_yy;
+                const double stage_xy=.02+n*.0125-.5*dt;
+                pressure=B*parent_yy;
+                const double compression=5.+2.*pressure;
+                const double scale=.002*std::exp(-(.6+.015*std::log(age*.001/.008))/.025);
+                double lo=0., hi=1.;
+                for (unsigned int k=0; k<64; ++k)
+                  {
+                    const double v=.5*(lo+hi);
+                    if (compression*.025*std::asinh(v/scale)+v < 3.85-stage_xy)
+                      lo=v;
+                    else
+                      hi=v;
+                  }
+                rate=.5*(lo+hi);
+                shear_gradient=(stage_xy-B*parent_xy)/kappa-rate;
+                if (n)
+                  {
+                    stress_xy=2.*stage_xy-parent_xy;
+                    stress_yy=2.*pressure-parent_yy;
+                    slip+=dt*rate;
+                    age=age*std::exp(-dt*rate/.008)-.008/rate*std::expm1(-dt*rate/.008);
+                  }
+              }
           const auto check = [](const double actual, const double expected)
           {
             AssertThrow(std::abs(actual-expected) <= 1.e-10+1.e-8*std::abs(expected),
-                        ExcMessage("Fixed-fault donor comparison failed: measured "+std::to_string(actual)
+                        ExcMessage("Fixed-fault midpoint comparison failed: measured "+std::to_string(actual)
                                    +", expected "+std::to_string(expected)));
           };
           if (homogeneous)
             for (unsigned int i=0; i<labels.size(); ++i)
               {
                 const auto &section=labels[i];
-                check(section.rate,rate[step]);
-                check(model.label_ages().at(i),age[step]);
-                check(section.slip,.0125*((step>=1 ? rate[1] : 0.)+(step>=2 ? rate[2] : 0.)));
+                check(section.rate,rate);
+                check(model.label_ages().at(i),age);
+                check(section.slip,slip);
               }
 
           // Use the same QGauss(3) sample locations as the archived one-rank solver.
@@ -142,12 +169,12 @@ namespace aspect
                     if (homogeneous)
                       {
                         check(v[intro.velocities[0]],0.);
-                        check(v[intro.velocities[1]],shear_gradient[step]*fe.quadrature_point(q)[0]);
-                        check(v[intro.pressure],stress_yy[step]);
+                        check(v[intro.velocities[1]],shear_gradient*fe.quadrature_point(q)[0]);
+                        check(v[intro.pressure],pressure);
                         check(v[intro.temperature],293.);
-                        check(v[intro.compositional_fields[xx]],-stress_yy[step]);
-                        check(v[intro.compositional_fields[yy]],stress_yy[step]);
-                        check(v[intro.compositional_fields[xy]],stress_xy[step]);
+                        check(v[intro.compositional_fields[xx]],-stress_yy);
+                        check(v[intro.compositional_fields[yy]],stress_yy);
+                        check(v[intro.compositional_fields[xy]],stress_xy);
                         check(v[intro.compositional_fields[phase]],.35);
                       }
                   }

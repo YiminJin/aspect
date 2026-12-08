@@ -34,7 +34,7 @@ namespace aspect
           auto &data = dynamic_cast<internal::Assembly::CopyData::StokesSystem<dim>&>(copy);
           const auto &fe = scratch.finite_element_values;
           const auto &intro = this->introspection();
-          const double force = 20.*std::expm1(-.1);
+          const double force = -2.*10.*.05/(1.+.05);
           for (unsigned int i=0; i<data.local_rhs.size(); ++i)
             {
               const unsigned int index = intro.stokes_dof_info[i].local_dof_index;
@@ -177,8 +177,9 @@ namespace aspect
                     // Q1 slip terms, and undo Maxwell relaxation, in Pa.
                     // Here t=e_y and n=-e_x, so subtracting slip adds V to 2D_xy.
                     const double slip_rate = .5*(labels.front().rate+labels.back().rate);
-                    const double kappa=-10.*std::expm1(-interval);
-                    observed=std::exp(interval)*(xy[0]-kappa*(gradient[0][0][1]+gradient[0][1][0]+slip_rate));
+                    const double kappa=10.*interval/(1.+.5*interval);
+                    observed=(1.+.5*interval)/(1.-.5*interval)*
+                             (xy[0]-kappa*(gradient[0][0][1]+gradient[0][1][0]+slip_rate));
                   }
               observed=Utilities::MPI::sum(observed,comm);
               RotatedParent analytic(rate);

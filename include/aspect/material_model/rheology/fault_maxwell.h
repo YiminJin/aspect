@@ -11,11 +11,37 @@
 namespace aspect::MaterialModel::Rheology
 {
   /**
+   * Implicit-midpoint Maxwell response at fixed local shear modulus G (Pa),
+   * viscosity eta (Pa s) and half-duration h (s). A transported parent T
+   * gives stage stress B*T + 2*kappa*D, where D includes the signed slip
+   * strain rate. Endpoint recovery applies equally to stress moments.
+   */
+  struct MaxwellMidpoint
+  {
+    double G, eta, h;
+
+    double parent_weight() const
+    {
+      return 1. / (1. + h * G / eta);
+    }
+
+    double stage_viscosity() const
+    {
+      return (h * G) * parent_weight();
+    }
+
+    template <typename Value>
+    static Value endpoint(const Value &parent, const Value &stage)
+    {
+      return 2. * stage - parent;
+    }
+  };
+
+  /**
    * Local deviatoric stress response of the Maxwell rock to bulk deformation
    * and slip on one oriented plane. The caller chooses the time level. With
-   * the exponential endpoint rule the shear coefficient is the effective
-   * viscosity (Pa s), and both deformations are rates. With the midpoint
-   * rule it is the shear modulus (Pa), and both are strain increments.
+   * rate inputs the shear coefficient is the stage viscosity (Pa s). With
+   * strain increments the coefficient is the shear modulus (Pa).
    * All returned stresses are tension-positive in the spatial frame (Pa).
    */
   struct FaultMaxwellStress
@@ -23,8 +49,8 @@ namespace aspect::MaterialModel::Rheology
     const double shear_coefficient;
 
     /** Add the elastic loading to a reference deviatoric stress. The midpoint
-     * integrator relaxes the resulting trial stress; the exponential integrator
-     * supplies a relaxed reference and the integrated strain-rate coefficient. */
+     * response may scale this trial by B, or supply an already weighted
+     * reference and the corresponding rate coefficient. */
     template <int dim>
     SymmetricTensor<2,dim>
     trial_stress(const SymmetricTensor<2,dim> &reference_stress,
@@ -58,7 +84,7 @@ namespace aspect::MaterialModel::Rheology
 
     /** Stress variation in Pa at fixed parent, plane and integration weights.
      * Scale the bulk deformation by the integrator's reference-state weight
-     * (B for midpoint, one for an endpoint rate). Subtract the engineering
+     * (B for strain increments, one for stage viscosity). Subtract the engineering
      * slip variation at this same time level. */
     template <int dim>
     SymmetricTensor<2,dim>

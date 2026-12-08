@@ -104,7 +104,7 @@ end
             values = np.genfromtxt(dest/'minus/output/compression.csv', delimiter=',', names=True)
             j = values['segment'].astype(int)
             n = normals[j]
-            compression = 5 - math.exp(-.1)*np.einsum('qi,ij,qj->q', n, parent, n)
+            compression = 5 - (1./1.05)*np.einsum('qi,ij,qj->q', n, parent, n)
             grad = np.outer(tangents[0], normals[0])
             with_shear = compression - KAPPA*np.einsum('qi,ij,qj->q', n, grad+grad.T, n)
             np.testing.assert_allclose(values['rest_Pa'], compression, atol=2e-13, rtol=0.)

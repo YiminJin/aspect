@@ -70,10 +70,8 @@ def uniform_prediction(dt, initial_rate):
     # at this first step; the growing stress normal entries start equal.
     h = dt/2
     b = 1/(1+h*G/ETA)
-    lam = np.exp(-dt*G/ETA)
-    kappa = ETA*(1-lam)
-    predictor = lam*8*np.cos(dt*(initial_rate-.01)) + kappa*.01
-    mature = brentq(lambda v: rsf(v,10) + kappa*v-predictor, 0., 2.)
+    rotated_shear = 8*np.cos(dt*(initial_rate-.01))
+    mature = brentq(lambda v: (1+h*G/ETA)*rsf(v,10) - rotated_shear - h*G*(.01-v), 0., 2.)
     growing = brentq(lambda v: rsf(v,next_age(v,10,h)) + G*b*h*(1+1/H)*v - b*(8+G*h*.01),
                      0., 2.)
     return mature, growing, G*b*h*growing/H
@@ -163,9 +161,13 @@ def measure(directory):
         close(mean(gp,"xy"), native["weight"] @ native["tauxy"], 2e-10, "published stress projection")
         mwork = float((mature / f"work-{step:04}.txt").read_text())
         gwork = float((growing / f"work-{step:04}.txt").read_text())
-        # Projection and the degree-one velocity gradient preserve the cell
-        # moment. The check uses an independent FE export after acceptance.
-        close(mwork, mean(mp,"xy"), 3e-10, "unconstrained mature momentum action")
+        # Eliminate the rotated incoming shear between the midpoint Maxwell
+        # equation and tau_end = 2*tau_mid - T. The (y,0) test measures the
+        # integral of tau_mid; the accepted DG projection preserves the moment.
+        h = dt/2
+        slip_rate = mp["area"] @ (excess_compliance/normal_integral * bulk_rate)
+        close((1-h*G/ETA)*mwork + h*G*(2*mean(mp,"exy")-slip_rate), mean(mp,"xy"),
+              3e-10, "accepted shear from unconstrained mature midpoint action")
         incoming = read(growing / f"incoming-{step:04}.csv")
         close(incoming["formed"], 4., 0., "every strip formed before momentum assembly")
         close(incoming["eligible"], 0., 0., "no direction searches")
@@ -179,8 +181,8 @@ def measure(directory):
                 require(incoming["cohesive_shear_m2"].item() > 0., "Formed parent lost its recoverable shear")
         if step==1 and case=="uniform":
             mv, gv, excess = uniform_prediction(dt, previous_m[:,5].mean())
-            close(ml[:,5], mv, 4e-10, "independent endpoint solution")
-            close(gl["V"], gv, 4e-10, "independent midpoint solution")
+            close(ml[:,5], mv, 4e-10, "independent mature midpoint solution")
+            close(gl["V"], gv, 4e-10, "independent cohesive midpoint solution")
             close(gwork-force, excess, 4e-10, "finite recoverable shear traction")
             close(mwork-mature_measures[3], 0., 5e-10, "mature section traction")
             close(native["Axy"]*2*G/(2*H), excess, 5e-9, "midpoint cohesive shear")
@@ -189,7 +191,8 @@ def measure(directory):
         if case=="relax":
             mask = mp["phase"] == 0.
             require(0 < np.count_nonzero(mask) < len(mask), "Intact rock missing from relaxation fixture")
-            for p, prediction in ((mp,4*np.exp(-5*dt)),(gp,4*(1-2.5*dt)/(1+2.5*dt))):
+            prediction = 4*(1-h*G/ETA)/(1+h*G/ETA)
+            for p in (mp, gp):
                 for key in ("exx","exy","eyy"):
                     close(p[key], 0., 3.e-9, "rigid translation")
                 close(p["xx"][mask], prediction, 2e-8, "intact zero-gradient relaxation")

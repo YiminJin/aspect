@@ -39,7 +39,7 @@ namespace aspect
      * @ingroup BoundaryTractions
      */
     template <int dim>
-    class Function : public Interface<dim>, public SimulatorAccess<dim>
+    class Function : public StageTimeInterface<dim>, public SimulatorAccess<dim>
     {
       public:
         /**
@@ -56,6 +56,8 @@ namespace aspect
         boundary_traction (const types::boundary_id boundary_indicator,
                            const Point<dim> &position,
                            const Tensor<1,dim> &normal_vector) const override;
+
+        typename StageTimeInterface<dim>::Evaluator traction_at_time(double time) override;
 
         /**
          * A function that is called at the beginning of each time step to
@@ -84,6 +86,9 @@ namespace aspect
          * A function object representing the components of the traction.
          */
         Functions::ParsedFunction<dim> boundary_traction_function;
+        Functions::ParsedFunction<dim> stage_traction_function;
+        Tensor<1,dim> evaluate(const Functions::ParsedFunction<dim> &function,
+                               const Point<dim> &position) const;
 
         /**
          * The coordinate representation to evaluate the function. Possible

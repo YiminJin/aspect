@@ -5,9 +5,72 @@
 #include "common.h"
 #include <aspect/adiabatic_conditions/interface.h>
 #include <aspect/material_model/phase_field_fault/input_compatibility.h>
+#include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/material_model/rheology/friction_normal_stress.h>
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
 #include <aspect/reconstructed_fault/material_fault_trace.h>
+
+TEST_CASE("Mature midpoint Maxwell shear, slip sign and temporal order")
+{
+  using namespace aspect::MaterialModel::Rheology;
+  // All times in seconds, stress in Pa. P=sym(e_x x e_y), so that a
+  // positive engineering slip rate subtracts half its value from D_xy.
+  constexpr double modulus = 6., viscosity = 12., initial_shear = 9.;
+  dealii::SymmetricTensor<2,2> plane;
+  plane[0][1] = .5;
+  const auto advance = [&](const double parent, const double dt,
+                           const double strain_rate_xy, const double slip_rate)
+  {
+    const MaxwellMidpoint weights
+    {
+      modulus,viscosity,.5*dt
+    };
+    const FaultMaxwellStress response
+    {
+      weights.stage_viscosity()
+    };
+    dealii::SymmetricTensor<2,2> reference, deformation;
+    reference[0][1] = weights.parent_weight()*parent;
+    deformation[0][1] = strain_rate_xy;
+    const auto trial = response.trial_stress(reference,deformation);
+    const double stage = response.stress_after_slip(trial,plane,slip_rate)[0][1];
+    return std::make_pair(stage,weights.endpoint(parent,stage));
+  };
+  const double relaxation_time = viscosity/modulus;
+  const auto decay = advance(initial_shear,relaxation_time,0.,0.);
+  REQUIRE(decay.first == Approx(6.).epsilon(0.).margin(1.e-13));
+  REQUIRE(decay.second == Approx(3.).epsilon(0.).margin(1.e-13));
+  // D_xy=.125-.75/2=-.25 per second. The equilibrium shear for this
+  // constant forcing is -6 Pa. Opposite slip sense gives +12 Pa instead.
+  const auto driven = advance(initial_shear,relaxation_time,.125,.75);
+  REQUIRE(driven.first == Approx(4.).epsilon(0.).margin(1.e-13));
+  REQUIRE(driven.second == Approx(-1.).epsilon(0.).margin(1.e-13));
+  const auto reversed = advance(initial_shear,relaxation_time,.125,-.75);
+  REQUIRE(reversed.first == Approx(10.).epsilon(0.).margin(1.e-13));
+  REQUIRE(reversed.second == Approx(11.).epsilon(0.).margin(1.e-13));
+  const double final_time = 2.*relaxation_time;
+  const double exact = -6.+(initial_shear+6.)*std::exp(-final_time/relaxation_time);
+  double previous_error = 0.;
+  for (const unsigned int steps :
+  {
+    4u, 8u, 16u, 32u
+  })
+  {
+    double numerical = initial_shear;
+    for (unsigned int step=0; step<steps; ++step)
+      numerical = advance(numerical,final_time/steps,.125,.75).second;
+    const double error = std::abs(numerical-exact);
+    INFO("steps " << steps << ", shear (Pa) " << numerical << ", error (Pa) " << error);
+    REQUIRE(error > 0.);
+    if (previous_error > 0.)
+      {
+        const double order = std::log2(previous_error/error);
+        REQUIRE(order > 1.98);
+        REQUIRE(order < 2.06);
+      }
+    previous_error = error;
+  }
+}
 
 TEST_CASE("Mature fault resistance and aging")
 {

@@ -1,0 +1,77 @@
+include $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/fixed_fault.prm
+# The unit square translates along the level sets of Txx=Tyy=.3+.5y Pa.
+# Both the rotation and the DG advection leave this in-plane tensor unchanged.
+set End time = .1
+set Pressure normalization = no
+subsection Geometry model
+  subsection Box
+    set X repetitions = 2
+    set Y repetitions = 2
+  end
+end
+subsection Mesh refinement
+  set Initial global refinement = 2
+  set Strategy = maximum refinement function
+  subsection Maximum refinement function
+    set Coordinate system = cartesian
+    set Function expression = if(x<.5 & y<.5,2,1)
+  end
+end
+subsection Time stepping
+  subsection Function
+    set Function expression = .1
+  end
+end
+subsection Boundary velocity model
+  set Prescribed velocity boundary indicators = left:function, right:function, bottom:function, top:function
+  subsection Function
+    set Function expression = .125+.25*t;0
+  end
+end
+subsection Prescribed solution
+  set List of model names = velocity function
+  subsection Velocity function
+    subsection Indicator function
+      set Function expression = abs(x-.75)+abs(y-.5)<1e-10 & t<.075; 0
+    end
+    subsection Function
+      set Function expression = .125+.25*t;0
+    end
+  end
+end
+subsection Boundary traction model
+  set Prescribed traction boundary indicators =
+end
+subsection Initial composition model
+  subsection Function
+    set Function expression = .3+.5*y;.3+.5*y;0;.35
+  end
+end
+subsection Boundary composition model
+  subsection Function
+    set Function expression = .3+.5*y;.3+.5*y;0;.35
+  end
+end
+subsection Adiabatic conditions model
+  set Model name = function
+  subsection Function
+    set Function expression = 293;5;1000
+  end
+end
+subsection Material model
+  set Model name = mature midpoint patch
+  subsection Phase field fault
+    set Viscosity = 1
+    set Shear modulus = 10
+    set Fault vertices = .5,0; .5,.5; .5,1
+    set Fit trace to phase = false
+    set Friction normal stress = adiabatic pressure
+    set Background compression =
+    set Background shear traction = 1
+    set Resistance law = linear dashpot
+    set Dashpot impedance = 4
+  end
+end
+subsection Postprocess
+  set List of postprocessors = velocity statistics
+end

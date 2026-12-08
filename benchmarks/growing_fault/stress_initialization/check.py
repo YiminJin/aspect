@@ -118,7 +118,7 @@ end
         if route == "mature":
             # The initialization Stokes solve relaxes its stress parent over the
             # configured fictive Maxwell interval. Its physical timestep is zero.
-            retention = math.exp(-G*INITIALIZATION_INTERVAL/VISCOSITY)
+            retention = 1. / (1. + .5*G*INITIALIZATION_INTERVAL/VISCOSITY)
             check_samples(output / "parent-0-4-r0.csv", ("xx", "yy", "xy"), 4, 36, retention)
         else:
             # Each cell/strip intersection has a 6 x 6 native rule. The

@@ -61,7 +61,7 @@ end
                     raise ValueError(f"{component} differs from its accepted DG history")
             physical = row[names.index("fault_tau_xy")]
             viscous = row[names.index("stress") + 1]  # xx, xy, yx, yy
-            if abs(physical - .0325) > 1e-10 or not math.isclose(viscous, -.0121783, abs_tol=1e-7):
+            if abs(physical - .0525) > 1e-10 or not math.isclose(viscous, -10.*.00625/(1.+.00625)*.25547340828525283, abs_tol=1e-7):
                 raise ValueError(f"Unexpected shear on the loaded wall: {physical}, {viscous}")
         print(f"{len(samples)} samples at 12.5 ms: accepted xy {physical:g} Pa, viscous visualization {viscous:g} Pa")
 

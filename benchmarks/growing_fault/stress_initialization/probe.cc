@@ -101,7 +101,7 @@ namespace aspect::Postprocess
                         {
                           // Isolate the mature Stokes parent's contribution by setting the
                           // test-point slip weight (phase) and the viscous strain rate to zero.
-                          const auto parent = fault.endpoint_stress(cell,x,0.,SymmetricTensor<2,dim>());
+                          const auto parent = fault.stage_stress(cell,x,0.,SymmetricTensor<2,dim>());
                           out << ',' << parent[0][0] << ',' << parent[1][1] << ',' << parent[0][1] << ",,";
                         }
                       out << '\n';

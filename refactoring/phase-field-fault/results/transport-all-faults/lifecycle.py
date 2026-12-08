@@ -9,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[4]
 GROWTH = ROOT/'benchmarks/growing_fault'
 sys.path.insert(0, str(GROWTH))
-from check_midpoint_solvers import parameter_text
+from check_linear_backends import parameter_text
 from compare import continuation
 
 

@@ -68,6 +68,33 @@ namespace aspect
                            const Tensor<1,dim> &normal_vector) const = 0;
     };
 
+    /**
+     * A traction model that can prepare a read-only evaluator for an explicit
+     * physical stage time. Preparation precedes threaded Stokes assembly and
+     * leaves ordinary endpoint queries on their original clock.
+     */
+    template <int dim>
+    class StageTimeInterface : public Interface<dim>
+    {
+      public:
+        using Evaluator = std::function<Tensor<1,dim>(types::boundary_id, const Point<dim> &, const Tensor<1,dim> &)>;
+        virtual Evaluator traction_at_time(double time_in_seconds) = 0;
+    };
+
+    /** A stationary load uses its ordinary traction at every stage. */
+    template <int dim>
+    class TimeIndependent : public StageTimeInterface<dim>
+    {
+      public:
+        typename StageTimeInterface<dim>::Evaluator traction_at_time(double) override
+        {
+          return [this](const auto id, const auto &point, const auto &normal)
+          {
+            return this->boundary_traction(id, point, normal);
+          };
+        }
+    };
+
     template <int dim>
     class Manager : public Plugins::ManagerBase<Interface<dim>>, public SimulatorAccess<dim>
     {
@@ -81,6 +108,16 @@ namespace aspect
         boundary_traction (const types::boundary_id boundary_indicator,
                            const Point<dim> &position,
                            const Tensor<1,dim> &normal_vector) const;
+
+        /** Prepare independent traction evaluators at the given time (s). */
+        void prepare_stokes_stage(double time);
+
+        /** Traction for the current Stokes assembly (Pa). Uses the prepared
+         * stage when requested, otherwise the ordinary endpoint data. */
+        Tensor<1,dim>
+        stokes_boundary_traction(types::boundary_id boundary_indicator,
+                                 const Point<dim> &position,
+                                 const Tensor<1,dim> &normal_vector) const;
 
         /**
          * Return the names of all prescribed boundary traction models currently
@@ -209,6 +246,14 @@ namespace aspect
                                     std::unique_ptr<Interface<dim>> (*factory_function) ());
 
       private:
+        std::vector<typename StageTimeInterface<dim>::Evaluator> stage_tractions;
+
+        Tensor<1,dim> evaluate_traction(types::boundary_id boundary_indicator,
+                                        const Point<dim> &position,
+                                        const Tensor<1,dim> &normal_vector,
+                                        bool use_stage) const;
+
+
         /**
          * A list of boundary indicators that indicate for
          * each plugin in the list of plugin_objects which boundary id

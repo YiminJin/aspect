@@ -64,14 +64,24 @@ class Frame:
         ij = np.floor((self.centers-origin)/h).astype(int)
         self.grid = np.empty((24,8,3,3,len(keys)))
         self.grid[ij[:,0],ij[:,1]] = np.stack([z[k] for k in keys], axis=-1).reshape(-1,3,3,len(keys))
+        self.stage_grid = None
+        if {"offset_xx", "offset_yy", "offset_xy"}.issubset(z.dtype.names):
+            dt = .1 if step == 0 else .0125
+            k = 5*dt/(1+5*dt/z["eta"])
+            div3 = (z["Lxx"]+z["Lyy"])/3.
+            stage = np.stack((z["offset_xx"]+2*k*(z["Lxx"]-div3),
+                              z["offset_yy"]+2*k*(z["Lyy"]-div3),
+                              z["offset_xy"]+k*(z["Lxy"]+z["Lyx"])), axis=-1)
+            self.stage_grid = np.empty((24,8,3,3,3))
+            self.stage_grid[ij[:,0],ij[:,1]] = stage.reshape(-1,3,3,3)
         self.owner_grid = np.empty((24,8), dtype=int)
         self.owner_grid[ij[:,0],ij[:,1]] = [self.owners[c] for c in z["cell"][:,0]]
 
-    def at(self, x):
+    def at(self, x, grid=None):
         local = (x-origin)/h
         ij = np.clip(np.floor(local).astype(int), 0, [23,7])
         bx, by = (basis(local[:,d]-ij[:,d]) for d in (0,1))
-        return np.einsum("ni,nj,njik->nk", bx, by, self.grid[ij[:,0],ij[:,1]])
+        return np.einsum("ni,nj,njik->nk", bx, by, (self.grid if grid is None else grid)[ij[:,0],ij[:,1]])
 
     def quadrature(self, order):
         g, w = gauss(order)
@@ -137,7 +147,11 @@ class Frame:
     def observables(self, parent, seed):
         x, w = self.quadrature(8)
         a = self.at(x)
-        phi, xx, yy, xy, pressure = a[:,0],a[:,3],a[:,4],a[:,5],a[:,11]
+        phi, pressure = a[:,0], a[:,11]
+        # The archive uses the endpoint in its section. Current interior
+        # mechanics contracts its Q8-projected stage, exported through the
+        # additive stress and the implicit stage viscosity.
+        xx, yy, xy = (a[:,3:6] if self.stage_grid is None else self.at(x,self.stage_grid)).T
         ids,u,chi,n = self.transfer(x,phi)
         t = np.stack([n[:,1],-n[:,0]],axis=1)
         shear = xx*t[:,0]*n[:,0] + yy*t[:,1]*n[:,1] + xy*(t[:,0]*n[:,1]+t[:,1]*n[:,0])
@@ -159,7 +173,8 @@ class Frame:
         work = load@v
         adjoint = same(work, w@(chi*(N@v)*shear), 2e-14, "signed work adjoint")
         eta = 5.5+4.5*np.tanh(x[:,1]/.35)
-        energy = w@(xx*xx+yy*yy+(xx+yy)**2+2*xy*xy)/40
+        end_xx, end_yy, end_xy = a[:,3:6].T
+        energy = w@(end_xx**2+end_yy**2+(end_xx+end_yy)**2+2*end_xy**2)/40
         viscous = w@((xx*xx+yy*yy+(xx+yy)**2+2*xy*xy)/(2*eta))
         X = self.X
         ds = np.linalg.norm(np.diff(X,axis=0),axis=1)
@@ -192,7 +207,8 @@ class Frame:
         v = self.surface["V_m_s"]
         same(self.surface["Theta_s"], old.surface["Theta_s"]*np.exp(-dt*v/.008)-.008/v*np.expm1(-dt*v/.008),
              3e-14,"material age")
-        same(self.surface["Z_Pa_m"], np.exp(-10*dt/eta)*old.surface["Z_Pa_m"]-eta*np.expm1(-10*dt/eta)*v,
+        stage = (old.surface["Z_Pa_m"] + 5*dt*v) / (1+5*dt/eta)
+        same(self.surface["Z_Pa_m"], 2*stage-old.surface["Z_Pa_m"],
              3e-15,"material memory")
         same(self.surface["slip"],old.surface["slip"]+dt*v,2e-15,"material accumulated slip")
 
@@ -204,18 +220,18 @@ class Frame:
         ex, shear = a["y"],1.4+a["x"]
         readback = -w@(a["offset_xx"]*ex+a["offset_xy"]*shear)
         same(float(actual),readback,1e-8,"actual last Picard RHS")
-        k = -a["eta"]*np.expm1(-.125/a["eta"])
+        k = .0625/(1.+.0625/a["eta"])
         implicit = w@(2*k*((a["Lxx"]-(a["Lxx"]+a["Lyy"])/3)*ex+.5*(a["Lxy"]+a["Lyx"])*shear))
         g, wg = gauss(8)
         x = h*np.stack(np.meshgrid(g,g),axis=-1).reshape(-1,2)
         w8 = h*h*np.outer(wg,wg).ravel()
-        tau = donor.at(x)[:,3:6]
+        tau = donor.at(x)[:,3:6] if donor.stage_grid is None else donor.at(x,donor.stage_grid)
         expected = -w8@(tau[:,0]*x[:,1]+tau[:,2]*(1.4+x[:,0]))
         full = float(actual)-implicit
         same(full,expected,1e-8,"donor Q8 physical weak action")
         # Change only the receiving geometry and normal integrals in the rate return.
         phi = self.at(x)[:,0]
-        k8 = -(5.5+4.5*np.tanh(x[:,1]/.35))*np.expm1(-.125/(5.5+4.5*np.tanh(x[:,1]/.35)))
+        k8 = .0625/(1.+.0625/(5.5+4.5*np.tanh(x[:,1]/.35)))
         def slip_action(geometry):
             j,u,chi,n = geometry.transfer(x,phi)
             v = self.surface["V_m_s"]

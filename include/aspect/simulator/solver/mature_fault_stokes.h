@@ -166,7 +166,7 @@ namespace aspect
       // Freeze its projection defect while Stokes and the Q1 section are linearized.
       struct ProjectedResponse
       {
-        std::vector<Stress> stress;      ///< DGQ2 projection of complete trial stress (Pa).
+        std::vector<Stress> stress;      ///< DGQ2 projection of complete stage stress (Pa).
         std::vector<Stress> strain_rate; ///< DGQ2 projection of symmetric velocity gradient (1/s).
       };
       std::map<CellId,ProjectedResponse> projected_response;
@@ -178,6 +178,8 @@ namespace aspect
       std::map<CellId,std::vector<Stress>> boundary_slip_load;
       void project_boundary_slip_load(const LinearAlgebra::BlockVector &fields);
       Stress slip_stress(const Point<dim> &position, double phase) const;
+      Stress parent_stress(const typename DoFHandler<dim>::active_cell_iterator &cell,
+                           const Point<dim> &unit) const;
       Stress bulk_stress_offset(const typename DoFHandler<dim>::active_cell_iterator &cell,
                                 const Point<dim> &position,
                                 const Point<dim> &unit) const;

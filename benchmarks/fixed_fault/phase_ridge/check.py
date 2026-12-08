@@ -271,10 +271,10 @@ def check_case(root, case, grid):
         np.testing.assert_array_equal(history[:, 0], np.tile(np.arange(38), 3))
         np.testing.assert_array_equal(history[:, 7], np.repeat([0., .0125, .025], 38))
         np.testing.assert_array_equal(history[:, [0, 7]], reference[:, [0, 7]])
-        # This scientific reference used stationary cell stress. A transported
-        # trajectory is a changed-physics comparison at positive duration.
-        print("  Strict comparison to the historical Q8 free-32 stationary-stress trajectory", flush=True)
-        near(history[:, 1:7], reference[:, 1:7], 1.e-10, 1.e-8)
+        # This archive used stationary stress and an exponential endpoint law.
+        # Geometry and normalization are unchanged. Rate, age and slip are
+        # qualified above by the midpoint section equations and exact age update.
+        near(history[:, 1:4], reference[:, 1:4], 1.e-10, 1.e-8)
         print(f"  Q8 free-32 reference: 38 labels at all three clocks; max absolute differences "
               f"(x, y, I, age, slip, rate) {np.max(np.abs(history[:, 1:7]-reference[:, 1:7]), axis=0)}")
     return metrics(output, 1)["moments"]
@@ -373,7 +373,7 @@ def donor_check(root, donor, cell_reference=None):
                 near(b["xi"],t["xi"],2.e-13)
                 for key in ("slip_xx","slip_yy","slip_xy"):
                     near(a[key][~selected],0.,0.)
-                kappa=-1.e20*np.expm1(-1.e6*.1/1.e20)
+                kappa=1.e6*.05/(1.+1.e6*.05/1.e20)
                 nx,ny=t["nx"],t["ny"]
                 factor=-2*kappa*b["chi"]*b["rate"]
                 for key,frame in zip(("slip_xx","slip_yy","slip_xy"),(ny*nx,-nx*ny,.5*(ny*ny-nx*nx))):

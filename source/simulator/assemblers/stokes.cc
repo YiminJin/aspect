@@ -901,7 +901,7 @@ namespace aspect
             {
               const Tensor<1,dim> traction
                 = this->get_boundary_traction_manager().
-                  boundary_traction (face->boundary_id(),
+                  stokes_boundary_traction (face->boundary_id(),
                                      scratch.face_finite_element_values.quadrature_point(q),
                                      scratch.face_finite_element_values.normal_vector(q));
 

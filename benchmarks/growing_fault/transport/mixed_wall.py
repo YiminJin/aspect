@@ -31,7 +31,7 @@ def launch(args, route, mode):
     root = HERE.parents[1]
     base = (HERE.parent/'growing_seed.prm').read_text() + (HERE/'receiving.prm').read_text() if growing else (root/'fixed_fault/fixed_fault.prm').read_text()
     # At startup the walls match the mixed rock flow. Subsequently the normal
-    # velocity is zero; a tangential lid keeps the mature Picard residual well scaled.
+    # velocity is zero; the mature tangential lid still drives shear.
     material = '' if growing else '''
 set Pressure normalization = volume
 subsection Material model
@@ -183,9 +183,10 @@ def check(output, growing, frozen_time=None, near_wall=None):
             mean, diff = .5*(xx+yy), .5*(xx-yy)
             diagonal = diff*np.cos(angle2)-xy*np.sin(angle2)
             rotated = np.column_stack((mean+diagonal,mean-diagonal,diff*np.sin(angle2)+xy*np.cos(angle2)))
-            decay = np.exp(-DT)
             dev[:,2] += .5*chi*new_rate
-            stress = decay*rotated + 20.*(1-decay)*dev
+            # For G=10 Pa and eta=10 Pa s, the discrete equation is
+            # (tau_end-T)/DT = 2 G D_eff - (G/eta)(tau_end+T)/2.
+            stress = ((1-DT/2)*rotated + 20*DT*dev)/(1+DT/2)
             weights = shape.T*w
             expected = shape@np.linalg.solve(weights@shape,weights@stress)
             actual = columns(rows,['xx','yy','xy'])

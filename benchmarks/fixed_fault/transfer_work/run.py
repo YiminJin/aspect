@@ -9,7 +9,7 @@ import subprocess
 
 BASE_RATE = 0.005  # m/s
 EPSILON = 0.001  # centered middle-rate perturbation, m/s
-KAPPA = -10 * math.expm1(-10 * 0.1 / 10)  # Pa s
+KAPPA = 10 * .05 / (1 + 10 * .05 / 10)  # Stage viscosity, Pa s
 
 
 def read_frame(directory, ranks):

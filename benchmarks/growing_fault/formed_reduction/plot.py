@@ -30,9 +30,9 @@ def main():
         color = colors[route]
         rows = select(data,"uniform-8",route)
         duration = float(rows[0]["time_s"])
-        t = values(rows,"time_s") - (duration/2 if route=="growing" else 0.)
+        t = values(rows,"time_s") - duration/2
         axes[0].plot(t*1000, values(rows,"mean_rate_m_s"), "o-", color=color,
-                     ms=3, label="Mature endpoint" if route=="mature" else "Growing midpoint")
+                     ms=3, label="Mature midpoint" if route=="mature" else "Growing midpoint")
         excess = values(rows,"assembled_shear_work_Pa_m2") - values(rows,"resistance_Pa")
         axes[1].plot(t*1000, excess, "o-", color=color, ms=3)
         spacing, rates = [], []

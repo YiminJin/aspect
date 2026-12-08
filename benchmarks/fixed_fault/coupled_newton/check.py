@@ -168,7 +168,7 @@ def check_bound_release(folder):
 
 def uniform_rate(parent_xy, interval):
     """Integrate shear across the unit-width band and solve the homogeneous RSF row."""
-    beta = math.exp(-interval)
+    beta = 1. / (1. + .5*interval)
     # Accepted age is 10 s both initially and at the first physical trial.
     scale = .002 * math.exp(-(.6 + .015 * math.log(10. * .001 / .008)) / .025)
     lo, hi = 0., 1.
@@ -200,7 +200,7 @@ def check_translated_shear(out, ranks=1, steps=(0, 1)):
         if set(labels) != {0, 1} or len(bulk) != 18:
             raise ValueError(f"{out}: incomplete affine-stress geometry")
         elapsed = step * dt
-        beta = math.exp(-elapsed)
+        beta = (1. - .5*elapsed) / (1. + .5*elapsed)
         sine, cosine = math.sin(step * twice_spin), math.cos(step * twice_spin)
         error = 0.
         for row in bulk.values():

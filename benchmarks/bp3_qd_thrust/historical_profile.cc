@@ -205,9 +205,14 @@ namespace aspect
   namespace BoundaryVelocity
   {
     template <int dim>
-    class HistoricalLoading : public Interface<dim>, public SimulatorAccess<dim>
+    class HistoricalLoading : public StageTimeInterface<dim>, public SimulatorAccess<dim>
     {
       public:
+        Tensor<1,dim> boundary_velocity_at_time(const types::boundary_id id, const Point<dim> &position, double) const override
+        {
+          return boundary_velocity(id,position);
+        }
+
         Tensor<1,dim> boundary_velocity(const types::boundary_id,const Point<dim> &position) const override
         {
           const double speed=-plate_speed*profile().value(distance(position,box(*this)),true);

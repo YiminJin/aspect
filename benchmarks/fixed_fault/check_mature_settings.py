@@ -77,6 +77,21 @@ def main():
             proc.check_returncode()
         return output
 
+    # The computed adiabat is cached at ASPECT's endpoint. A time-independent
+    # surface function can serve the midpoint even with a custom clock name.
+    for name, expression in (("static", "clock_origin;293"), ("pressure", "clock_origin+clock;293"),
+                             ("temperature", "clock_origin;293+clock")):
+        surface = section("Surface condition function", "set Variable names = depth,clock\n"
+                          "set Function constants = clock_origin=5\n"
+                          f"set Function expression = {expression}")
+        profile = section("Compute profile", "set Use surface condition function = true\n" + surface)
+        case = (base + "\nset End time = .0125\n"
+                + material("set Friction normal stress = adiabatic pressure\nset Background compression =")
+                + section("Adiabatic conditions model", "set Model name = compute profile\n" + profile)
+                + section("Postprocess", "set List of postprocessors = mature fault statistics"))
+        diagnostic = None if name == "static" else "time variable 'clock' in its surface pressure or temperature"
+        run(f"computed-surface-{name}", case, error=diagnostic)
+
     def phase_input(field, reporter, role):
         return (base + section("Compositional fields",
                                f"set Names of fields = stress_xx, stress_yy, stress_xy, {field}\n"
@@ -140,7 +155,7 @@ def main():
     # The first interval admits the zero initial stress at the top. In the
     # second, upward flow admits the 12.5 ms traction at the bottom. Supply
     # that uniform parent to retain the homogeneous analytic dashpot solution.
-    homogeneous_inflow = section("Boundary composition model", section("Function", "set Function expression = 0;0;if(y==0,.0325,0);0"))
+    homogeneous_inflow = section("Boundary composition model", section("Function", "set Function expression = 0;0;if(y==0,.0525,0);0"))
     for name, expected, settings in (("dashpot-compatibility", .001, "set Reference speed = .001"),
                                      ("dashpot-default", 1e-6, ""),
                                      ("dashpot-explicit", .01, "set Initial slip rate = .01"),

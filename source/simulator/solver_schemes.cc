@@ -856,7 +856,7 @@ namespace aspect
   void Simulator<2>::solve_stokes_by_mature_fault_newton (FaultStokesCoupling<2> &fault)
   {
     nonlinear_iteration = 0;
-    pressure_scaling = compute_pressure_scaling_factor();
+    prepare_mature_stokes_stage();
     fault.set_newton_rates(current_linearization_point, fault.initial_rates());
     const auto assemble_rhs = [this]()
     {
@@ -1088,6 +1088,9 @@ namespace aspect
     assemble_and_solve_composition();
 
     // The coupled Picard solve sees the candidate compositions from this attempt.
+    if (const auto *fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(material_model.get()))
+      if (!fault->uses_growing_strips())
+        prepare_mature_stokes_stage();
     solve_stokes_by_picard_iteration();
   }
 

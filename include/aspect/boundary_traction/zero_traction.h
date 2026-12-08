@@ -36,7 +36,7 @@ namespace aspect
      * @ingroup BoundaryTractions
      */
     template <int dim>
-    class ZeroTraction : public Interface<dim>
+    class ZeroTraction : public TimeIndependent<dim>
     {
       public:
         /**

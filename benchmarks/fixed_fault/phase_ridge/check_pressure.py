@@ -72,6 +72,16 @@ set Radiation damping = 100''')
             proc.check_returncode()
         return run
     if args.lifecycle:
+        def surface_profile(expression):
+            surface = section('Surface condition function', 'set Variable names = depth,clock\n'
+                              'set Function constants = clock_origin=5\nset Function expression = '+expression)
+            return selected+hydrostatic+section('Adiabatic conditions model', 'set Model name = compute profile\n'
+                                               + section('Compute profile', 'set Use surface condition function = true\n'+surface))
+
+        case('static-surface-function',surface_profile('clock_origin;293'))
+        for name, expression in [('time-varying-surface-pressure','clock_origin+clock;293'),
+                                 ('time-varying-surface-temperature','clock_origin;293+clock')]:
+            case(name,surface_profile(expression),diagnostic="time variable 'clock' in its surface pressure or temperature")
         save = '\nset End time = .025\n'+section('Checkpointing','set Steps between checkpoint = 1\nset Number of checkpoints to keep = 4')
         clean = case('clean', selected+adiabatic+save)
         resumed = case('resume', selected+adiabatic+save, resume=clean)
