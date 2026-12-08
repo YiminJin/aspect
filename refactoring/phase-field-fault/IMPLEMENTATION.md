@@ -427,4 +427,4 @@ For an installed run, build with `ASPECT_INSTALL_EXAMPLES=ON`, then invoke `bash
 
 `MaxwellStageCoefficients` supplies implicit-midpoint viscosity and parent weight.
 `StepInterval::midpoint()` gives the physical sampling time. Material history
-is published at the ASPECT acceptance gate.
+is published at the ASPECT acceptance gate. [Intact Maxwell qualification](results/intact-maxwell/README.md)

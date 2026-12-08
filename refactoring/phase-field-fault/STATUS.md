@@ -5304,3 +5304,50 @@ python3 -B benchmarks/growing_fault/check_stage_constraints.py "$exe" \
 Next review the shared assembly and the independently committed rename. The
 minimum resolvable signed ridge startup rate for distributed Krylov remains
 unqualified below the demonstrated case.
+
+## Intact Maxwell velocity work and solver ownership
+
+The baseline was `b5c1538f4a552743ad6514d0e43e7117b00a8e27`.
+`c0ada2e67` shares ASPECT's viscous strain-rate work with growing residual
+and tangent assembly. The native mapped 3-D deviators include the one-third
+plane-strain correction. The transported-parent and analytical slip loads
+are separate, and the original total stress supplies endpoint and energy.
+The change adds zero persistent velocity-block bytes. On the 64-cell ridge
+the residual assembly medians rose by 8.5–20.7%. The full-step ranges
+overlapped. Direct retained two linear solves and Krylov three.
+
+Omitting the one-third term first fails free x-momentum row 16 at
+(0.0625, 0.0625) m by −0.000871459695 Pa m. On the split cell the mixed
+direction gives a nonzero local slip-rate derivative of 0.0132910779 s⁻¹,
+and its coupled centered differences pass. In the common finite-slip state
+mature minus growing remains +0.0056762578721 Pa m at (0.1875, 0.4375) m.
+Powers are 0.0282352941174 and 0.0282352941176 W/m. Original direct and
+matched distributed Krylov pass on one and two ranks, alongside the
+adaptive lifted-wall cases, mature Picard and Newton and the 15 ms evolving
+seed. The original under-resolved Krylov startup refuses on both revisions.
+[First failing strips, independent equations, timing ranges and commands](results/intact-maxwell/README.md)
+
+`87f8661ff` names the nonlinear step, stage assembly and fixed-row backends
+by role and separates Q1 section balance from physical projections.
+Simulator stage preparation now lives with the stage constraints. On the
+numerical and renamed binaries, 212 bulk and 196 other physical files and
+the ordered sequence of 70 traced seed stage assemblies were identical.
+Fresh baseline checkpoints resumed on both revisions; all 3,464 assertions
+in 84 unit tests passed. The six affected active plugins built against the
+renamed SDK. [Current source map](IMPLEMENTATION.md#solver-ownership)
+
+The archived runs can be checked from the worktree root with
+
+```sh
+source build-intact-maxwell/env.sh
+python3 -B "$work/exact-bulk.py" numeric named
+python3 -B "$work/compare.py" numerical named exact
+python3 -B benchmarks/fixed_fault/bulk_stokes_patch/cost.py "$baseline" \
+  "$work/bulk-plugin-baseline/libbulk_stokes_patch.release.so" \
+  "$work/numerical/prefix/bin/aspect-release" "$work/bulk-plugin-numerical/libbulk_stokes_patch.release.so" \
+  "$work/cost-numerical" --pairs 5 --inspect
+```
+
+Next review the numerical change and the independent naming commit. A future
+velocity-block cache would need a measured storage and step-cost benefit at
+matched physical accuracy on a representative larger mesh.
