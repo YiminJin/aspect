@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent
 BASE = HERE.parents[1] / "growing_fault/formed_reduction"
 
 
-def run(args, profile, route, ranks):
+def run(args, profile, route, ranks, *, varying=False):
     out = args.work / f"{profile}-{route}-{ranks}"
     out.mkdir(parents=True)
     phase = ".2" if profile == "uniform" else ".2*max(0,1-8*abs(y-.5))^2"
@@ -24,6 +24,7 @@ def run(args, profile, route, ranks):
                       if route == "mature" else
                       "set Forward seed tip = .84,.5\nset Target strip width = .34\nset Section quadrature order = 6\n"
                       "set Cohesion = 273.8612787525831\n")
+    varying_setting = "set Vary patch speed = true" if varying else ""
     prm = out / "case.prm"
     prm.write_text(f"""include {BASE}/common.prm
 include {BASE}/{route}.prm
@@ -48,6 +49,7 @@ subsection Material model
   subsection Phase field fault
     set Resistance law = patch kinematics
     set Patch speed = {speed}
+    {varying_setting}
     {route_material}
   end
 end

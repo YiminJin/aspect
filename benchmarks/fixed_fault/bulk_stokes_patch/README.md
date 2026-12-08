@@ -183,3 +183,16 @@ The offline replay includes the wrong-time-level control. It substitutes the
 endpoint stress in the zero-slip momentum integral and reports the first
 failing free velocity row ordered by component, x and y. Results and the
 production ownership recommendation are in the [comparison record](../../../refactoring/phase-field-fault/results/bulk-stokes-patch/README.md).
+
+## Varying prescribed speed
+
+The companion comparison prescribes $V(x)=0.04(0.5+x)$ m/s on the unit horizontal
+trace, with $x$ in metres. It checks the two operators against independent quadrature
+and their physical section reactions, then uses the formed-reduction inputs to check
+accepted slip and recoverable energy over 25 ms. Run it with the corresponding
+Release plugins and a fresh destination.
+
+```sh
+python3 -B benchmarks/fixed_fault/bulk_stokes_patch/varying_transfer.py \
+  "$aspect" "$bulk_plugin" "$formed_reduction_plugin" "$output"
+```

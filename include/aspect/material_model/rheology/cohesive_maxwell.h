@@ -31,8 +31,10 @@ namespace aspect::GrowingFault
     double slip_strain;               //!< Engineering shear removed from the midpoint predictor, B*h*rate (dimensionless).
     double rate;                      //!< Signed native engineering shear rate (1/s).
     double driving;                   //!< Local phase driving force (Pa).
-    double fraction;
-    double force;                     //!< Shear predictor minus strip resistance (Pa).
+    double fraction;                  //!< Mobile fraction of the cohesive response.
+    /** Predictor shear minus resistance, plus the traction remainder and
+     * G*B times the incoming engineering cohesive shear (Pa). */
+    double force;
     double driving_factor;
     struct PhaseDerivatives
     {

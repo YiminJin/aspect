@@ -23,6 +23,15 @@ The [source-order mechanics map](results/formed-mechanics/README.md) identifies 
 
 The [physical Stokes row comparison](results/bulk-stokes-patch/README.md) identifies the shared intact plane-strain Maxwell and pressure terms. On a straight formed strip at fixed speed, the mature excess-compliance density and the growing cohesive mobility density can give different nodal loads at equal integrated power.
 
+Growing momentum and native shear history use one dimensionless slip increment at the midpoint.
+With transported cohesive shear $a_n=2E_n^c:P$, predictor shear $t$, signed resistance $f$,
+traction remainder $r$ (Pa), and mobile fraction $F$, this increment is
+$s=F(t-f+r)/G-(1-F)Ba_n$. The point rate is $s/(Bh)$ in s⁻¹.
+The constitutive update evaluates the difference using the common denominator of the mobile
+and locked fractions, then adds the low traction remainder. The material retains the full tensors
+for endpoint stress and cohesive energy. The [signed point, restart and varying-profile checks](results/cohesive-slip/README.md)
+measure how each formulation transfers a prescribed speed to the bulk.
+
 Mature Picard and coupled Newton use the same Q1 section tridiagonal factorization and substitution. Picard eliminates zero prescribed-rate increments, solves for the free increments, and applies its 0.9 speed-floor safeguard to the whole correction. The original prescribed force row gives the signed reaction. [Physical rows and measured Picard corrections](../../benchmarks/fixed_fault/picard_section/README.md)
 
 ## Run the two poster examples

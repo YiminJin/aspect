@@ -5351,3 +5351,17 @@ python3 -B benchmarks/fixed_fault/bulk_stokes_patch/cost.py "$baseline" \
 Next review the numerical change and the independent naming commit. A future
 velocity-block cache would need a measured storage and step-cost benefit at
 matched physical accuracy on a representative larger mesh.
+
+## Cohesive slip consistency on bd307f92e
+
+Numerical commit `201f3c6c236e` gives growing momentum and native shear history the same signed midpoint increment. With a fully damaged horizontal point carrying 0.03 incoming cohesive shear, the old production rate was −3.4694469519536142e−18 s⁻¹ at all three traction remainders. The new rates are 0 and ±1.5e−20 s⁻¹ at 0 and ±1e−20 Pa. Fixed-parent tangent, partial-damage cancellation, near-endpoint complement and large-prestress checks passed. The Release suite passed 3,487 assertions in 85 cases.
+
+The evolving 8 × 4 seed accepted 5, 10 and 15 ms on both growing backends and both MPI layouts. The corresponding native stress differences from the baseline stayed within 2.97e−9 Pa. A two-rank continuation from a common 5 ms checkpoint agreed through 15 ms. The existing finite-slip ridge row was +0.0056762578721 Pa m on one and two ranks. Both powers rounded to 0.02823529412 W/m. The original 1e−30 m/s Krylov control still refused before publication on both layouts.
+
+On the spatially varying frozen ridge, mature momentum and section power were 0.0908880903852 W/m and the two growing actions were 0.0937071499687 W/m. Interpolation, transverse weighting, quadrature and recoverable storage were measured separately. The next constitutive decision is how a formed cohesive band releases storage and acquires a mature transverse profile. The production section operators remain distinct. The handoff includes the first failing equation, precision and units, exact commands, accepted-frame comparisons, solve counts and a reproducible figure.
+
+```text
+refactoring/phase-field-fault/results/cohesive-slip/README.md
+refactoring/phase-field-fault/results/cohesive-slip/varying-transfer.png
+benchmarks/fixed_fault/bulk_stokes_patch/varying_transfer.py
+```
