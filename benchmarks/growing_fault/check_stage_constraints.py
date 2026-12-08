@@ -18,7 +18,7 @@ def main():
         parser.add_argument(key, type=lambda p: Path(p).resolve())
     parser.add_argument('--mpiexec', default='mpiexec',
                         type=lambda command: str(Path(command).resolve()) if '/' in command else command)
-    parser.add_argument('--group', choices=['stage', 'hanging', 'all'], default='all')
+    parser.add_argument('--group', choices=['stage', 'hanging', 'pressure', 'all'], default='all')
     args = parser.parse_args()
     base = Path(__file__).with_name('growing_seed.prm').read_text()
     root = args.destination
@@ -105,11 +105,37 @@ def main():
         if 'Spherical wall clock and vector basis verified.' not in (ordinary/'log').read_text():
             raise ValueError('Missing the ordinary Stokes spherical-wall check')
 
-    if args.group in ('hanging', 'all'):
+    if args.group in ('hanging', 'pressure', 'all'):
         amr = subsection('Mesh refinement','set Strategy = minimum refinement function\n'
                          'set Initial adaptive refinement = 1\nset Refinement fraction = .01\nset Coarsening fraction = 0\n'
                          +subsection('Minimum refinement function','set Coordinate system = cartesian\n'
                                      'set Function expression = if(x<1.25 & y<.75,1,0)'))
+    if args.group in ('pressure', 'all'):
+        for solver in ('direct', 'distributed Krylov'):
+            settings = amr + subsection('Solver parameters', f'set Growing fault linear solver = {solver}')
+            settings += subsection('Material model', subsection('Phase field fault', 'set Target strip width = .125'))
+            settings += subsection('Boundary velocity model', function('.002+.001*y;.001*x'))
+            settings += subsection('Postprocess', 'set List of postprocessors = phase field fault history, hanging pressure velocity')
+            settings += subsection('Termination criteria', 'set Termination criteria = end step\nset End step = 1')
+            for ranks in (1, 2):
+                work = run(f'pressure-{solver.split()[0]}-{ranks}', settings, ranks)
+                lines = [line.strip() for line in (work/'log').read_text().splitlines()
+                         if 'Hanging pressure-velocity oracle' in line]
+                if len(lines) != 1:
+                    raise ValueError(f'{work}: missing physical pressure coupling check')
+                log = (work/'log').read_text()
+                backend = 'UMFPACK direct' if solver == 'direct' else solver
+                if not (f'Growing fault midpoint linear solver: {backend}' in log and
+                        re.search(r'Growing Newton work: directions=\d+ prescribed_solves=[1-9]', log)):
+                    raise ValueError(f'{work}: no prescribed-row Newton solve using {solver}')
+                with (work/'output'/'balance-0001.csv').open() as f:
+                    book, = csv.DictReader(f)
+                if not (math.isclose(float(book['time']), .005, abs_tol=1e-14) and
+                        abs(float(book['mechanical_residual'])) <= 1e-9 and abs(float(book['phase_KKT'])) <= 1e-7):
+                    raise ValueError(f'{work}: positive step failed its accepted residual checks')
+                print(f'{solver} np={ranks}', lines[0], flush=True)
+
+    if args.group in ('hanging', 'all'):
         for solver in ('direct','distributed Krylov'):
             settings = amr+subsection('Solver parameters',f'set Growing fault linear solver = {solver}')
             settings += subsection('Material model',subsection('Phase field fault','set Target strip width = .125'))

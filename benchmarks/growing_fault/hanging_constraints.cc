@@ -119,6 +119,190 @@ namespace aspect::Postprocess
       return Utilities::MPI::max(error,op.comm);
     }
 
+    struct PhysicalFields
+    {
+      Tensor<1,2> u;  // m/s
+      double p, div;  // Pa, 1/s
+    };
+
+    // Both fields are exactly representable on the coarse and fine cells.
+    // The direction vanishes on the walls, leaving the nonzero trial lift fixed.
+    std::array<PhysicalFields,2> manufactured_fields(const Point<2> &point)
+    {
+      const double x=point[0], y=point[1];
+      const double bubble=x*(2.-x)*y*(1.-y);
+      const double dx=2.*(1.-x)*y*(1.-y), dy=x*(2.-x)*(1.-2.*y);
+      return {{
+          {Tensor<1,2>({.002+.001*y+.004*bubble,.001*x}), .6*x-.3*y+.1*x*y, .004*dx},
+          {Tensor<1,2>({.003*bubble,.002*bubble}), .17*x+.09*y, .003*dx+.002*dy}
+        }
+      };
+    }
+
+    void check_pressure_coupling(const SimulatorAccess<2> &sim)
+    {
+      const auto &material=dynamic_cast<const MaterialModel::PhaseFieldFault<2>&>(sim.get_material_model()).strip_history();
+      System op(sim,material,sim.get_solution());
+      op.freeze_direction_neighborhood();
+      unsigned int remote_faces=0;
+      const auto lines=coarse_traces(op,remote_faces);
+      remote_faces=Utilities::MPI::sum(remote_faces,op.comm);
+      const auto pressure_slaves=std::count_if(lines.begin(),lines.end(),[&](const auto &line)
+      {
+        return line.first>=op.nv;
+      });
+      AssertThrow(pressure_slaves>0 && static_cast<unsigned int>(pressure_slaves)<lines.size() &&
+                  (Utilities::MPI::n_mpi_processes(op.comm)==1 || remote_faces>0),
+                  ExcMessage("Expected Q2/Q1 hanging rows and an off-rank coarse face on the partitioned patch."));
+
+      const auto &fe=sim.get_fe();
+      const auto &intro=sim.introspection();
+      std::vector<Index> ids(fe.n_dofs_per_cell());
+      std::map<Index,std::pair<unsigned int,Point<2>>> nodes;
+      for (const auto &cell:sim.get_dof_handler().active_cell_iterators())
+        if (cell->is_locally_owned())
+          {
+            cell->get_dof_indices(ids);
+            for (const auto &entry:intro.stokes_dof_info)
+              {
+                const auto j=entry.local_dof_index;
+                if (op.owned.is_element(ids[j]))
+                  nodes[ids[j]]= {fe.system_to_component_index(j).first,
+                                  sim.get_mapping().transform_unit_to_real_cell(cell,fe.unit_support_point(j))
+                                 };
+              }
+          }
+
+      // Subtract the manufactured pressure at the independent native gauge.
+      // This works for either DoF ordering and keeps the stage datum at zero.
+      std::vector<double> gauge(2);
+      for (const auto &[i,node]:nodes)
+        if (i>=op.nv && op.fixed.count(i))
+          {
+            const auto fields=manufactured_fields(node.second);
+            gauge= {fields[0].p,fields[1].p};
+            AssertThrow(op.fixed.at(i)==0.,ExcMessage("Expected the zero physical pressure datum."));
+          }
+      Utilities::MPI::sum(gauge,op.comm,gauge);
+      auto x=op.initial, direction=op.stage_vector(), wall=op.stage_vector();
+      double lift=0.;
+      for (const auto &[i,node]:nodes)
+        if (!lines.count(i))
+          {
+            const auto fields=manufactured_fields(node.second);
+            const unsigned int c=node.first;
+            x[i]=i<op.nv?op.h*fields[0].u[c]:(fields[0].p-gauge[0])/op.G;
+            direction[i]=i<op.nv?op.h*fields[1].u[c]:(fields[1].p-gauge[1])/op.G;
+            if (i<op.nv && op.fixed.count(i))
+              {
+                AssertThrow(std::abs(op.fixed.at(i)-x[i])/op.h<2.e-12,ExcMessage("Wrong physical velocity lift."));
+                wall[i]=x[i];
+                lift=std::max(lift,std::abs(wall[i])/op.h);
+              }
+          }
+      lift=Utilities::MPI::max(lift,op.comm);
+      AssertThrow(lift>1.e-3,ExcMessage("Missing nonzero prescribed wall velocity."));
+      op.distribute_hanging_values(x);
+      // A correction in the condensed matrix contains independent columns only.
+      direction.update_ghost_values();
+      wall.update_ghost_values();
+      auto zero_pressure=x;
+      zero_pressure.block(1)=0.;
+      zero_pressure.update_ghost_values();
+      const auto residual=op.assemble_stage(x,System::EvaluationMode::residual);
+      const auto unloaded=op.assemble_stage(zero_pressure,System::EvaluationMode::residual);
+      const auto tangent=op.assemble_stage(x,System::EvaluationMode::linearization);
+      auto action=op.stage_vector(), wall_action=op.stage_vector();
+      // With prescribed adiabatic compression the strip borders have no pressure
+      // columns or continuity rows. Isolate exactly the two off-diagonal blocks.
+      for (const auto &[ij,a]:tangent.jacobian)
+        if (ij.first<op.phase_begin && ij.second<op.phase_begin && (ij.first<op.nv)!=(ij.second<op.nv))
+          {
+            action[ij.first]+=a*direction[ij.second];
+            if (ij.first>=op.nv)
+              wall_action[ij.first]+=a*wall[ij.second];
+          }
+      op.finish_assembly(action);
+      op.finish_assembly(wall_action);
+
+      std::array<System::StageVector,2> reference = {{op.stage_vector(),op.stage_vector()}};
+      auto slave_work=op.stage_vector();
+      // Q4 on the whole Cartesian cell is exact for these polynomial physical
+      // integrands. Only the measured rows use the material's cut quadrature.
+      const QGauss<2> rule(4);
+      FEValues<2> values(sim.get_mapping(),fe,rule,update_values|update_gradients|update_JxW_values|update_quadrature_points);
+      for (const auto &cell:sim.get_dof_handler().active_cell_iterators())
+        if (cell->is_locally_owned())
+          {
+            cell->get_dof_indices(ids);
+            values.reinit(cell);
+            for (unsigned int q=0; q<rule.size(); ++q)
+              {
+                const auto fields=manufactured_fields(values.quadrature_point(q));
+                for (const auto &entry:intro.stokes_dof_info)
+                  {
+                    const auto j=entry.local_dof_index;
+                    const auto row=ids[j];
+                    const auto line=lines.find(row);
+                    for (unsigned int k=0; k<fields.size(); ++k)
+                      {
+                        const double term=-values.JxW(q)*(row<op.nv?
+                                                          values[intro.extractors.velocities].divergence(j,q)*(fields[k].p-gauge[k]):
+                                                          values[intro.extractors.pressure].value(j,q)*fields[k].div);
+                        if (line==lines.end())
+                          reference[k][row]+=term;
+                        else
+                          for (const auto &[master,w]:line->second)
+                            {
+                              reference[k][master]+=w*term;
+                              if (k==0) slave_work[master]+=w*term;
+                            }
+                      }
+                  }
+              }
+          }
+      for (auto &r:reference) op.finish_assembly(r);
+      op.finish_assembly(slave_work);
+
+      // Record physical errors separately for free momentum, wall reaction,
+      // free continuity and pressure datum. Each derivative uses the same units.
+      std::vector<double> errors(8),signals(8);
+      std::vector<double> transpose_signal(2);
+      double wall_signal=0.;
+      for (const auto i:op.owned)
+        if (i<op.phase_begin)
+          {
+            const bool pressure=i>=op.nv;
+            if (pressure) wall_signal=std::max(wall_signal,std::abs(wall_action[i])/op.h);
+            const unsigned int group = 2*pressure + op.fixed.count(i);
+            const double scale = pressure ? 1./op.h : op.G;
+            const double row = pressure ? residual.residual[i] : residual.residual[i]-unloaded.residual[i];
+            const double measured[] = {scale*row, scale *action[i]};
+            for (unsigned int k=0; k<2; ++k)
+              {
+                const double error=std::abs(measured[k]-reference[k][i]);
+                errors[4*k+group]=std::isfinite(error)?std::max(errors[4*k+group],error):std::numeric_limits<double>::infinity();
+                signals[4*k+group]=std::max(signals[4*k+group],std::abs(reference[k][i]));
+              }
+            transpose_signal[pressure]=std::max(transpose_signal[pressure],std::abs(slave_work[i]));
+          }
+      wall_signal=Utilities::MPI::max(wall_signal,op.comm);
+      Utilities::MPI::max(errors,op.comm,errors);
+      Utilities::MPI::max(signals,op.comm,signals);
+      Utilities::MPI::max(transpose_signal,op.comm,transpose_signal);
+      sim.get_pcout()<<"   Hanging pressure-velocity oracle: "<<lines.size()-pressure_slaves<<" Q2 and "<<pressure_slaves
+                     <<" Q1 slaves, "<<remote_faces<<" off-rank faces, max wall lift "<<lift<<" m/s. "
+                     <<"Omitting slave tests changes momentum/continuity by "<<transpose_signal[0]<<" Pa m / "
+                     <<transpose_signal[1]<<" m^2/s; omitting the wall lift changes continuity by "<<wall_signal
+                     <<" m^2/s. Max errors [free u, fixed u, free p, gauge p] R / Jd";
+      for (const double e:errors) sim.get_pcout()<<' '<<e;
+      sim.get_pcout()<<std::endl;
+      AssertThrow(*std::max_element(errors.begin(),errors.end()) <= 2.e-11 &&
+                  *std::min_element(signals.begin(),signals.end()) > 1.e-8 &&
+                  *std::min_element(transpose_signal.begin(),transpose_signal.end()) > 1.e-8 && wall_signal > 1.e-8,
+                  ExcMessage("Physical pressure coupling, prescribed reaction or hanging-master contribution failed."));
+    }
+
     void check_hanging(const SimulatorAccess<2> &sim)
     {
       const auto &material=dynamic_cast<const MaterialModel::PhaseFieldFault<2>&>(sim.get_material_model()).strip_history();
@@ -271,4 +455,24 @@ namespace aspect::Postprocess
       }
   };
   ASPECT_REGISTER_POSTPROCESSOR(HangingConstraintsCheck,"midpoint hanging constraints","Check hanging-row interpolation, transpose, strip action and physical reaction.")
+  template <int dim>
+  class HangingPressureCheck : public Interface<dim>, public SimulatorAccess<dim>
+  {
+    public:
+      void initialize() override
+      {
+        if constexpr (dim==2)
+          this->get_signals().post_advection_solver.connect([this](const SimulatorAccess<2> &sim,const bool temperature,
+                                                                   const unsigned int field,const SolverControl &)
+          {
+            if (!temperature && this->get_timestep_number()==1 && field==sim.introspection().compositional_index_for_name("stress_xx"))
+              check_pressure_coupling(sim);
+          });
+      }
+      std::pair<std::string,std::string> execute(TableHandler &) override
+      {
+        return {};
+      }
+  };
+  ASPECT_REGISTER_POSTPROCESSOR(HangingPressureCheck,"hanging pressure velocity","Check the physical pressure and divergence rows at hanging nodes.")
 }

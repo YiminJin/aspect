@@ -30,6 +30,31 @@ namespace aspect
   namespace Assemblers
   {
     /**
+     * Accumulate one quadrature point of the cell block
+     * B_ij = -S integral psi_i div(phi_j) dV. The caller supplies mapped
+     * pressure values, velocity divergences, the pressure scale S and JxW.
+     * add_entry(i,j,B_ij,B^T_ji) receives a pressure row and a velocity column.
+     * Evaluate the two adjoint entries in ASPECT's original multiplication
+     * order: pressure scaling multiplies the test shape first. A caller
+     * working in units with S=1 can store a single rectangular block.
+     * The shape arrays may use separate field indices or the full mixed basis.
+     */
+    template <typename AddEntry>
+    void assemble_pressure_divergence(const std::vector<double> &pressure_values,
+                                      const std::vector<double> &velocity_divergences,
+                                      const double               pressure_scaling,
+                                      const double               JxW,
+                                      const AddEntry            &add_entry)
+    {
+      for (unsigned int i=0; i<pressure_values.size(); ++i)
+        if (pressure_values[i] != 0.)
+          for (unsigned int j=0; j<velocity_divergences.size(); ++j)
+            if (velocity_divergences[j] != 0.)
+              add_entry(i,j,-(pressure_scaling * pressure_values[i] * velocity_divergences[j]) * JxW,
+                        -(pressure_scaling * velocity_divergences[j] * pressure_values[i]) * JxW);
+    }
+
+    /**
      * A class containing the functions to assemble the Stokes preconditioner.
      */
     template <int dim>

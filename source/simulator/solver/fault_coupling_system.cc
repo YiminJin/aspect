@@ -1,6 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/time_stepping/step_interval.h>
 #include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/simulator/assemblers/stokes.h>
 #include <aspect/phase_field/bernstein_bounds.h>
 #include <aspect/material_model/rheology/fault_maxwell.h>
 #include <numeric>
@@ -67,6 +68,47 @@ namespace aspect::GrowingFault
             }
           point.shapes.swap(shapes);
         }
+    }
+
+    void cache_pressure_divergence(MidpointSystem::Cell       &cell,
+                                   const MidpointSystem::Index nv,
+                                   const MidpointSystem::Index phase_begin)
+    {
+      for (unsigned int j=0; j<cell.indices.size(); ++j)
+        if (cell.indices[j]<nv)
+          cell.velocity_shapes.push_back(j);
+        else if (cell.indices[j]<phase_begin)
+          cell.pressure_shapes.push_back(j);
+      std::vector<double> pressures(cell.pressure_shapes.size()), divergences(cell.velocity_shapes.size());
+      cell.pressure_divergence.reinit(pressures.size(),divergences.size());
+      for (const auto &point : cell.points)
+        {
+          for (unsigned int p=0; p<pressures.size(); ++p)
+            pressures[p] = point.shapes[cell.pressure_shapes[p]].pressure;
+          for (unsigned int u=0; u<divergences.size(); ++u)
+            divergences[u] = point.shapes[cell.velocity_shapes[u]].div;
+          // For x=(h*u,p/G), the native momentum row is R_u/G and the
+          // continuity row is h*R_p. Both off-diagonal blocks thus take S=1.
+          Assemblers::assemble_pressure_divergence(pressures,divergences,1.,point.area,
+                                                   [&](const unsigned int p, const unsigned int u, const double entry, const double)
+          {
+            cell.pressure_divergence(p,u) += entry;
+          });
+        }
+    }
+
+    // Use the same native cell integral for B and its transpose, including
+    // on wall/gauge masters. The linear solver imposes those values later.
+    template <typename Operation>
+    void for_each_pressure_velocity_entry(const MidpointSystem::Cell &cell, const Operation &operation)
+    {
+      for (unsigned int i=0; i<cell.pressure_shapes.size(); ++i)
+        for (unsigned int j=0; j<cell.velocity_shapes.size(); ++j)
+          {
+            const double value = cell.pressure_divergence(i,j);
+            if (value != 0.)
+              operation(cell.indices[cell.pressure_shapes[i]],cell.indices[cell.velocity_shapes[j]],value);
+          }
     }
 
   }
@@ -363,6 +405,7 @@ namespace aspect::GrowingFault
             }
           if (hanging_nodes.n_constraints() != 0)
             apply_hanging_node_interpolation(data, hanging_nodes);
+          cache_pressure_divergence(data,nv,phase_begin);
         }
     const unsigned int gravity_owners = Utilities::MPI::sum(nonzero_gravity, comm);
     AssertThrow(gravity_owners == 0, ExcMessage("Growing fault mechanics requires zero gravity at every native integration point; nonzero on " +
@@ -473,23 +516,27 @@ namespace aspect::GrowingFault
     struct Trial
     {
       Stress strain_increment;
-      double divergence = 0., scaled_pressure = 0., phase = 0.;
+      double phase = 0.;
     };
     std::map<CellId, std::vector<Trial>> trials;
     evaluate_owned_cells([&](const CellId &id, const Cell &cell)
     {
+      // Pressure now acts through the cached mixed block. Still reject a
+      // nonfinite trial on its owning cell before a prescribed row can mask it.
+      for (const auto p : cell.pressure_shapes)
+        AssertThrow(std::isfinite(stage_fields[cell.indices[p]]), ExcNonlinearSolverNoConvergence());
       auto &states = trials[id];
       for (unsigned int q = 0; q < cell.points.size(); ++q)
         {
           const auto &point = cell.points[q];
           const auto k = point.strip;
           Trial trial;
+          double divergence = 0.;
           for (unsigned int j = 0; j < cell.indices.size(); ++j)
             {
               const double v = stage_fields[cell.indices[j]];
               trial.strain_increment += v * point.shapes[j].strain;
-              trial.divergence += v * point.shapes[j].div;
-              trial.scaled_pressure += v * point.shapes[j].pressure;
+              divergence += v * point.shapes[j].div;
               trial.phase += v * point.shapes[j].phase;
             }
           const auto &incoming = material.transported_parent(id)[q];
@@ -498,7 +545,7 @@ namespace aspect::GrowingFault
           const auto free = maxwell.response(incoming, trial.strain_increment, trial.phase, h, planes[k], 0., 0.,
                                              CohesiveMaxwell::ResponseMode::physical);
           AssertThrow(std::isfinite(free.rate) && std::isfinite(free.fraction)
-                      && std::isfinite(trial.scaled_pressure) && std::isfinite(trial.divergence),
+                      && std::isfinite(divergence),
                       ExcNonlinearSolverNoConvergence());
           transfer.add(k, point.area / lengths[k], free.rate, free.fraction / (G * B * h));
           states.push_back(trial);
@@ -575,6 +622,16 @@ namespace aspect::GrowingFault
       const auto &history = parent.cells.at(id);
       const unsigned int size = cell.indices.size();
       FullMatrix<double> block(tangent ? size : 0, tangent ? size : 0);
+      for_each_pressure_velocity_entry(cell,[&](const Index p, const Index u, const double entry)
+      {
+        evaluation.residual[p] += entry * stage_fields[u];
+        evaluation.residual[u] += entry * stage_fields[p];
+        if (tangent)
+          {
+            evaluation.jacobian[ {p,u}] += entry;
+            evaluation.jacobian[ {u,p}] += entry;
+          }
+      });
       for (unsigned int q = 0; q < cell.points.size(); ++q)
         {
           const auto &point = cell.points[q];
@@ -641,8 +698,7 @@ namespace aspect::GrowingFault
               // in the direct reference, including when scattering into ghost rows.
               double &entry = evaluation.residual[row];
               entry = std::fma(point.area,
-                               response.stress * v.strain / G - trial.scaled_pressure * v.div
-                               - v.pressure * trial.divergence - v.phase * response.driving / Kf,
+                               response.stress * v.strain / G - v.phase * response.driving / Kf,
                                entry);
             }
           if (!tangent)
@@ -661,8 +717,6 @@ namespace aspect::GrowingFault
                 {
                   const auto &test = point.shapes[i];
                   block(i, j) += point.area * (field_derivative.stress * test.strain / G
-                                               - v.pressure * test.div
-                                               - test.pressure * v.div
                                                - test.phase * field_derivative.driving / Kf);
                 }
             }
@@ -783,24 +837,20 @@ namespace aspect::GrowingFault
       auto scale = stage_vector();
       residual = 0.;
       for (const auto &[id, cell] : cells)
-        for (const auto &point : cell.points)
+        {
+          for_each_pressure_velocity_entry(cell,[&](const Index p, const Index u, const double entry)
           {
-            double divergence = 0., absolute_sum = 0.;
-            for (unsigned int j = 0; j < cell.indices.size(); ++j)
-              if (cell.indices[j] < nv)
-                {
-                  const double term = point.shapes[j].div * x[cell.indices[j]];
-                  divergence += term;
-                  absolute_sum += std::abs(term);
-                }
-            for (unsigned int i = 0; i < cell.indices.size(); ++i)
-              if (cell.indices[i] >= nv && cell.indices[i] < phase_begin)
-                {
-                  const double weight = point.area * point.shapes[i].pressure;
-                  residual[cell.indices[i]] -= weight * divergence;
-                  scale[cell.indices[i]] += std::abs(weight) * absolute_sum;
-                }
-          }
+            residual[p] += entry * x[u];
+          });
+          for (const auto &point : cell.points)
+            {
+              double absolute_sum = 0.;
+              for (const auto j : cell.velocity_shapes)
+                absolute_sum += std::abs(point.shapes[j].div * x[cell.indices[j]]);
+              for (const auto i : cell.pressure_shapes)
+                scale[cell.indices[i]] += std::abs(point.area * point.shapes[i].pressure) * absolute_sum;
+            }
+        }
       finish_assembly(residual);
       finish_assembly(scale);
       const double norm = residual.block(1).l2_norm();
@@ -821,21 +871,23 @@ namespace aspect::GrowingFault
       {
         const unsigned int size = cell.indices.size();
         FullMatrix<double> block(size, size);
+        for_each_pressure_velocity_entry(cell,[&](const Index p, const Index u, const double entry)
+        {
+          projection.jacobian[ {p,u}] += entry;
+          projection.jacobian[ {u,p}] += entry;
+        });
         for (const auto &p : cell.points)
           {
-            for (unsigned int i = 0; i < size; ++i)
+            for (const auto i : cell.velocity_shapes)
               {
                 const auto &v = p.shapes[i];
-                if (cell.indices[i] >= phase_begin)
-                  continue;
-                for (unsigned int j = 0; j < size; ++j)
-                  if (cell.indices[j] < phase_begin)
-                    {
-                      const auto &u = p.shapes[j];
-                      // 3-D deviatoric product plus div-div/3 recovers
-                      // the full symmetric gradient of the Stokes metric.
-                      block(i, j) += p.area * (2.*B * (v.strain * u.strain + v.div * u.div / 3.) - v.div * u.pressure - v.pressure * u.div);
-                    }
+                for (const auto j : cell.velocity_shapes)
+                  {
+                    const auto &u = p.shapes[j];
+                    // 3-D deviatoric product plus div-div/3 recovers
+                    // the full symmetric gradient of the Stokes metric.
+                    block(i, j) += p.area * (2.*B * (v.strain * u.strain + v.div * u.div / 3.));
+                  }
               }
           }
         for (unsigned int i = 0; i < size; ++i)

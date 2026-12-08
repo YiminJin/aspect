@@ -66,8 +66,9 @@ dividing its continuity row by h recovers the physical equations. Eliminating
 the traction border gives δf = −J_fx δx before applying the bulk Jacobian.
 Centered residual differences at 1e−3 and 1e−4 check the resulting action.
 Geometric constraint interpolation and its transpose reduce to identity on
-this mesh. The adaptive master-row checks are in the earlier midpoint patch
-and midpoint source review.
+this mesh. The growing hanging-node case in
+`benchmarks/growing_fault/check_stage_constraints.py` exercises the master
+rows with a nonzero prescribed wall velocity.
 
 ## Prescribed slip and work
 
@@ -110,6 +111,15 @@ The equilibrium pressure for the ordinary step is 0.5 + 0.3 B y Pa.
 The separate finite-slip ridge trial checks native endpoints and row loads
 at 0.04 m/s before publication.
 
+The original positive floor is below the strip-rate transfer roundoff on
+the distributed Krylov backend. For a matched comparison of both growing
+backends, use `--ridge-speed 1e-22 --growing-nonlinear-tolerance 1e-15`.
+The former changes the ordinary ridge startup rate and its analytic stress
+by less than 4e−21 Pa. The latter resolves the accepted pressure to the
+existing endpoint budget on both backends. The common operator trials still
+use 0 and 0.04 m/s. The finite-slip check pins the signed mature-minus-growing
+x-momentum row at (0.1875, 0.4375) m to +0.00567625787210 Pa m.
+
 ## Run from the worktree root
 
 Use a Release SDK configured at the same source revision as the executable.
@@ -134,6 +144,24 @@ python3 -B "$patch/run.py" "$exe" "$lib" "$work/final" --mpiexec "$mpi"
 python3 -B "$patch/run.py" "$exe" "$lib" "$work/final" --inspect
 python3 -B "$patch/plot.py" "$work/final" "$work/transfer.png"
 ```
+
+For the matched case, repeat the runner with the two options above for
+each of `--backend direct` and `--backend 'distributed Krylov'`, using a
+fresh directory for each. To compare assembly costs between builds, supply
+the executables and their matching probes to the timing runner.
+
+```sh
+python3 -B "$patch/cost.py" "$baseline" "$baseline_plugin" "$candidate" "$candidate_plugin" \
+  "$work/cost" --mpiexec "$mpi" --pairs 5
+```
+
+After one discarded warmup pair, this command alternates launch order.
+Each observer times its stage setup and the existing two linearization,
+five residual and two endpoint-recovery evaluations. For each call the
+comparison uses the largest elapsed time across ranks before taking the
+median by mode within a run. The timestep timer and solve counts come
+from the ordinary simulation. Retain the per-rank CSV files to inspect
+the timings or repeat the summary with `--inspect`.
 
 The offline replay includes the wrong-time-level control. It substitutes the
 endpoint stress in the zero-slip momentum integral and reports the first

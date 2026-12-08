@@ -4,6 +4,7 @@
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/phase_field/at1_fracture_rows.h>
 #include <aspect/simulator/solver/fault_coupling.h>
+#include <deal.II/lac/full_matrix.h>
 #include <deal.II/lac/la_parallel_block_vector.h>
 #include <aspect/material_model/phase_field_fault/growth_criterion.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
@@ -39,6 +40,11 @@ namespace aspect::GrowingFault
       {
         std::vector<Index> indices;
         std::vector<Sample> points;
+        /** B = -integral psi div(phi) dA on independent shape functions,
+         * including prescribed masters. Rows and columns index the two
+         * corresponding lists of positions in indices. Units are metres. */
+        FullMatrix<double> pressure_divergence;
+        std::vector<unsigned int> pressure_shapes, velocity_shapes;
       };
       struct Evaluation
       {

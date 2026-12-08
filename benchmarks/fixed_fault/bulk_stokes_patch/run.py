@@ -13,7 +13,9 @@ def run(args, profile, route, ranks):
     out = args.work / f"{profile}-{route}-{ranks}"
     out.mkdir(parents=True)
     phase = ".2" if profile == "uniform" else ".2*max(0,1-8*abs(y-.5))^2"
-    speed = ".04" if profile == "uniform" else "1e-30"
+    speed = ".04" if profile == "uniform" else str(args.ridge_speed)
+    tolerance = (f"set Nonlinear solver tolerance = {args.growing_nonlinear_tolerance}"
+                 if route == "growing" and args.growing_nonlinear_tolerance is not None else "")
     # During the uniform mature initialization the wall and slip gradients
     # have the same spin. The graded bootstrap uses the positive rate floor.
     route_material = ("set Slip speed prescription = patch kinematics\n"
@@ -29,6 +31,7 @@ set End time = .025
 set Maximum first time step = .025
 set Maximum time step = .025
 set Pressure normalization = no
+{tolerance}
 set Output directory = {out}
 set Additional shared libraries = {args.plugin}
 subsection Phase field
@@ -49,7 +52,7 @@ subsection Material model
   end
 end
 subsection Solver parameters
-  set Growing fault linear solver = direct
+  set Growing fault linear solver = {args.backend}
 end
 subsection Initial composition model
   subsection Function
@@ -83,7 +86,12 @@ if __name__ == "__main__":
     for name in ("aspect", "plugin", "work"):
         parser.add_argument(name, type=lambda s: Path(s).resolve())
     parser.add_argument("--mpiexec", default="mpiexec")
+    parser.add_argument("--backend", choices=("direct", "distributed Krylov"), default="direct")
+    parser.add_argument("--growing-nonlinear-tolerance", type=float,
+                        help="Override the ordinary growing convergence tolerance (default from common.prm)")
     parser.add_argument("--ranks", nargs="+", type=int, default=[1, 2])
+    parser.add_argument("--ridge-speed", type=float, choices=(1e-30, 1e-22), default=1e-30,
+                        help="Ordinary ridge speed in m/s; the 0 and 0.04 m/s operator probes are fixed")
     parser.add_argument("--inspect", action="store_true")
     args = parser.parse_args()
     if not args.inspect:
@@ -92,4 +100,4 @@ if __name__ == "__main__":
                 for route in ("mature", "growing"):
                     run(args, profile, route, ranks)
     from check import verify
-    verify(args.work, args.ranks)
+    verify(args.work, args.ranks, args.ridge_speed)

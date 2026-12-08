@@ -91,11 +91,11 @@ def describe(key):
 
 
 @lru_cache(None)
-def reference(route, profile, order):
+def reference(route, profile, order, ridge_speed=1e-30):
     # Columns are R(0), R(V), J*d, R at the ordinarily imposed V, and
     # an offline wrong-time-level R(0). All three pressure signs are explicit.
     rows = {k: np.zeros(5) for k in KEYS}
-    ordinary = SPEED if profile == "uniform" else 1e-30
+    ordinary = SPEED if profile == "uniform" else ridge_speed
     for iy in range(N):
         for ix in range(N):
             left, right = ix/N, (ix+1)/N
@@ -147,7 +147,7 @@ def from_point(c, x, y):
     return c, i, j
 
 
-def measurements(directory, ranks, profile, route):
+def measurements(directory, ranks, profile, route, ridge_speed=1e-30):
     rows, assembled, endpoints = {}, {}, set()
     dg_error = 0.
     samples = []
@@ -193,9 +193,9 @@ def measurements(directory, ranks, profile, route):
             check(f"{directory} fixed phase {key}", [float(p[k]) for k in ("phase_old","phase_new")], phase(y, profile))
             check(f"{directory} endpoint stage velocity {key}", [float(p["u"]), float(p["v"])], [.3*y, .3*x], units="m/s")
             check(f"{directory} equilibrium pressure {key}", float(p["p"]), .5 + .3*B*y, END_ATOL, "Pa")
-            ordinary = SPEED if profile=="uniform" else 1e-30
+            ordinary = SPEED if profile=="uniform" else ridge_speed
             # Uniform shear is exactly DGQ2. In the ridge floor run the
-            # entire slip stress (including projection) is below 4e-29 Pa.
+            # entire slip stress is below 4e-21 Pa at either bootstrap speed.
             expected = [(2*B-1)*(1+.3*y)]*2 + [2*K*(.6-ordinary*shear_density(y, route, profile, 32))]
             err = check(f"{directory} accepted DG {key}", [float(p[k]) for k in ("xx","yy","xy")], expected, END_ATOL, 'Pa')
             dg_error = max(dg_error, err)
@@ -239,15 +239,15 @@ def native_measure(samples, route, profile, order):
     return endpoint_error, measure, np.sum(area*rate)
 
 
-def verify(work: Path, ranks):
+def verify(work: Path, ranks, ridge_speed=1e-30):
     for profile in ("uniform", "ridge"):
         reference_by_route = {}
         for nr in ranks:
             measured = {}
             for route, order in (("mature",8), ("growing",6)):
                 directory = work/f"{profile}-{route}-{nr}"
-                data, samples, dg = measurements(directory, nr, profile, route)
-                ref = reference(route, profile, order)
+                data, samples, dg = measurements(directory, nr, profile, route, ridge_speed)
+                ref = reference(route, profile, order, ridge_speed)
                 error = np.abs(data-ref[:,:4])
                 for k, key in enumerate(KEYS):
                     check(f"{profile} {route} {describe(key)} [R0,RV,Jd,Rordinary]",
@@ -261,13 +261,17 @@ def verify(work: Path, ranks):
                 check("Prescribed slip power", power, K*.6*SPEED, units="W/m")
                 is_free = np.array([not fixed(k) for k in KEYS])
                 vel = np.array([k[0]<2 for k in KEYS])
+                residual_error = error[:,[0,1,3]]
                 if np.max(abs(data[~vel,2])) < 1e-5 or np.max(abs(data[vel,2])) < 1e-4:
                     raise ValueError("Insufficient directional continuity or momentum signal")
                 quad = np.max(np.abs(ref[:,1]-reference(route,profile,24)[:,1]))
                 convergence = np.max(np.abs(reference(route,profile,24)[:,1]-reference(route,profile,32)[:,1]))
                 check("Refined quadrature convergence", convergence, 0.)
-                print(f"{profile} {route} np={nr}: free R {error[is_free,:2].max():.3g}, "
-                      f"reaction {error[~is_free,:2].max():.3g}, momentum Jd {error[vel,2].max():.3g}, "
+                print(f"{profile} {route} np={nr}: free momentum R {residual_error[is_free & vel].max():.3g} Pa m, "
+                      f"free continuity R {residual_error[is_free & ~vel].max():.3g} m²/s, "
+                      f"wall reaction {residual_error[~is_free & vel].max():.3g} Pa m, "
+                      f"datum reaction {residual_error[~is_free & ~vel].max():.3g} m²/s, "
+                      f"momentum Jd {error[vel,2].max():.3g}, "
                       f"continuity Jd {error[~vel,2].max():.3g}, accepted DG {dg:.3g} Pa, "
                       f"native endpoint {endpoint:.3g} Pa, cut area {cut:.12g} m², power {power:.12g} W/m, "
                       f"quadrature effect {quad:.5g} Pa m, Q24–32 {convergence:.3g}", flush=True)
@@ -295,6 +299,10 @@ def verify(work: Path, ranks):
             check("Transfer and quadrature account for every formed row", diff[:,1], cm-cg+qm-qg)
             if profile=="ridge" and np.max(abs(cm-cg)) < 1e-4:
                 raise ValueError("Graded transfer did not distinguish the two densities")
+            if profile == "ridge":
+                station = KEYS.index((0, 3, 7))  # x-momentum at (3/16, 7/16) m
+                check("Preserved finite-slip ridge row", diff[station,1], 0.00567625787210, units="Pa m")
+                print(f"  ridge row at {describe(KEYS[station])}: {diff[station,1]:+.12g} Pa m")
             j = np.argmax(abs(diff[:,1]))
             print(f"  {profile} cross-route, max formed difference at {describe(KEYS[j])}: "
                   f"observed {diff[j,1]:+.9g}, continuum transfer {cm[j]-cg[j]:+.9g}, "

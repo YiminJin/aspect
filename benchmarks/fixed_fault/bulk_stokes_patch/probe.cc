@@ -291,7 +291,11 @@ namespace aspect::MaterialModel
     void growing_rows(const SimulatorAccess<2> &sim, const GrowingFault::StripMaterialHistory<2> &material)
     {
       using System = GrowingFault::MidpointSystem;
+      auto timing = file(sim,"assembly");
+      timing << "operation,seconds\n";
+      const double start = MPI_Wtime();
       System op(sim,material,sim.get_solution());
+      timing << "setup," << MPI_Wtime()-start << '\n';
       op.freeze_direction_neighborhood();
       const auto points = nodes(sim);
       auto x = op.initial, dir = op.stage_vector();
@@ -305,12 +309,24 @@ namespace aspect::MaterialModel
           }
       x.update_ghost_values();
       dir.update_ghost_values();
+      // Time the existing operator calls without additional stage evaluations.
+      // Each rank records its local interval. The comparison uses their maximum.
+      const auto assemble = [&](const System::StageVector &fields, const System::EvaluationMode mode)
+      {
+        const double before = MPI_Wtime();
+        auto evaluation = op.assemble_stage(fields,mode);
+        const double seconds = MPI_Wtime()-before;
+        const char *name = mode==System::EvaluationMode::linearization ? "linearization" :
+                           mode==System::EvaluationMode::residual ? "residual" : "recovery";
+        timing << name << ',' << seconds << '\n';
+        return evaluation;
+      };
       PrescribedRate::trial = 0.;
-      const auto bulk = op.assemble_stage(x,System::EvaluationMode::linearization);
-      const auto unloaded_end = op.assemble_stage(x,System::EvaluationMode::candidate_recovery);
+      const auto bulk = assemble(x,System::EvaluationMode::linearization);
+      const auto unloaded_end = assemble(x,System::EvaluationMode::candidate_recovery);
       PrescribedRate::trial = probe_speed;
-      const auto formed = op.assemble_stage(x,System::EvaluationMode::linearization);
-      const auto end = op.assemble_stage(x,System::EvaluationMode::candidate_recovery);
+      const auto formed = assemble(x,System::EvaluationMode::linearization);
+      const auto end = assemble(x,System::EvaluationMode::candidate_recovery);
       const auto centered = [&](const double step)
       {
         auto plus = x, minus = x;
@@ -321,8 +337,8 @@ namespace aspect::MaterialModel
           }
         plus.update_ghost_values();
         minus.update_ghost_values();
-        const auto forward = op.assemble_stage(plus,System::EvaluationMode::residual);
-        const auto backward = op.assemble_stage(minus,System::EvaluationMode::residual);
+        const auto forward = assemble(plus,System::EvaluationMode::residual);
+        const auto backward = assemble(minus,System::EvaluationMode::residual);
         auto result = op.stage_vector();
         for (const auto i : op.owned)
           result[i] = (forward.residual[i]-backward.residual[i])/(2.*step);
@@ -347,7 +363,7 @@ namespace aspect::MaterialModel
         return result;
       };
       const auto bulk_action = condensed_action(bulk), action = condensed_action(formed);
-      const auto ordinary = op.assemble_stage(x,System::EvaluationMode::residual);
+      const auto ordinary = assemble(x,System::EvaluationMode::residual);
       auto out = file(sim,"rows");
       out << "id,c,x,y,constrained,lift,bulk,formed,tangent,ordinary,fd_1e3,fd_1e4,bulk_tangent\n";
       for (const auto i : op.owned)
