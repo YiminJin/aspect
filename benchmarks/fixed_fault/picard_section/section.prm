@@ -1,0 +1,62 @@
+include $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/fixed_fault.prm
+
+# Ordinary mature Picard on a stationary one-metre trace. All state variables
+# are in SI units. Zero incoming stress and a still initial bulk field isolate
+# the prescribed traction and the midpoint slip term in the first section solve.
+set End time = .025
+set Nonlinear solver scheme = single Advection, iterated Stokes
+set Nonlinear solver tolerance = 1e-10
+set Pressure normalization = volume
+subsection Geometry model
+  subsection Box
+    set X repetitions = 8
+    set Y repetitions = 2
+  end
+end
+subsection Mesh refinement
+  set Initial global refinement = 0
+end
+subsection Boundary velocity model
+  set Prescribed velocity boundary indicators = left:function, right:function, top:function, bottom:function
+end
+subsection Boundary traction model
+  set Prescribed traction boundary indicators =
+end
+subsection Boundary composition model
+  subsection Function
+    set Function expression = 0;0;0;.35
+  end
+end
+subsection Adiabatic conditions model
+  set Model name = function
+  subsection Function
+    set Function expression = 293;5;1000
+  end
+end
+subsection Material model
+  set Model name = Picard section probe
+  subsection Phase field fault
+    set Fault geometry = boundary spanning
+    set Fault vertices = 0,.5; .5,.5; 1,.5
+    set Fit trace to phase = false
+    set Mature slip sense = along tangent
+    set Friction normal stress = adiabatic pressure
+    set Background compression =
+    set Initial label shear tractions = 3.25, 3.28, 3.25
+    set Slip speed prescription = fixed first vertex
+    set Resistance law = log section probe
+    set Initial slip rate = 1
+    set Minimum speed = .1
+    set Viscosity = 1
+    set Shear modulus = 1
+    set Initialization interval = .02
+  end
+end
+subsection Time stepping
+  subsection Function
+    set Function expression = .025
+  end
+end
+subsection Postprocess
+  set List of postprocessors = velocity statistics
+end
