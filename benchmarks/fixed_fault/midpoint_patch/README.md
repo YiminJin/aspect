@@ -81,3 +81,13 @@ python3 benchmarks/fixed_fault/phase_ridge/check_pressure.py \
   build-maxwell-curve/ridge/libphase_ridge.release.so \
   build-maxwell-curve/qualified-fixed-interior --lifecycle
 ```
+
+The companion `check_step_signals.py` loads the patch plugin as a signal observer.
+It records the timestep, returned nonlinear iteration count and success flag at
+ASPECT's ordinary completion signal. It exercises mature Newton and Picard, growing
+Newton with a one-correction budget, and the ordinary incompressible Newton scheme.
+
+```sh
+python3 -B benchmarks/fixed_fault/midpoint_patch/check_step_signals.py \
+    "$exe" "$plugin" "$work/signals" --mpiexec "$mpi" --ranks 1
+```

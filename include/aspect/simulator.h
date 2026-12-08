@@ -89,8 +89,10 @@ namespace aspect
   template <int dim>
   class MeltHandler;
 
-  template <int dim>
-  class FaultStokesCoupling;
+  namespace MaterialModel
+  {
+    template <int dim> class PhaseFieldFault;
+  }
 
   template <int dim>
   class NewtonHandler;
@@ -515,10 +517,10 @@ namespace aspect
       void prepare_mature_stokes_stage ();
 
       /**
-       * Solve the 2-D bulk Stokes and mature section equations together after
-       * the selected field stage. Both supported schedules use the same solve.
+       * Solve the configured mature or growing fault equations after the field
+       * stage. Install their returned fields and notify successful completion.
        */
-      void solve_stokes_by_mature_fault_newton (FaultStokesCoupling<dim> &fault);
+      void solve_coupled_fault_newton (MaterialModel::PhaseFieldFault<dim> &fault);
 
       /**
        * Iterate the Stokes system to Picard convergence with temperature and
@@ -1801,6 +1803,10 @@ namespace aspect
        * not even allocate it.
        */
       std::unique_ptr<NewtonHandler<dim>> newton_handler;
+
+      /** The material owned by this Simulator when its parsed configuration
+       * selects coupled fault Newton. Other schemes use the ordinary entry. */
+      MaterialModel::PhaseFieldFault<dim> *coupled_newton_material = nullptr;
 
       /** Rank-local solver hint, cold on restart and after DoF setup. */
       GrowingFault::PhaseWorkingSet growing_phase_working_set;

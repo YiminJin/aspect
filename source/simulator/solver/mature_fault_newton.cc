@@ -4,7 +4,7 @@
 */
 
 #include <aspect/simulator/solver/mature_fault_newton.h>
-#include <aspect/material_model/phase_field_fault.h>
+#include <aspect/simulator/solver/mature_fault_stokes.h>
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/block_stokes_preconditioner.h>
 #include <aspect/simulator/solver/fault_newton.h>
@@ -56,13 +56,6 @@ namespace aspect::StokesSolver
         dst -= work;
       }
     };
-  }
-
-  FaultStokesCoupling<2> *mature_fault_newton_operator(MaterialModel::Interface<2> &material)
-  {
-    if (auto *fault = dynamic_cast<MaterialModel::PhaseFieldFault<2> *>(&material))
-      return fault->coupled_newton_operator();
-    return nullptr;
   }
 
   SolverControl

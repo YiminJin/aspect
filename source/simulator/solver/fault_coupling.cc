@@ -454,12 +454,11 @@ namespace aspect::GrowingFault
   template void validate_midpoint_material(const Parameters<3> &,
                                            const MaterialModel::Interface<3> &);
 
-  SolverControl advance_midpoint(const SimulatorAccess<2>    &sim,
-                                 MaterialModel::Interface<2> &model,
-                                 LinearAlgebra::BlockVector  &solution,
-                                 PhaseWorkingSet             &working_set)
+  SolverControl advance_midpoint(const SimulatorAccess<2>          &sim,
+                                 MaterialModel::PhaseFieldFault<2> &fault,
+                                 LinearAlgebra::BlockVector        &solution,
+                                 PhaseWorkingSet                   &working_set)
   {
-    auto &fault = dynamic_cast<MaterialModel::PhaseFieldFault<2> &>(model);
     AssertThrow(fault.uses_growing_strips(),
                 ExcMessage("Midpoint fault phase requires a material providing the Maxwell/AT1 midpoint response."));
     const auto &material = fault.strip_history();

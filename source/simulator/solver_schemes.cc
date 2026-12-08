@@ -853,28 +853,40 @@ namespace aspect
 
 
   template <>
-  void Simulator<2>::solve_stokes_by_mature_fault_newton (FaultStokesCoupling<2> &fault)
+  void Simulator<2>::solve_coupled_fault_newton (MaterialModel::PhaseFieldFault<2> &fault)
   {
-    nonlinear_iteration = 0;
-    prepare_mature_stokes_stage();
-    fault.set_newton_rates(current_linearization_point, fault.initial_rates());
-    const auto assemble_rhs = [this]()
-    {
-      // The ordinary constrained assembly needs A for the boundary lift.
-      rebuild_stokes_matrix = true;
-      assemble_stokes_system();
-    };
-    assemble_rhs();
-    rebuild_stokes_preconditioner = true;
-    build_stokes_preconditioner();
-    const auto control = StokesSolver::solve_mature_fault_newton(
-                           SimulatorAccess<2>(*this), fault, current_linearization_point,
-                           system_rhs, *Amg_preconditioner, *Mp_preconditioner,
-                           last_pressure_normalization_adjustment, assemble_rhs,
-                           nonlinear_iteration);
-    last_pressure_normalization_adjustment = normalize_pressure(current_linearization_point);
-    solution.block(0) = current_linearization_point.block(0);
-    solution.block(1) = current_linearization_point.block(1);
+    SolverControl control;
+    if (fault.uses_growing_strips())
+      {
+        // The deferred phase method returns all mechanical and phase fields.
+        control = GrowingFault::advance_midpoint(SimulatorAccess<2>(*this), fault, solution, growing_phase_working_set);
+        current_linearization_point = solution;
+      }
+    else
+      {
+        nonlinear_iteration = 0;
+        prepare_mature_stokes_stage();
+        auto &section = *fault.coupled_newton_operator();
+        section.set_newton_rates(current_linearization_point, section.initial_rates());
+        const auto assemble_rhs = [this]()
+        {
+          // The ordinary constrained assembly needs A for the boundary lift.
+          rebuild_stokes_matrix = true;
+          assemble_stokes_system();
+        };
+        assemble_rhs();
+        rebuild_stokes_preconditioner = true;
+        build_stokes_preconditioner();
+        control = StokesSolver::solve_mature_fault_newton(
+                    SimulatorAccess<2>(*this), section, current_linearization_point,
+                    system_rhs, *Amg_preconditioner, *Mp_preconditioner,
+                    last_pressure_normalization_adjustment, assemble_rhs,
+                    nonlinear_iteration);
+        last_pressure_normalization_adjustment = normalize_pressure(current_linearization_point);
+        solution.block(0) = current_linearization_point.block(0);
+        solution.block(1) = current_linearization_point.block(1);
+      }
+    nonlinear_iteration = control.last_step();
     signals.post_nonlinear_solver(control);
   }
 
@@ -1113,26 +1125,11 @@ namespace aspect
     assemble_and_solve_composition();
 
     if constexpr (dim == 2)
-      {
-        if (auto *fault = StokesSolver::mature_fault_newton_operator(*material_model))
-          {
-            solve_stokes_by_mature_fault_newton(*fault);
-            return;
-          }
-
-        const auto &methods = parameters.compositional_field_methods;
-        const auto phase_method = Parameters<dim>::AdvectionFieldMethod::midpoint_fault_phase;
-        if (std::find(methods.begin(), methods.end(), phase_method) != methods.end())
-          {
-            // The composition loop deferred this phase field. Its midpoint
-            // solve returns both the mechanical and phase endpoint.
-            const SolverControl control = GrowingFault::advance_midpoint(SimulatorAccess<dim>(*this), *material_model, solution, growing_phase_working_set);
-            current_linearization_point = solution;
-            nonlinear_iteration = control.last_step();
-            signals.post_nonlinear_solver(control);
-            return;
-          }
-      }
+      if (coupled_newton_material)
+        {
+          solve_coupled_fault_newton(*coupled_newton_material);
+          return;
+        }
 
     // Now store the linear_tolerance we started out with, because we might change
     // it within this timestep.

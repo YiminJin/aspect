@@ -15,6 +15,7 @@ namespace aspect
   namespace MaterialModel
   {
     template <int dim> class Interface;
+    template <int dim> class PhaseFieldFault;
   }
 }
 
@@ -54,9 +55,9 @@ namespace aspect::GrowingFault
   /** Assemble and solve the plane-strain stage on the fixed material mesh.
    * The accepted history and old FE fields remain immutable. Trial history
    * is returned to the material owner pending the ordinary repeat decision. */
-  SolverControl advance_midpoint(const SimulatorAccess<2>    &sim,
-                                 MaterialModel::Interface<2> &material,
-                                 LinearAlgebra::BlockVector  &solution,
-                                 PhaseWorkingSet             &working_set);
+  SolverControl advance_midpoint(const SimulatorAccess<2>          &sim,
+                                 MaterialModel::PhaseFieldFault<2> &material,
+                                 LinearAlgebra::BlockVector        &solution,
+                                 PhaseWorkingSet                   &working_set);
 }
 #endif

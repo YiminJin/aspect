@@ -23,7 +23,6 @@
 #include <aspect/simulator.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/simulator/solver/fault_coupling.h>
-#include <aspect/simulator/solver/mature_fault_newton.h>
 #include <aspect/global.h>
 #include <aspect/linear_algebra_types.h>
 #include <aspect/utilities.h>
@@ -320,7 +319,7 @@ namespace aspect
     GrowingFault::validate_midpoint_material(parameters, *material_model);
     // Only the fault material can prepare an incoming tensor for Stokes.
     // Other materials (including native ASPECT elasticity) own different histories.
-    const auto *fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(material_model.get());
+    auto *fault = dynamic_cast<MaterialModel::PhaseFieldFault<dim> *>(material_model.get());
     for (unsigned int c=0; c<parameters.n_compositional_fields; ++c)
       if (parameters.compositional_field_methods[c] == Parameters<dim>::AdvectionFieldMethod::explicit_dg_ssprk3 &&
           parameters.composition_descriptions[c].type == CompositionalFieldDescription::stress)
@@ -332,8 +331,12 @@ namespace aspect
     // viscosity-derivative assemblers and their NewtonHandler.
     assemble_newton_stokes_system = Parameters<dim>::is_defect_correction(parameters.nonlinear_solver);
     if constexpr (dim == 2)
-      if (StokesSolver::mature_fault_newton_operator(*material_model) != nullptr)
-        assemble_newton_stokes_system = false;
+      if (fault && parameters.nonlinear_solver == Parameters<dim>::NonlinearSolver::single_Advection_iterated_Newton_Stokes)
+        {
+          coupled_newton_material = fault;
+          if (!fault->uses_growing_strips())
+            assemble_newton_stokes_system = false;
+        }
     if (assemble_newton_stokes_system)
       newton_handler = std::make_unique<NewtonHandler<dim>>();
 

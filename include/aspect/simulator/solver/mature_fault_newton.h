@@ -11,20 +11,8 @@ namespace aspect
   template <int dim> class SimulatorAccess;
   template <int dim> class FaultStokesCoupling;
 
-  namespace MaterialModel
-  {
-    template <int dim> class Interface;
-  }
-
   namespace StokesSolver
   {
-    /**
-     * Return the configured mature Newton operator, or nullptr for materials
-     * using another Stokes solver. Query after material parameter parsing so
-     * assembler setup and timestep dispatch use the same selection.
-     */
-    FaultStokesCoupling<2> *mature_fault_newton_operator(MaterialModel::Interface<2> &material);
-
     /**
      * Solve the boundary-spanning section and bulk Stokes equations at one
      * fixed Maxwell interval. The input/output iterate is a ghosted physical
