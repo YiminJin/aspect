@@ -1,5 +1,21 @@
 # Phase-field fault working record
 
+## Midpoint source review on the committed Increment 2 baseline
+
+The growing solver now asks the ASPECT managers for stage-time walls, interior values and their active rows, and time-dependent pressure data. It applies one homogeneous geometric constraint representation to dependent values and native trial/test shapes. The simulator drives Newton and retries, the resistance law owns the local signed solve, and only timestep acceptance publishes the material endpoint. The direct backend now enforces the distributed backend's condensed free-row tolerance of $8\times10^{-13}$. The finite final-plane checks also apply after the last permitted correction.
+
+Five of six like-backend seed, loaded-remesh and granite comparisons reproduced every CSV byte. Granite direct required one defect correction with the existing factorization. At the original first offending stage row, 459, the residual was $-2.73563\times10^{-20}$ against $2.70663\times10^{-20}$ allowed. The delivered relative norm was $4.5702\times10^{-16}$. The first returned field outside the existing comparison budget was DG xx stress on cell `0_1:0`, coefficient 1 at 7.5 µs (difference $4.6141\times10^{-9}$ Pa, allowance $1.041\times10^{-10}$ Pa). The independent Q2-velocity Maxwell calculation reproduced each build's value within $1.41\times10^{-13}$ Pa. The strict field discrepancy remains open for production review.
+
+With one permitted update, the 5 ms one-correction case passed at $1.6861\times10^{-12}$ and the two-correction case rejected at $9.6280\times10^{-9}$ with no publication. At 1.25 ms it matched a clean same-parent run. Both linear backends also recovered collectively when only one MPI rank encountered an inadmissible trial. The report includes the first failed equation of an unrepresentable linear system, returned states/loads, native transpose and strip-border checks, wall-work audit, timing and reproduction commands. Next action is review of the strict granite change and the existing Increment 2 qualification before selecting a production policy.
+
+```text
+refactoring/phase-field-fault/results/midpoint-source-review/README.md
+refactoring/phase-field-fault/results/midpoint-source-review/granite_row.py
+source/simulator/solver/midpoint_fault.cc
+include/aspect/simulator/solver/midpoint_system.h
+source/simulator/solver/midpoint_system.cc
+```
+
 ## Increment 2 — combined active-set Newton ready for author review
 
 **Hold production adoption.** The growing-fault driver now classifies the physical projected phase rows together and uses one prescribed coupled solve per proposed direction. It reevaluates the last permitted correction on the final prospective plane map. Only finite mechanical and projected phase residuals within their physical tolerances can publish. The growing and mature stress integrators are the preserved Increment 1 equations. The chosen shared midpoint Maxwell update is a separately verified subsequent increment.
