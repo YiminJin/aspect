@@ -12,20 +12,6 @@
 
 namespace aspect
 {
-  template <int dim>
-  const FaultLoadingReference<dim> *FaultLoadingReference<dim>::get(const BoundaryVelocity::Manager<dim> &manager)
-  {
-    const FaultLoadingReference *reference = nullptr;
-    for (const auto &plugin : manager.get_active_plugins())
-      if (const auto *candidate = dynamic_cast<const FaultLoadingReference *>(plugin.get()))
-        {
-          AssertThrow(!reference || reference->checkpoint_identity() == candidate->checkpoint_identity(),
-                      ExcMessage("Inconsistent fault loading references on the prescribed boundaries."));
-          reference = candidate;
-        }
-    return reference;
-  }
-
   namespace
   {
     // Empirical lower undershoot limit of the mature donor. The upper limit
@@ -375,7 +361,7 @@ namespace aspect
   {
     return (sample.chi*rate)*slip_dyad(sample.foot.first_vertex);
   }
-#define INSTANTIATE(dim) template class FaultPhaseProfile<dim>; template class FaultLoadingReference<dim>;
+#define INSTANTIATE(dim) template class FaultPhaseProfile<dim>;
   ASPECT_INSTANTIATE(INSTANTIATE)
 #undef INSTANTIATE
 }

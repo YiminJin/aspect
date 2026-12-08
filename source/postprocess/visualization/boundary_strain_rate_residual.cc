@@ -19,6 +19,7 @@
 */
 
 #include <aspect/postprocess/visualization/boundary_strain_rate_residual.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 
 #include <aspect/geometry_model/interface.h>
 #include <aspect/postprocess/boundary_strain_rate_residual_statistics.h>
@@ -60,6 +61,7 @@ namespace aspect
                             std::vector<Vector<double>> &computed_quantities) const
       {
 
+        const typename FaultLoadingReference<dim>::PhysicalVelocityGradient physical_gradient(*this);
         const unsigned int n_quadrature_points = input_data.solution_values.size();
         (void) n_quadrature_points;
         Assert (computed_quantities.size() == n_quadrature_points, ExcInternalError());
@@ -93,7 +95,7 @@ namespace aspect
               Tensor<2,dim> grad_u;
               for (unsigned int d=0; d<dim; ++d)
                 grad_u[d] = input_data.solution_gradients[q][d];
-              const SymmetricTensor<2,dim> strain_rate = symmetrize(grad_u);
+              const SymmetricTensor<2,dim> strain_rate = symmetrize(physical_gradient(grad_u, input_data.evaluation_points[q]));
 
               const double data_surface_strain_rate =
                 boundary_strain_rate_residual_statistics.get_data_surface_strain_rate(input_data.evaluation_points[q]);

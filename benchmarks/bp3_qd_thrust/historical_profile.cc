@@ -226,12 +226,25 @@ namespace aspect
                                             "Plate velocity along dip from the normalized integral of diffuse slip.")
 
     template <int dim>
-    class BalancedLoading : public HistoricalLoading<dim>, public FaultLoadingReference<dim>, public FaultCompressionObserver<dim>
+    class BalancedLoading : public HistoricalLoading<dim>, public FaultLoadingReference<dim>,
+                            public FaultLoadingVelocityGradient<dim>, public FaultCompressionObserver<dim>
     {
       public:
         Tensor<1,dim> velocity(const Point<dim> &x) const override
         {
           return this->boundary_velocity(0,x);
+        }
+
+        Tensor<2,dim> velocity_gradient(const Point<dim> &x) const override
+        {
+          // velocity = updip * plate_speed * integral(density, signed distance).
+          // The distance increases along the left normal of the downdip tangent.
+          Tensor<1,dim> updip, normal;
+          updip[0] = -.5;
+          updip[1] = sine;
+          normal[0] = sine;
+          normal[1] = .5;
+          return (plate_speed * density(x)) * outer_product(updip, normal);
         }
 
         double density(const Point<dim> &x) const override

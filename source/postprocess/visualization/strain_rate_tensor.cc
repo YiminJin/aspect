@@ -20,6 +20,7 @@
 
 
 #include <aspect/postprocess/visualization/strain_rate_tensor.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 
 
 namespace aspect
@@ -45,6 +46,7 @@ namespace aspect
       evaluate_vector_field(const DataPostprocessorInputs::Vector<dim> &input_data,
                             std::vector<Vector<double>> &computed_quantities) const
       {
+        const typename FaultLoadingReference<dim>::PhysicalVelocityGradient physical_gradient(*this);
         const unsigned int n_quadrature_points = input_data.solution_values.size();
         Assert (computed_quantities.size() == n_quadrature_points, ExcInternalError());
         Assert ((computed_quantities[0].size() == Tensor<2,dim>::n_independent_components),
@@ -57,7 +59,7 @@ namespace aspect
             for (unsigned int d=0; d<dim; ++d)
               grad_u[d] = input_data.solution_gradients[q][d];
 
-            const SymmetricTensor<2,dim> strain_rate = symmetrize(grad_u);
+            const SymmetricTensor<2,dim> strain_rate = symmetrize(physical_gradient(grad_u, input_data.evaluation_points[q]));
             const Tensor<2,dim> deviatoric_strain_rate
               = (this->get_material_model().is_compressible()
                  ?

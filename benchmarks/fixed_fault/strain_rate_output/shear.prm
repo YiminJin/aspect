@@ -1,0 +1,44 @@
+include $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/fixed_fault.prm
+
+set End time = 0.0125
+set Nonlinear solver scheme = single Advection, iterated Newton Stokes
+set Pressure normalization = no
+subsection Boundary traction model
+  set Prescribed traction boundary indicators = right x:function
+  subsection Function
+    set Function expression = -1;0
+  end
+end
+subsection Boundary velocity model
+  set Prescribed velocity boundary indicators = left:strain rate loading, right y:strain rate loading, top:strain rate loading, bottom:strain rate loading
+end
+subsection Material model
+  subsection Phase field fault
+    set Fault vertices = 0,.5; 1,.5
+    set Mature slip sense = along tangent
+    set Profile half width = 3
+    set Complete prescribed contact profiles = true
+    set Fit trace to phase = false
+    set Friction normal stress = adiabatic pressure
+    set Background compression =
+    set Slip speed prescription = manufactured unit speed
+  end
+end
+subsection Adiabatic conditions model
+  set Model name = function
+  subsection Function
+    set Function expression = 293;5;1000
+  end
+end
+subsection Postprocess
+  set List of postprocessors = visualization, boundary strain rate residual statistics
+  subsection Visualization
+    set Output format = gnuplot
+    set Point-wise stress and strain = true
+    set List of output variables = strain rate, strain rate tensor, surface strain rate tensor, boundary strain rate residual, volumetric strain rate
+  end
+  subsection Boundary strain rate residual statistics
+    set Data directory = $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/strain_rate_output/
+    set Data file name = zero_strain.txt
+  end
+end

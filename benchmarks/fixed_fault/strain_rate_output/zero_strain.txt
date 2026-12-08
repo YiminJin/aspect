@@ -1,0 +1,6 @@
+# POINTS: 2 2
+# x (m), y (m), strain rate (1/s)
+0 0 0
+1 0 0
+0 1 0
+1 1 0

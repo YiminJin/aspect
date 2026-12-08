@@ -21,6 +21,7 @@
 
 
 #include <aspect/postprocess/boundary_strain_rate_residual_statistics.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/utilities.h>
 #include <aspect/geometry_model/interface.h>
 
@@ -78,8 +79,8 @@ namespace aspect
                                         update_JxW_values |
                                         update_quadrature_points);
 
-      // This variable stores the strain rates computed at the quadrature points.
-      std::vector<SymmetricTensor<2,dim>> strain_rate (fe_face_values.n_quadrature_points);
+      const typename FaultLoadingReference<dim>::PhysicalVelocityGradient physical_gradient(*this);
+      std::vector<Tensor<2,dim>> gradients(fe_face_values.n_quadrature_points);
 
       std::map<types::boundary_id, double> local_max_eii;
       std::map<types::boundary_id, double> local_min_eii;
@@ -112,8 +113,8 @@ namespace aspect
                 {
                   fe_face_values.reinit (cell, f);
 
-                  fe_face_values[this->introspection().extractors.velocities].get_function_symmetric_gradients
-                  (this->get_solution(), strain_rate);
+                  fe_face_values[this->introspection().extractors.velocities].get_function_gradients
+                  (this->get_solution(), gradients);
 
                   // determine the max, min, and area integral of squared strain rate residual on the face
                   // also determine the face area
@@ -125,8 +126,10 @@ namespace aspect
                     {
                       const Point<dim> point_at_surface = fe_face_values.quadrature_point(q);
 
+                      const auto strain_rate = symmetrize(physical_gradient(gradients[q], point_at_surface));
+
                       // Extract the strain rate invariant output here.
-                      const double e_ii = std::sqrt(std::fabs(Utilities::Tensors::consistent_second_invariant_of_deviatoric_tensor(Utilities::Tensors::consistent_deviator(strain_rate[q]))));
+                      const double e_ii = std::sqrt(std::fabs(Utilities::Tensors::consistent_second_invariant_of_deviatoric_tensor(Utilities::Tensors::consistent_deviator(strain_rate))));
 
                       // Extract data strain rate invartiant.
                       double e_ii_data = get_data_surface_strain_rate(point_at_surface);
