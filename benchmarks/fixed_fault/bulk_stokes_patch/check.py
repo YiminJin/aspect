@@ -93,8 +93,9 @@ def describe(key):
 @lru_cache(None)
 def reference(route, profile, order, ridge_speed=1e-30):
     # Columns are R(0), R(V), J*d, R at the ordinarily imposed V, and
-    # an offline wrong-time-level R(0). All three pressure signs are explicit.
-    rows = {k: np.zeros(5) for k in KEYS}
+    # an offline wrong-time-level R(0), J*d without the 1/3 correction,
+    # and J applied to the independent nonuniform shear direction.
+    rows = {k: np.zeros(7) for k in KEYS}
     ordinary = SPEED if profile == "uniform" else ridge_speed
     for iy in range(N):
         for ix in range(N):
@@ -112,6 +113,9 @@ def reference(route, profile, order, ridge_speed=1e-30):
                 p = .5+.16*x-.1*y+.08*x*y
                 dp = .2*x+.1*y
                 div = .16*x-.24*y
+                # Fixed strip speed gives delta(f)=K/2 because F is symmetric
+                # in y. The resulting local delta(gamma) has zero strip mean.
+                mixed_rate = weight(y, "growing", profile)*(y-.5)
                 for c in range(3):
                     degree = 1 if c == 2 else 2
                     vx, dx = basis(xp, ix, degree)
@@ -120,7 +124,9 @@ def reference(route, profile, order, ridge_speed=1e-30):
                         for j in range(degree+1):
                             row = rows[c, degree*ix+i, degree*iy+j]
                             if c == 2:
-                                row[2] -= np.sum(area*vx[i,:,None]*vy[j]*div)
+                                continuity = -np.sum(area*vx[i,:,None]*vy[j]*div)
+                                row[2] += continuity
+                                row[5] += continuity
                                 continue
                             gx, gy = dx[i,:,None]*vy[j], vx[i,:,None]*dy[j]
                             diag, shear = (gx, gy) if c == 0 else (gy, gx)
@@ -129,7 +135,10 @@ def reference(route, profile, order, ridge_speed=1e-30):
                             ddiag = .16*x if c == 0 else -.24*y
                             tangent = (2*K*(ddiag-div/3)-dp)*diag + (2*K*.07)*shear
                             endpoint = ((2*B-1)*parent-p)*diag + 2*K*.6*shear
-                            for k, term in enumerate((bulk, bulk-slip, tangent, bulk-(ordinary/SPEED)*slip, endpoint)):
+                            no_trace = (2*K*ddiag-dp)*diag + (2*K*.07)*shear
+                            mixed = K*(y-mixed_rate)*shear
+                            for k, term in enumerate((bulk, bulk-slip, tangent, bulk-(ordinary/SPEED)*slip, endpoint,
+                                                      no_trace, mixed)):
                                 row[k] += np.sum(area*term)
     return np.array([rows[k] for k in KEYS])
 
@@ -239,7 +248,44 @@ def native_measure(samples, route, profile, order):
     return endpoint_error, measure, np.sum(area*rate)
 
 
-def verify(work: Path, ranks, ridge_speed=1e-30):
+def mixed_shear_check(directory, ranks, profile, reference_rows):
+    mechanical = {k: row[6] for k, row in zip(KEYS, reference_rows)}
+    max_phase, max_rate, max_fd = 0., 0., 0.
+    max_fd_continuity, phase_signal = 0., 0.
+    phase_seen = set()
+    for rank in range(ranks):
+        for r in read(directory, "rows", rank):
+            key = from_point(int(r["c"]), float(r["x"]), float(r["y"]))
+            units = "m²/s" if key[0] == 2 else "Pa m"
+            action = float(r["mixed_tangent"])
+            check(f"Mixed shear action {describe(key)}", action, mechanical[key], units=units)
+            err = check(f"Mixed shear centered difference {describe(key)}", [float(r["mixed_fd_1e3"]), float(r["mixed_fd_1e4"])], action, units=units)
+            if key[0] == 2:
+                max_fd_continuity = max(max_fd_continuity, err)
+            else:
+                max_fd = max(max_fd, err)
+        for r in read(directory, "mixed-phase", rank):
+            i = int(r["id"])
+            if i in phase_seen:
+                raise ValueError(f"Duplicate owned phase row {i}")
+            phase_seen.add(i)
+            phase_signal = max(phase_signal, abs(float(r["tangent"])))
+            err = check(f"Mixed shear centered phase direction row {i}",
+                        [float(r["fd_1e3"]), float(r["fd_1e4"])], float(r["tangent"]), units="m²")
+            max_phase = max(max_phase, err)
+        for r in read(directory, "native", rank):
+            x, y, measured = (float(r[k]) for k in ("x", "y", "mixed_rate"))
+            expected = weight(y, "growing", profile)*(y-.5)
+            check(f"Mixed native shear-rate derivative at ({x:g},{y:g})", measured, expected, units="1/s")
+            if .25 < x < .375 and .375 < y < .5:
+                max_rate = max(max_rate, abs(measured))
+    if len(phase_seen) != 9*N*N or phase_signal < 1e-10 or max_rate < .001:
+        raise ValueError("Missing phase rows or nonzero slip-rate derivative on the section-split cell")
+    print(f"  Mixed shear in [1/4,3/8]x[3/8,1/2]: max |delta rate| {max_rate:.9g} 1/s; "
+          f"max centered defects {max_fd:.3g} Pa m, {max_fd_continuity:.3g} m²/s, {max_phase:.3g} m².")
+
+
+def verify(work: Path, ranks, ridge_speed=1e-30, inspect=False):
     for profile in ("uniform", "ridge"):
         reference_by_route = {}
         for nr in ranks:
@@ -248,6 +294,10 @@ def verify(work: Path, ranks, ridge_speed=1e-30):
                 directory = work/f"{profile}-{route}-{nr}"
                 data, samples, dg = measurements(directory, nr, profile, route, ridge_speed)
                 ref = reference(route, profile, order, ridge_speed)
+                # Old archived row exports predate the mixed shear probe. Fresh
+                # runs always require its observations on every rank.
+                if route == "growing" and (not inspect or (directory/"mixed-phase-0.csv").exists()):
+                    mixed_shear_check(directory, nr, profile, ref)
                 error = np.abs(data-ref[:,:4])
                 for k, key in enumerate(KEYS):
                     check(f"{profile} {route} {describe(key)} [R0,RV,Jd,Rordinary]",
@@ -288,6 +338,14 @@ def verify(work: Path, ranks, ridge_speed=1e-30):
                                   if from_point(int(r["c"]), float(r["x"]), float(r["y"])) == KEYS[j])
                     print(f"Endpoint-in-momentum negative control: row {row_id}, {describe(KEYS[j])}, "
                           f"expected {ref[j,0]:.16g}, variant {ref[j,4]:.16g}, defect {ref[j,4]-ref[j,0]:+.9g} Pa m")
+                    bad = np.flatnonzero(is_free & vel & (np.abs(data[:,2]-ref[:,5])>ROW_ATOL+RTOL*abs(data[:,2])))
+                    if not len(bad):
+                        raise ValueError("Omitting the plane-strain one-third correction passed the directional check")
+                    j = bad[0]
+                    row_id = next(r["id"] for rank in range(nr) for r in read(directory, "rows", rank)
+                                  if from_point(int(r["c"]), float(r["x"]), float(r["y"])) == KEYS[j])
+                    print(f"Omitted one-third correction: row {row_id}, {describe(KEYS[j])}, "
+                          f"expected {ref[j,2]:.16g}, variant {ref[j,5]:.16g}, defect {ref[j,5]-ref[j,2]:+.9g} Pa m")
             # First remove each numerical quadrature error, then compare
             # continuum weights. No difference between transfer models is
             # absorbed into either row tolerance.

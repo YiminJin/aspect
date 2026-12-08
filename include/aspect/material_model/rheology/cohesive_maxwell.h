@@ -28,6 +28,7 @@ namespace aspect::GrowingFault
   struct PointResponse
   {
     Stress stress, cohesive_strain;
+    double slip_strain;               //!< Engineering shear removed from the midpoint predictor, B*h*rate (dimensionless).
     double rate;                      //!< Signed native engineering shear rate (1/s).
     double driving;                   //!< Local phase driving force (Pa).
     double fraction;
@@ -73,7 +74,7 @@ namespace aspect::GrowingFault
                            ResponseMode       mode = ResponseMode::linearized) const;
     struct Variation
     {
-      Stress stress;
+      double slip_strain; //!< Variation of the engineering slip strain. Its contribution to stress is -2*G*slip_strain*P.
       double rate, driving;
     };
     /** Directional derivative of a linearized response at fixed parent, half-duration and slip plane. */

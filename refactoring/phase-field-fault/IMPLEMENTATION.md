@@ -414,3 +414,15 @@ The [material parameters](../../doc/sphinx/parameters/Material_20model.md), [com
 | 3 · Regional megathrust | A prescribed curved trace retains its contacts, segment frames, slip sense and history on restart. The mature path consumes EOS density in ordinary Stokes assembly. Small-box controls cover resolved normal traction, density isolation and adiabatic compression at the current fault position. | An equilibrated gravity column with the fault evaluator, regional temperature and density, pressure/stress reference, then a gravity-loaded transect and station comparison. The growing solver requires zero gravity. |
 
 For an installed run, build with `ASPECT_INSTALL_EXAMPLES=ON`, then invoke `bash PREFIX/benchmarks/verify_phase_field_fault.sh NEW_DIRECTORY MPIEXEC` outside the checkout. It uses the installed executable, examples, observers and stationary reference. The checkers use Python with NumPy, Matplotlib and a local two-rank Open MPI launcher. The [working record](STATUS.md#increment-6b) gives the scoped build, independent donor comparison and resource protocol. The [verification guide](VERIFICATION.md) specifies the frozen clocks, units, budgets and expected failures.
+
+## Solver ownership during the intact Maxwell increment
+
+The numerical change shares the intact velocity contribution with the Stokes
+assembler. A separate naming change follows the numerical comparison.
+The growing nonlinear step owns phase-bound decisions and the last plane
+check, the trial system assembles momentum, continuity, phase and strip
+derivatives, and the fixed-row backends solve the supplied linear system.
+Simulator stage preparation belongs beside stage constraints. The distributed
+section operator and the projections for accepted physical history retain
+their respective owners. Equation documentation and input descriptions
+continue to specify the implicit midpoint and the sampling time.

@@ -47,7 +47,8 @@ namespace aspect::GrowingFault
     const double stage_shear = stage.fraction * stage.force / G;
     // The half-step slip strain is B*h*rate. Evaluate it from the local
     // cohesive state before dividing by h to recover the engineering rate.
-    stage.stress = maxwell.stress_after_slip(predictor, slip_plane, stage_shear - B * parent_shear);
+    stage.slip_strain = stage_shear - B * parent_shear;
+    stage.stress = maxwell.stress_after_slip(predictor, slip_plane, stage.slip_strain);
     stage.cohesive_strain = stage_shear * slip_plane;
     stage.rate = (stage_shear / B - parent_shear) / half_duration;
     stage.driving = stage.driving_factor * stage.force * stage.force / (2.*G);
@@ -70,7 +71,7 @@ namespace aspect::GrowingFault
     const double shear_variation = (stage.fraction * traction_variation + stage.phase_derivatives.value().fraction * stage.force * phase_variation) / G;
     return
     {
-      maxwell.stress_variation(strain_variation, B, slip_plane, shear_variation),
+      shear_variation,
       shear_variation / (B * half_duration),
       (stage.phase_derivatives.value().driving_factor *stage.force *stage.force *phase_variation
       + 2.*stage.driving_factor *stage.force * traction_variation) / (2.*G)

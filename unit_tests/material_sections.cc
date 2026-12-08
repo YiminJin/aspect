@@ -160,11 +160,40 @@ TEST_CASE("Sliding on a fixed cohesive plane stores energy even at fixed phase")
       const auto tangent = law.derivative(stage, dE, dphi, h, plane, 0.);
       const auto stress_difference = (plus.stress - minus.stress)/(2.*epsilon);
       const double drive_difference = (plus.driving - minus.driving)/(2.*epsilon);
-      REQUIRE((stress_difference - tangent.stress).norm() < 1.e-8);
+      const Stress stress_variation = 2.*law.G * (B*dE - tangent.slip_strain*plane);
+      REQUIRE((stress_difference - stress_variation).norm() < 1.e-8);
       REQUIRE(std::abs(drive_difference - tangent.driving) < 1.e-8);
       REQUIRE(stress_difference.norm() > .1);
       REQUIRE(std::abs(drive_difference) > .01);
     }
+}
+
+TEST_CASE("A small cohesive shear load survives a large transported prestress")
+{
+  using namespace aspect::GrowingFault;
+  const CohesiveMaxwell law
+  {
+    1., 1., 1.
+  };
+  const double h = 1., phi = .5;
+  Stress plane;
+  plane[0][1] = .5;
+  MaxwellState parent;
+  parent.stress[0][1] = std::ldexp(1.,55);
+  const double predictor = .5 * parent.stress[0][1];
+  // The high part of resistance balances the predictor. The remaining
+  // force is 1/8 Pa and the mobile fraction at phi=1/2 is 3/4.
+  const auto stage = law.response(parent, {}, phi, h, plane, predictor, .125);
+  REQUIRE(stage.stress[0][1] == predictor);
+  REQUIRE(stage.slip_strain == .09375);
+  REQUIRE(stage.rate == .1875);
+  const auto variation = law.derivative(stage, {}, 0., h, plane, 1.);
+  REQUIRE(variation.slip_strain == -.75);
+  // Vary the low part of the signed resistance at fixed parent and plane.
+  const double epsilon = .0625;
+  const auto plus = law.response(parent, {}, phi, h, plane, predictor, .125-epsilon);
+  const auto minus = law.response(parent, {}, phi, h, plane, predictor, .125+epsilon);
+  REQUIRE((plus.slip_strain-minus.slip_strain)/(2.*epsilon) == variation.slip_strain);
 }
 
 TEST_CASE("A fully damaged uniform segment releases its cohesive storage")

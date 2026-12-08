@@ -30,6 +30,21 @@ namespace aspect
   namespace Assemblers
   {
     /**
+     * Viscous momentum integrand for one test and one trial symmetric
+     * gradient at a cell quadrature point. Ordinary Stokes supplies the
+     * physical gradients and viscosity, and its compressible assembler
+     * supplies the volumetric correction when required. Using two 3-D
+     * deviators here includes that correction directly in the contraction.
+     */
+    template <int dim>
+    double viscous_strain_rate_work(const double                   viscosity,
+                                    const SymmetricTensor<2,dim> &test,
+                                    const SymmetricTensor<2,dim> &trial)
+    {
+      return viscosity * 2.0 * (test * trial);
+    }
+
+    /**
      * Accumulate one quadrature point of the cell block
      * B_ij = -S integral psi_i div(phi_j) dV. The caller supplies mapped
      * pressure values, velocity divergences, the pressure scale S and JxW.

@@ -49,6 +49,20 @@ Consequently δγ vanishes for this particular direction. The tangent uses
 2κ dev(sym ∇δu) and both signed pressure couplings. The wall values change
 along the direction. The pressure datum has zero increment.
 
+The offline checker repeats the element integral with the plane-strain
+one-third divergence correction omitted. It reports the first free
+momentum row that rejects this directional derivative. A second growing
+direction δu = (y²/2, 0) m/s, δp = 0, keeps the parent, phase, plane and
+section rate fixed. Its engineering shear variation is y. The mobility
+fraction F is symmetric about y = 1/2, so each section traction changes by
+κ/2 Pa and the local slip-rate variation is δγ = F(y)(y − 1/2) s⁻¹.
+In particular, this quantity is nonzero in the section-split cell
+[1/4, 3/8] × [3/8, 1/2] m. The independent momentum integral uses the
+shear contribution κ(y − δγ). The probe compares the condensed momentum,
+continuity and phase actions with centered residuals at steps 10⁻³ and
+10⁻⁴. It also recovers δγ directly from the two native endpoint shear
+increments. Both endpoint evaluations start from the same incoming state.
+
 On the mature path ASPECT assembles its incompressible Stokes terms, its
 plane-strain divergence correction, and the material's `FaultStressLoad`.
 The probe evaluates the actual cell matrix and stress RHS at the supplied
@@ -162,6 +176,8 @@ comparison uses the largest elapsed time across ranks before taking the
 median by mode within a run. The timestep timer and solve counts come
 from the ordinary simulation. Retain the per-rank CSV files to inspect
 the timings or repeat the summary with `--inspect`.
+The additional nonuniform-shear evaluations run outside these timers.
+`--inspect` can replay row exports made before this probe was added.
 
 The offline replay includes the wrong-time-level control. It substitutes the
 endpoint stress in the zero-slip momentum integral and reports the first

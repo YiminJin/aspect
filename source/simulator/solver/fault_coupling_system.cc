@@ -622,6 +622,7 @@ namespace aspect::GrowingFault
       const auto &history = parent.cells.at(id);
       const unsigned int size = cell.indices.size();
       FullMatrix<double> block(tangent ? size : 0, tangent ? size : 0);
+      std::vector<double> slip_load(size), slip_test(size);
       for_each_pressure_velocity_entry(cell,[&](const Index p, const Index u, const double entry)
       {
         evaluation.residual[p] += entry * stage_fields[u];
@@ -694,12 +695,22 @@ namespace aspect::GrowingFault
             {
               const auto &v = point.shapes[j];
               const auto row = cell.indices[j];
-              // Preserve the single rounding of each weighted test contribution
-              // in the direct reference, including when scattering into ghost rows.
               double &entry = evaluation.residual[row];
-              entry = std::fma(point.area,
-                               response.stress * v.strain / G - v.phase * response.driving / Kf,
-                               entry);
+              if (row < nv)
+                {
+                  // z=h*u and momentum/G give viscosity B in the cell action.
+                  // Both strains are 3-D deviators, so their product already
+                  // includes the plane-strain -div(v)*div(z)/3 correction.
+                  const double intact = Assemblers::viscous_strain_rate_work(B, v.strain, trial.strain_increment);
+                  const double parent_load = (B/G) * (old.stress * v.strain);
+                  entry = std::fma(point.area, intact + parent_load, entry);
+                  // Accumulate this weak load directly. Subtracting two
+                  // prestressed total tensors can erase a small slip force.
+                  slip_test[j] = -2. * (slip_plane * v.strain);
+                  slip_load[j] = std::fma(point.area * response.slip_strain, slip_test[j], slip_load[j]);
+                }
+              else if (row >= phase_begin)
+                entry = std::fma(point.area, -v.phase * response.driving / Kf, entry);
             }
           if (!tangent)
             continue;
@@ -708,19 +719,28 @@ namespace aspect::GrowingFault
             {
               const auto &v = point.shapes[j];
               const auto row = cell.indices[j];
+              if (row >= nv && row < phase_begin)
+                continue;
               const auto field_derivative = maxwell.derivative(response, v.strain, v.phase, h, slip_plane, 0.);
               // The last row represents df = condensed slope * integral(dw|f).
               // Its Schur complement is the cross-cell, cross-rank derivative.
               evaluation.jacobian[ {n + k, row}] -= evaluation.roots[k].slope * point.area / lengths[k] * field_derivative.rate;
-              evaluation.jacobian[ {row, n + k}] += point.area * (resistance_derivative.stress * v.strain / G - v.phase * resistance_derivative.driving / Kf);
+              evaluation.jacobian[ {row, n + k}] += point.area * (slip_test[j] * resistance_derivative.slip_strain - v.phase * resistance_derivative.driving / Kf);
               for (unsigned int i = 0; i < size; ++i)
                 {
                   const auto &test = point.shapes[i];
-                  block(i, j) += point.area * (field_derivative.stress * test.strain / G
-                                               - test.phase * field_derivative.driving / Kf);
+                  if (cell.indices[i] < nv)
+                    {
+                      const double intact = Assemblers::viscous_strain_rate_work(B, test.strain, v.strain);
+                      block(i, j) += point.area * std::fma(slip_test[i], field_derivative.slip_strain, intact);
+                    }
+                  else if (cell.indices[i] >= phase_begin)
+                    block(i, j) -= point.area * (test.phase * field_derivative.driving / Kf);
                 }
             }
         }
+      for (const auto j : cell.velocity_shapes)
+        evaluation.residual[cell.indices[j]] += slip_load[j];
       if (tangent)
         for (unsigned int i = 0; i < size; ++i)
           for (unsigned int j = 0; j < size; ++j)

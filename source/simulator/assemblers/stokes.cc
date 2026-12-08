@@ -427,7 +427,7 @@ namespace aspect
               if (scratch.rebuild_stokes_matrix)
                 for (unsigned int j=0; j<stokes_dofs_per_cell; ++j)
                   {
-                    data.local_matrix(i,j) += ( (eta * 2.0 * (scratch.grads_phi_u[i] * scratch.grads_phi_u[j]))
+                    data.local_matrix(i,j) += ( viscous_strain_rate_work(eta, scratch.grads_phi_u[i], scratch.grads_phi_u[j])
                                                 // assemble -\bar\alpha\alpha pq / eta^{ve}
                                                 // if plastic dilation is enabled
                                                 - (prescribed_dilation == nullptr ? 0.0 :

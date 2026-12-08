@@ -100,4 +100,4 @@ if __name__ == "__main__":
                 for route in ("mature", "growing"):
                     run(args, profile, route, ranks)
     from check import verify
-    verify(args.work, args.ranks, args.ridge_speed)
+    verify(args.work, args.ranks, args.ridge_speed, args.inspect)

@@ -298,7 +298,7 @@ namespace aspect::MaterialModel
       timing << "setup," << MPI_Wtime()-start << '\n';
       op.freeze_direction_neighborhood();
       const auto points = nodes(sim);
-      auto x = op.initial, dir = op.stage_vector();
+      auto x = op.initial, dir = op.stage_vector(), shear = op.stage_vector();
       for (const auto i : op.owned)
         if (i<op.phase_begin)
           {
@@ -306,9 +306,11 @@ namespace aspect::MaterialModel
             const double scale = p.c==2 ? 1./op.G : op.h;
             x[i] = scale*value(p.c,p.x,false);
             dir[i] = scale*value(p.c,p.x,true);
+            shear[i] = p.c==0 ? .5*op.h*p.x[1]*p.x[1] : 0.;
           }
       x.update_ghost_values();
       dir.update_ghost_values();
+      shear.update_ghost_values();
       // Time the existing operator calls without additional stage evaluations.
       // Each rank records its local interval. The comparison uses their maximum.
       const auto assemble = [&](const System::StageVector &fields, const System::EvaluationMode mode)
@@ -327,26 +329,25 @@ namespace aspect::MaterialModel
       PrescribedRate::trial = probe_speed;
       const auto formed = assemble(x,System::EvaluationMode::linearization);
       const auto end = assemble(x,System::EvaluationMode::candidate_recovery);
-      const auto centered = [&](const double step)
+      const auto perturbed = [&](const System::StageVector &direction, const double step)
       {
-        auto plus = x, minus = x;
+        auto perturbed_x = x;
         for (const auto i : op.owned)
-          {
-            plus[i] += step*dir[i];
-            minus[i] -= step*dir[i];
-          }
-        plus.update_ghost_values();
-        minus.update_ghost_values();
-        const auto forward = assemble(plus,System::EvaluationMode::residual);
-        const auto backward = assemble(minus,System::EvaluationMode::residual);
+          perturbed_x[i] += step*direction[i];
+        perturbed_x.update_ghost_values();
+        return perturbed_x;
+      };
+      const auto centered = [&](const System::StageVector &direction, const double step, const auto &evaluate)
+      {
+        const auto forward = evaluate(perturbed(direction,step),System::EvaluationMode::residual);
+        const auto backward = evaluate(perturbed(direction,-step),System::EvaluationMode::residual);
         auto result = op.stage_vector();
         for (const auto i : op.owned)
           result[i] = (forward.residual[i]-backward.residual[i])/(2.*step);
         return result;
       };
-      const auto fd1 = centered(.001), fd2 = centered(.0001);
-      PrescribedRate::trial.reset();
-      const auto condensed_action = [&](const System::Evaluation &evaluation)
+      const auto fd1 = centered(dir,.001,assemble), fd2 = centered(dir,.0001,assemble);
+      const auto condensed_action = [&](const System::Evaluation &evaluation, const System::StageVector &direction)
       {
         auto result = op.stage_vector();
         // Each border equation has unit traction diagonal. Eliminating it at
@@ -354,18 +355,42 @@ namespace aspect::MaterialModel
         std::vector<double> df(op.angles.size());
         for (const auto &[ij,a] : evaluation.jacobian)
           if (ij.first>=op.n)
-            df[ij.first-op.n] -= a*dir[ij.second];
+            df[ij.first-op.n] -= a*direction[ij.second];
         Utilities::MPI::sum(df,op.comm,df);
         for (const auto &[ij,a] : evaluation.jacobian)
-          if (ij.first<op.phase_begin)
-            result[ij.first] += a*(ij.second>=op.n ? df[ij.second-op.n] : dir[ij.second]);
+          if (ij.first<op.n)
+            result[ij.first] += a*(ij.second>=op.n ? df[ij.second-op.n] : direction[ij.second]);
         op.finish_assembly(result);
         return result;
       };
-      const auto bulk_action = condensed_action(bulk), action = condensed_action(formed);
+      const auto bulk_action = condensed_action(bulk,dir), action = condensed_action(formed,dir);
+      // Fixed parent and strip speed. d(du_x/dy)=y redistributes the local
+      // shear rate even though its strip integral stays fixed. Use endpoint
+      // recovery to measure the actual native slip increments on both sides.
+      constexpr double shear_step = .001;
+      const auto shear_action = condensed_action(formed,shear);
+      const auto plus = op.assemble_stage(perturbed(shear,shear_step),System::EvaluationMode::candidate_recovery);
+      const auto minus = op.assemble_stage(perturbed(shear,-shear_step),System::EvaluationMode::candidate_recovery);
+      const double inverse_span = .5/shear_step;
+      const auto shear_fd = centered(shear,.0001,[&](const System::StageVector &fields, const System::EvaluationMode mode)
+      {
+        return op.assemble_stage(fields,mode);
+      });
+      // The mobility profile is symmetric about y=1/2. Each prescribed strip
+      // needs the same delta(f)=kappa/2 Pa to cancel its mean free-rate change.
+      for (unsigned int k=0; k<op.angles.size(); ++k)
+        AssertThrow(std::abs(inverse_span*(plus.roots[k].resistance-minus.roots[k].resistance)-10./17.) < 2e-11,
+                    ExcMessage("Wrong fixed-speed traction response to nonuniform shear."));
+      auto phase_check = file(sim,"mixed-phase");
+      phase_check << "id,tangent,fd_1e3,fd_1e4\n";
+      for (const auto i : op.owned)
+        if (i>=op.phase_begin)
+          phase_check << i << ',' << shear_action[i] << ','
+                      << inverse_span*(plus.residual[i]-minus.residual[i]) << ',' << shear_fd[i] << '\n';
+      PrescribedRate::trial.reset();
       const auto ordinary = assemble(x,System::EvaluationMode::residual);
       auto out = file(sim,"rows");
-      out << "id,c,x,y,constrained,lift,bulk,formed,tangent,ordinary,fd_1e3,fd_1e4,bulk_tangent\n";
+      out << "id,c,x,y,constrained,lift,bulk,formed,tangent,ordinary,fd_1e3,fd_1e4,bulk_tangent,mixed_tangent,mixed_fd_1e3,mixed_fd_1e4\n";
       for (const auto i : op.owned)
         if (i<op.phase_begin)
           {
@@ -376,10 +401,11 @@ namespace aspect::MaterialModel
             const double lift = fixed ? it->second*(p.c==2 ? op.G : 1./op.h) : 0.;
             out << i << ',' << p.c << ',' << p.x[0] << ',' << p.x[1] << ',' << fixed << ',' << lift << ','
                 << scale *bulk.residual[i] << ',' << scale *formed.residual[i] << ','
-                << scale *action[i] << ',' << scale *ordinary.residual[i] << ',' << scale *fd1[i] << ',' << scale *fd2[i] << ',' << scale *bulk_action[i] << '\n';
+                << scale *action[i] << ',' << scale *ordinary.residual[i] << ',' << scale *fd1[i] << ',' << scale *fd2[i] << ',' << scale *bulk_action[i] << ','
+                << scale *shear_action[i] << ',' << scale *inverse_span*(plus.residual[i]-minus.residual[i]) << ',' << scale *shear_fd[i] << '\n';
           }
       auto samples = file(sim,"native");
-      samples << "x,y,strip,area,phase,rate,xx,yy,xy,zz,parent_xx,parent_yy,parent_xy\n";
+      samples << "x,y,strip,area,phase,rate,xx,yy,xy,zz,parent_xx,parent_yy,parent_xy,mixed_rate\n";
       for (const auto &[id,cell] : op.cells)
         for (unsigned int q=0; q<cell.points.size(); ++q)
           {
@@ -392,7 +418,8 @@ namespace aspect::MaterialModel
             samples << p.position[0] << ',' << p.position[1] << ',' << p.strip << ',' << p.area << ',' << p.old_phase << ','
                     << (ep.signed_shear-old.signed_shear)/(2.*op.h) << ','
                     << ep.stress[0][0] << ',' << ep.stress[1][1] << ',' << ep.stress[0][1] << ',' << ep.stress[2][2] << ','
-                    << parent[0][0] << ',' << parent[1][1] << ',' << parent[0][1] << '\n';
+                    << parent[0][0] << ',' << parent[1][1] << ',' << parent[0][1] << ','
+                    << inverse_span*(plus.candidate.cells.at(id)[q].signed_shear-minus.candidate.cells.at(id)[q].signed_shear)/(2.*op.h) << '\n';
           }
     }
   }
