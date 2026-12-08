@@ -114,6 +114,12 @@ namespace aspect::GrowingFault
       void finish_history_transfer(parallel::distributed::Triangulation<dim> &mesh,
                                    const std::array<unsigned int,3>            &stress_fields);
 
+      /** Whether the accepted phase and established strip planes are prescribed during mechanics. */
+      bool phase_is_fixed() const
+      {
+        return fix_phase;
+      }
+
       /** Maximum physical station width (m), or zero for the legacy uniform grid. Local. */
       double target_strip_width() const
       {
@@ -256,6 +262,7 @@ namespace aspect::GrowingFault
       /** The owning material supplies the fixed mesh, reference pressure and MPI communicator. */
       const SimulatorAccess<dim> &simulator;
 
+      bool fix_phase;
       unsigned int quadrature_order;
       const unsigned int phase_field_index;
       double seed_angle_degrees;

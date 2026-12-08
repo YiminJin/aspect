@@ -108,6 +108,16 @@ namespace aspect::GrowingFault
         std::fill(formed.begin() + first, formed.begin() + last, 1u);
       }
 
+    if (material.phase_is_fixed())
+      {
+        AssertThrow(std::all_of(formed.begin(), formed.end(), [](const unsigned int value)
+        {
+          return value != 0;
+        }),
+        ExcMessage("A fixed cohesive phase requires an established plane on every strip."));
+        return;
+      }
+
     const Point<2> center = material.history().step ?
                             material.phase_supported_tip(angles, formed, sim.get_old_solution()) : seed;
     // Freeze both eligibility and the compact kernel from this accepted graph.

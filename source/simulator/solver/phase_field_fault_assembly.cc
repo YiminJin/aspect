@@ -278,8 +278,9 @@ namespace aspect::GrowingFault
     for (const auto i : intro.index_sets.system_partitioning[phase_block])
       {
         const Index row = phase_begin + i;
-        upper[row] = .5 * (1. + lower[row]);
-        infeasible |= !(lower[row] <= upper[row]);
+        const double growth_limit = .5 * (1. + lower[row]);
+        infeasible |= !(lower[row] <= growth_limit);
+        upper[row] = material.phase_is_fixed() ? lower[row] : growth_limit;
       }
     AssertThrow(!Utilities::MPI::max(infeasible, comm), ExcMessage("Infeasible incoming Bernstein obstacle in growing fault."));
     upper.update_ghost_values();

@@ -304,7 +304,7 @@ namespace aspect::GrowingFault
     const auto finish = [&](const unsigned int iteration)
     {
       stage.reset();
-      if (system.select_prospective_planes(x))
+      if (!material.phase_is_fixed() && system.select_prospective_planes(x))
         {
           if (++plane_changes > 12)
             throw ExcNonlinearSolverNoConvergence();
@@ -330,7 +330,7 @@ namespace aspect::GrowingFault
       if (index == 0)
         {
           prescribed = system.prescribed_newton_increments(x, stage->residual);
-          first_hint = directions == 0 && settings.reuse_growing_fault_free_phase_coefficients;
+          first_hint = !material.phase_is_fixed() && directions == 0 && settings.reuse_growing_fault_free_phase_coefficients;
           provisional = first_hint && initialize_phase_search(system, x, *stage, history, allow_prediction, prescribed);
           if (provisional)
             {
@@ -341,7 +341,7 @@ namespace aspect::GrowingFault
         }
       else
         {
-          if (provisional)
+          if (provisional || material.phase_is_fixed())
             return false;
           ++positive_directions;
           // Lift the feasible phase direction through the physical mechanical

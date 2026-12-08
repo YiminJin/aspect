@@ -35,6 +35,10 @@ namespace aspect::GrowingFault
                                         " / Initial deviatoric stress has been retired. Set stress_xx, stress_yy "
                                         "and stress_xy in Pa through Initial composition model."));
         }, false);
+        declare_entry(prm, Use::growing, "Fix cohesive phase", "false", Patterns::Bool(),
+                      "Hold the accepted phase coefficients and established strip planes fixed during "
+                      "the cohesive midpoint solve. The initial seed must cover all material strips. "
+                      "Slip, recoverable cohesive strain and rock stress continue to evolve.");
         declare_entry(prm, Use::growing, "Seed tangent angle", "0", Patterns::Double(),
                       "Angle in degrees counterclockwise from x.");
         declare_entry(prm, Use::growing, "Forward seed tip", "0,0", Patterns::List(Patterns::Double(), 2, 2),
@@ -96,6 +100,7 @@ namespace aspect::GrowingFault
       }
     AssertThrow(normal_stress.uses_adiabat() || (std::isfinite(prescribed_compression) && prescribed_compression > 0.),
                 ExcMessage("Growing fault requires a finite, positive prescribed fault compression in Pa."));
+    fix_phase = prm.get_bool("Fix cohesive phase");
     seed_angle_degrees = prm.get_double("Seed tangent angle");
     const auto coordinates = Utilities::string_to_double(Utilities::split_string_list(prm.get("Forward seed tip")));
     seed_tip_position = Point<2>(coordinates[0], coordinates[1]);
@@ -834,6 +839,8 @@ namespace aspect::GrowingFault
                                     };
     const auto parameters = resistance_law->parameters();
     signature.insert(signature.end(), parameters.begin(), parameters.end());
+    if (fix_phase)
+      signature.push_back(1.);
     return signature;
   }
 
