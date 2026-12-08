@@ -24,6 +24,8 @@ def run(args, profile, route, ranks, *, varying=False):
                       if route == "mature" else
                       "set Forward seed tip = .84,.5\nset Target strip width = .34\nset Section quadrature order = 6\n"
                       "set Cohesion = 273.8612787525831\n")
+    if route == "growing" and profile == "uniform" and getattr(args, "freeze_uniform", False):
+        route_material += "set Fix cohesive phase = true\n"
     varying_setting = "set Vary patch speed = true" if varying else ""
     prm = out / "case.prm"
     prm.write_text(f"""include {BASE}/common.prm
@@ -94,6 +96,7 @@ if __name__ == "__main__":
     parser.add_argument("--ranks", nargs="+", type=int, default=[1, 2])
     parser.add_argument("--ridge-speed", type=float, choices=(1e-30, 1e-22), default=1e-30,
                         help="Ordinary ridge speed in m/s; the 0 and 0.04 m/s operator probes are fixed")
+    parser.add_argument("--freeze-uniform", action="store_true", help="Prescribe all uniform cohesive phase coefficients")
     parser.add_argument("--inspect", action="store_true")
     args = parser.parse_args()
     if not args.inspect:

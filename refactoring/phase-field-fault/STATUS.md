@@ -1,5 +1,13 @@
 # Phase-field fault working record
 
+## Frozen cohesive phase and storage-free trace
+
+The fully formed cohesive solve on reviewed parent `ea27d3d08` can prescribe the accepted phase and planes with `Fix cohesive phase = true` (production `792f8b9ec`). [Uniform trial results, commands, timings and plot](results/frozen-cohesive/README.md). Prescribing 0.04 m/s from zero inventory gives 8/255 Pa excess at midpoint and 16/255 Pa at the endpoint. The storage-free original force rows recover zero excess. On free slip the final speeds are 0.0565889213 and 0.0671043708 m/s. The private driven trial, 1/2-rank comparisons, two-rank restart and default evolving-seed replay passed. The report includes the separate near-zero Krylov stress comparison and the Newton accuracy needed to resolve it.
+
+The one-rank, 0.30 s fixed/natural cohesive trajectories give identical fields and medians of 8.053 / 8.045 wall s/s after initialization. The mature trace took 1.283 wall s/s with a different backend. All three accepted 12 steps with zero retries. See the [implementation guide](IMPLEMENTATION.md) for the input choice. The local checks used the commands in the report with `build-frozen-phase/clean` (diagnostics), `build-frozen-phase/clean-time` (timing), `build-frozen-phase/clean-bulk`, and `build-frozen-phase/{ea27d3d-seed,evolving}`. BP3 parameter validation used a rebuilt benchmark plugin and a fresh directory containing its pilot, production and included inputs.
+
+Next review the frozen-phase specialization and cost evidence. The direction-weight roundoff repair and source-file regrouping remain separate pending increments.
+
 ## File ownership review after Increment 2
 
 Reviewed `v3.1.0..c84dfc053c7837f891269afdf0f7ac492381ce83`. The [implementation guide](IMPLEMENTATION.md#where-the-equations-and-state-live) maps the current source names to their responsibilities. Earlier entries and experiment-specific source instrumentation refer to their recorded revisions. The current benchmark entry points are:

@@ -594,5 +594,58 @@ namespace aspect::MaterialModel
       const Capture *snapshot = nullptr;
       Loads loads;
   };
+  // Measure the ordinary stage while its transported parent and physical
+  // section rows are live. Only the uniform-law experiment installs this hook.
+  void measure_uniform_stage(PhaseFieldFault<2> &material);
+
+  template <int dim>
+  class UniformFaultTrial : public PhaseFieldFault<dim>
+  {
+    public:
+      void parse_parameters(ParameterHandler &prm) override
+      {
+        this->parse_fault_parameters(prm, PhaseFieldFault<dim>::StripInputs::current);
+        prm.enter_subsection("Material model");
+        prm.enter_subsection("Phase field fault");
+        scheduled = prm.get("Resistance law") == "patch kinematics";
+        prm.leave_subsection();
+        prm.leave_subsection();
+      }
+
+      void update() override
+      {
+        PhaseFieldFault<dim>::update();
+        if (scheduled)
+          {
+            // Test-only two-level input. The current mature API samples its
+            // kinematic targets once at setup. Override only those targets in
+            // this mutable fixture; accepted slip and rates belong to the trace.
+            const double target = this->get_time()-.5*this->get_timestep() > .05 ? .02 : .04;
+            PrescribedRate::trial = target;
+            if (!this->uses_growing_strips())
+              {
+                auto &targets = const_cast<std::vector<std::optional<double>>&>(this->prescribed_slip_speeds());
+                std::fill(targets.begin(),targets.end(),target);
+              }
+          }
+      }
+
+      void initialize() override
+      {
+        PhaseFieldFault<dim>::initialize();
+        if constexpr (dim==2)
+          this->get_signals().post_nonlinear_solver.connect([this](const SolverControl &control)
+          {
+            if (this->get_timestep()>0. && control.last_check()==SolverControl::success)
+              measure_uniform_stage(*this);
+          });
+      }
+
+    private:
+      bool scheduled = false;
+  };
+
+  ASPECT_REGISTER_MATERIAL_MODEL(UniformFaultTrial,"uniform fault trial","Measure a homogeneous fault stage before publication.")
+
   ASPECT_REGISTER_MATERIAL_MODEL(BulkStokesPatch,"bulk Stokes patch","Observe the fixed-state physical bulk rows.")
 }
