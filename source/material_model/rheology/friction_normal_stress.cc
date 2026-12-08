@@ -2,12 +2,30 @@
 #include <aspect/material_model/rheology/friction_normal_stress.h>
 #include <aspect/material_model/phase_field_fault/input_compatibility.h>
 #include <aspect/adiabatic_conditions/ascii_data.h>
+#include <aspect/adiabatic_conditions/compute_profile.h>
+#include <aspect/time_stepping/step_interval.h>
 #include <aspect/geometry_model/interface.h>
+#include <aspect/gravity_model/interface.h>
 
 #include <regex>
 
 namespace aspect::MaterialModel::Rheology
 {
+  namespace
+  {
+    bool uses_time(const std::string &variables, const std::string &expression, const unsigned int dim)
+    {
+      const auto names = Utilities::split_string_list(variables);
+      if (names.size() != dim+1)
+        return false;
+      const std::regex identifier("[A-Za-z_][A-Za-z_0-9]*");
+      for (std::sregex_iterator token(expression.begin(),expression.end(),identifier), end; token!=end; ++token)
+        if (token->str() == names.back())
+          return true;
+      return false;
+    }
+  }
+
   void FrictionNormalStress::declare_parameters(ParameterHandler &prm)
   {
     prm.enter_subsection("Material model");
@@ -42,6 +60,10 @@ namespace aspect::MaterialModel::Rheology
             const std::vector<std::string> path = {"Adiabatic conditions model","Function"};
             const auto expressions = Utilities::split_string_list(prm.get(path,"Function expression"),';');
             AssertThrow(expressions.size()==3, ExcMessage("Expected temperature, pressure and density in the adiabatic function."));
+            AssertThrow(!uses_time(prm.get(path,"Variable names"), expressions[1], 1),
+                        ExcMessage("Adiabatic conditions model / Function uses time in its pressure expression, "
+                                   "but this depth function has no time update. Use Compute profile / Surface condition "
+                                   "function for time-dependent fault pressure."));
             result.function_definition = prm.get(path,"Variable names") + "\n" +
                                          prm.get(path,"Function constants") + "\n" + expressions[1];
           }
@@ -50,22 +72,34 @@ namespace aspect::MaterialModel::Rheology
             const std::vector<std::string> path = {"Adiabatic conditions model","Compute profile"};
             result.table_size = prm.get_integer(path,"Number of points");
             result.time_dependent_table = prm.get_bool(path,"Use surface condition function");
-            if (model_default == Source::resolved_traction && result.time_dependent_table)
+            if (result.time_dependent_table)
               {
-                // The one-dimensional ParsedFunction treats its optional
-                // second variable as time. Both pressure and temperature can
-                // change the hydrostatic column. Match whole identifiers so
-                // that a named constant such as 'start' does not match 't'.
-                const std::vector<std::string> surface = {"Adiabatic conditions model","Compute profile","Surface condition function"};
-                const auto variables = Utilities::split_string_list(prm.get(surface,"Variable names"));
-                const auto expressions = prm.get(surface,"Function expression");
-                const std::regex identifier("[A-Za-z_][A-Za-z_0-9]*");
-                if (variables.size() == 2)
-                  for (std::sregex_iterator token(expressions.begin(),expressions.end(),identifier), end; token!=end; ++token)
-                    AssertThrow(token->str() != variables.back(),
-                                ExcMessage("Mature midpoint friction requires an adiabatic pressure profile at its stage. "
-                                           "The computed profile uses the time variable '" + variables.back() +
-                                           "' in its surface pressure or temperature and is evaluated only at the ASPECT endpoint."));
+                if (prm.get(path,"Composition reference profile") == "function")
+                  AssertThrow(!uses_time(prm.get(path,"Variable names"),prm.get(path,"Function expression"),1),
+                              ExcMessage("Compute profile uses time in its reference composition function, "
+                                         "which has no time update. Supply a spatial reference composition "
+                                         "for midpoint fault pressure."));
+
+                // An updated computed column needs all its inputs on the
+                // requested clock. The gravity interface only knows the
+                // ordinary ASPECT time. Spatial gravity fields can be reused.
+                const auto gravity = prm.get({"Gravity model"},"Model name");
+                if (gravity == "function")
+                  {
+                    const std::vector<std::string> g = {"Gravity model","Function"};
+                    AssertThrow(!uses_time(prm.get(g,"Variable names"),prm.get(g,"Function expression"),
+                                           prm.get_integer("Dimension")),
+                                ExcMessage("The gravity function in the updated hydrostatic pressure column uses time. "
+                                           "It has no explicit-time evaluator for the friction midpoint. Supply spatial "
+                                           "gravity or a prescribed pressure profile."));
+                  }
+                else if (gravity == "radial with tidal potential")
+                  AssertThrow(false,ExcMessage("The tidal potential in the updated hydrostatic pressure column "
+                                               "depends on the Simulator clock. Supply spatial gravity or a "
+                                               "prescribed pressure profile for midpoint friction."));
+                else if (gravity != "vertical" && gravity != "ascii data" &&
+                         gravity != "radial constant" && gravity != "radial linear")
+                  result.gravity_to_check = gravity;
               }
           }
       }
@@ -82,6 +116,35 @@ namespace aspect::MaterialModel::Rheology
   bool FrictionNormalStress::uses_adiabat() const
   {
     return source == Source::adiabatic_pressure;
+  }
+
+  template <int dim>
+  std::function<double(const Point<dim> &)>
+  FrictionNormalStress::midpoint_pressure(const SimulatorAccess<dim> &sim) const
+  {
+    if (!uses_adiabat())
+      return {};
+    const auto &adiabat = sim.get_adiabatic_conditions();
+    if (const auto *computed = dynamic_cast<const AdiabaticConditions::ComputeProfile<dim> *>(&adiabat))
+      {
+        // A position-only external gravity plugin has no Simulator clock.
+        // Other external models can read time or evolving FE fields without
+        // declaring them in their parameters. Do not reuse their endpoint
+        // values inside an updated hydrostatic stage column.
+        AssertThrow(gravity_to_check.empty() ||
+                    dynamic_cast<const SimulatorAccess<dim> *>(&sim.get_gravity_model()) == nullptr,
+                    ExcMessage("Gravity model '" + gravity_to_check + "' has access to the evolving Simulator state "
+                               "and has no explicit stage evaluator for the updated hydrostatic fault pressure. "
+                               "Supply spatial gravity or a prescribed pressure profile."));
+        return computed->pressure_at_time(TimeStepping::StepInterval(sim).midpoint());
+      }
+
+    // The supported prescribed adiabats do not update their pressure table.
+    AssertThrow(adiabatic_model == "function" || adiabatic_model == "ascii data" ||
+                adiabatic_model == "compute entropy profile",
+                ExcMessage("Adiabatic conditions model '" + adiabatic_model +
+                           "' does not provide fault pressure at an explicit stage time."));
+    return [&adiabat](const Point<dim> &position) { return adiabat.pressure(position); };
   }
 
   template <int dim>
@@ -112,6 +175,8 @@ namespace aspect::MaterialModel::Rheology
     return out.str();
   }
 
+  template std::function<double(const Point<2> &)> FrictionNormalStress::midpoint_pressure(const SimulatorAccess<2> &) const;
+  template std::function<double(const Point<3> &)> FrictionNormalStress::midpoint_pressure(const SimulatorAccess<3> &) const;
   template std::string FrictionNormalStress::checkpoint_profile(const SimulatorAccess<2> &) const;
   template std::string FrictionNormalStress::checkpoint_profile(const SimulatorAccess<3> &) const;
 }

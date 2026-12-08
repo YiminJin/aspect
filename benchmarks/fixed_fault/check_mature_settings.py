@@ -77,8 +77,7 @@ def main():
             proc.check_returncode()
         return output
 
-    # The computed adiabat is cached at ASPECT's endpoint. A time-independent
-    # surface function can serve the midpoint even with a custom clock name.
+    # The computed adiabat samples both surface fields with the configured clock name.
     for name, expression in (("static", "clock_origin;293"), ("pressure", "clock_origin+clock;293"),
                              ("temperature", "clock_origin;293+clock")):
         surface = section("Surface condition function", "set Variable names = depth,clock\n"
@@ -89,8 +88,7 @@ def main():
                 + material("set Friction normal stress = adiabatic pressure\nset Background compression =")
                 + section("Adiabatic conditions model", "set Model name = compute profile\n" + profile)
                 + section("Postprocess", "set List of postprocessors = mature fault statistics"))
-        diagnostic = None if name == "static" else "time variable 'clock' in its surface pressure or temperature"
-        run(f"computed-surface-{name}", case, error=diagnostic)
+        run(f"computed-surface-{name}", case)
 
     def phase_input(field, reporter, role):
         return (base + section("Compositional fields",
@@ -116,7 +114,7 @@ def main():
         print(name, "matched all three accepted label and physical stress frames", flush=True)
     run("stress-slot", phase_input("damage", False, "generic") +
         section("Phase field", "set Phase composition = stress_yy"),
-        error="Phase composition cannot be a mature fault stress component: stress_yy")
+        error="Phase composition cannot be a fault stress component: stress_yy")
 
     affine = (here.parent / "phase_field_surface_energy/affine.prm").read_text()
     independent = run("fault-off", affine +
@@ -136,7 +134,10 @@ def main():
         np.testing.assert_array_equal(np.loadtxt(out / "initial-vertex-rates"), [expected, expected])
         rates = np.loadtxt(out / "fault-labels-00002.txt")[:, -1]
         if dashpot:
-            np.testing.assert_allclose(rates, (3.85-.045)/20, rtol=0, atol=2e-12)
+            # The right-wall traction is 0.02 + t Pa at the physical midpoint
+            # of [0.0125, 0.025] s. Divide the net driving shear by the impedance.
+            traction = .02 + (.0125 + .025)/2
+            np.testing.assert_allclose(rates, (3.85-traction)/20, rtol=0, atol=2e-12)
         rate = rates[0]
         print(f"{name}: incoming {expected:.12g} m/s, accepted rate at 25 ms {rate:.12g} m/s", flush=True)
         return rate

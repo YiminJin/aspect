@@ -332,6 +332,7 @@ namespace aspect
   void FaultStokesCoupling<dim>::prepare_parent(const Transport::CellStress &transported)
   {
     const double physical_dt = this->get_timestep();
+    material.stage_pressure = material.normal_stress.midpoint_pressure(material);
     rates_converged = false;
     trial_rates = initial_rates();
 

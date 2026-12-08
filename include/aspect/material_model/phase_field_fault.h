@@ -325,6 +325,8 @@ namespace aspect
         bool complete_contacts = false;
         double background_compression; // Additional compression for resolved traction (Pa).
         Rheology::FrictionNormalStress normal_stress;
+        /** Local friction pressure lookup for the current attempt, in Pa. */
+        std::function<double(const Point<dim> &)> stage_pressure;
         double initial_interval;       // Maxwell interval for the initial Stokes solve (s).
         double minimum_speed;          // Lower bound for the positive section slip rate (m/s).
     };

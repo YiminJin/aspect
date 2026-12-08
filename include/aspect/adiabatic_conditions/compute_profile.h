@@ -88,6 +88,15 @@ namespace aspect
         double pressure (const Point<dim> &p) const override;
 
         /**
+         * Prepare the hydrostatic pressure lookup for a physical time (s).
+         * Call once with all ranks before sampling a mechanical stage. The
+         * surface data use their configured time units. The gravity and
+         * material equation of state must be evaluable at the stage.
+         * The returned lookup leaves the ordinary endpoint table intact.
+         */
+        std::function<double(const Point<dim> &)> pressure_at_time(double time) const;
+
+        /**
          * Return the reference density at a given point of the domain.
          */
         double density (const Point<dim> &p) const override;
@@ -133,9 +142,21 @@ namespace aspect
          * depth at which we have computed them. The public member functions
          * of this class interpolate linearly between these points.
          */
-        std::vector<double> temperatures;
-        std::vector<double> pressures;
-        std::vector<double> densities;
+        struct Profile
+        {
+          std::vector<double> temperatures, pressures, densities;
+        };
+        Profile endpoint;
+
+        /** During explicit-stage integration, nested material and initial
+         * composition queries see the currently constructed reference column,
+         * with the same initialization rules as the ordinary integration. */
+        mutable const Profile *building_stage = nullptr;
+
+        const Profile &current_profile() const
+        {
+          return building_stage ? *building_stage : endpoint;
+        }
 
         /**
          * Interval spacing between each two data points in the tables above
@@ -179,6 +200,12 @@ namespace aspect
          * (surface pressure(t), surface temperature(t)).
          */
         Functions::ParsedFunction<1> surface_condition_function;
+
+        /** Separate parser clock for sampling stage surface conditions. */
+        mutable Functions::ParsedFunction<1> stage_surface_condition_function;
+
+        /** Integrate the reference column from supplied surface data in Pa and K. */
+        void integrate_profile(double surface_pressure, double surface_temperature, Profile &profile) const;
 
         /**
          * A shared pointer to the initial composition object

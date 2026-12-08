@@ -594,7 +594,7 @@ namespace aspect::GrowingFault
           for (unsigned int k = 0; k < result.values.size(); ++k)
             {
               const auto &point = result.stations[k];
-              const double pressure = simulator.get_adiabatic_conditions().pressure(point);
+              const double pressure = stage_pressure(point);
               if (!(std::isfinite(pressure) && pressure > 0.))
                 {
                   std::ostringstream message;
@@ -829,6 +829,7 @@ namespace aspect::GrowingFault
   void StripMaterialHistory<dim>::begin_attempt()
   {
     require_native_history();
+    stage_pressure = normal_stress.midpoint_pressure(simulator);
     trial.reset();
     parcel_parent.clear();
   }

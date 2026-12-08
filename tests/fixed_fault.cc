@@ -281,10 +281,16 @@ namespace aspect
 
         std::pair<Reaction,double> determine_reaction(const TimeStepInfo &) override
         {
-          if (this->get_timestep_number() == 1 && this->get_timestep() > .02)
-            return {Reaction::repeat_step,.5*this->get_timestep()};
+          if (!already_rejected && this->get_timestep_number() == 1 && this->get_timestep() > .02)
+            {
+              already_rejected = true;
+              return {Reaction::repeat_step,.5*this->get_timestep()};
+            }
           return {Reaction::advance,std::numeric_limits<double>::max()};
         }
+
+      private:
+        bool already_rejected = false;
     };
 
     ASPECT_REGISTER_TIME_STEPPING_MODEL(RejectLongFirstStep, "reject long first fault step",

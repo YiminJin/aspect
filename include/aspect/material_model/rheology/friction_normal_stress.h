@@ -23,6 +23,13 @@ namespace aspect::MaterialModel::Rheology
       static FrictionNormalStress parse(const ParameterHandler &prm, Source model_default);
       bool uses_adiabat() const;
 
+      /** Prepare the reference pressure (Pa) at the physical midpoint. Called
+       * once per attempt on all ranks, after the endpoint plugins have updated.
+       * The returned lookup is local and shared by all samples and trials of
+       * that attempt. Empty for the resolved and constant compression laws. */
+      template <int dim>
+      std::function<double(const Point<dim> &)> midpoint_pressure(const SimulatorAccess<dim> &sim) const;
+
       /** Identify the static reference pressure for a material checkpoint.
        * Called after initialization. Local; equivalent pressure tables can
        * be compared independently on each rank. Empty for legacy closures. */
@@ -32,6 +39,9 @@ namespace aspect::MaterialModel::Rheology
     private:
       Source source = Source::resolved_traction;
       std::string adiabatic_model, function_definition;
+      /** An external gravity model whose access to the Simulator clock can
+       * only be established once the plugin has been initialized. */
+      std::string gravity_to_check;
       unsigned int table_size = 0;
       bool time_dependent_table = false;
   };

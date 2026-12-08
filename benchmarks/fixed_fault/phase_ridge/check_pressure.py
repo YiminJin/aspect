@@ -81,7 +81,7 @@ set Radiation damping = 100''')
         case('static-surface-function',surface_profile('clock_origin;293'))
         for name, expression in [('time-varying-surface-pressure','clock_origin+clock;293'),
                                  ('time-varying-surface-temperature','clock_origin;293+clock')]:
-            case(name,surface_profile(expression),diagnostic="time variable 'clock' in its surface pressure or temperature")
+            case(name,surface_profile(expression))
         save = '\nset End time = .025\n'+section('Checkpointing','set Steps between checkpoint = 1\nset Number of checkpoints to keep = 4')
         clean = case('clean', selected+adiabatic+save)
         resumed = case('resume', selected+adiabatic+save, resume=clean)

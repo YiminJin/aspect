@@ -263,6 +263,8 @@ namespace aspect::GrowingFault
       unsigned int transfer_handle = numbers::invalid_unsigned_int;
       double prescribed_compression; //!< Constant compression in Pa when that source is selected.
       MaterialModel::Rheology::FrictionNormalStress normal_stress;
+      /** Local friction pressure lookup for the current attempt, in Pa. */
+      std::function<double(const Point<dim> &)> stage_pressure;
       Point<2> seed_tip_position;
       CohesiveMaxwell point_law;
       std::unique_ptr<MaterialModel::Rheology::FaultResistance> resistance_law;

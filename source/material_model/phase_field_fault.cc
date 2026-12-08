@@ -210,7 +210,7 @@ namespace aspect
     {
       require_mature_trace();
       if (normal_stress.uses_adiabat())
-        return this->get_adiabatic_conditions().pressure(trace_position);
+        return stage_pressure(trace_position);
       return background_compression + pressure - normal_deviatoric_stress;
     }
 

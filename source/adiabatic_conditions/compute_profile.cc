@@ -25,6 +25,7 @@
 #include <aspect/initial_composition/interface.h>
 
 #include <deal.II/base/signaling_nan.h>
+#include <deal.II/base/scope_exit.h>
 
 
 namespace aspect
@@ -35,7 +36,8 @@ namespace aspect
     ComputeProfile<dim>::ComputeProfile()
       :
       initialized(false),
-      surface_condition_function(2)
+      surface_condition_function(2),
+      stage_surface_condition_function(2)
     {}
 
 
@@ -73,11 +75,53 @@ namespace aspect
           (initial_composition_manager == nullptr))
         initial_composition_manager = this->get_initial_composition_manager_pointer();
 
+      delta_z = this->get_geometry_model().maximal_depth() / (n_points-1);
+      const double surface_pressure = use_surface_condition_function ? surface_condition_function.value(Point<1>(),0)
+                                      : this->get_surface_pressure();
+      const double surface_temperature = use_surface_condition_function ? surface_condition_function.value(Point<1>(),1)
+                                         : this->get_adiabatic_surface_temperature();
+      integrate_profile(surface_pressure, surface_temperature, endpoint);
+      initialized = true;
+    }
+
+
+
+    template <int dim>
+    std::function<double(const Point<dim> &)>
+    ComputeProfile<dim>::pressure_at_time(const double time) const
+    {
+      AssertThrow(is_initialized(), ExcMessage("Stage pressure requires an initialized adiabatic profile."));
+      const auto current_table = [this](const Point<dim> &p) { return pressure(p); };
+      if (!use_surface_condition_function || time == this->get_time())
+        return current_table;
+
+      stage_surface_condition_function.set_time(this->convert_output_to_years() ? time / year_in_seconds : time);
+      const double surface_pressure = stage_surface_condition_function.value(Point<1>(),0);
+      const double surface_temperature = stage_surface_condition_function.value(Point<1>(),1);
+      if (surface_pressure == endpoint.pressures.front() && surface_temperature == endpoint.temperatures.front())
+        return current_table;
+
+      Profile stage;
+      // The fault prepares the column before worker threads enter FE assembly.
+      // Match initialize() for initial compositions and material properties
+      // that consult the partially integrated reference. Restore the endpoint
+      // lookup even if a column input fails.
+      ScopeExit restore_endpoint([this]() { building_stage = nullptr; });
+      building_stage = &stage;
+      integrate_profile(surface_pressure, surface_temperature, stage);
+      return [this, column = std::move(stage.pressures)](const Point<dim> &p) { return get_property(p,column); };
+    }
+
+
+
+    template <int dim>
+    void
+    ComputeProfile<dim>::integrate_profile(const double surface_pressure, const double surface_temperature, Profile &profile) const
+    {
+      auto &[temperatures, pressures, densities] = profile;
       temperatures.resize(n_points, numbers::signaling_nan<double>());
       pressures.resize(n_points, numbers::signaling_nan<double>());
       densities.resize(n_points, numbers::signaling_nan<double>());
-
-      delta_z = this->get_geometry_model().maximal_depth() / (n_points-1);
 
       MaterialModel::MaterialModelInputs<dim> in(1, this->n_compositional_fields());
       MaterialModel::MaterialModelOutputs<dim> out(1, this->n_compositional_fields());
@@ -106,16 +150,8 @@ namespace aspect
         {
           if (i==0)
             {
-              if (!use_surface_condition_function)
-                {
-                  pressures[0] = this->get_surface_pressure();
-                  temperatures[0] = this->get_adiabatic_surface_temperature();
-                }
-              else
-                {
-                  pressures[0] = surface_condition_function.value(Point<1>(0.0),0);
-                  temperatures[0] = surface_condition_function.value(Point<1>(0.0),1);
-                }
+              pressures[0] = surface_pressure;
+              temperatures[0] = surface_temperature;
             }
           else
             {
@@ -191,9 +227,6 @@ namespace aspect
       Assert (*std::min_element (temperatures.begin(), temperatures.end()) >=
               -std::numeric_limits<double>::epsilon() * temperatures.size(),
               ExcMessage("Adiabatic ComputeProfile encountered a negative temperature."));
-
-
-      initialized = true;
     }
 
 
@@ -202,7 +235,7 @@ namespace aspect
     bool
     ComputeProfile<dim>::is_initialized() const
     {
-      return initialized;
+      return initialized && building_stage == nullptr;
     }
 
 
@@ -210,7 +243,7 @@ namespace aspect
     template <int dim>
     double ComputeProfile<dim>::pressure (const Point<dim> &p) const
     {
-      return get_property(p,pressures);
+      return get_property(p,current_profile().pressures);
     }
 
 
@@ -218,7 +251,7 @@ namespace aspect
     template <int dim>
     double ComputeProfile<dim>::temperature (const Point<dim> &p) const
     {
-      return get_property(p,temperatures);
+      return get_property(p,current_profile().temperatures);
     }
 
 
@@ -226,7 +259,7 @@ namespace aspect
     template <int dim>
     double ComputeProfile<dim>::density (const Point<dim> &p) const
     {
-      return get_property(p,densities);
+      return get_property(p,current_profile().densities);
     }
 
 
@@ -234,6 +267,7 @@ namespace aspect
     template <int dim>
     double ComputeProfile<dim>::density_derivative (const Point<dim> &p) const
     {
+      const auto &densities = current_profile().densities;
       const double z = this->get_geometry_model().depth(p);
 
       if (z >= this->get_geometry_model().maximal_depth())
@@ -394,6 +428,7 @@ namespace aspect
               try
                 {
                   surface_condition_function.parse_parameters (prm);
+                  stage_surface_condition_function.parse_parameters (prm);
                 }
               catch (...)
                 {
