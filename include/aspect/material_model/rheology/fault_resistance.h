@@ -98,7 +98,7 @@ namespace aspect::MaterialModel::Rheology
                                       double       h,
                                       double       compression) const = 0;
       /** Validate the material's signed midpoint law and its attempt duration. */
-      virtual void validate_midpoint() const {}
+      virtual void validate_strip_resistance() const {}
       virtual bool admits_duration(double /*half_duration*/, double /*compression*/) const
       {
         return true;

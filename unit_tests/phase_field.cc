@@ -7,7 +7,7 @@
 #include <aspect/phase_field/degradation.h>
 #include <aspect/fe_dgq_bernstein.h>
 #include <aspect/phase_field/at1_fracture_rows.h>
-#include <aspect/simulator/solver/fault_coupling.h>
+#include <aspect/simulator/solver/growing_fault_step.h>
 #include <deal.II/base/quadrature_lib.h>
 
 TEST_CASE("Mature energetic degradation uses the physical phase limits")

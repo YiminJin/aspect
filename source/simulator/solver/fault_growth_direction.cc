@@ -1,5 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/material_model/phase_field_fault/growth_criterion.h>
 #include <aspect/material_model/rheology/fault_maxwell.h>
 
@@ -75,7 +75,7 @@ namespace aspect::GrowingFault
     }
   }
 
-  void MidpointSystem::freeze_direction_neighborhood()
+  void FaultStageSystem::freeze_direction_neighborhood()
   {
     const auto &geometry = material.sections();
     const double ell = sim.get_parameters().surface_energy_model.length_scale;
@@ -123,7 +123,7 @@ namespace aspect::GrowingFault
     Utilities::MPI::max(eligible, comm, eligible);
   }
 
-  OnsetScore MidpointSystem::score_plane(const unsigned int k,
+  OnsetScore FaultStageSystem::score_plane(const unsigned int k,
                                          const double       *moments,
                                          const double       *centered_moments,
                                          const double       angle) const
@@ -135,7 +135,7 @@ namespace aspect::GrowingFault
     return candidate_onset(moments, centered_moments, resistance, G * B * h * material.sections().length(k, angle), angle);
   }
 
-  bool MidpointSystem::select_prospective_planes(const StageVector &stage_fields)
+  bool FaultStageSystem::select_prospective_planes(const StageVector &stage_fields)
   {
     const auto &geometry = material.sections();
     if (std::none_of(eligible.begin(), eligible.end(), [](unsigned int a)

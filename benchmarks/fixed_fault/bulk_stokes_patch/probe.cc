@@ -2,7 +2,7 @@
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
-#include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator_signals.h>
 #include <deal.II/lac/affine_constraints.templates.h>
 
@@ -42,7 +42,7 @@ namespace aspect::MaterialModel
           const double target = trial.value_or(imposed);
           return {target, (free-target)/mobility, 1./mobility};
         }
-        // Scoped to the private MidpointSystem evaluation on this MPI process.
+        // Scoped to the private FaultStageSystem evaluation on this MPI process.
         static inline thread_local std::optional<double> trial;
       private:
         double imposed;
@@ -132,7 +132,7 @@ namespace aspect::MaterialModel
       for (unsigned int k=0; k<2; ++k)
         {
           // Zero removes the slip contribution from the bulk operator only.
-          fault.set_newton_rates(fields, std::vector<double>(saved.size(), k*probe_speed));
+          fault.set_trial_rates(fields, std::vector<double>(saved.size(), k*probe_speed));
           for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
             if (cell->is_locally_owned())
               {
@@ -170,7 +170,7 @@ namespace aspect::MaterialModel
                        << parent[0][0] << ',' << parent[1][1] << ',' << parent[0][1] << '\n';
               }
           }
-      fault.set_newton_rates(fields,saved);
+      fault.set_trial_rates(fields,saved);
       return loads;
     }
 
@@ -290,7 +290,7 @@ namespace aspect::MaterialModel
 
     void growing_rows(const SimulatorAccess<2> &sim, const GrowingFault::StripMaterialHistory<2> &material)
     {
-      using System = GrowingFault::MidpointSystem;
+      using System = GrowingFault::FaultStageSystem;
       auto timing = file(sim,"assembly");
       timing << "operation,seconds\n";
       const double start = MPI_Wtime();

@@ -3,7 +3,7 @@
 #include <aspect/postprocess/interface.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator/assemblers/stokes.h>
-#include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator_signals.h>
 
 #include <fstream>
@@ -19,7 +19,7 @@ namespace aspect::Postprocess
                         const bool                                   record_band)
     {
       const auto &solution = sim.get_solution();
-      GrowingFault::MidpointSystem system(sim,material,solution);
+      GrowingFault::FaultStageSystem system(sim,material,solution);
       system.freeze_direction_neighborhood();
       // Keep the actual SSPRK3 parent of this assembly. Its stress and
       // recoverable shear moments identify the stage even at inflow cells.
@@ -52,7 +52,7 @@ namespace aspect::Postprocess
         else
           stage[i] = .5*(solution.block(system.phase_block)[i-system.phase_begin] + system.lower[i]);
       stage.update_ghost_values();
-      const auto evaluation = system.assemble_stage(stage, record_band ? GrowingFault::MidpointSystem::EvaluationMode::candidate_recovery : GrowingFault::MidpointSystem::EvaluationMode::residual);
+      const auto evaluation = system.assemble_stage(stage, record_band ? GrowingFault::FaultStageSystem::EvaluationMode::candidate_recovery : GrowingFault::FaultStageSystem::EvaluationMode::residual);
       // The accepted DG stress preserves cell moments. Recover the actual
       // midpoint shear before that projection for the traction-versus-slip
       // test across the horizontal band.

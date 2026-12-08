@@ -9,6 +9,9 @@ mkdir "$out"
 cp "$prm" "$out/case.prm"
 echo "set Output directory = $out/output" >> "$out/case.prm"
 export ASPECT_SOURCE_DIR="$PWD" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 DEAL_II_NUM_THREADS=1
+# Both implementations expose the same stage arguments and x86-64 calling convention.
+symbol=$(nm --defined-only "$exe" | awk '$3 ~ /^_ZNK6aspect12GrowingFault[0-9]+(FaultStageSystem|MidpointSystem)14assemble_stageE.*14EvaluationModeE$/ { print $3 }')
+test -n "$symbol"
 cat > "$out/assembly-count.gdb" <<'GDB'
 # Linux x86-64 SysV ABI, Release executable (no DWARF needed). At entry to
 # assemble_stage, registers rdi, rsi, rdx and ecx carry the hidden evaluation
@@ -17,7 +20,9 @@ set pagination off
 set confirm off
 set auto-solib-add off
 set debuginfod enabled off
-break *_ZNK6aspect12GrowingFault14MidpointSystem14assemble_stageERKN6dealii13LinearAlgebra11distributed11BlockVectorIdEENS1_14EvaluationModeE
+GDB
+printf 'break *%s\n' "$symbol" >> "$out/assembly-count.gdb"
+cat >> "$out/assembly-count.gdb" <<'GDB'
 commands
 silent
 printf "Stage assembly mode %d\n", $ecx

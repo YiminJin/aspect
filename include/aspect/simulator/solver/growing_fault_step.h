@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#ifndef _aspect_simulator_solver_fault_coupling_h
-#define _aspect_simulator_solver_fault_coupling_h
+#ifndef _aspect_simulator_solver_growing_fault_step_h
+#define _aspect_simulator_solver_growing_fault_step_h
 #include <aspect/global.h>
 #include <deal.II/lac/solver_control.h>
 #include <deal.II/base/conditional_ostream.h>
@@ -49,15 +49,15 @@ namespace aspect::GrowingFault
   /** Validate the configured phase method against the top-level material
    * after plugin parsing, before any independent composition can be skipped. */
   template <int dim>
-  void validate_midpoint_material(const Parameters<dim>               &parameters,
-                                  const MaterialModel::Interface<dim> &material);
+  void validate_growing_fault_configuration(const Parameters<dim>               &parameters,
+                                            const MaterialModel::Interface<dim> &material);
 
-  /** Assemble and solve the plane-strain stage on the fixed material mesh.
+  /** Advance the growing fault by implicit midpoint on the fixed plane-strain mesh.
    * The accepted history and old FE fields remain immutable. Trial history
    * is returned to the material owner pending the ordinary repeat decision. */
-  SolverControl advance_midpoint(const SimulatorAccess<2>          &sim,
-                                 MaterialModel::PhaseFieldFault<2> &material,
-                                 LinearAlgebra::BlockVector        &solution,
-                                 PhaseWorkingSet                   &working_set);
+  SolverControl advance_step(const SimulatorAccess<2>          &sim,
+                             MaterialModel::PhaseFieldFault<2> &material,
+                             LinearAlgebra::BlockVector        &solution,
+                             PhaseWorkingSet                   &working_set);
 }
 #endif

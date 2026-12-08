@@ -28,7 +28,7 @@ namespace aspect::MaterialModel::Rheology
        * The returned lookup is local and shared by all samples and trials of
        * that attempt. Empty for the resolved and constant compression laws. */
       template <int dim>
-      std::function<double(const Point<dim> &)> midpoint_pressure(const SimulatorAccess<dim> &sim) const;
+      std::function<double(const Point<dim> &)> stage_pressure_function(const SimulatorAccess<dim> &sim) const;
 
       /** Identify the static reference pressure for a material checkpoint.
        * Called after initialization. Local; equivalent pressure tables can

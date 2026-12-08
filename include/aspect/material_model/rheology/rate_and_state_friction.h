@@ -100,7 +100,7 @@ namespace aspect
           }
           double predict_age(double rate, double age, double dt) const override;
           double state_time_limit(double rate, double age, double log_budget) const override;
-          void validate_midpoint() const override;
+          void validate_strip_resistance() const override;
           bool admits_duration(double h, double pressure) const override;
           std::vector<double> parameters() const override;
           void set_initial_ages(std::vector<double> values) override

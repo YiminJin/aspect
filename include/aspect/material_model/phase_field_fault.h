@@ -237,7 +237,7 @@ namespace aspect
         /** Mature midpoint coefficients for the local viscosity and this attempt's
          * mechanical interval. Initialization has a finite solve interval but
          * zero physical duration for transport and accepted history. */
-        Rheology::MaxwellMidpoint maxwell_midpoint(const Point<dim> &position) const;
+        Rheology::MaxwellStageCoefficients maxwell_stage_coefficients(const Point<dim> &position) const;
 
         /**
          * On the first Stokes iterate of an interior-seed attempt, copy the

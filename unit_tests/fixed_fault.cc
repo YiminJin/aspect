@@ -73,7 +73,7 @@ TEST_CASE("Mature midpoint Maxwell shear, slip sign and temporal order")
   const auto advance = [&](const double parent, const double dt,
                            const double strain_rate_xy, const double slip_rate)
   {
-    const MaxwellMidpoint weights
+    const MaxwellStageCoefficients weights
     {
       modulus,viscosity,.5*dt
     };

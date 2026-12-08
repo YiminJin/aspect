@@ -112,7 +112,7 @@ namespace aspect::GrowingFault
     prm.leave_subsection();
     prm.enter_subsection("Growing fault");
     resistance_law = MaterialModel::Rheology::FaultResistance::create(prm, MaterialModel::Rheology::FaultResistance::Route::growing);
-    resistance_law->validate_midpoint();
+    resistance_law->validate_strip_resistance();
     prm.leave_subsection();
     prm.leave_subsection();
 
@@ -813,7 +813,7 @@ namespace aspect::GrowingFault
   void StripMaterialHistory<dim>::begin_attempt()
   {
     require_native_history();
-    stage_pressure = normal_stress.midpoint_pressure(simulator);
+    stage_pressure = normal_stress.stage_pressure_function(simulator);
     trial.reset();
     parcel_parent.clear();
   }

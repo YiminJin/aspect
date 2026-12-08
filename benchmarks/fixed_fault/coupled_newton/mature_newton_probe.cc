@@ -3,6 +3,7 @@
   License version 2 or later. See the file LICENSE for details.
 */
 
+#include <aspect/simulator/solver/fault_section_balance.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
@@ -164,7 +165,7 @@ namespace aspect
           dr[i] = (i%2 ? -1. : 1.)*(.012+.002*i);
         }
       const auto base_fields = ghosted(sim,base);
-      const auto at_base = coupling.linearize_newton(base_fields,rates);
+      const auto at_base = coupling.linearize_section_balance(base_fields,rates);
       double imbalance = 0.;
       for (const auto value : at_base.residual)
         imbalance = std::max(imbalance,std::abs(value));
@@ -199,8 +200,8 @@ namespace aspect
               if (!prescribed)
                 {
                   trial.block(intro.block_indices.pressure).add(10.);
-                  const auto locked = coupling.linearize_newton(ghosted(sim,trial),trial_rates);
-                  const auto released = coupling.linearize_newton(base_fields,trial_rates);
+                  const auto locked = coupling.linearize_section_balance(ghosted(sim,trial),trial_rates);
+                  const auto released = coupling.linearize_section_balance(base_fields,trial_rates);
                   AssertThrow(locked.active[2] && !released.active[2],ExcMessage("Expected floor activation and release."));
                 }
             }
@@ -208,7 +209,7 @@ namespace aspect
           const auto du = direction(sim,name=="velocity" || mixed,name=="pressure" || mixed);
           const auto dg = ghosted(sim,du);
           const auto trial_fields = ghosted(sim,trial);
-          auto system = coupling.linearize_newton(trial_fields,trial_rates);
+          auto system = coupling.linearize_section_balance(trial_fields,trial_rates);
           auto rate_action = system.bulk_to_fault(dg);
           if (name=="recovered")
             {
@@ -240,8 +241,8 @@ namespace aspect
             auto speed = trial_rates;
             for (unsigned int i=0; i<speed.size(); ++i)
               speed[i] += delta*rate_direction[i];
-            coupling.set_newton_rates(fields,speed);
-            return Residual {coupling.linearize_newton(fields,speed).residual,bulk(sim,fields,nullptr)};
+            coupling.set_trial_rates(fields,speed);
+            return Residual {coupling.linearize_section_balance(fields,speed).residual,bulk(sim,fields,nullptr)};
           };
           const std::array<double,2> step_sizes = {{1e-3, 1e-4}};
           for (const double h : step_sizes)
@@ -284,7 +285,7 @@ namespace aspect
       std::vector<double> accepted;
       for (const auto &label : Plugins::get_plugin_as_type<const MaterialModel::PhaseFieldFault<2>>(sim.get_material_model()).labels())
         accepted.push_back(label.rate);
-      coupling.set_newton_rates(base_fields,accepted);
+      coupling.set_trial_rates(base_fields,accepted);
     }
   }
 

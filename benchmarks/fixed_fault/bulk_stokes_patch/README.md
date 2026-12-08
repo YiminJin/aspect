@@ -73,7 +73,7 @@ of the constrained columns on the changing wall lift. The pressure unknown
 is p/S and the continuity row must be divided by the Simulator's pressure
 scale S. Dirichlet reactions are the raw rows of A x − b.
 
-On the growing path the production `MidpointSystem::assemble_stage` consumes
+On the growing path the production `FaultStageSystem::assemble_stage` consumes
 (h u, p/G, d). The probe retains the accepted phase coefficients and sets the
 phase direction to zero. Multiplying its native momentum row by G and
 dividing its continuity row by h recovers the physical equations. Eliminating

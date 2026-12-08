@@ -20,9 +20,10 @@
 
 
 #include <aspect/reconstructed_fault/loading_reference.h>
+#include <aspect/time_stepping/step_interval.h>
 #include <aspect/simulator.h>
 #include <aspect/material_model/phase_field_fault.h>
-#include <aspect/simulator/solver/fault_coupling.h>
+#include <aspect/simulator/solver/growing_fault_step.h>
 #include <aspect/global.h>
 #include <aspect/linear_algebra_types.h>
 #include <aspect/utilities.h>
@@ -316,7 +317,7 @@ namespace aspect
     if (SimulatorAccess<dim> *sim = dynamic_cast<SimulatorAccess<dim>*>(material_model.get()))
       sim->initialize_simulator (*this);
     material_model->parse_parameters (prm);
-    GrowingFault::validate_midpoint_material(parameters, *material_model);
+    GrowingFault::validate_growing_fault_configuration(parameters, *material_model);
     // Only the fault material can prepare an incoming tensor for Stokes.
     // Other materials (including native ASPECT elasticity) own different histories.
     auto *fault = dynamic_cast<MaterialModel::PhaseFieldFault<dim> *>(material_model.get());
@@ -1551,6 +1552,102 @@ namespace aspect
 
 
   template <int dim>
+  void Simulator<dim>::prepare_mature_stokes_stage ()
+  {
+    const double stage_time = TimeStepping::StepInterval(SimulatorAccess<dim>(*this)).midpoint();
+    const auto stage = compute_stage_stokes_constraints(stage_time);
+    boundary_traction_manager.prepare_stokes_stage(stage_time);
+    pressure_scaling = compute_pressure_scaling_factor();
+
+    // ASPECT solves for p/pressure_scaling. Under a balanced loading lift
+    // it also solves for u-u_ref. Apply both changes of variables to the
+    // physical stage constraints, including already-eliminated masters.
+    const auto &partition = introspection.index_sets;
+    const auto nv = introspection.system_dofs_per_block[0];
+    const auto n_stokes = nv + introspection.system_dofs_per_block[1];
+    unsigned int prescribed_pressure = 0;
+    for (const auto &line : stage.get_lines())
+      if (line.index >= nv && line.index < n_stokes && line.entries.empty() && !constraints.is_constrained(line.index) &&
+          dof_handler.locally_owned_dofs().is_element(line.index))
+        ++prescribed_pressure;
+    const auto *reference = FaultLoadingReference<dim>::get(boundary_velocity_manager);
+    LinearAlgebra::BlockVector lift;
+    if (reference)
+      {
+        LinearAlgebra::BlockVector owned(partition.system_partitioning, mpi_communicator);
+        const Utilities::VectorFunctionFromVelocityFunctionObject<dim> velocity(
+          introspection.n_components, [reference](const Point<dim> &x)
+        {
+          return reference->velocity(x);
+        });
+        VectorTools::interpolate(*mapping, dof_handler, velocity, owned, introspection.component_masks.velocities);
+        lift.reinit(partition.system_partitioning, partition.system_relevant_partitioning, mpi_communicator);
+        lift = owned;
+      }
+
+    AffineConstraints<double> combined(dof_handler.locally_owned_dofs(), partition.system_relevant_set);
+    for (const auto &line : current_constraints.get_lines())
+      if (line.index >= n_stokes)
+        combined.add_constraint(line.index, line.entries, line.inhomogeneity);
+    for (const auto &line : stage.get_lines())
+      if (line.index < n_stokes)
+        {
+          double value = line.inhomogeneity;
+          const double row_scale = line.index < nv ? 1. : pressure_scaling;
+          if (reference && line.index < nv)
+            value -= lift(line.index);
+          auto entries = line.entries;
+          for (auto &[master, weight] : entries)
+            {
+              AssertThrow(master < n_stokes, ExcMessage("Mature Stokes stage constraint refers to a non-Stokes component."));
+              if (reference && master < nv)
+                value += weight * lift(master);
+              weight *= (master < nv ? 1. : pressure_scaling) / row_scale;
+            }
+          combined.add_constraint(line.index, entries, value / row_scale);
+        }
+    combined.close();
+
+    // The active interior region may move between the endpoint and midpoint.
+    // The assembled sparsity must include rows released at the stage and
+    // any new master couplings. Pure changes of value reuse the pattern.
+    bool pattern_changed = false;
+    for (const auto &line : current_constraints.get_lines())
+      if (line.index < n_stokes)
+        {
+          const auto *entries = combined.get_constraint_entries(line.index);
+          pattern_changed |= !entries || *entries != line.entries;
+        }
+    for (const auto &line : combined.get_lines())
+      if (line.index < n_stokes && !line.entries.empty())
+        pattern_changed |= !current_constraints.is_constrained(line.index);
+    current_constraints = std::move(combined);
+    dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(*material_model).check_stage_pressure_datum(
+      Utilities::MPI::sum(prescribed_pressure, mpi_communicator));
+    if (Utilities::MPI::max(static_cast<unsigned int>(pattern_changed), mpi_communicator))
+      {
+        setup_system_matrix(partition.system_partitioning);
+        setup_system_preconditioner(partition.system_partitioning);
+      }
+    rebuild_stokes_matrix = rebuild_stokes_preconditioner = true;
+
+    // The first section residual needs the prescribed stage velocity and
+    // the physical pressure datum even before the first bulk iteration.
+    LinearAlgebra::BlockVector initial(partition.stokes_partitioning, mpi_communicator);
+    initial.block(0) = current_linearization_point.block(0);
+    initial.block(1) = current_linearization_point.block(1);
+    initial.block(1) /= pressure_scaling;
+    IndexSet rows(dof_handler.n_dofs());
+    rows.add_range(0, n_stokes);
+    current_constraints.get_view(rows).distribute(initial);
+    initial.block(1) *= pressure_scaling;
+    current_linearization_point.block(0) = initial.block(0);
+    current_linearization_point.block(1) = initial.block(1);
+  }
+
+
+
+  template <int dim>
   void
   Simulator<dim>::setup_dofs ()
   {
@@ -2565,6 +2662,7 @@ namespace aspect
   Simulator<dim>::compute_current_constraints (); \
   template AffineConstraints<double> \
   Simulator<dim>::compute_stage_stokes_constraints (double) const; \
+  template void Simulator<dim>::prepare_mature_stokes_stage (); \
   \
   template \
   Table<2,DoFTools::Coupling> \

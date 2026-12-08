@@ -1,7 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
-#include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator_signals.h>
 #include <deal.II/fe/fe_values.h>
 
@@ -9,7 +9,7 @@ namespace aspect::Postprocess
 {
   namespace
   {
-    using System = GrowingFault::MidpointSystem;
+    using System = GrowingFault::FaultStageSystem;
     using Index = System::Index;
     using Interpolation = std::map<Index,std::map<Index,double>>;
 

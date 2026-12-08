@@ -21,7 +21,7 @@
 
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/explicit_composition.h>
-#include <aspect/simulator/solver/fault_coupling.h>
+#include <aspect/simulator/solver/growing_fault_step.h>
 #include <aspect/simulator/solver/mature_fault_newton.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/global.h>
@@ -859,7 +859,7 @@ namespace aspect
     if (fault.uses_growing_strips())
       {
         // The deferred phase method returns all mechanical and phase fields.
-        control = GrowingFault::advance_midpoint(SimulatorAccess<2>(*this), fault, solution, growing_phase_working_set);
+        control = GrowingFault::advance_step(SimulatorAccess<2>(*this), fault, solution, growing_phase_working_set);
         current_linearization_point = solution;
       }
     else
@@ -867,7 +867,7 @@ namespace aspect
         nonlinear_iteration = 0;
         prepare_mature_stokes_stage();
         auto &section = *fault.coupled_newton_operator();
-        section.set_newton_rates(current_linearization_point, section.initial_rates());
+        section.set_trial_rates(current_linearization_point, section.initial_rates());
         const auto assemble_rhs = [this]()
         {
           // The ordinary constrained assembly needs A for the boundary lift.

@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/simulator.h>
-#include <aspect/simulator/solver/fault_coupling_krylov.h>
+#include <aspect/simulator/solver/fault_stage_krylov.h>
 
 #include <deal.II/lac/sparse_direct.h>
 
@@ -8,16 +8,16 @@ namespace aspect::GrowingFault
 {
   namespace
   {
-    using Index = MidpointSystem::Index;
+    using Index = FaultStageSystem::Index;
     using PrescribedRows = std::map<Index,double>;
 
     // Rank-zero bordered linearization [A B; C I] for one prescribed solve.
-    class DirectMidpointCorrection
+    class DirectStageCorrection
     {
       public:
-        DirectMidpointCorrection(const MidpointSystem                      &system,
-                                 const MidpointSystem::Evaluation          &evaluation,
-                                 const std::vector<MidpointSystem::Matrix> &parts)
+        DirectStageCorrection(const FaultStageSystem                      &system,
+                              const FaultStageSystem::Evaluation          &evaluation,
+                              const std::vector<FaultStageSystem::Matrix> &parts)
           : n(system.n),
             rows(n + system.angles.size()),
             G(system.G),
@@ -96,7 +96,7 @@ namespace aspect::GrowingFault
         // Extra precision keeps cancellation in the strip reconstruction from
         // dominating the check for a large resistance and a small free load.
         double check_condensed_residual(const PrescribedRows     &prescribed,
-                                        MidpointSystem::Values  *reaction,
+                                        FaultStageSystem::Values  *reaction,
                                         const ConditionalOStream &out)
         {
           std::vector<long double> strip(rows - n), strip_lift(rows - n);
@@ -146,9 +146,9 @@ namespace aspect::GrowingFault
           const double error = rhs.l2_norm();
           AssertThrow(std::isfinite(scale) && std::isfinite(error), ExcNonlinearSolverNoConvergence());
           const double relative = scale > 0. ? error / scale : error;
-          if (relative > MidpointSystem::prescribed_row_tolerance)
+          if (relative > FaultStageSystem::prescribed_row_tolerance)
             {
-              const double row_budget = MidpointSystem::prescribed_row_tolerance * (scale > 0. ? scale : 1.);
+              const double row_budget = FaultStageSystem::prescribed_row_tolerance * (scale > 0. ? scale : 1.);
               for (Index i = 0; i < n; ++i)
                 if (std::abs(physical[i]) > row_budget && !prescribed.count(i))
                   {
@@ -172,13 +172,13 @@ namespace aspect::GrowingFault
 
         const Index n, rows;
         const double G;
-        const MidpointSystem::StageVector &residual;
+        const FaultStageSystem::StageVector &residual;
         dealii::Vector<double> result;
         unsigned int factorizations = 0;
         double max_relative_residual = 0.;
 
       private:
-        MidpointSystem::Matrix entries;
+        FaultStageSystem::Matrix entries;
         SparsityPattern sparsity;
         SparseMatrix<double> matrix;
         SparseDirectUMFPACK direct;
@@ -186,20 +186,20 @@ namespace aspect::GrowingFault
     };
 
     // Propagate a rank-zero factorization failure before broadcasting fields.
-    MidpointSystem::StageVector solve_direct_correction(const MidpointSystem             &system,
-                                                        const MidpointSystem::Evaluation &evaluation,
+    FaultStageSystem::StageVector solve_direct_correction(const FaultStageSystem             &system,
+                                                        const FaultStageSystem::Evaluation &evaluation,
                                                         const PrescribedRows             &owned_increments,
-                                                        MidpointSystem::StageVector      *reaction)
+                                                        FaultStageSystem::StageVector      *reaction)
     {
       const double setup_start = MPI_Wtime();
       const auto parts = Utilities::MPI::gather(system.comm, evaluation.jacobian);
       const auto increments = Utilities::MPI::gather(system.comm, owned_increments);
-      MidpointSystem::Values update(system.n), gradient;
+      FaultStageSystem::Values update(system.n), gradient;
       std::pair<std::string,bool> failure;
       if (Utilities::MPI::this_mpi_process(system.comm) == 0)
         try
           {
-            DirectMidpointCorrection direct(system, evaluation, parts);
+            DirectStageCorrection direct(system, evaluation, parts);
             const double solve_start = MPI_Wtime();
             PrescribedRows prescribed;
             for (const auto &part : increments)
@@ -207,7 +207,7 @@ namespace aspect::GrowingFault
             direct.solve_prescribed_rows(prescribed);
             double final_relative = direct.check_condensed_residual(prescribed, reaction ? &gradient : nullptr, system.sim.get_pcout());
             unsigned int refinements = 0;
-            while (final_relative > MidpointSystem::prescribed_row_tolerance && std::isfinite(final_relative) && refinements < 3)
+            while (final_relative > FaultStageSystem::prescribed_row_tolerance && std::isfinite(final_relative) && refinements < 3)
               {
                 direct.refine_condensed_result(prescribed);
                 final_relative = direct.check_condensed_residual(prescribed, reaction ? &gradient : nullptr, system.sim.get_pcout());
@@ -219,7 +219,7 @@ namespace aspect::GrowingFault
                                    << " (border force scaled by G), final condensed free residual "
                                    << final_relative << ", residual polishes " << refinements << ", setup " << solve_start - setup_start
                                    << " s, solve " << MPI_Wtime() - solve_start << " s" << std::endl;
-            AssertThrow(std::isfinite(final_relative) && final_relative <= MidpointSystem::prescribed_row_tolerance,
+            AssertThrow(std::isfinite(final_relative) && final_relative <= FaultStageSystem::prescribed_row_tolerance,
                         ExcNonlinearSolverNoConvergence());
             std::copy_n(direct.result.begin(), system.n, update.begin());
           }
@@ -259,12 +259,12 @@ namespace aspect::GrowingFault
     }
   }
 
-  MidpointSystem::StageVector MidpointSystem::solve_prescribed_rows(const Evaluation             &evaluation,
+  FaultStageSystem::StageVector FaultStageSystem::solve_prescribed_rows(const Evaluation             &evaluation,
                                                                     const std::map<Index,double> &prescribed_increments,
                                                                     StageVector                 *reaction) const
   {
     if (distributed)
-      return MidpointKrylov(*this, evaluation).solve_prescribed_rows(prescribed_increments, reaction);
+      return FaultStageKrylov(*this, evaluation).solve_prescribed_rows(prescribed_increments, reaction);
 
     return solve_direct_correction(*this, evaluation, prescribed_increments, reaction);
   }

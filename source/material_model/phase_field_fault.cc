@@ -221,7 +221,7 @@ namespace aspect
     }
 
     template <int dim>
-    Rheology::MaxwellMidpoint PhaseFieldFault<dim>::maxwell_midpoint(const Point<dim> &position) const
+    Rheology::MaxwellStageCoefficients PhaseFieldFault<dim>::maxwell_stage_coefficients(const Point<dim> &position) const
     {
       return {modulus, bulk_viscosity(position), .5 * interval};
     }
@@ -233,7 +233,7 @@ namespace aspect
     {
       const Rheology::FaultMaxwellStress maxwell
       {
-        maxwell_midpoint(position).stage_viscosity()
+        maxwell_stage_coefficients(position).stage_viscosity()
       };
       return maxwell.trial_stress(Stress(), Utilities::Tensors::consistent_deviator(strain_rate));
     }
@@ -261,7 +261,7 @@ namespace aspect
       const auto parent = coupling->parent_stress(cell,unit);
       if (this->get_timestep() == 0.)
         return parent;
-      return Rheology::MaxwellMidpoint::endpoint(parent, stage_stress(cell,position,phase,strain_rate));
+      return Rheology::MaxwellStageCoefficients::endpoint(parent, stage_stress(cell,position,phase,strain_rate));
     }
 
     template <int dim>
@@ -325,7 +325,7 @@ namespace aspect
           out.entropy_derivative_pressure[q] = background.entropy_derivative_pressure[0];
           out.entropy_derivative_temperature[q] = background.entropy_derivative_temperature[0];
           out.thermal_conductivities[q] = conductivity;
-          out.viscosities[q] = maxwell_midpoint(in.position[q]).stage_viscosity();
+          out.viscosities[q] = maxwell_stage_coefficients(in.position[q]).stage_viscosity();
           std::fill(out.reaction_terms[q].begin(), out.reaction_terms[q].end(), 0.);
           if (physical)
             for (unsigned int c = 0; c < stress_fields.size(); ++c)
@@ -822,9 +822,9 @@ namespace aspect
           if (candidate && dt > 0.)
             {
               const auto &position = candidate->trace.labels()[i].position;
-              const auto midpoint = maxwell_midpoint(position);
+              const auto midpoint = maxwell_stage_coefficients(position);
               const double stage = midpoint.parent_weight() * maxwell_memory[i] + midpoint.stage_viscosity() * rates[i];
-              maxwell_memory[i] = Rheology::MaxwellMidpoint::endpoint(maxwell_memory[i], stage);
+              maxwell_memory[i] = Rheology::MaxwellStageCoefficients::endpoint(maxwell_memory[i], stage);
             }
         }
       if (candidate)

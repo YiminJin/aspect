@@ -34,6 +34,12 @@ A checkpoint still gathers native material records on rank zero. Resume reads th
 
 ## Replay
 
+The pre-turn recorder in `preturn/` replays the historical nested obstacle solve.
+Use its matching installed SDK, which provides `assemble_stage(x, tangent, publish)`
+and `solve_linearized_obstacle`. The current growing solver supplies explicit phase
+correction rows from its nonlinear step. Its stage assembly can be traced with
+the [stage-count replay](../shared-fault-newton/trace-growing.sh).
+
 From the worktree root, use a Release build with the matching benchmark plugin. These commands reproduce the configurations using the existing local dependency installation. Each ASPECT launch uses a fresh directory. The comparison script expands includes and preserves each effective input, log and wall-clock milestones. Each rank's accepted-history output reports its own peak RSS.
 
 ```sh

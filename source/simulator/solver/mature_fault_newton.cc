@@ -4,7 +4,7 @@
 */
 
 #include <aspect/simulator/solver/mature_fault_newton.h>
-#include <aspect/simulator/solver/fault_stokes_coupling.h>
+#include <aspect/simulator/solver/fault_section_balance.h>
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/block_stokes_preconditioner.h>
 #include <aspect/simulator/solver/fault_newton.h>
@@ -32,7 +32,7 @@ namespace aspect::StokesSolver
     struct CondensedStokes
     {
       const LinearAlgebra::BlockSparseMatrix &matrix;
-      const FaultStokesCoupling<2>::NewtonSystem &section;
+      const FaultStokesCoupling<2>::SectionLinearization &section;
       const AffineConstraints<double> &homogeneous_constraints;
       const double pressure_scaling;
       BlockVector &physical_increment;
@@ -135,7 +135,7 @@ namespace aspect::StokesSolver
       constraints.set_zero(residual);
       return residual.l2_norm();
     };
-    auto section = std::make_unique<FaultStokesCoupling<2>::NewtonSystem>(fault.linearize_newton(iterate,rates));
+    auto section = std::make_unique<FaultStokesCoupling<2>::SectionLinearization>(fault.linearize_section_balance(iterate,rates));
     double bulk_norm = bulk_residual(x);
     work = 0.;
     section->add_slip_rhs(section->solve_rates(section->residual),work);
@@ -209,7 +209,7 @@ namespace aspect::StokesSolver
 
     BlockVector trial(x);
     std::vector<double> trial_rates(rates.size());
-    std::unique_ptr<FaultStokesCoupling<2>::NewtonSystem> trial_section;
+    std::unique_ptr<FaultStokesCoupling<2>::SectionLinearization> trial_section;
     double trial_bulk = 0.;
     bool trial_installed = false;
     const auto evaluate_trial = [&](const double fraction) -> std::optional<FaultNewton::Residual>
@@ -225,8 +225,8 @@ namespace aspect::StokesSolver
       install_bulk(trial);
       try
         {
-          trial_section = std::make_unique<FaultStokesCoupling<2>::NewtonSystem>(fault.linearize_newton(iterate,trial_rates));
-          fault.set_newton_rates(iterate,trial_rates);
+          trial_section = std::make_unique<FaultStokesCoupling<2>::SectionLinearization>(fault.linearize_section_balance(iterate,trial_rates));
+          fault.set_trial_rates(iterate,trial_rates);
           assemble_rhs();
           trial_bulk = bulk_residual(trial);
           return FaultNewton::Residual {trial_bulk, bulk_goal, trial_section->norm(), section_goal};
@@ -260,7 +260,7 @@ namespace aspect::StokesSolver
             // All fractions failed. Restore the retained mechanical state and
             // its matching load before ASPECT considers this attempt for retry.
             install_bulk(x);
-            fault.set_newton_rates(iterate,rates);
+            fault.set_trial_rates(iterate,rates);
             assemble_rhs();
           }
         throw;

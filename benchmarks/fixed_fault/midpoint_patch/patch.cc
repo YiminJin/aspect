@@ -1,5 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 
+#include <aspect/simulator/solver/fault_section_balance.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator_signals.h>
@@ -123,7 +124,7 @@ namespace aspect::MaterialModel
         std::vector<double> perturbed(3);
         for (unsigned int i=0; i<3; ++i)
           perturbed[i] = speed+step*(.07+.05*i);
-        fault.set_newton_rates(fields,perturbed);
+        fault.set_trial_rates(fields,perturbed);
         for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
             {
@@ -144,7 +145,7 @@ namespace aspect::MaterialModel
                 }
             }
       }
-      fault.set_newton_rates(fields,incoming);
+      fault.set_trial_rates(fields,incoming);
       return difference;
     }
 
@@ -212,7 +213,7 @@ namespace aspect::MaterialModel
       auto equilibrium = apply_matrix(accepted);
       const auto p = gathered(physical), d = gathered(direction);
       const std::vector<double> rates(3,speed), dr = {.07,.12,.17};
-      const auto section = fault.linearize_newton(p,rates);
+      const auto section = fault.linearize_section_balance(p,rates);
       Fields slip(partition.stokes_partitioning,comm);
       section.add_slip_rhs(dr,slip);
       tangent -= slip;
@@ -234,8 +235,8 @@ namespace aspect::MaterialModel
             vp[j] += h*dr[j];
             vm[j] -= h*dr[j];
           }
-        const auto rp = fault.linearize_newton(gathered(plus),vp).residual;
-        const auto rm = fault.linearize_newton(gathered(minus),vm).residual;
+        const auto rp = fault.linearize_section_balance(gathered(plus),vp).residual;
+        const auto rm = fault.linearize_section_balance(gathered(minus),vm).residual;
         auto &fd = centered.emplace_back(rp);
         for (unsigned int j=0; j<rates.size(); ++j)
           fd[j] = (rp[j]-rm[j])/(2.*h);

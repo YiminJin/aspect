@@ -4,7 +4,7 @@
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/simulator_signals.h>
-#include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/phase_field/bernstein_bounds.h>
 #include <deal.II/fe/fe_values.h>
 #include <deal.II/dofs/dof_tools.h>
@@ -19,7 +19,7 @@ namespace aspect::Postprocess
                                          const StripMaterialHistory<2> &material,
                                          std::ostream                  &out)
     {
-      MidpointSystem op(sim,material,sim.get_solution());
+      FaultStageSystem op(sim,material,sim.get_solution());
       if (!op.friction_pressures.stations.empty())
         {
           op.freeze_direction_neighborhood();
@@ -50,8 +50,8 @@ namespace aspect::Postprocess
         if (i<op.nv) stage_fields[i]+=2.e-5*std::sin(1.+i);
         else if (i>=op.phase_begin) stage_fields[i]=.22+.02*std::sin(i+.7);
       stage_fields.update_ghost_values();
-      const auto base=op.assemble_stage(stage_fields, GrowingFault::MidpointSystem::EvaluationMode::linearization);
-      const auto endpoint_fields = op.assemble_stage(stage_fields, GrowingFault::MidpointSystem::EvaluationMode::candidate_recovery);
+      const auto base=op.assemble_stage(stage_fields, GrowingFault::FaultStageSystem::EvaluationMode::linearization);
+      const auto endpoint_fields = op.assemble_stage(stage_fields, GrowingFault::FaultStageSystem::EvaluationMode::candidate_recovery);
       for (unsigned int kind=0; kind<3; ++kind)
         {
           auto direction=op.stage_vector(), action=op.stage_vector();
@@ -87,7 +87,7 @@ namespace aspect::Postprocess
               }
             plus_fields.update_ghost_values();
             minus_fields.update_ghost_values();
-            const auto plus=op.assemble_stage(plus_fields, GrowingFault::MidpointSystem::EvaluationMode::residual),minus=op.assemble_stage(minus_fields, GrowingFault::MidpointSystem::EvaluationMode::residual);
+            const auto plus=op.assemble_stage(plus_fields, GrowingFault::FaultStageSystem::EvaluationMode::residual),minus=op.assemble_stage(minus_fields, GrowingFault::FaultStageSystem::EvaluationMode::residual);
             for (unsigned int block=0; block<2; ++block)
               {
                 double error=0.,scale=0.;
@@ -272,7 +272,7 @@ namespace aspect::TimeStepping
             {
               const auto &m=dynamic_cast<const MaterialModel::PhaseFieldFault<2> &>(this->get_material_model()).strip_history();
               const auto &v=this->get_solution();
-              GrowingFault::MidpointSystem op(*this,m,v);
+              GrowingFault::FaultStageSystem op(*this,m,v);
               op.freeze_direction_neighborhood();
               auto x=op.stage_vector();
               for (const unsigned int b:
@@ -285,7 +285,7 @@ namespace aspect::TimeStepping
                 else x[op.phase_begin+j]=.5*(v.block(b)[j]+op.lower[op.phase_begin+j]);
               x.update_ghost_values();
               AssertThrow(!op.select_prospective_planes(x),ExcMessage("Returned endpoint would change the plane map."));
-              const auto e=op.assemble_stage(x, GrowingFault::MidpointSystem::EvaluationMode::linearization);
+              const auto e=op.assemble_stage(x, GrowingFault::FaultStageSystem::EvaluationMode::linearization);
               if (m.friction().name()=="linear dashpot" && Utilities::MPI::this_mpi_process(op.comm)==0)
                 {
                   std::ofstream slopes(this->get_output_directory()+"returned-linear-slopes");
@@ -313,7 +313,7 @@ namespace aspect::TimeStepping
                 }
               xp.update_ghost_values();
               xm.update_ghost_values();
-              const auto plus=op.assemble_stage(xp, GrowingFault::MidpointSystem::EvaluationMode::residual),minus=op.assemble_stage(xm, GrowingFault::MidpointSystem::EvaluationMode::residual);
+              const auto plus=op.assemble_stage(xp, GrowingFault::FaultStageSystem::EvaluationMode::residual),minus=op.assemble_stage(xm, GrowingFault::FaultStageSystem::EvaluationMode::residual);
               double defect=0.,norm=0.;
               for (const auto i : op.owned)
                 if (!op.fixed.count(i))

@@ -74,7 +74,7 @@ benchmarks/growing_fault/timestep/run.py
 benchmarks/growing_fault/timestep/mesh_field_output.cc
 benchmarks/growing_fault/timestep/frames.py
 benchmarks/growing_fault/timestep/audit.py
-source/simulator/solver/fault_coupling.cc
+source/simulator/solver/growing_fault_step.cc
 source/simulator/solver/fault_growth_direction.cc
 source/phase_field/at1_fracture_rows.cc
 ~~~
@@ -91,8 +91,8 @@ For the state-free control, run the parameter-file regression in the [working re
 include/aspect/material_model/rheology/fault_resistance.h
 include/aspect/material_model/phase_field_fault/strip_material_history.h
 include/aspect/reconstructed_fault/material_sections.h
-source/simulator/solver/fault_coupling.cc
-source/simulator/solver/fault_stokes_coupling.cc
+source/simulator/solver/phase_field_fault_assembly.cc
+source/simulator/solver/fault_section_balance.cc
 benchmarks/growing_fault/check_state_free.py
 ~~~
 
@@ -119,7 +119,7 @@ benchmarks/growing_fault/onecut.prm
 include/aspect/reconstructed_fault/material_sections.h
 include/aspect/material_model/rheology/cohesive_maxwell.h
 source/simulator/solver_schemes.cc
-source/simulator/solver/fault_coupling.cc
+source/simulator/solver/growing_fault_step.cc
 source/phase_field/at1_fracture_rows.cc
 source/simulator/solver/fault_growth_direction.cc
 source/material_model/phase_field_fault/strip_material_history.cc

@@ -1,9 +1,9 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#ifndef _aspect_simulator_solver_fault_coupling_system_h
-#define _aspect_simulator_solver_fault_coupling_system_h
+#ifndef _aspect_simulator_solver_phase_field_fault_assembly_h
+#define _aspect_simulator_solver_phase_field_fault_assembly_h
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/phase_field/at1_fracture_rows.h>
-#include <aspect/simulator/solver/fault_coupling.h>
+#include <aspect/simulator/solver/growing_fault_step.h>
 #include <deal.II/lac/full_matrix.h>
 #include <deal.II/lac/la_parallel_block_vector.h>
 #include <aspect/material_model/phase_field_fault/growth_criterion.h>
@@ -16,7 +16,7 @@ namespace aspect::GrowingFault
    * The stage vector is ordered by displacement increment h*v (m),
    * pressure p/G (dimensionless), and midpoint Bernstein phase coefficients.
    * Native history remains with the material until the simulator accepts a step. */
-  struct MidpointSystem
+  struct FaultStageSystem
   {
       using Values = std::vector<double>;
       using StageVector = dealii::LinearAlgebra::distributed::BlockVector<double>;
@@ -55,9 +55,9 @@ namespace aspect::GrowingFault
         History candidate;
       };
 
-      MidpointSystem(const SimulatorAccess<2>         &simulator,
-                     const StripMaterialHistory<2>    &material,
-                     const LinearAlgebra::BlockVector &solution);
+      FaultStageSystem(const SimulatorAccess<2>         &simulator,
+                       const StripMaterialHistory<2>    &material,
+                       const LinearAlgebra::BlockVector &solution);
       /** Allocate an initially zero vector with the three stage partitioners.
        * Ghost entries can receive contributions until finish_assembly(). */
       StageVector stage_vector() const;

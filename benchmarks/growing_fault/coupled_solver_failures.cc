@@ -2,13 +2,13 @@
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
 #include <aspect/simulator.h>
-#include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
 
 namespace aspect::Postprocess
 {
   namespace
   {
-    using System = GrowingFault::MidpointSystem;
+    using System = GrowingFault::FaultStageSystem;
 
     // A nonsingular free 2x2 block whose exact correction is about 4.5e8.
     // Its double-precision components live on a lattice too coarse to satisfy

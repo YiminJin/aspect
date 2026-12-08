@@ -16,7 +16,7 @@ namespace aspect::MaterialModel::Rheology
    * gives stage stress B*T + 2*kappa*D, where D includes the signed slip
    * strain rate. Endpoint recovery applies equally to stress moments.
    */
-  struct MaxwellMidpoint
+  struct MaxwellStageCoefficients
   {
     double G, eta, h;
 

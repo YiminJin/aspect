@@ -120,7 +120,7 @@ namespace aspect::MaterialModel::Rheology
 
   template <int dim>
   std::function<double(const Point<dim> &)>
-  FrictionNormalStress::midpoint_pressure(const SimulatorAccess<dim> &sim) const
+  FrictionNormalStress::stage_pressure_function(const SimulatorAccess<dim> &sim) const
   {
     if (!uses_adiabat())
       return {};
@@ -175,8 +175,8 @@ namespace aspect::MaterialModel::Rheology
     return out.str();
   }
 
-  template std::function<double(const Point<2> &)> FrictionNormalStress::midpoint_pressure(const SimulatorAccess<2> &) const;
-  template std::function<double(const Point<3> &)> FrictionNormalStress::midpoint_pressure(const SimulatorAccess<3> &) const;
+  template std::function<double(const Point<2> &)> FrictionNormalStress::stage_pressure_function(const SimulatorAccess<2> &) const;
+  template std::function<double(const Point<3> &)> FrictionNormalStress::stage_pressure_function(const SimulatorAccess<3> &) const;
   template std::string FrictionNormalStress::checkpoint_profile(const SimulatorAccess<2> &) const;
   template std::string FrictionNormalStress::checkpoint_profile(const SimulatorAccess<3> &) const;
 }

@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#include <aspect/simulator/solver/fault_coupling_system.h>
-#include <aspect/simulator/solver/fault_coupling.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
+#include <aspect/simulator/solver/growing_fault_step.h>
 #include <aspect/simulator/solver/fault_newton.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/phase_field/bernstein_bounds.h>
@@ -10,8 +10,8 @@
 
 namespace aspect::GrowingFault
 {
-  std::map<MidpointSystem::Index,double>
-  MidpointSystem::prescribed_newton_increments(const StageVector &x, const StageVector &physical_residual) const
+  std::map<FaultStageSystem::Index,double>
+  FaultStageSystem::prescribed_newton_increments(const StageVector &x, const StageVector &physical_residual) const
   {
     std::map<Index,double> increments;
     for (const Index i : owned)
@@ -32,7 +32,7 @@ namespace aspect::GrowingFault
   {
     // Confirm the observable a consumer can reconstruct from stored native
     // increments, including roundoff in adding an increment to old shear.
-    void check_published_section_rates(const MidpointSystem &system, const History &candidate)
+    void check_published_section_rates(const FaultStageSystem &system, const History &candidate)
     {
       const unsigned int n = candidate.sections.size();
       std::vector<long double> rates(n), inventory(n);
@@ -69,11 +69,11 @@ namespace aspect::GrowingFault
   // Approximate the box-constrained phase correction of the positive H + M
   // search matrix. Its mechanics rows are the full coupled physical tangent.
   static dealii::LinearAlgebra::distributed::Vector<double>
-  positive_phase_correction(const MidpointSystem              &system,
-                            const MidpointSystem::StageVector &stage,
-                            const MidpointSystem::StageVector &residual)
+  positive_phase_correction(const FaultStageSystem              &system,
+                            const FaultStageSystem::StageVector &stage,
+                            const FaultStageSystem::StageVector &residual)
   {
-    using Index = MidpointSystem::Index;
+    using Index = FaultStageSystem::Index;
     using Iterator = PhaseField::FractureRows::Matrix::const_iterator;
     struct Row
     {
@@ -201,14 +201,14 @@ namespace aspect::GrowingFault
   // Set up a provisional first direction only when its prescribed rows
   // differ from the cold physical Newton system. The old free rows are a
   // guess for the positive phase model. A rejection restarts at the parent.
-  static bool initialize_phase_search(const MidpointSystem              &system,
-                                      const MidpointSystem::StageVector &x,
-                                      MidpointSystem::Evaluation        &stage,
+  static bool initialize_phase_search(const FaultStageSystem              &system,
+                                      const FaultStageSystem::StageVector &x,
+                                      FaultStageSystem::Evaluation        &stage,
                                       const PhaseWorkingSet             *history,
                                       const bool                         allow_prediction,
-                                      std::map<MidpointSystem::Index,double> &prescribed)
+                                      std::map<FaultStageSystem::Index,double> &prescribed)
   {
-    using Index = MidpointSystem::Index;
+    using Index = FaultStageSystem::Index;
     auto &out = system.sim.get_pcout();
     out << "   First midpoint phase working set: ";
     const FreePhaseRows *hint = nullptr;
@@ -257,18 +257,18 @@ namespace aspect::GrowingFault
     return changed > 0;
   }
 
-  static void solve_midpoint(const SimulatorAccess<2>      &sim,
-                             const StripMaterialHistory<2> &material,
-                             LinearAlgebra::BlockVector    &solution,
-                             History                       &next,
-                             Balance                       &balance,
-                             const PhaseWorkingSet         *history,
-                             std::optional<FreePhaseRows>  &candidate,
-                             const bool                     allow_prediction,
-                             bool                          &used_hint)
+  static void solve_stage(const SimulatorAccess<2>      &sim,
+                          const StripMaterialHistory<2> &material,
+                          LinearAlgebra::BlockVector    &solution,
+                          History                       &next,
+                          Balance                       &balance,
+                          const PhaseWorkingSet         *history,
+                          std::optional<FreePhaseRows>  &candidate,
+                          const bool                     allow_prediction,
+                          bool                          &used_hint)
   {
     TimerOutput::Scope timer(sim.get_computing_timer(), "Coupled midpoint fault");
-    MidpointSystem system(sim, material, solution);
+    FaultStageSystem system(sim, material, solution);
     ScopeExit report_friction_work([&]()
     {
       if (system.friction_work)
@@ -292,8 +292,8 @@ namespace aspect::GrowingFault
       return FaultNewton::Residual {ledger.mechanical, settings.nonlinear_tolerance, ledger.kkt, 1.e-7};
     };
 
-    using Mode = MidpointSystem::EvaluationMode;
-    std::optional<MidpointSystem::Evaluation> stage;
+    using Mode = FaultStageSystem::EvaluationMode;
+    std::optional<FaultStageSystem::Evaluation> stage;
     const auto current = [&](const unsigned int iteration, const bool can_correct)
     {
       stage.emplace(system.assemble_stage(x, can_correct ? Mode::linearization : Mode::residual));
@@ -323,8 +323,8 @@ namespace aspect::GrowingFault
     };
 
     bool first_hint = false, provisional = false;
-    std::map<MidpointSystem::Index,double> prescribed;
-    MidpointSystem::StageVector delta;
+    std::map<FaultStageSystem::Index,double> prescribed;
+    FaultStageSystem::StageVector delta;
     const auto direction = [&](const unsigned int index)
     {
       if (index == 0)
@@ -364,7 +364,7 @@ namespace aspect::GrowingFault
         }
     };
 
-    MidpointSystem::StageVector trial_fields, trial_residual(x.n_blocks()), best(x.n_blocks());
+    FaultStageSystem::StageVector trial_fields, trial_residual(x.n_blocks()), best(x.n_blocks());
     const auto trial = [&](const double fraction) -> std::optional<FaultNewton::Residual>
     {
       // Hold the physical parent and prospective planes fixed; independent
@@ -415,8 +415,8 @@ namespace aspect::GrowingFault
                          {current, finish, direction, trial, remember, accept}, backtracks);
   }
   template <int dim>
-  void validate_midpoint_material(const Parameters<dim>               &p,
-                                  const MaterialModel::Interface<dim> &model)
+  void validate_growing_fault_configuration(const Parameters<dim>               &p,
+                                            const MaterialModel::Interface<dim> &model)
   {
     const auto &methods = p.compositional_field_methods;
     const auto selected = std::find(methods.begin(), methods.end(), Parameters<dim>::AdvectionFieldMethod::midpoint_fault_phase);
@@ -449,15 +449,15 @@ namespace aspect::GrowingFault
                  p.formulation_mass_conservation == Parameters<dim>::Formulation::MassConservation::ask_material_model),
                 ExcMessage("Midpoint fault mechanics requires incompressible continuity without prescribed dilation."));
   }
-  template void validate_midpoint_material(const Parameters<2> &,
+  template void validate_growing_fault_configuration(const Parameters<2> &,
                                            const MaterialModel::Interface<2> &);
-  template void validate_midpoint_material(const Parameters<3> &,
+  template void validate_growing_fault_configuration(const Parameters<3> &,
                                            const MaterialModel::Interface<3> &);
 
-  SolverControl advance_midpoint(const SimulatorAccess<2>          &sim,
-                                 MaterialModel::PhaseFieldFault<2> &fault,
-                                 LinearAlgebra::BlockVector        &solution,
-                                 PhaseWorkingSet                   &working_set)
+  SolverControl advance_step(const SimulatorAccess<2>          &sim,
+                             MaterialModel::PhaseFieldFault<2> &fault,
+                             LinearAlgebra::BlockVector        &solution,
+                             PhaseWorkingSet                   &working_set)
   {
     AssertThrow(fault.uses_growing_strips(),
                 ExcMessage("Midpoint fault phase requires a material providing the Maxwell/AT1 midpoint response."));
@@ -498,7 +498,7 @@ namespace aspect::GrowingFault
     bool used_hint = false;
     try
       {
-        solve_midpoint(sim, material, solution, next, ledger, &working_set, working_set.candidate, /*allow_prediction=*/true, used_hint);
+        solve_stage(sim, material, solution, next, ledger, &working_set, working_set.candidate, /*allow_prediction=*/true, used_hint);
       }
     catch (const ExcNonlinearSolverNoConvergence &)
       {
@@ -508,7 +508,7 @@ namespace aspect::GrowingFault
         working_set.candidate.reset();
         // A later nonlinear correction can fail even when the first linear
         // solve converged. Retry from the parent with both guesses disabled.
-        solve_midpoint(sim, material, solution, next, ledger, nullptr, working_set.candidate, /*allow_prediction=*/false, used_hint);
+        solve_stage(sim, material, solution, next, ledger, nullptr, working_set.candidate, /*allow_prediction=*/false, used_hint);
       }
     fault.stage_strip_endpoint(std::move(next), ledger);
     control.check(ledger.iterations, ledger.mechanical);

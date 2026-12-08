@@ -1,5 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 
+#include <aspect/simulator/solver/fault_section_balance.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator_signals.h>
@@ -77,14 +78,14 @@ namespace aspect::MaterialModel
       {
         const auto &field = this->get_old_solution();
         const auto rates = this->coupling->initial_rates();
-        const auto system = this->coupling->linearize_newton(field,rates);
+        const auto system = this->coupling->linearize_section_balance(field,rates);
         const std::vector<double> direction = {0.,.001,0.,0.,0.};
         constexpr double h = 1.e-4;
         auto plus = rates, minus = rates;
         plus[1] += h*direction[1];
         minus[1] -= h*direction[1];
-        const auto positive = this->coupling->linearize_newton(field,plus).residual;
-        const auto negative = this->coupling->linearize_newton(field,minus).residual;
+        const auto positive = this->coupling->linearize_section_balance(field,plus).residual;
+        const auto negative = this->coupling->linearize_section_balance(field,minus).residual;
         std::vector<double> difference(rates.size());
         for (unsigned int j=0; j<rates.size(); ++j)
           difference[j] = -(positive[j]-negative[j])/(2*h);

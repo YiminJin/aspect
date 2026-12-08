@@ -75,59 +75,17 @@ namespace aspect
                          std::vector<double> &scale) const;
       };
 
-      /**
-       * Linearization on one boundary-spanning trace at fixed accepted stress,
-       * age, phase, geometry and timestep. Residual and section coefficients
-       * are replicated by material vertex ID. The bulk couplings are stored
-       * only on ranks owning cells in the normal support.
-       */
-      class NewtonSystem
-      {
-        public:
-          std::vector<double> residual, scale; ///< Driving minus resistance, and traction scale (Pa m).
-          std::vector<bool> active; ///< Vertices at minimum speed with nonpositive driving residual.
-          /** Maximum absolute free-row residual divided by the local traction scale. */
-          double norm() const;
-          /** K dV, the negative derivative of the unconstrained force balance. Local. */
-          std::vector<double> rate_tangent(const std::vector<double> &rate_direction) const;
-          /** Invert K on the free section rows. Prescribed speeds and active
-           * lower bounds have zero correction. Local. */
-          std::vector<double> solve_rates(std::vector<double> rhs) const;
-          /** Apply the section derivative G to a ghosted, physically constrained
-           * bulk increment (m/s, Pa). Includes the normal-traction filter. Collective. */
-          std::vector<double> bulk_to_fault(const LinearAlgebra::BlockVector &physical_direction) const;
-          /** Add B dV, the derivative of the assembled Stokes RHS (positive slip
-           * work), to an owned two-block Stokes vector. Collective. */
-          void add_slip_rhs(const std::vector<double> &rate_direction,
-                            LinearAlgebra::BlockVector &rhs) const;
-
-        private:
-          friend class FaultStokesCoupling<dim>;
-          explicit NewtonSystem(const FaultStokesCoupling<dim> &coupling) : coupling(coupling) {}
-          bool rate_correction_is_fixed(unsigned int vertex) const;
-          const FaultStokesCoupling<dim> &coupling;
-          struct CellBlock
-          {
-            std::vector<types::global_dof_index> dofs;
-            std::vector<unsigned int> vertices;
-            // Local columns are physical velocity and pressure DoFs. Rows are
-            // supported material vertices. load is B transposed before scatter.
-            FullMatrix<double> shear, normal, load;
-          };
-          std::vector<CellBlock> cells;
-          std::vector<double> diagonal, upper, free_diagonal, free_upper;
-          std::vector<double> filter_diagonal, filter_upper;
-          std::vector<double> friction_mass_diagonal, friction_mass_upper;
-      };
+      /** Q1 rate balance and its two bulk couplings on a fixed trial. */
+      class SectionLinearization;
 
       /** Assemble a collective section linearization at a physical FE iterate
        * and admissible positive rates. Neither the trial load nor history changes. */
-      NewtonSystem linearize_newton(const LinearAlgebra::BlockVector &iterate,
-                                    const std::vector<double>        &rates) const;
+      SectionLinearization linearize_section_balance(const LinearAlgebra::BlockVector &iterate,
+                                                     const std::vector<double>        &rates) const;
       /** Set the scratch rates and reconstruct their projected Stokes load,
        * for the next bulk residual evaluation. No physical history advances. */
-      void set_newton_rates(const LinearAlgebra::BlockVector &iterate,
-                            const std::vector<double>        &rates);
+      void set_trial_rates(const LinearAlgebra::BlockVector &iterate,
+                           const std::vector<double>        &rates);
       /** Stage prescribed targets and the accepted rates at free vertices
        * before the first bulk or section assembly of an attempt. */
       std::vector<double> initial_rates() const;
@@ -146,6 +104,9 @@ namespace aspect
        * check. The returned nonzero-support points are locally owned. */
       std::vector<BulkPoint> sample_bulk(const LinearAlgebra::BlockVector &iterate) const;
     private:
+      // Both directions of the boundary-spanning slip transfer use this measure.
+      static constexpr unsigned int section_quadrature_order = 8;
+
       friend class MaterialModel::PhaseFieldFault<dim>;
       using Stress = SymmetricTensor<2,dim>;
       struct SampledCell

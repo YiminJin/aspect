@@ -1,5 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#include <aspect/simulator/solver/fault_coupling_krylov.h>
+#include <aspect/simulator/solver/fault_stage_krylov.h>
 
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/block_stokes_preconditioner.h>
@@ -11,16 +11,16 @@ namespace aspect::GrowingFault
 {
   namespace
   {
-    using Index = MidpointSystem::Index;
-    using Matrix = MidpointSystem::Matrix;
-    using StageVector = MidpointSystem::StageVector;
+    using Index = FaultStageSystem::Index;
+    using Matrix = FaultStageSystem::Matrix;
+    using StageVector = FaultStageSystem::StageVector;
     using Vector = LinearAlgebra::Vector;
     using BlockVector = LinearAlgebra::BlockVector;
 
     // Store the two strip derivatives on the owners of the physical rows.
     // In particular, the rank that owns one scalar strip resistance never
     // receives a list of all bulk DoFs contributing to that strip.
-    Matrix collect_owned_rows(const MidpointSystem &system, const Matrix &local)
+    Matrix collect_owned_rows(const FaultStageSystem &system, const Matrix &local)
     {
       const Index n = system.n, strips = system.angles.size();
       IndexSet remote(n);
@@ -99,7 +99,7 @@ namespace aspect::GrowingFault
     // one owner. Agree on that failure before any rank enters the next
     // Arnoldi product or norm. The outer simulator may retry the duration.
     template <typename Operation>
-    void apply_local_inverse_collectively(const MidpointSystem &system,
+    void apply_local_inverse_collectively(const FaultStageSystem &system,
                                           const Operation      &operation)
     {
       std::string error;
@@ -125,10 +125,10 @@ namespace aspect::GrowingFault
     }
   }
 
-  struct internal::CondensedMidpointOperator
+  struct internal::CondensedFaultStageOperator
   {
-    const MidpointSystem &system;
-    const MidpointSystem::Evaluation &evaluation;
+    const FaultStageSystem &system;
+    const FaultStageSystem::Evaluation &evaluation;
     const std::vector<IndexSet> partition;
     LinearAlgebra::BlockSparseMatrix bulk;
     LinearAlgebra::SparseMatrix velocity_metric;
@@ -144,7 +144,7 @@ namespace aspect::GrowingFault
     const double setup_start = MPI_Wtime();
     double setup_seconds;
 
-    CondensedMidpointOperator(const MidpointSystem &s, const MidpointSystem::Evaluation &e)
+    CondensedFaultStageOperator(const FaultStageSystem &s, const FaultStageSystem::Evaluation &e)
       : system(s),
         evaluation(e),
         partition {s.owned.get_view(0, s.nv),
@@ -249,9 +249,9 @@ namespace aspect::GrowingFault
   };
 
   // Krylov workspace for one frozen linearization and its prescribed rows.
-  struct internal::CondensedMidpointOperator::CorrectionSolver
+  struct internal::CondensedFaultStageOperator::CorrectionSolver
   {
-    explicit CorrectionSolver(const CondensedMidpointOperator &linearization)
+    explicit CorrectionSolver(const CondensedFaultStageOperator &linearization)
       : op(linearization),
         schur_inverse {op.pressure_mass_inverse, op.datum},
         stokes_inverse(constrained_velocity_inverse, schur_inverse, op.bulk.block(0,1))
@@ -267,8 +267,8 @@ namespace aspect::GrowingFault
       max_basis = static_cast<unsigned int>(std::min<std::size_t>({s.n, 700u, affordable_directions}));
     }
 
-    const CondensedMidpointOperator &op;
-    const MidpointSystem &s = op.system;
+    const CondensedFaultStageOperator &op;
+    const FaultStageSystem &s = op.system;
     const std::vector<IndexSet> &partition = op.partition;
     BlockVector result {partition,s.comm}, masked {partition,s.comm}, load {partition,s.comm};
     BlockVector product {partition,s.comm}, lift {partition,s.comm};
@@ -284,7 +284,7 @@ namespace aspect::GrowingFault
     unsigned int max_basis, iterations = 0, solves = 0, polishes = 0;
     double physical_scale = 0., largest_true_relative_residual = 0.;
     std::array<double,3> max_free_residual = {};
-    static constexpr double relative_tolerance = MidpointSystem::prescribed_row_tolerance;
+    static constexpr double relative_tolerance = FaultStageSystem::prescribed_row_tolerance;
     const double start = MPI_Wtime();
 
     const BlockVector &solve_prescribed_rows(const std::map<Index,double> &fixed);
@@ -293,7 +293,7 @@ namespace aspect::GrowingFault
   };
 
   const BlockVector &
-  internal::CondensedMidpointOperator::CorrectionSolver::solve_prescribed_rows(const std::map<Index,double> &fixed)
+  internal::CondensedFaultStageOperator::CorrectionSolver::solve_prescribed_rows(const std::map<Index,double> &fixed)
   {
     ++solves;
     const auto clear_fixed = [&](BlockVector &v)
@@ -458,7 +458,7 @@ namespace aspect::GrowingFault
   }
 
   // Reconstruct the unmasked physical reaction and gate the delivered correction.
-  const BlockVector &internal::CondensedMidpointOperator::CorrectionSolver::reaction(const std::map<Index,double> &fixed)
+  const BlockVector &internal::CondensedFaultStageOperator::CorrectionSolver::reaction(const std::map<Index,double> &fixed)
   {
     op.apply(product,result);
     product += residual;
@@ -481,7 +481,7 @@ namespace aspect::GrowingFault
     return product;
   }
 
-  void internal::CondensedMidpointOperator::CorrectionSolver::report() const
+  void internal::CondensedFaultStageOperator::CorrectionSolver::report() const
   {
     const double setup = Utilities::MPI::max(op.setup_seconds,s.comm);
     const double solve_time = Utilities::MPI::max(MPI_Wtime()-start,s.comm);
@@ -494,8 +494,8 @@ namespace aspect::GrowingFault
                       << ", residual polishes " << polishes << ", setup " << setup << " s, solve " << solve_time << " s" << std::endl;
   }
 
-  MidpointSystem::StageVector
-  MidpointKrylov::solve_prescribed_rows(const std::map<Index,double> &prescribed_increments,
+  FaultStageSystem::StageVector
+  FaultStageKrylov::solve_prescribed_rows(const std::map<Index,double> &prescribed_increments,
                                         StageVector                  *reaction) const
   {
     const auto &s = op->system;
@@ -503,7 +503,7 @@ namespace aspect::GrowingFault
     for (const auto &line : s.hanging_nodes.get_lines())
       if (s.owned.is_element(line.index))
         fixed[line.index] = 0.;
-    internal::CondensedMidpointOperator::CorrectionSolver linear(*op);
+    internal::CondensedFaultStageOperator::CorrectionSolver linear(*op);
     const auto &result = linear.solve_prescribed_rows(fixed);
     const auto &gradient = linear.reaction(fixed);
     if (reaction)
@@ -514,14 +514,14 @@ namespace aspect::GrowingFault
     return correction;
   }
 
-  MidpointKrylov::MidpointKrylov(const MidpointSystem             &system,
-                                 const MidpointSystem::Evaluation &evaluation)
-    : op(std::make_unique<internal::CondensedMidpointOperator>(system,evaluation))
+  FaultStageKrylov::FaultStageKrylov(const FaultStageSystem             &system,
+                                     const FaultStageSystem::Evaluation &evaluation)
+    : op(std::make_unique<internal::CondensedFaultStageOperator>(system,evaluation))
   {}
 
-  MidpointKrylov::~MidpointKrylov() = default;
+  FaultStageKrylov::~FaultStageKrylov() = default;
 
-  MidpointSystem::StageVector MidpointKrylov::apply(const MidpointSystem::StageVector &direction) const
+  FaultStageSystem::StageVector FaultStageKrylov::apply(const FaultStageSystem::StageVector &direction) const
   {
     auto src = op->owned_copy(direction);
     BlockVector dst(op->partition,op->system.comm);

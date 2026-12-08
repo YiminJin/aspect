@@ -47,7 +47,7 @@ DEAL_II_ENABLE_EXTRA_DIAGNOSTICS
 #include <aspect/simulator_access.h>
 #include <aspect/lateral_averaging.h>
 #include <aspect/simulator_signals.h>
-#include <aspect/simulator/solver/fault_coupling.h>
+#include <aspect/simulator/solver/growing_fault_step.h>
 #include <aspect/material_model/interface.h>
 #include <aspect/heating_model/interface.h>
 #include <aspect/prescribed_dilation/interface.h>
@@ -408,6 +408,11 @@ namespace aspect
       /** Build explicit-time Stokes prescriptions on the static geometric constraints. */
       AffineConstraints<double> compute_stage_stokes_constraints (double stage_time) const;
 
+      /** Install midpoint wall, interior, pressure and traction data for the
+       * mature Stokes solve after transport. The stage lift is expressed in
+       * correction velocity and solver-scaled pressure. */
+      void prepare_mature_stokes_stage ();
+
       /**
        * Given the 'constraints' member that contains all constraints that are
        * independent of the time (e.g., hanging node constraints, tangential
@@ -510,11 +515,6 @@ namespace aspect
        * <code>source/simulator/solver_schemes.cc</code>.
        */
       void solve_no_advection_iterated_stokes ();
-
-      /** Install midpoint wall, interior, pressure and traction data for the
-       * mature Stokes solve after transport. The stage lift is expressed in
-       * correction velocity and solver-scaled pressure. */
-      void prepare_mature_stokes_stage ();
 
       /**
        * Solve the configured mature or growing fault equations after the field

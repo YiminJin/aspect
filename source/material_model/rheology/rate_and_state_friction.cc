@@ -256,7 +256,7 @@ namespace aspect
         return law.solve_strip(free, mobility, ages[i], h, pressure, solver, slip_fraction, work);
       }
 
-      void RateStateHistory::validate_midpoint() const
+      void RateStateHistory::validate_strip_resistance() const
       {
         AssertThrow(law.damping >= 0. && law.evolution_effect >= 0.,
                     ExcMessage("Growing RSF requires nonnegative damping and evolution effect."));

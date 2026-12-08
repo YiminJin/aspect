@@ -2,14 +2,14 @@
 #include <aspect/boundary_velocity/interface.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
-#include <aspect/simulator/solver/fault_coupling_krylov.h>
+#include <aspect/simulator/solver/fault_stage_krylov.h>
 #include <aspect/simulator_signals.h>
 
 namespace aspect::Postprocess
 {
   namespace
   {
-    using System = GrowingFault::MidpointSystem;
+    using System = GrowingFault::FaultStageSystem;
     using Index = System::Index;
 
     // Small-grid oracle only. Gather the entries of the explicitly bordered
@@ -376,7 +376,7 @@ namespace aspect::Postprocess
         const BorderedReference direct(system,evaluation.jacobian);
         std::vector<double> strip_force;
         const auto reference = direct.apply(direction,&strip_force);
-        const GrowingFault::MidpointKrylov krylov(system,evaluation);
+        const GrowingFault::FaultStageKrylov krylov(system,evaluation);
         const auto action = krylov.apply(direction);
         double action_error = 0., remote_action = 0.;
         Index remote_row = system.n;

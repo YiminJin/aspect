@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/time_stepping/step_interval.h>
-#include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator/assemblers/stokes.h>
 #include <aspect/phase_field/bernstein_bounds.h>
 #include <aspect/material_model/rheology/fault_maxwell.h>
@@ -29,14 +29,14 @@ namespace aspect::GrowingFault
     // If x = P y interpolates a hanging DoF from independent coefficients y,
     // the shapes on this cell become N P. The same shapes thus assemble
     // P^T R, P^T J P, both strip borders, and reactions on prescribed masters.
-    void apply_hanging_node_interpolation(MidpointSystem::Cell            &cell,
+    void apply_hanging_node_interpolation(FaultStageSystem::Cell            &cell,
                                           const AffineConstraints<double> &hanging_nodes)
     {
       const auto is_dependent = [&](const auto row) { return hanging_nodes.is_constrained(row); };
       if (std::none_of(cell.indices.begin(), cell.indices.end(), is_dependent))
         return;
 
-      using Index = MidpointSystem::Index;
+      using Index = FaultStageSystem::Index;
       std::map<Index,std::vector<std::pair<unsigned int,double>>> terms;
       for (unsigned int j = 0; j < cell.indices.size(); ++j)
         {
@@ -53,7 +53,7 @@ namespace aspect::GrowingFault
         cell.indices.push_back(term.first);
       for (auto &point : cell.points)
         {
-          std::vector<MidpointSystem::Shape> shapes;
+          std::vector<FaultStageSystem::Shape> shapes;
           shapes.reserve(terms.size());
           for (const auto &term : terms)
             {
@@ -70,9 +70,9 @@ namespace aspect::GrowingFault
         }
     }
 
-    void cache_pressure_divergence(MidpointSystem::Cell       &cell,
-                                   const MidpointSystem::Index nv,
-                                   const MidpointSystem::Index phase_begin)
+    void cache_pressure_divergence(FaultStageSystem::Cell       &cell,
+                                   const FaultStageSystem::Index nv,
+                                   const FaultStageSystem::Index phase_begin)
     {
       for (unsigned int j=0; j<cell.indices.size(); ++j)
         if (cell.indices[j]<nv)
@@ -100,7 +100,7 @@ namespace aspect::GrowingFault
     // Use the same native cell integral for B and its transpose, including
     // on wall/gauge masters. The linear solver imposes those values later.
     template <typename Operation>
-    void for_each_pressure_velocity_entry(const MidpointSystem::Cell &cell, const Operation &operation)
+    void for_each_pressure_velocity_entry(const FaultStageSystem::Cell &cell, const Operation &operation)
     {
       for (unsigned int i=0; i<cell.pressure_shapes.size(); ++i)
         for (unsigned int j=0; j<cell.velocity_shapes.size(); ++j)
@@ -113,12 +113,12 @@ namespace aspect::GrowingFault
 
   }
 
-  MidpointSystem::StageVector MidpointSystem::stage_vector() const
+  FaultStageSystem::StageVector FaultStageSystem::stage_vector() const
   {
     return StageVector(partitioners);
   }
 
-  void MidpointSystem::finish_assembly(StageVector &values) const
+  void FaultStageSystem::finish_assembly(StageVector &values) const
   {
     if (distributed)
       values.compress(VectorOperation::add);
@@ -136,7 +136,7 @@ namespace aspect::GrowingFault
     values.update_ghost_values();
   }
 
-  void MidpointSystem::distribute_hanging_values(StageVector &values) const
+  void FaultStageSystem::distribute_hanging_values(StageVector &values) const
   {
     // deal.II imports the independent masters, including those on a remote
     // rank. Its reconstruction writes the owners; refresh the stage ghosts.
@@ -145,7 +145,7 @@ namespace aspect::GrowingFault
     values.update_ghost_values();
   }
 
-  void MidpointSystem::initialize_geometric_constraints()
+  void FaultStageSystem::initialize_geometric_constraints()
   {
     hanging_nodes.reinit(owned, relevant);
     if (sim.get_triangulation().has_hanging_nodes())
@@ -166,9 +166,9 @@ namespace aspect::GrowingFault
     hanging_nodes.close();
   }
 
-  MidpointSystem::MidpointSystem(const SimulatorAccess<2>         &simulator,
-                                 const StripMaterialHistory<2>    &m,
-                                 const LinearAlgebra::BlockVector &solution)
+  FaultStageSystem::FaultStageSystem(const SimulatorAccess<2>         &simulator,
+                                     const StripMaterialHistory<2>    &m,
+                                     const LinearAlgebra::BlockVector &solution)
     : sim(simulator),
       material(m),
       comm(sim.get_mpi_communicator()),
@@ -224,12 +224,12 @@ namespace aspect::GrowingFault
     cache_native_shapes();
   }
 
-  MidpointSystem::Index MidpointSystem::stage_row(const Index solution_row) const
+  FaultStageSystem::Index FaultStageSystem::stage_row(const Index solution_row) const
   {
     return solution_row < phase_begin ? solution_row : phase_begin + (solution_row - solution_phase_begin);
   }
 
-  double MidpointSystem::to_stage_units(const Index row, const double value) const
+  double FaultStageSystem::to_stage_units(const Index row, const double value) const
   {
     if (row < nv)
       return h * value;
@@ -238,7 +238,7 @@ namespace aspect::GrowingFault
     return value;
   }
 
-  double MidpointSystem::solution_value(const StageVector &x, const Index row) const
+  double FaultStageSystem::solution_value(const StageVector &x, const Index row) const
   {
     if (row < nv)
       return x[row] / h;
@@ -247,7 +247,7 @@ namespace aspect::GrowingFault
     return 2. * x[row] - lower[row];
   }
 
-  void MidpointSystem::initialize_stage_fields()
+  void FaultStageSystem::initialize_stage_fields()
   {
     const auto &intro = sim.introspection();
     const auto &old = sim.get_old_solution();
@@ -289,7 +289,7 @@ namespace aspect::GrowingFault
     finish_assembly(mass);
   }
 
-  void MidpointSystem::impose_stage_constraints()
+  void FaultStageSystem::impose_stage_constraints()
   {
     const auto &intro = sim.introspection();
     const auto constraints = sim.get_stage_stokes_constraints(TimeStepping::StepInterval(sim).midpoint());
@@ -351,7 +351,7 @@ namespace aspect::GrowingFault
         fixed.merge(part);
   }
 
-  void MidpointSystem::cache_native_shapes()
+  void FaultStageSystem::cache_native_shapes()
   {
     const auto &intro = sim.introspection();
     const auto &fe = sim.get_fe();
@@ -418,7 +418,7 @@ namespace aspect::GrowingFault
   }
 
   MaterialModel::Rheology::SectionRoot
-  MidpointSystem::solve_strip(const unsigned int id, const double free_rate, const double mobility) const
+  FaultStageSystem::solve_strip(const unsigned int id, const double free_rate, const double mobility) const
   {
     // Each rank uses identical reduced mechanical inputs and replicated law
     // history. A missing bracket therefore rejects this attempt on all ranks.
@@ -446,7 +446,7 @@ namespace aspect::GrowingFault
     }
   }
 
-  void MidpointSystem::evaluate_owned_cells(const std::function<void(const CellId &, const Cell &)> &evaluate) const
+  void FaultStageSystem::evaluate_owned_cells(const std::function<void(const CellId &, const Cell &)> &evaluate) const
   {
     // A configuration error takes precedence if different owners encounter
     // different failures; agree on one reporting rank before broadcasting.
@@ -492,7 +492,7 @@ namespace aspect::GrowingFault
       }
   }
 
-  MidpointSystem::Evaluation MidpointSystem::assemble_stage(const StageVector &stage_fields,
+  FaultStageSystem::Evaluation FaultStageSystem::assemble_stage(const StageVector &stage_fields,
                                                             const EvaluationMode mode) const
   {
     const bool tangent = mode == EvaluationMode::linearization;
@@ -649,9 +649,9 @@ namespace aspect::GrowingFault
             {
               // The converged stage lies halfway between the transported parcel
               // and the candidate endpoint for both native tensors.
-              using MaterialModel::Rheology::MaxwellMidpoint;
-              PointHistory endpoint_state {{MaxwellMidpoint::endpoint(old.stress, response.stress),
-                                            MaxwellMidpoint::endpoint(old.cohesive_strain, response.cohesive_strain)},
+              using MaterialModel::Rheology::MaxwellStageCoefficients;
+              PointHistory endpoint_state {{MaxwellStageCoefficients::endpoint(old.stress, response.stress),
+                                            MaxwellStageCoefficients::endpoint(old.cohesive_strain, response.cohesive_strain)},
                 accepted.signed_shear + 2.*h * response.rate, accepted.absolute_shear + 2.*h *std::abs(response.rate)
               };
               AssertThrow(std::isfinite(accepted.signed_shear) && std::isfinite(accepted.absolute_shear),
@@ -844,7 +844,7 @@ namespace aspect::GrowingFault
     return evaluation;
   }
 
-  void MidpointSystem::restore_continuity(StageVector &x) const
+  void FaultStageSystem::restore_continuity(StageVector &x) const
   {
     Evaluation projection;
     projection.residual = stage_vector();
@@ -930,7 +930,7 @@ namespace aspect::GrowingFault
     (void)assemble_continuity_residual(projection.residual, "after");
   }
 
-  void MidpointSystem::use_phase_search_metric(Evaluation &e) const
+  void FaultStageSystem::use_phase_search_metric(Evaluation &e) const
   {
     for (auto it = e.jacobian.begin(); it != e.jacobian.end();)
       if (it->first.first >= phase_begin && it->first.first < n)
@@ -942,7 +942,7 @@ namespace aspect::GrowingFault
       e.jacobian[ {phase_begin + i, phase_begin + i}] += value;
   }
 
-  void MidpointSystem::write_candidate_fields(const StageVector          &x,
+  void FaultStageSystem::write_candidate_fields(const StageVector          &x,
                                               LinearAlgebra::BlockVector &solution) const
   {
     const auto &intro = sim.introspection();

@@ -1,7 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
-#include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator_signals.h>
 #include <deal.II/fe/fe_values.h>
 #include <fstream>
@@ -98,7 +98,7 @@ namespace aspect::Postprocess
             const auto &sim = *this;
             const auto &material = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(sim.get_material_model()).strip_history();
             const auto &solution = sim.get_solution();
-            GrowingFault::MidpointSystem op(sim,material,solution);
+            GrowingFault::FaultStageSystem op(sim,material,solution);
             op.freeze_direction_neighborhood();
             const auto &sections = *material.staged_sections();
             for (unsigned int k=0; k<sections.size(); ++k)
@@ -117,7 +117,7 @@ namespace aspect::Postprocess
                   stage[i] = .5*(solution.block(op.phase_block)[i-op.phase_begin]+op.lower[i]);
               }
             stage.update_ghost_values();
-            const auto rows = op.assemble_stage(stage, GrowingFault::MidpointSystem::EvaluationMode::residual);
+            const auto rows = op.assemble_stage(stage, GrowingFault::FaultStageSystem::EvaluationMode::residual);
 
             // Right slab only: grad(v)_yx=1, div(v)=0. Undo normalization of
             // momentum rows by G and retain prescribed rows before elimination.

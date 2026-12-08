@@ -3,7 +3,7 @@
 #include <aspect/geometry_model/interface.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
-#include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator_signals.h>
 
 namespace aspect::BoundaryVelocity
@@ -112,7 +112,7 @@ namespace aspect::Postprocess
       check(at_midpoint(left,p),midpoint);
       check(manager.boundary_velocity(left,p),endpoint);
       const auto &material=dynamic_cast<const MaterialModel::PhaseFieldFault<2>&>(sim.get_material_model()).strip_history();
-      GrowingFault::MidpointSystem system(sim,material,sim.get_solution());
+      GrowingFault::FaultStageSystem system(sim,material,sim.get_solution());
       const auto &ordinary=sim.get_current_constraints();
       unsigned int verified=0,wrong=0;
       const auto datum=system.nv;
