@@ -24,17 +24,25 @@ class Frame:
 
 
 
-def compute_wall_action(output, step, factor):
+def compute_wall_action(output, step, factor, *, transported=True):
     old, new = (Frame(output, i) for i in (step-1, step))
     dt = new.time-old.time
     mesh, points = new.mesh, new.point
     np.testing.assert_array_equal(old.point['cell'], points['cell'])
     np.testing.assert_array_equal(old.point['q'], points['q'])
-    stress = (tensor(old.point, 'tau') + tensor(points, 'tau'))/2
+    incoming = read(output.glob(f'wall-parent-{step:04}-r*.csv'), ('cell', 'q'))
+    for key in ('cell', 'q'):
+        np.testing.assert_array_equal(incoming[key], points[key])
+    np.testing.assert_allclose(incoming['time'], new.time, atol=1.e-16, rtol=0.)
+    np.testing.assert_allclose(incoming['dt'], dt, atol=1.e-16, rtol=0.)
+    # Endpoint stress is projected to DGQ2. Its moments against the Q2
+    # velocity test gradients give the boundary action on this fixed mesh.
+    parent = incoming if transported else old.point
+    stress = (tensor(parent, 'tau') + tensor(points, 'tau'))/2
     nodes = np.array([(i%3, i//3) for i in ORDER])*.5
     tangent = np.array([np.sqrt(3)/2, .5])
     normal = np.array([-.5, np.sqrt(3)/2])
-    if not all(np.isfinite(array).all() for data in (mesh,new.point,old.point)
+    if not all(np.isfinite(array).all() for data in (mesh,new.point,old.point,incoming)
                for name,array in data.items() if name!='cell'):
         raise ValueError('Nonfinite accepted field in wall work check')
     work = displacement_error = 0.
@@ -78,7 +86,7 @@ def main():
             expr = ';'.join(f'({u})*({factor})' for u in wall)
             prm += subsection('Boundary velocity model',function(expr))
         prm += f'\nset Output directory = {d/"output"}\nset Additional shared libraries = {args.plugin}, {observer}\n'
-        prm += subsection('Postprocess','set List of postprocessors = midpoint publication, midpoint mesh fields')
+        prm += subsection('Postprocess','set List of postprocessors = midpoint publication, midpoint mesh fields, wall work transported stress')
         prm += subsection('Termination criteria',f'set Termination criteria = end step\nset End step = {steps}')
         (d/'input.prm').write_text(prm)
         with (d/'log').open('w') as log:
@@ -111,6 +119,12 @@ def main():
               f'Wext={frame.book["Wext"]:.13g} J/m, displacement error={dx:.3g} m, work error={dw:.3g} J/m',flush=True)
         if abs(frame.time-.005*step)>1e-16 or not np.isfinite(dw) or dx>1e-17 or dw>1e-12:
             raise ValueError(f'{name}: prescribed displacement or independent wall work failed')
+    # The previous accepted Eulerian sample is the wrong time level after a
+    # nonzero incoming velocity has carried stress through step two.
+    _, _, stale_error = compute_wall_action(outputs['clean'], 2, .5, transported=False)
+    if not stale_error > 1.e-12:
+        raise ValueError('The wall fixture did not distinguish transported and stale stress')
+    print(f'Stale accepted-parent control: step two work error={stale_error:.12g} J/m', flush=True)
     continuation(outputs['half'],outputs['ramp'],[1])
     full, half = (Frame(outputs[k],1) for k in ('full','half'))
     if full.book['bulk'] < 3.9*half.book['bulk'] or np.max(abs(full.point['tauxy']-half.point['tauxy']))<1.:
@@ -119,8 +133,8 @@ def main():
         'set Prescribed velocity boundary indicators = left x:function, right:function, top:function, bottom:function'),
         diagnostic='requires fully prescribed wall velocity')
     run('unsupported','1',subsection('Boundary velocity model',
-        'set Prescribed velocity boundary indicators = left:ascii data, right:function, top:function, bottom:function'),
-        diagnostic="cannot evaluate wall velocity plugin 'ascii data' at the attempted midpoint")
+        'set Prescribed velocity boundary indicators = left:test ordinary wall, right:function, top:function, bottom:function'),
+        diagnostic="Explicit stage-time velocity requires support from boundary velocity model 'test ordinary wall'.")
 
 
 if __name__=='__main__':

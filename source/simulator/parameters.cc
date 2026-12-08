@@ -26,7 +26,6 @@
 #include <aspect/volume_of_fluid/handler.h>
 #include <aspect/simulator/solver/explicit_composition.h>
 #include <aspect/simulator/solver/stokes_matrix_free.h>
-#include <aspect/simulator/solver/midpoint_fault.h>
 #include <aspect/newton.h>
 #include <aspect/mesh_deformation/free_surface.h>
 
@@ -2537,10 +2536,9 @@ namespace aspect
     prm.leave_subsection ();
 
     Transport::validate_explicit_composition_parameters(*this);
-    if (std::find(compositional_field_methods.begin(), compositional_field_methods.end(),
-                  AdvectionFieldMethod::midpoint_fault_phase) != compositional_field_methods.end())
-      GrowingFault::parse_midpoint_wall_velocity(prm, *this);
-    else if (prm.get("Surface pressure").empty())
+    if (prm.get("Surface pressure").empty() &&
+        std::find(compositional_field_methods.begin(), compositional_field_methods.end(),
+                  AdvectionFieldMethod::midpoint_fault_phase) == compositional_field_methods.end())
       // Preserve the numeric default for ordinary plugin parameter readers.
       prm.set("Surface pressure", "0.");
 

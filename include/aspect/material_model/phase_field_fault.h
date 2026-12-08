@@ -8,7 +8,6 @@
 
 #include <aspect/material_model/equation_of_state/linearized_incompressible.h>
 #include <aspect/reconstructed_fault/stokes_coupling.h>
-#include <aspect/simulator/solver/midpoint_fault.h>
 #include <aspect/material_model/rheology/friction_normal_stress.h>
 
 namespace aspect
@@ -26,6 +25,8 @@ namespace aspect
   namespace GrowingFault
   {
     template <int dim> class StripMaterialHistory;
+    struct History;
+    struct Balance;
   }
 
   namespace MaterialModel
@@ -78,6 +79,10 @@ namespace aspect
          * a fresh run, or after mesh restoration on a resumed run.
          */
         const GrowingFault::StripMaterialHistory<dim> &strip_history() const;
+
+        /** Stage the jointly converged strip endpoint and work ledger.
+         * The material publishes them only when ASPECT accepts the timestep. */
+        void stage_strip_endpoint(GrowingFault::History &&endpoint, const GrowingFault::Balance &balance);
 
         static void declare_parameters(ParameterHandler &prm);
         void parse_parameters(ParameterHandler &prm) override;
@@ -197,12 +202,8 @@ namespace aspect
         friend class aspect::FaultStokesCoupling<dim>;
         friend void Transport::advance_fault_stress_fields(const SimulatorAccess<2> &,
                                                             MaterialModel::PhaseFieldFault<2> &);
-        friend SolverControl GrowingFault::advance_midpoint(const SimulatorAccess<2> &,
-                                                            MaterialModel::Interface<2> &,
-                                                            LinearAlgebra::BlockVector &,
-                                                            GrowingFault::PhaseWorkingSet &);
 
-        /** Only the midpoint solver can stage a new strip endpoint. */
+        /** Accepted native strip history and the pending endpoint. */
         std::unique_ptr<GrowingFault::StripMaterialHistory<dim>> strips;
 
         /** Configure the trace, its Maxwell response and RSF inputs after field selection. */

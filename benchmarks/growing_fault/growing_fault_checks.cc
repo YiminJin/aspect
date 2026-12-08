@@ -50,7 +50,8 @@ namespace aspect::Postprocess
         if (i<op.nv) stage_fields[i]+=2.e-5*std::sin(1.+i);
         else if (i>=op.phase_begin) stage_fields[i]=.22+.02*std::sin(i+.7);
       stage_fields.update_ghost_values();
-      const auto base=op.assemble_stage(stage_fields,true,true);
+      const auto base=op.assemble_stage(stage_fields, GrowingFault::MidpointSystem::EvaluationMode::linearization);
+      const auto endpoint_fields = op.assemble_stage(stage_fields, GrowingFault::MidpointSystem::EvaluationMode::candidate_recovery);
       for (unsigned int kind=0; kind<3; ++kind)
         {
           auto direction=op.stage_vector(), action=op.stage_vector();
@@ -86,7 +87,7 @@ namespace aspect::Postprocess
               }
             plus_fields.update_ghost_values();
             minus_fields.update_ghost_values();
-            const auto plus=op.assemble_stage(plus_fields,false,false),minus=op.assemble_stage(minus_fields,false,false);
+            const auto plus=op.assemble_stage(plus_fields, GrowingFault::MidpointSystem::EvaluationMode::residual),minus=op.assemble_stage(minus_fields, GrowingFault::MidpointSystem::EvaluationMode::residual);
             for (unsigned int block=0; block<2; ++block)
               {
                 double error=0.,scale=0.;
@@ -131,7 +132,7 @@ namespace aspect::Postprocess
               }
             for (unsigned int q=0; q<rule.quadrature.size(); ++q)
               {
-                const auto &endpoint=base.candidate.cells.at(cell->id())[q];
+                const auto &endpoint=endpoint_fields.candidate.cells.at(cell->id())[q];
                 const auto &old=material.transported_parent(cell->id())[q];
                 reference+=values.JxW(q)*.5*(old.stress[0][0]+endpoint.stress[0][0]);
                 for (unsigned int j=0; j<ids.size(); ++j)
@@ -284,7 +285,7 @@ namespace aspect::TimeStepping
                 else x[op.phase_begin+j]=.5*(v.block(b)[j]+op.lower[op.phase_begin+j]);
               x.update_ghost_values();
               AssertThrow(!op.select_prospective_planes(x),ExcMessage("Returned endpoint would change the plane map."));
-              const auto e=op.assemble_stage(x,true,false);
+              const auto e=op.assemble_stage(x, GrowingFault::MidpointSystem::EvaluationMode::linearization);
               if (m.friction().name()=="linear dashpot" && Utilities::MPI::this_mpi_process(op.comm)==0)
                 {
                   std::ofstream slopes(this->get_output_directory()+"returned-linear-slopes");
@@ -312,7 +313,7 @@ namespace aspect::TimeStepping
                 }
               xp.update_ghost_values();
               xm.update_ghost_values();
-              const auto plus=op.assemble_stage(xp,false,false),minus=op.assemble_stage(xm,false,false);
+              const auto plus=op.assemble_stage(xp, GrowingFault::MidpointSystem::EvaluationMode::residual),minus=op.assemble_stage(xm, GrowingFault::MidpointSystem::EvaluationMode::residual);
               double defect=0.,norm=0.;
               for (const auto i : op.owned)
                 if (!op.fixed.count(i))

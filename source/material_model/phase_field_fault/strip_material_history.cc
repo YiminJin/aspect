@@ -117,13 +117,9 @@ namespace aspect::GrowingFault
 
     prm.enter_subsection("Solver parameters");
     using Solver = MaterialModel::Rheology::GrowingRSFSolver;
-    strip_solver = prm.get("Growing fault friction solver") == "lagged state" ?
-                   Solver::lagged_state : Solver::safeguarded_newton;
+    resistance_law->configure_strip_solver(prm.get("Growing fault friction solver") == "lagged state" ?
+                                          Solver::lagged_state : Solver::safeguarded_newton);
     prm.leave_subsection();
-    AssertThrow(strip_solver == Solver::safeguarded_newton ||
-                typeid(*resistance_law) == typeid(MaterialModel::Rheology::RateStateHistory),
-                ExcMessage("Growing fault friction solver = lagged state requires the built-in "
-                           "rate and state resistance law. Selected law: " + resistance_law->name()));
   }
 
   template <int dim>

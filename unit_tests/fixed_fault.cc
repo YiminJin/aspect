@@ -50,6 +50,56 @@ TEST_CASE("Mature and signed strip RSF use the same traction at the same age")
     }
 }
 
+TEST_CASE("Signed growing strip requests preserve external overrides and carry the configured RSF budget")
+{
+  using namespace aspect::MaterialModel::Rheology;
+  class ExternalLaw : public RateStateHistory
+  {
+    public:
+      using RateStateHistory::RateStateHistory;
+
+      bool admits_duration(const double h, const double compression) const override
+      {
+        return h * compression <= 10.;
+      }
+
+      SectionRoot solve_strip(const unsigned int i, const double free_rate, const double mobility,
+                              const double h, const double compression) const override
+      {
+        const double impedance = (i+1) * h * compression;
+        const double rate = free_rate / (1.+mobility*impedance);
+        return {rate, impedance*rate, impedance/(1.+mobility*impedance)};
+      }
+  };
+
+  const RateAndStateFriction rsf = {.6, .025, .015, .001, .008, 1.};
+  ExternalLaw external(rsf, 10.);
+  const FaultResistance &law = external;
+  std::optional<StripSolveWork> work;
+  const StripAttempt attempt = {.5, 20., .1};
+  REQUIRE(law.admits_strip_attempt(1, attempt));
+  REQUIRE_FALSE(law.admits_strip_attempt(1, {1., 20., .1}));
+  const auto root = law.solve_strip_at_stage(1, -.6, .1, attempt, work);
+  CHECK(root.rate == Approx(-.2));
+  CHECK(root.resistance == Approx(-4.));
+  CHECK(root.slope == Approx(20./3.));
+  CHECK_FALSE(work.has_value());
+  CHECK_THROWS(external.configure_strip_solver(GrowingRSFSolver::lagged_state));
+
+  dealii::ParameterHandler prm;
+  FaultResistance::declare_parameters(prm, FaultResistance::Route::growing);
+  auto registered = FaultResistance::create(prm, FaultResistance::Route::growing);
+  registered->initialize(1);
+  registered->configure_strip_solver(GrowingRSFSolver::lagged_state);
+  const StripAttempt capped = {.01, 50.e6, .1};
+  REQUIRE(registered->admits_strip_attempt(0, capped));
+  CHECK_FALSE(registered->admits_strip_attempt(0, {.01, 50.e6, std::numeric_limits<double>::infinity()}));
+  const auto limited = registered->solve_strip_at_stage(0, -.001, 1.e-8, capped, work);
+  REQUIRE(work.has_value());
+  CHECK(work->refreshes > 0);
+  CHECK(limited.rate + 1.e-8*limited.resistance == Approx(-.001));
+}
+
 TEST_CASE("Fault RSF timestep inverts the constant-speed aging law")
 {
   using namespace aspect::MaterialModel::Rheology;

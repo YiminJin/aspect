@@ -128,6 +128,13 @@ TEST_CASE("Sliding on a fixed cohesive plane stores energy even at fixed phase")
   Stress increment;
   increment[0][1] = (predictor/B - parent.stress[0][1])/(2.*law.G);
   const auto stage = law.response(parent, increment, phi, h, plane, f);
+  const auto physical = law.response(parent, increment, phi, h, plane, f, 0., CohesiveMaxwell::ResponseMode::physical);
+  REQUIRE_FALSE(physical.phase_derivatives.has_value());
+  REQUIRE(stage.phase_derivatives.has_value());
+  REQUIRE(physical.stress == stage.stress);
+  REQUIRE(physical.cohesive_strain == stage.cohesive_strain);
+  REQUIRE(physical.rate == stage.rate);
+  REQUIRE(physical.driving == stage.driving);
   REQUIRE(stage.rate == Approx(rate));
   REQUIRE(stage.stress[0][1] == Approx(stage_traction));
   REQUIRE(stage.stress[0][1] - f == Approx(law.G*stage_shear/H));

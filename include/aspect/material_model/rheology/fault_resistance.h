@@ -32,6 +32,27 @@ namespace aspect::MaterialModel::Rheology
     double direct_effect, evolution_effect, slip_distance;
   };
 
+  /** Numerical methods for the growing, stage-aged rate-and-state root. */
+  enum class GrowingRSFSolver { safeguarded_newton, lagged_state };
+
+  /** Signed strip problem on the unchanged accepted material state. Compression
+   * is positive (Pa), half_duration is in seconds, and slip_fraction limits
+   * the full-step slip in units of the section's slip distance (infinity
+   * means no budget). */
+  struct StripAttempt
+  {
+    double half_duration, compression, slip_fraction;
+  };
+
+  /** Work on one replica, including trial and plane evaluations. A refresh is
+   * a frozen-state root solve, a fallback switches to the fully coupled root. */
+  struct StripSolveWork
+  {
+    unsigned long long evaluations = 0, refreshes = 0, fallbacks = 0;
+  };
+
+  DeclException1 (ExcInadmissibleStrip, std::string, << arg1);
+
   /** Material-owned surface law. Index i follows the material, independent of
    * mesh ownership. Evaluations are local and read only throughout an attempt.
    * The default law history is empty. Only acceptance advances physical state. */
@@ -81,6 +102,32 @@ namespace aspect::MaterialModel::Rheology
       virtual bool admits_duration(double /*half_duration*/, double /*compression*/) const
       {
         return true;
+      }
+      /** Select the signed root algorithm during setup. A custom five-argument
+       * strip solver remains the default for an externally supplied law. */
+      virtual void configure_strip_solver(GrowingRSFSolver solver)
+      {
+        AssertThrow(solver == GrowingRSFSolver::safeguarded_newton,
+                    ExcMessage("Growing fault friction solver = lagged state is unsupported by resistance law '" +
+                               name() + "'."));
+      }
+
+      /** Certify the attempted duration using the applicable full-step budget. */
+      virtual bool admits_strip_attempt(unsigned int /*id*/, const StripAttempt &attempt) const
+      {
+        return admits_duration(attempt.half_duration, attempt.compression);
+      }
+
+      /** Solve the signed stage equation for section i. An implementation may
+       * record its local work. The default dispatches to the law's existing
+       * virtual strip solution at the same incoming state and clock. */
+      virtual SectionRoot solve_strip_at_stage(unsigned int                  i,
+                                               double                        free_rate,
+                                               double                        mobility,
+                                               const StripAttempt           &attempt,
+                                               std::optional<StripSolveWork> & /*work*/) const
+      {
+        return solve_strip(i, free_rate, mobility, attempt.half_duration, attempt.compression);
       }
       /** Characteristic slip distance (m), or infinity if the law has no slip scale. */
       virtual double characteristic_slip_distance() const

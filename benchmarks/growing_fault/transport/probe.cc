@@ -117,7 +117,7 @@ namespace aspect::Postprocess
                   stage[i] = .5*(solution.block(op.phase_block)[i-op.phase_begin]+op.lower[i]);
               }
             stage.update_ghost_values();
-            const auto rows = op.assemble_stage(stage,false,false);
+            const auto rows = op.assemble_stage(stage, GrowingFault::MidpointSystem::EvaluationMode::residual);
 
             // Right slab only: grad(v)_yx=1, div(v)=0. Undo normalization of
             // momentum rows by G and retain prescribed rows before elimination.

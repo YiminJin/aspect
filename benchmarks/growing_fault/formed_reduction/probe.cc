@@ -52,7 +52,7 @@ namespace aspect::Postprocess
         else
           stage[i] = .5*(solution.block(system.phase_block)[i-system.phase_begin] + system.lower[i]);
       stage.update_ghost_values();
-      const auto evaluation = system.assemble_stage(stage,false,record_band);
+      const auto evaluation = system.assemble_stage(stage, record_band ? GrowingFault::MidpointSystem::EvaluationMode::candidate_recovery : GrowingFault::MidpointSystem::EvaluationMode::residual);
       // The accepted DG stress preserves cell moments. Recover the actual
       // midpoint shear before that projection for the traction-versus-slip
       // test across the horizontal band.

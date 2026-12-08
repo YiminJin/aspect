@@ -176,13 +176,13 @@ namespace aspect::GrowingFault
           {
             bulk.set(ij.first, ij.second, value);
             if (ij.first < s.nv && ij.second < s.nv && !s.fixed.count(ij.first) &&
-                !s.hanging_nodes.count(ij.first))
+                !s.hanging_nodes.is_constrained(ij.first))
               velocity_metric.set(ij.first, ij.second, value);
           }
       Index local_datum = s.n;
       for (const Index i : s.owned)
         {
-          if (i < s.nv && (s.fixed.count(i) || s.hanging_nodes.count(i)))
+          if (i < s.nv && (s.fixed.count(i) || s.hanging_nodes.is_constrained(i)))
             velocity_metric.set(i,i,1.);
           if (i >= s.nv && i < s.phase_begin && s.fixed.count(i))
             local_datum = i;
@@ -284,7 +284,7 @@ namespace aspect::GrowingFault
     unsigned int max_basis, iterations = 0, solves = 0, polishes = 0;
     double physical_scale = 0., largest_true_relative_residual = 0.;
     std::array<double,3> max_free_residual = {};
-    static constexpr double relative_tolerance = 8.e-13;
+    static constexpr double relative_tolerance = MidpointSystem::prescribed_row_tolerance;
     const double start = MPI_Wtime();
 
     const BlockVector &solve_prescribed_rows(const std::map<Index,double> &fixed);
@@ -402,7 +402,10 @@ namespace aspect::GrowingFault
     clear_fixed(product);
     masked = residual;
     clear_fixed(masked);
-    physical_scale = std::max({scale,product.l2_norm(),masked.l2_norm()});
+    const double lift_norm = product.l2_norm(), residual_norm = masked.l2_norm();
+    AssertThrow(std::isfinite(scale) && std::isfinite(lift_norm) && std::isfinite(residual_norm),
+                ExcNonlinearSolverNoConvergence());
+    physical_scale = std::max({scale,lift_norm,residual_norm});
     result = 0.;
     if (scale > 0.)
       {
@@ -497,9 +500,9 @@ namespace aspect::GrowingFault
   {
     const auto &s = op->system;
     std::map<Index,double> fixed = prescribed_increments;
-    for (const auto &[i, masters] : s.hanging_nodes)
-      if (s.owned.is_element(i))
-        fixed[i] = 0.;
+    for (const auto &line : s.hanging_nodes.get_lines())
+      if (s.owned.is_element(line.index))
+        fixed[line.index] = 0.;
     internal::CondensedMidpointOperator::CorrectionSolver linear(*op);
     const auto &result = linear.solve_prescribed_rows(fixed);
     const auto &gradient = linear.reaction(fixed);

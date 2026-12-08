@@ -7,7 +7,7 @@ namespace aspect::GrowingFault
   double physical_phase(const double value)
   {
     constexpr double tolerance = 128.*std::numeric_limits<double>::epsilon();
-    AssertThrow(value >= -tolerance && value <= 1. + tolerance, ExcMessage("Native phase is outside the cohesive domain."));
+    AssertThrow(value >= -tolerance && value <= 1. + tolerance, ExcCohesivePhaseDomain(value));
     return std::clamp(value, 0., 1.);
   }
 
@@ -27,16 +27,20 @@ namespace aspect::GrowingFault
                                           const double       half_duration,
                                           const Stress       &slip_plane,
                                           const double       resistance,
-                                          const double       traction_remainder) const
+                                          const double       traction_remainder,
+                                          const ResponseMode mode) const
   {
     const double B = relaxation(half_duration);
     const auto law = degradation(phase);
     PointResponse stage;
     stage.fraction = law.fraction();
-    stage.fraction_derivative = law.fraction_derivative();
     stage.driving_factor = law.driving_factor();
-    stage.driving_factor_derivative = law.driving_factor_derivative();
-    const MaterialModel::Rheology::FaultMaxwellStress maxwell {G};
+    if (mode == ResponseMode::linearized)
+      stage.phase_derivatives = PointResponse::PhaseDerivatives {law.fraction_derivative(), law.driving_factor_derivative()};
+    const MaterialModel::Rheology::FaultMaxwellStress maxwell
+    {
+      G
+    };
     const double parent_shear = 2.*(parent.cohesive_strain * slip_plane);
     const Stress predictor = B * maxwell.trial_stress(parent.stress, strain_increment);
     stage.force = (maxwell.resolved_shear(predictor, slip_plane) + G * B * parent_shear - resistance) + traction_remainder;
@@ -58,14 +62,17 @@ namespace aspect::GrowingFault
                                                          const double        resistance_variation) const
   {
     const double B = relaxation(half_duration);
-    const MaterialModel::Rheology::FaultMaxwellStress maxwell {G};
+    const MaterialModel::Rheology::FaultMaxwellStress maxwell
+    {
+      G
+    };
     const double traction_variation = 2.*G * B * maxwell.resolved_shear(strain_variation, slip_plane) - resistance_variation;
-    const double shear_variation = (stage.fraction * traction_variation + stage.fraction_derivative * stage.force * phase_variation) / G;
+    const double shear_variation = (stage.fraction * traction_variation + stage.phase_derivatives.value().fraction * stage.force * phase_variation) / G;
     return
     {
       maxwell.stress_variation(strain_variation, B, slip_plane, shear_variation),
       shear_variation / (B * half_duration),
-      (stage.driving_factor_derivative *stage.force *stage.force *phase_variation
+      (stage.phase_derivatives.value().driving_factor *stage.force *stage.force *phase_variation
       + 2.*stage.driving_factor *stage.force * traction_variation) / (2.*G)
     };
   }

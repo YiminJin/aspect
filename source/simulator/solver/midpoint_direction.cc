@@ -155,8 +155,8 @@ namespace aspect::GrowingFault
     const MaterialModel::Rheology::FaultMaxwellStress maxwell {G};
     const auto &t = geometry.tangent;
     const double cos2 = t[0] * t[0] - t[1] * t[1], sin2 = 2.*t[0] * t[1];
-    for (const auto &[id, cell] : cells)
-      {
+    evaluate_owned_cells([&](const CellId &id, const Cell &cell)
+    {
         // Gather the stage coefficients once in the cell's independent shape
         // order. All native predictors then use the same dense contraction as
         // the small-system reference, including on a partition boundary.
@@ -189,7 +189,7 @@ namespace aspect::GrowingFault
             if (disk_weight > 0.)
               samples.push_back({k, disk_weight, u, v});
           }
-      }
+    });
     AssertThrow(!Utilities::MPI::max(incompatible_history, comm),
                 ExcMessage("Turning a plane carrying recoverable strain is unsupported."));
     Utilities::MPI::sum(moments, comm, moments);

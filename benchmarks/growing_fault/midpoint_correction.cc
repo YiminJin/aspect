@@ -1,4 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/boundary_velocity/interface.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
 #include <aspect/simulator/solver/midpoint_krylov.h>
@@ -151,7 +152,7 @@ namespace aspect::Postprocess
       auto stage = system.initial;
       const auto pressure_residual = [&](const System::StageVector &fields)
       {
-        return system.assemble_stage(fields, false, false).residual.block(1).l2_norm();
+        return system.assemble_stage(fields, System::EvaluationMode::residual).residual.block(1).l2_norm();
       };
       const double before = pressure_residual(stage);
       system.restore_continuity(stage);
@@ -171,6 +172,9 @@ namespace aspect::Postprocess
           const auto &sim = system.sim;
           const auto &fe = sim.get_fe();
           const auto &velocity = fe.base_element(sim.introspection().base_elements.velocities);
+          const auto &manager = sim.get_boundary_velocity_manager();
+          const auto boundary = *manager.get_prescribed_boundary_velocity_indicators().begin();
+          const auto wall = manager.stage_time_boundary_velocity(sim.get_time()-system.h);
           std::vector<Index> ids(fe.n_dofs_per_cell());
           for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
             if (cell->is_locally_owned())
@@ -181,8 +185,7 @@ namespace aspect::Postprocess
                     {
                       const auto &unit = velocity.unit_support_point(fe.system_to_base_index(j).second);
                       const auto position = sim.get_mapping().transform_unit_to_real_cell(cell, unit);
-                      const auto v = sim.get_parameters().midpoint_wall_velocity(sim.get_geometry_model(), position,
-                                                                                 sim.get_time()-system.h);
+                      const auto v = wall(boundary,position);
                       stage[ids[j]] = system.h * v[fe.system_to_component_index(j).first];
                     }
               }
@@ -234,14 +237,14 @@ namespace aspect::Postprocess
           }
       x.update_ghost_values();
       target.update_ghost_values();
-      const auto target_residual = system.assemble_stage(target,false,false).residual;
+      const auto target_residual = system.assemble_stage(target, System::EvaluationMode::residual).residual;
 
       std::set<Index> previous_active;
       unsigned int most_releases = 0;
       double previous_merit = std::numeric_limits<double>::infinity();
       for (unsigned int solves=0; solves<12; ++solves)
         {
-          auto current = system.assemble_stage(x,true,false);
+          auto current = system.assemble_stage(x, System::EvaluationMode::linearization);
           for (const Index i : system.owned)
             current.residual[i] += target_reaction[i] - target_residual[i];
           current.residual.update_ghost_values();
@@ -362,7 +365,7 @@ namespace aspect::Postprocess
       x.update_ghost_values();
       direction.update_ghost_values();
 
-      auto evaluation = system.assemble_stage(x,true,false);
+      auto evaluation = system.assemble_stage(x, System::EvaluationMode::linearization);
       for (const bool positive_search :
       {
         false,true
@@ -391,8 +394,8 @@ namespace aspect::Postprocess
               }
             xp.update_ghost_values();
             xm.update_ghost_values();
-            plus = system.assemble_stage(xp,false,false);
-            minus = system.assemble_stage(xm,false,false);
+            plus = system.assemble_stage(xp, System::EvaluationMode::residual);
+            minus = system.assemble_stage(xm, System::EvaluationMode::residual);
           }
         double fd_error=0., fd_scale=0., remote_fd_error=0.;
         unsigned int invalid=0;

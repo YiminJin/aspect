@@ -91,4 +91,4 @@ if "age" in strips[0] or any(not math.isclose(float(s["force"]), 1000*float(s["V
                               for s in strips):
     raise ValueError("The external stateless dashpot did not publish its signed resistance")
 run("external-lagged", external+"\nsubsection Solver parameters\n set Growing fault friction solver = lagged state\nend\n",
-    "lagged state requires the built-in rate and state resistance law")
+    "lagged state is unsupported by resistance law")

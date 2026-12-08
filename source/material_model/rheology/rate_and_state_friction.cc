@@ -350,6 +350,40 @@ namespace aspect::MaterialModel::Rheology
 {
   namespace
   {
+    /** The registered growing law owns its bounded root and numerical method.
+     * A separately registered subclass of RateStateHistory retains its virtual
+     * signed strip implementation unless it supplies its own stage contract. */
+    class GrowingRateStateHistory final : public RateStateHistory
+    {
+      public:
+        using RateStateHistory::RateStateHistory;
+
+        void configure_strip_solver(const GrowingRSFSolver selection) override
+        {
+          solver = selection;
+        }
+
+        bool admits_strip_attempt(unsigned int, const StripAttempt &attempt) const override
+        {
+          return admits_duration(attempt.half_duration, attempt.compression, attempt.slip_fraction);
+        }
+
+        SectionRoot solve_strip_at_stage(const unsigned int             i,
+                                         const double                   free_rate,
+                                         const double                   mobility,
+                                         const StripAttempt            &attempt,
+                                         std::optional<StripSolveWork> &work) const override
+        {
+          if (!work)
+            work.emplace();
+          return solve_strip(i, free_rate, mobility, attempt.half_duration, attempt.compression,
+                             solver, attempt.slip_fraction, &*work);
+        }
+
+      private:
+        GrowingRSFSolver solver = GrowingRSFSolver::safeguarded_newton;
+    };
+
     void declare_rsf(ParameterHandler &prm, const FaultResistance::Route route)
     {
       const bool growing = route == FaultResistance::Route::growing;
@@ -377,6 +411,8 @@ namespace aspect::MaterialModel::Rheology
                                        };
       AssertThrow(route == FaultResistance::Route::growing || law.reference_coefficient >= 0.,
                   ExcMessage("Mature RSF requires a nonnegative reference friction coefficient."));
+      if (route == FaultResistance::Route::growing)
+        return std::make_unique<GrowingRateStateHistory>(law, prm.get_double("Initial age"));
       return std::make_unique<RateStateHistory>(law, prm.get_double("Initial age"));
     }
     const auto registered_rsf = (FaultResistance::register_law("rate and state", declare_rsf, read_rsf), true);

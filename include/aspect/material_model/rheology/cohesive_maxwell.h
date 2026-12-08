@@ -4,6 +4,8 @@
 #include <aspect/global.h>
 #include <aspect/phase_field/degradation.h>
 
+#include <optional>
+
 namespace aspect::GrowingFault
 {
   // Plane strain sets the out-of-plane strain increment to zero. Taking the
@@ -17,6 +19,9 @@ namespace aspect::GrowingFault
     Stress stress, cohesive_strain;
   };
 
+  /** A point outside the phase domain cannot be used by the cohesive law. */
+  DeclException1(ExcCohesivePhaseDomain, double, << "Native phase " << arg1 << " is outside the cohesive domain.");
+
   /** Evaluate the analytic endpoint for FE phase samples within roundoff of [0,1]. */
   double physical_phase(double value);
 
@@ -25,14 +30,24 @@ namespace aspect::GrowingFault
     Stress stress, cohesive_strain;
     double rate;                      //!< Signed native engineering shear rate (1/s).
     double driving;                   //!< Local phase driving force (Pa).
-    double fraction, fraction_derivative;
+    double fraction;
     double force;                     //!< Shear predictor minus strip resistance (Pa).
-    double driving_factor, driving_factor_derivative;
+    double driving_factor;
+    struct PhaseDerivatives
+    {
+      double fraction, driving_factor;
+    };
+    std::optional<PhaseDerivatives> phase_derivatives; //!< Available only for a linearized response.
   };
   /** Evaluate stress (Pa), recoverable strain, shear rate (1/s) and damage
    * driving force (Pa) at the stage from the immutable material parent. */
   struct CohesiveMaxwell
   {
+    enum class ResponseMode
+    {
+      physical, linearized
+    };
+
     double G;   //!< Shear modulus (Pa).
     double eta; //!< Maxwell viscosity (Pa s).
     double m;   //!< Dimensionless cohesive degradation magnitude.
@@ -54,13 +69,14 @@ namespace aspect::GrowingFault
                            double             half_duration,
                            const Stress       &slip_plane,
                            double             resistance,
-                           double             traction_remainder = 0.) const;
+                           double             traction_remainder = 0.,
+                           ResponseMode       mode = ResponseMode::linearized) const;
     struct Variation
     {
       Stress stress;
       double rate, driving;
     };
-    /** Directional derivative at fixed parent, half-duration and slip plane. */
+    /** Directional derivative of a linearized response at fixed parent, half-duration and slip plane. */
     Variation derivative(const PointResponse &stage,
                          const Stress        &strain_variation,
                          double              phase_variation,

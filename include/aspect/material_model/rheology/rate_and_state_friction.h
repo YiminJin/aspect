@@ -15,18 +15,6 @@ namespace aspect
   {
     namespace Rheology
     {
-      /** Local algorithms for eliminating the stage-aged growing-strip resistance. */
-      enum class GrowingRSFSolver { safeguarded_newton, lagged_state };
-
-      /** Counts for one replica of the strip problem. Include trial and plane-search
-       * evaluations. A refresh is one fixed-age solve in the lagged iteration. */
-      struct StripSolveWork
-      {
-        unsigned long long evaluations = 0, refreshes = 0, fallbacks = 0;
-      };
-
-      DeclException1 (ExcInadmissibleStrip, std::string, << arg1);
-
       /** Regularized rate-and-state friction and the exact constant-speed
        * aging solution. The mature closure evaluates positive speed at the
        * incoming age. The signed strip closure evaluates the same traction

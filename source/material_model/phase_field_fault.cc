@@ -55,6 +55,13 @@ namespace aspect
     }
 
     template <int dim>
+    void PhaseFieldFault<dim>::stage_strip_endpoint(GrowingFault::History &&endpoint, const GrowingFault::Balance &balance)
+    {
+      AssertThrow(strips, ExcMessage("This operation requires growing strip mechanics."));
+      strips->stage_candidate(std::move(endpoint), balance);
+    }
+
+    template <int dim>
     typename PhaseFieldFault<dim>::RatePrediction PhaseFieldFault<dim>::timestep_rates() const
     {
       RatePrediction rates {strips ? strips->friction() :*friction, {}, {}};
