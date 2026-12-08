@@ -21,6 +21,8 @@ The [source-order mechanics map](results/formed-mechanics/README.md) identifies 
 | Local material response | The [resistance interface](../../include/aspect/material_model/rheology/fault_resistance.h) dispatches to a selected law. The [RSF implementation](../../source/material_model/rheology/rate_and_state_friction.cc) evaluates traction and advances its own age on acceptance. The [growth criterion](../../include/aspect/material_model/phase_field_fault/growth_criterion.h) evaluates candidate plane scores from quadrature moments and a supplied resistance response. |
 | Coupled equations and timestep | After the field stages, the [coupled fault entry](../../source/simulator/solver_schemes.cc) selects the [growing equations](../../source/simulator/solver/fault_coupling.cc) or the [mature solver](../../source/simulator/solver/mature_fault_newton.cc) for coupled Newton on a prescribed trace. The [mature Stokes coupling](../../source/simulator/solver/mature_fault_stokes.cc) also serves the mature Picard route. The simulator controls retries and acceptance. The material owns accepted history. |
 
+The [physical Stokes row comparison](results/bulk-stokes-patch/README.md) identifies the shared intact plane-strain Maxwell and pressure terms. On a straight formed strip at fixed speed, the mature excess-compliance density and the growing cohesive mobility density can give different nodal loads at equal integrated power.
+
 ## Run the two poster examples
 
 Start with an ASPECT Release installation containing the examples and plugin SDK. Set

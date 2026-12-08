@@ -5207,3 +5207,18 @@ Starting from `7306e56f6fadf75f8dfc62f7c2db9795f951380b`, commit `4b465fa10` eva
 Commit `683142231` selects the coupled formulation after material parsing. Both Newton paths enter `Simulator::solve_coupled_fault_newton` after the ordinary field stages, reach `FaultNewton::iterate`, and report a successful solve once. The material now registers one accepted-step callback and publishes both projections through `write_fault_stress_fields`. Newton convergence remains provisional until the timestep manager accepts the interval. [Call paths, physical ownership and DG writer](IMPLEMENTATION.md) · [Baseline, commands and structural replay](results/fault-timing-publication/README.md)
 
 Both structural revisions matched commit 2 byte for byte on 194 mature and 370 growing/formed physical records and six checkpoint FE attachments. All 213 independent mature Stokes rows and 756 DG coefficients passed on each of the four Newton/Picard and one/two-rank layouts. The maximum independent growing DG coefficient error was 1.85e−12 Pa and the projection-energy defect was 8.03e−18 J/m. The publisher ran zero times on rejection and once per accepted positive step, including a same-duration retry. At a one-correction limit growing mechanics accepted 1.68613e−12 with zero projected phase residual against 1e−9; the larger-phase problem failed at 9.62799e−9 and recovered at 1.25 ms, matching the clean trajectory. The ordinary ASPECT control, 83 unit cases (3,459 assertions) and seven scoped integration tests passed. The strict mixed-wall startup and the earlier Increment 1 native-zz difference retain their original reproducers and tolerances. Next review the four commits before the advancing-tip curved-trace increment.
+
+## Common bulk Stokes equations on the reviewed fault solver
+
+At `db04ed52c0f44d591e4666a6eba09de7d50a01c2` the mature ASPECT matrix and growing midpoint operator passed the independent physical momentum, continuity, tangent, reaction and endpoint checks on one and two MPI ranks with one thread per rank. All eight 25 ms runs passed, covering 659 physical rows and 1,728 accepted stress coefficients per run. The largest free momentum error was 1.35e−15 Pa m or less and the largest accepted stress error was 5.05e−12 Pa. The regular unit suite passed all 83 cases and 3,459 assertions. [Equations, cut-cell accounting, row values and ownership](results/bulk-stokes-patch/README.md) · [Build, run and offline reproducer](../../benchmarks/fixed_fault/bulk_stokes_patch/README.md)
+
+From the worktree root, after building the patch against the matching Release SDK, the qualification command was
+
+```sh
+python3 -B benchmarks/fixed_fault/bulk_stokes_patch/run.py \
+  build-fault-timing/publication4/prefix/bin/aspect-release \
+  build-bulk-stokes-patch/plugin/libbulk_stokes_patch.release.so \
+  build-bulk-stokes-patch/final --mpiexec "$PWD/build-midpoint-source-review/mpi-failure-local"
+```
+
+At a prescribed 0.04 m/s, the phase ridge gave a mature minus growing x-momentum row difference of +0.00567625787 Pa m. Independent transfer weights and quadrature errors account for it. Both gave 0.02823529412 W/m integrated power. Substituting endpoint stress into the stage equation first failed serial free y-momentum row 17 at (0.0625, 0.0625) m by +0.00012254902 Pa m. The next recommended production edit is to reuse the existing section tridiagonal factor/solve in mature Picard, protected by mixed prescribed/free rows and its admissibility path. The earlier strict field and startup comparisons retain their recorded baselines.
