@@ -91,3 +91,9 @@ Newton with a one-correction budget, and the ordinary incompressible Newton sche
 python3 -B benchmarks/fixed_fault/midpoint_patch/check_step_signals.py \
     "$exe" "$plugin" "$work/signals" --mpiexec "$mpi" --ranks 1
 ```
+
+Supplying `--retry-plugin /path/to/libfixed_fault.release.so` also exercises
+a converged mature step rejected by the timestep manager. The observer checks
+one accept notification at startup and each accepted endpoint, including after
+the retry. It checks the ordinary nonlinear failure diagnostic and the absence
+of positive-duration history when the growing correction budget is exhausted.

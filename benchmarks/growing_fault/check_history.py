@@ -79,7 +79,7 @@ def check_linear_direction(stress, coordinates, area, fraction, GBh, length, ang
 
 def check_active_seed(step, area, strip, dt, plane, deformation, transported_tau,
                       transported_strain, parcel, old_phi, new_phi, parent,
-                      sections, accepted_tau, accepted_strain, ledger):
+                      sections, accepted_tau, accepted_strain, fields, ledger):
     """Hold the returned velocity, orientation and transported parent fixed.
 
     Solve the signed nine-strip RSF balance once for the actual midpoint
@@ -114,11 +114,27 @@ def check_active_seed(step, area, strip, dt, plane, deformation, transported_tau
             forces.append(math.copysign(traction(v), free_rate))
         stage_shear = fraction*(drive-np.array(forces)[strip])/G
         stage_tau = predictor - 2*G*(stage_shear-B*old_shear)[:,None]*plane
-        endpoint_tau = parcel.evaluate(parcel.project(2*stage_tau - transported_tau))
-        return np.array(rates), np.array(forces), endpoint_tau, stage_tau
+        coefficients = parcel.project(2*stage_tau - transported_tau)
+        return np.array(rates), np.array(forces), parcel.evaluate(coefficients), stage_tau, coefficients
 
-    v, f, tau, stage_tau = response((old_phi+new_phi)/2)
-    frozen_v, frozen_f, frozen_tau, _ = response(old_phi)
+    v, f, tau, stage_tau, coefficients = response((old_phi+new_phi)/2)
+    frozen_v, frozen_f, frozen_tau, _, _ = response(old_phi)
+    # The independent cell projection uses y-fast tensor-product ordering.
+    # ASPECT's DG field stores xx, yy and xy with x varying fastest.
+    dg_error = 0.
+    for cell, position in parcel.positions.items():
+        published = np.array([[float(fields[cell,c,j]['value']) for c in parcel.stress_components]
+                              for j in (0,3,6,1,4,7,2,5,8)])
+        expected = coefficients[position][:, [0,1,3]]
+        np.testing.assert_allclose(published, expected, rtol=1e-7, atol=1e-6, err_msg=cell)
+        dg_error = max(dg_error, np.max(abs(published-expected)))
+    raw_tau = 2*stage_tau - transported_tau
+    # Elastic energy density is tau:tau/(4 G). Its change uses the full
+    # plane-strain contraction, including zz and both symmetric shear entries.
+    projection_energy = area @ np.sum((tau-raw_tau)*(tau+raw_tau)*weight, axis=1)/(4*G)
+    np.testing.assert_allclose(projection_energy, float(ledger['projection_energy']), rtol=1e-10, atol=1e-15)
+    print(f"  DG stress coefficient defect {dg_error:.3g} Pa, "
+          f"projection energy {projection_energy:.12g} J/m, defect {projection_energy-float(ledger['projection_energy']):.3g} J/m")
     np.testing.assert_allclose(v, sections['V'], rtol=1e-7, atol=1e-14, equal_nan=False)
     np.testing.assert_allclose(f, sections['force'], rtol=1e-7, atol=1e-6, equal_nan=False)
     np.testing.assert_allclose(tau, accepted_tau, rtol=1e-7, atol=1e-6, equal_nan=False)
@@ -339,7 +355,7 @@ def check(output, linear_impedance=None, active_phase=False):
             new_points = rows(output.glob(f'points-{step:04}-r*.csv'), ('cell','q'))
             new_phi = np.array([float(new_points[k]['phi']) for k in sorted(points)])
             check_active_seed(step, area, strip, dt, plane, D, old_tau, old_strain, parcel,
-                              old_phi, new_phi, old_sections, sections, tau, strain, book)
+                              old_phi, new_phi, old_sections, sections, tau, strain, fields, book)
         fracture, face_energy = discrete_fracture(fields)
         error = fracture-float(book['fracture'])
         np.testing.assert_allclose(error, 0., atol=1e-12)

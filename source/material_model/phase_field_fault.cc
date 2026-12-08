@@ -89,6 +89,18 @@ namespace aspect
     template <int dim>
     void PhaseFieldFault<dim>::initialize()
     {
+      this->get_signals().post_accept_timestep.connect([this](LinearAlgebra::BlockVector &solution)
+      {
+        if (strips)
+          {
+            strips->accept_endpoint(this->get_timestep());
+            if constexpr (dim == 2)
+              strips->publish_stress_fields(solution, stress_fields);
+          }
+        else
+          coupling->accept_step(solution);
+      });
+
       if (strips)
         {
           this->get_pcout() << "   Fault Maxwell material (growing strips): shear modulus = " << strips->maxwell().G
@@ -106,12 +118,6 @@ namespace aspect
           this->get_signals().post_refinement_load_user_data.connect([this](parallel::distributed::Triangulation<dim> &mesh)
           {
             strips->finish_history_transfer(mesh, stress_fields);
-          });
-          this->get_signals().post_accept_timestep.connect([this](LinearAlgebra::BlockVector &solution)
-          {
-            strips->accept_endpoint(this->get_timestep());
-            if constexpr (dim == 2)
-              strips->publish_stress_fields(solution, stress_fields);
           });
           return;
         }

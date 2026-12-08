@@ -18,6 +18,10 @@ namespace aspect::Postprocess
                             << control.last_step() << ' ' << (control.last_check() == SolverControl::success)
                             << std::endl;
         });
+        this->get_signals().post_accept_timestep.connect([this](LinearAlgebra::BlockVector &)
+        {
+          this->get_pcout() << "Step probe accepted " << this->get_timestep_number() << std::endl;
+        });
       }
 
       std::pair<std::string,std::string> execute(TableHandler &) override

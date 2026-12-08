@@ -1,4 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/material_model/phase_field_fault/stress_fields.h>
 #include <aspect/material_model/phase_field_fault/input_compatibility.h>
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
@@ -783,38 +784,21 @@ namespace aspect::GrowingFault
         const auto &system = simulator.get_fe();
         const auto &dg = system.base_element(intro.base_elements.compositional_fields[stress_fields[0]]);
         const auto comm = simulator.get_mpi_communicator();
-        std::array<LinearAlgebra::Vector,3> owned;
-        for (unsigned int c=0; c<owned.size(); ++c)
-          owned[c].reinit(intro.index_sets.system_partitioning[intro.block_indices.compositional_fields[stress_fields[c]]],comm);
-        std::vector<types::global_dof_index> indices(system.n_dofs_per_cell());
         double energy_change = 0.;
-        for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
-          if (cell->is_locally_owned())
+        MaterialModel::write_fault_stress_fields(simulator, stress_fields, solution, [&](const auto &cell)
+        {
+          auto &points = accepted.cells.at(cell->id());
+          const auto &rule = geometry->cells.at(cell->id()).quadrature;
+          const auto coefficients = project_tensor(dg,rule,points,&MaxwellState::stress);
+          for (unsigned int q=0; q<rule.size(); ++q)
             {
-              auto &points = accepted.cells.at(cell->id());
-              const auto &rule = geometry->cells.at(cell->id()).quadrature;
-              const auto coefficients = project_tensor(dg,rule,points,&MaxwellState::stress);
-              cell->get_dof_indices(indices);
-              for (unsigned int c=0; c<owned.size(); ++c)
-                {
-                  const auto offset = solution.get_block_indices().block_start(intro.block_indices.compositional_fields[stress_fields[c]]);
-                  const auto component = intro.component_indices.compositional_fields[stress_fields[c]];
-                  for (unsigned int j=0; j<coefficients.size(); ++j)
-                    owned[c][indices[system.component_to_system_index(component,j)]-offset] = coefficients[j].access_raw_entry(c);
-                }
-              for (unsigned int q=0; q<rule.size(); ++q)
-                {
-                  const Stress field = sample_tensor(dg,coefficients,rule.point(q));
-                  const Stress native = points[q].stress;
-                  energy_change += cell->measure() * rule.weight(q) * ((field-native)*(field+native)) / (4.*point_law.G);
-                  points[q].stress = field;
-                }
+              const Stress field = sample_tensor(dg,coefficients,rule.point(q));
+              const Stress native = points[q].stress;
+              energy_change += cell->measure() * rule.weight(q) * ((field-native)*(field+native)) / (4.*point_law.G);
+              points[q].stress = field;
             }
-        for (unsigned int c=0; c<owned.size(); ++c)
-          {
-            owned[c].compress(VectorOperation::insert);
-            solution.block(intro.block_indices.compositional_fields[stress_fields[c]]) = owned[c];
-          }
+          return coefficients;
+        });
         if (balance_available)
           {
             last_balance.projection_energy = Utilities::MPI::sum(energy_change,comm);

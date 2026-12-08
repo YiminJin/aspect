@@ -24,7 +24,7 @@ namespace aspect
   {
     public:
       explicit FaultStokesCoupling(MaterialModel::PhaseFieldFault<dim> &material);
-      /** Register plane-strain Stokes assembly and accepted-state publication. */
+      /** Register the plane-strain Stokes assemblers. */
       void initialize();
       /** Couple trial rates and convergence to the section solve with fixed incoming material state. */
       void connect_section_balance();

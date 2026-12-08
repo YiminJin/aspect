@@ -15,6 +15,7 @@ def main():
     for arg in ('aspect', 'plugin', 'destination'):
         parser.add_argument(arg, type=lambda s: Path(s).resolve())
     parser.add_argument('--mpiexec', default='mpiexec')
+    parser.add_argument('--retry-plugin', type=lambda s: Path(s).resolve())
     parser.add_argument('--ranks', type=int, default=1)
     args = parser.parse_args()
     env = os.environ | dict.fromkeys(('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'DEAL_II_NUM_THREADS'), '1')
@@ -23,12 +24,13 @@ def main():
     newton = 'single Advection, iterated Newton Stokes'
     picard = 'single Advection, iterated Stokes'
 
-    def run(name, source, settings, expected, growing=False, fails=False):
+    def run(name, source, settings, expected, growing=False, fails=False, retry=False):
         case = args.destination / name
         case.mkdir()
         post = 'phase field fault history, ' if growing else ''
+        libraries = f'{args.plugin}, {args.retry_plugin}' if retry else str(args.plugin)
         (case / 'case.prm').write_text(f"""include {source}
-set Additional shared libraries = {args.plugin}
+set Additional shared libraries = {libraries}
 set Output directory = {case}/output
 subsection Postprocess
   set List of postprocessors = {post}fault step signals
@@ -48,7 +50,12 @@ end
             raise ValueError(f'{name} published a failed step')
         if name in ('mature-one','growing-one') and rows[-1][1] != 1:
             raise ValueError(f'{name} missed the last permitted correction')
-        print(name, rows, flush=True)
+        accepted = [int(step) for step in re.findall(r'Step probe accepted (\d+)', log)]
+        if accepted != list(dict.fromkeys(expected)):
+            raise ValueError(f'{name} accepted {accepted}, completions {rows}')
+        if retry and log.count('Repeating the current time step') != 1:
+            raise ValueError(f'{name} missed the physical rejection')
+        print(name, rows, 'accepted', accepted, flush=True)
 
     patch = Path(__file__).with_name('patch.prm')
     run('mature-one', patch, f'set Nonlinear solver scheme = {newton}\nset Max nonlinear iterations = 1\n', [0, 1])
@@ -80,6 +87,17 @@ set Nonlinear solver tolerance = 1e-9
 set Nonlinear solver failure strategy = abort program
 """
         run(name, base/'growing_seed.prm', settings, [0] if fail else [0, 1], growing=True, fails=fail)
+    if args.retry_plugin:
+        settings = f"""set Nonlinear solver scheme = {newton}
+set End time = .025
+subsection Time stepping
+  set List of model names = function, reject long first fault step
+  subsection Function
+    set Function expression = if(time==0,.025,.0125)
+  end
+end
+"""
+        run('solved-and-repeated', bench/'fixed_fault/stationary.prm', settings, [0,1,1,2], retry=True)
     run('ordinary-newton', root/'tests/simple_incompressible.prm',
         f'set Nonlinear solver scheme = {newton}\nset End time = 0\n'
         'subsection Mesh refinement\n  set Initial global refinement = 2\n  set Initial adaptive refinement = 0\nend\n',
