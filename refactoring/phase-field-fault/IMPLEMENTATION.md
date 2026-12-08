@@ -23,6 +23,8 @@ The [source-order mechanics map](results/formed-mechanics/README.md) identifies 
 
 The [physical Stokes row comparison](results/bulk-stokes-patch/README.md) identifies the shared intact plane-strain Maxwell and pressure terms. On a straight formed strip at fixed speed, the mature excess-compliance density and the growing cohesive mobility density can give different nodal loads at equal integrated power.
 
+Mature Picard and coupled Newton use the same Q1 section tridiagonal factorization and substitution. Picard eliminates zero prescribed-rate increments, solves for the free increments, and applies its 0.9 speed-floor safeguard to the whole correction. The original prescribed force row gives the signed reaction. [Physical rows and measured Picard corrections](../../benchmarks/fixed_fault/picard_section/README.md)
+
 ## Run the two poster examples
 
 Start with an ASPECT Release installation containing the examples and plugin SDK. Set

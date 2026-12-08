@@ -1316,18 +1316,8 @@ namespace aspect
         if (residual <= 64.*std::numeric_limits<double>::epsilon())
           return rates;
 
-        // Eliminate the symmetric positive tridiagonal Q1 tangent in place.
-        for (unsigned int j=1; j<n; ++j)
-          {
-            AssertThrow(diagonal[j-1] > 0.,ExcMessage("Singular fault section tangent."));
-            const double multiplier = upper[j-1]/diagonal[j-1];
-            diagonal[j] -= multiplier*upper[j-1];
-            rhs[j] -= multiplier*rhs[j-1];
-          }
-        AssertThrow(diagonal.back() > 0.,ExcMessage("Singular fault section tangent."));
-        rhs.back() /= diagonal.back();
-        for (unsigned int j=n-1; j>0; --j)
-          rhs[j-1] = (rhs[j-1]-upper[j-1]*rhs[j])/diagonal[j-1];
+        factor_section_matrix(diagonal,upper);
+        solve_factored_section(diagonal,upper,rhs);
 
         double fraction = 1.;
         for (unsigned int j=0; j<n; ++j)

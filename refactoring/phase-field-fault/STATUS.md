@@ -5222,3 +5222,35 @@ python3 -B benchmarks/fixed_fault/bulk_stokes_patch/run.py \
 ```
 
 At a prescribed 0.04 m/s, the phase ridge gave a mature minus growing x-momentum row difference of +0.00567625787 Pa m. Independent transfer weights and quadrature errors account for it. Both gave 0.02823529412 W/m integrated power. Substituting endpoint stress into the stage equation first failed serial free y-momentum row 17 at (0.0625, 0.0625) m by +0.00012254902 Pa m. The next recommended production edit is to reuse the existing section tridiagonal factor/solve in mature Picard, protected by mixed prescribed/free rows and its admissibility path. The earlier strict field and startup comparisons retain their recorded baselines.
+
+## Mature Picard tridiagonal cleanup
+
+The numerical baseline was `f07e08b4410c084595706c4a3e27902636b5b99a`. The test in `fc2518d32` runs on both sides of the cleanup. The reviewed Release executable had SHA-256 `183b4db758847db0eb7d97201d4cae1f934e84aab6e806bae6ed247ce9581313` and the rebuilt candidate had SHA-256 `895b6b19b5ac815aebbbb314baedccb2cc941a2ec28d0a5ce359cd97374dee25`. Each rank used one computational thread. [Physical equation, inputs, commands and independent dense reference](../../benchmarks/fixed_fault/picard_section/README.md)
+
+`Simulator::solve_stokes_by_picard_iteration` enters the mature section through its prepare and convergence signals. In `FaultStokesCoupling::solve_rates`, the existing `factor_section_matrix` and `solve_factored_section` now solve for the free increment after global force reduction and prescribed-row elimination. The helper requires finite positive pivots and supplies its existing invalid-pivot diagnostic. The caller retains the 64-epsilon stopping test, 0.9 fraction and zero-admissible-step exception. The material publishes the final rates at timestep acceptance. [Public section contract](../../include/aspect/simulator/solver/mature_fault_stokes.h) · [Picard solve and private helpers](../../source/simulator/solver/mature_fault_stokes.cc)
+
+The first free increments were (−0.68295369, −0.77234669) m/s. The prescribed vertex had zero increment. Reconstruction from quadrature speeds gave at most 3.00e−15 m/s apparent change, and every published value was exactly 0.45 m/s. The two successful first-iterate solves started with an original prescribed force of −0.0673189940482 Pa m and finished with +0.00618973794291 Pa m, using driving minus resistance. Their first **linearized** prescribed reactions were +0.0141553445272 and −0.00560773287396 Pa m for the full and damped increments, respectively. All original force rows and tangent entries passed the independent dense comparison. The absolute budget for rates, forces and fractions was 3e−12 in the respective units.
+
+| Floor (m/s) | First fraction | Free rates after first update (m/s) | Section corrections | Last scaled free residual, 1 / 2 ranks | Outcome |
+|---|---:|---|---:|---|---|
+| 0.10 | 1 | 0.31704631, 0.22765331 | 6 | 2.75e−17 / 2.81e−17 | Accepted through 25 ms |
+| 0.35 | 0.757431876752 | 0.48270911, 0.41500000 | 5 | 6.34e−18 / 6.10e−18 | Accepted through 25 ms |
+| 0.10, both free rates initially at floor, 1 Pa drive | 0 | No update | 0 | Initial correction points below the floor | Ordinary Picard failure before acceptance on both layouts |
+
+The largest observed correction defect was 1.30e−14 m/s against the dense oracle. The largest final independent normalized free residual was 1.50e−15 against 1.42e−14 allowed. Both runs accepted (0.45, 0.4895271163, 0.4667606285) m/s at 25 ms. All 33 focused CSV shards and all 24 existing midpoint patch shards matched the baseline byte for byte. Each of the four midpoint Picard/Newton and one/two-rank combinations exercised 213 independent rows and 756 accepted DG coefficients. Maximum stage row and endpoint errors were 8.29e−16 Pa m and 7.58e−12 Pa. The candidate also passed 83 unit cases with 3,459 assertions.
+
+The archived candidate was copied from the Release build after the command below. With the environment in the benchmark README, the candidate replay used
+
+```sh
+cmake --build build-maxwell-curve/release --target aspect.exe.release -j1
+work="$PWD/build-picard-section"
+exe="$work/candidate/prefix/bin/aspect-release"
+mpi="$PWD/build-midpoint-source-review/mpi-failure-local"
+python3 -B benchmarks/fixed_fault/picard_section/check.py "$exe" \
+  "$work/plugin/libpicard_section.release.so" "$work/section-candidate" --mpiexec "$mpi"
+python3 -B benchmarks/fixed_fault/midpoint_patch/check.py "$exe" \
+  build-fault-timing/publication4/plugins/libmature_midpoint_patch.release.so \
+  "$work/midpoint-candidate" --mpiexec "$mpi" --ranks 1 2 --methods Newton Picard
+```
+
+Next review the standalone Picard cleanup against its regression.
