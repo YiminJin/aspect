@@ -1,7 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
-#include <aspect/phase_field/midpoint_fracture.h>
+#include <aspect/phase_field/at1_fracture_rows.h>
 #include <aspect/postprocess/interface.h>
 #include <aspect/simulator_signals.h>
 

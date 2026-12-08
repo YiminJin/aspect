@@ -7,7 +7,7 @@ runs=$(realpath -m "$3")
 mpi=${MPIEXEC:-mpiexec}
 mkdir -p "$runs"
 bench="$PWD/benchmarks/growing_fault"
-driver="$bench/check_midpoint_solvers.py"
+driver="$bench/check_linear_backends.py"
 failed=0
 compare() {
   python3 "$driver" compare "$runs/$1/output" "$runs/$2/output" > "$runs/$1-vs-$2.csv" || failed=1

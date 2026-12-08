@@ -2,7 +2,7 @@
 #include <aspect/boundary_velocity/interface.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
-#include <aspect/simulator/solver/midpoint_krylov.h>
+#include <aspect/simulator/solver/fault_coupling_krylov.h>
 #include <aspect/simulator_signals.h>
 
 namespace aspect::Postprocess

@@ -1,5 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#include <aspect/phase_field/midpoint_fracture.h>
+#include <aspect/phase_field/at1_fracture_rows.h>
 #include <deal.II/fe/fe_values.h>
 
 namespace aspect::PhaseField

@@ -53,7 +53,7 @@ if not points or any(float(p["tauxy"]) != target or
 print(f"{len(points)} initially refined native points, shear {target} Pa, zero recoverable strain")
 CHECK
     reference=$baseline/granite-package/example2_granite
-    check=$root/benchmarks/growing_fault/check_midpoint_solvers.py
+    check=$root/benchmarks/growing_fault/check_linear_backends.py
     # Start the independent continuation with the previous executable's checkpoint.
     mkdir output-resume
     cp -a "$reference/output-granite-startup/restart" output-resume/

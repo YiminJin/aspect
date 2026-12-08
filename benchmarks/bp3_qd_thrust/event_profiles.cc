@@ -1,7 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/reconstructed_fault/loading_reference.h>
 #include "first_event.h"
-#include <aspect/reconstructed_fault/compression_observer.h>
+#include <aspect/simulator/solver/fault_compression_observer.h>
 #include <aspect/postprocess/interface.h>
 #include <aspect/postprocess/visualization_trigger.h>
 #include <aspect/termination_criteria/interface.h>

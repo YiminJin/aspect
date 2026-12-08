@@ -18,5 +18,5 @@ owners=[{v['section'] for v in part.values()} for part in parts]
 if owners not in ([{0.},{1.}],[{1.},{0.}]):
     raise ValueError(f'Need one slab per rank, got {owners}')
 print(f'Mechanical face at x=1 m separates owners of strips {owners}')
-comparator=Path(__file__).resolve().parents[1]/'check_midpoint_solvers.py'
+comparator=Path(__file__).resolve().parents[1]/'check_linear_backends.py'
 subprocess.run([sys.executable,comparator,'compare',args.serial,args.parallel],check=True)

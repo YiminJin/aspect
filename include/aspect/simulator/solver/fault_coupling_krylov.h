@@ -1,8 +1,8 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#ifndef _aspect_midpoint_krylov_h
-#define _aspect_midpoint_krylov_h
+#ifndef _aspect_simulator_solver_fault_coupling_krylov_h
+#define _aspect_simulator_solver_fault_coupling_krylov_h
 
-#include <aspect/simulator/solver/midpoint_system.h>
+#include <aspect/simulator/solver/fault_coupling_system.h>
 
 namespace aspect::GrowingFault
 {

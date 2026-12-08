@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#ifndef _aspect_midpoint_fracture_h
-#define _aspect_midpoint_fracture_h
+#ifndef _aspect_phase_field_at1_fracture_rows_h
+#define _aspect_phase_field_at1_fracture_rows_h
 
 #include <aspect/simulator_access.h>
 

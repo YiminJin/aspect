@@ -1,7 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
-#include <aspect/simulator/solver/midpoint_system.h>
+#include <aspect/simulator/solver/fault_coupling_system.h>
 #include <aspect/simulator_signals.h>
 #include <deal.II/fe/fe_values.h>
 #include <fstream>

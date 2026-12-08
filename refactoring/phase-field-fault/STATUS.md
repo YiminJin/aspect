@@ -1,5 +1,18 @@
 # Phase-field fault working record
 
+## File ownership review after Increment 2
+
+Reviewed `v3.1.0..c84dfc053c7837f891269afdf0f7ac492381ce83`. The [implementation guide](IMPLEMENTATION.md#where-the-equations-and-state-live) maps the current source names to their responsibilities. Earlier entries and experiment-specific source instrumentation refer to their recorded revisions. The current benchmark entry points are:
+
+```sh
+python3 -B benchmarks/growing_fault/check_newton_correction.py --help
+python3 -B benchmarks/growing_fault/check_newton_iteration_limit.py --help
+python3 -B benchmarks/growing_fault/check_solver_failures.py --help
+python3 -B benchmarks/growing_fault/check_linear_backends.py --help
+```
+
+The rename preserves the solver statements, registered plugin and input names, and the shared library target for mesh-field output. A byte comparison against the pin covered all 1,366 production, unit-test, regression and benchmark C++ files after translating only include paths and header guards. All four renamed commands and five callers loaded, the three changed shell drivers parsed, and the old and new comparison commands agreed on both an identical synthetic frame and a one-Pa perturbation. This worktree had no configured deal.II or ASPECT installation to rerun the FE/MPI tests. Changes to the mature stress update and the shared nonlinear driver require independent scientific qualification. Before using balanced loading with ordinary strain-rate output, check that the reported gradient includes the reference shear.
+
 ## Midpoint source review on the committed Increment 2 baseline
 
 The growing solver now asks the ASPECT managers for stage-time walls, interior values and their active rows, and time-dependent pressure data. It applies one homogeneous geometric constraint representation to dependent values and native trial/test shapes. The simulator drives Newton and retries, the resistance law owns the local signed solve, and only timestep acceptance publishes the material endpoint. The direct backend now enforces the distributed backend's condensed free-row tolerance of $8\times10^{-13}$. The finite final-plane checks also apply after the last permitted correction.

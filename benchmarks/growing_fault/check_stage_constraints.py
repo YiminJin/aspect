@@ -8,7 +8,7 @@ import re
 import subprocess
 
 from compare import continuation
-from check_midpoint_solvers import compare
+from check_linear_backends import compare
 from parameter_file import function, subsection
 
 

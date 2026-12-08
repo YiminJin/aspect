@@ -92,7 +92,9 @@ def main():
     scratch = Path.cwd()
     repo = args.worktree.resolve()
     build = args.build.resolve() if args.build else repo / 'build-slice'
-    source = repo / 'source/reconstructed_fault/stokes_coupling.cc'
+    source = repo / 'source/simulator/solver/mature_fault_stokes.cc'
+    if not source.exists():
+        source = repo / 'source/reconstructed_fault/stokes_coupling.cc'
     instrumented = scratch / source.name
     instrumented.write_text('#include <fstream>\n#include <iomanip>\n'
                             + instrument_section_solve(source.read_text(), args.moving))

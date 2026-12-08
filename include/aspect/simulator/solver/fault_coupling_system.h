@@ -1,11 +1,11 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#ifndef _aspect_midpoint_system_h
-#define _aspect_midpoint_system_h
+#ifndef _aspect_simulator_solver_fault_coupling_system_h
+#define _aspect_simulator_solver_fault_coupling_system_h
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
-#include <aspect/phase_field/midpoint_fracture.h>
-#include <aspect/simulator/solver/midpoint_fault.h>
+#include <aspect/phase_field/at1_fracture_rows.h>
+#include <aspect/simulator/solver/fault_coupling.h>
 #include <deal.II/lac/la_parallel_block_vector.h>
-#include <aspect/reconstructed_fault/onset_score.h>
+#include <aspect/material_model/phase_field_fault/growth_criterion.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
 
 namespace aspect::GrowingFault

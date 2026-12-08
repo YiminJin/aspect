@@ -21,7 +21,7 @@
 
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/explicit_composition.h>
-#include <aspect/simulator/solver/midpoint_fault.h>
+#include <aspect/simulator/solver/fault_coupling.h>
 #include <aspect/simulator/solver/mature_fault_newton.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/global.h>

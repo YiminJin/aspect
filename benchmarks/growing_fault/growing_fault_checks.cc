@@ -4,7 +4,7 @@
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/simulator_signals.h>
-#include <aspect/simulator/solver/midpoint_system.h>
+#include <aspect/simulator/solver/fault_coupling_system.h>
 #include <aspect/phase_field/bernstein_bounds.h>
 #include <deal.II/fe/fe_values.h>
 #include <deal.II/dofs/dof_tools.h>

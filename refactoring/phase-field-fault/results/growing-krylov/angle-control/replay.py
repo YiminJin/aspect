@@ -35,6 +35,6 @@ env = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', DEAL_II_NU
 with (args.destination/'log').open('w') as log:
     subprocess.run([args.mpiexec, '-np', '2', args.aspect, parameter_file],
                    cwd=args.destination, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
-checker = Path(__file__).resolve().parents[5]/'benchmarks/growing_fault/check_midpoint_solvers.py'
+checker = Path(__file__).resolve().parents[5]/'benchmarks/growing_fault/check_linear_backends.py'
 subprocess.run([sys.executable, '-B', checker, 'compare', args.krylov/'output', out, '--from-step', '2'],
                env=env, check=True)

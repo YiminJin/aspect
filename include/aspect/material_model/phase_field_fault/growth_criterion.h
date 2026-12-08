@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#ifndef _aspect_onset_score_h
-#define _aspect_onset_score_h
+#ifndef _aspect_material_model_phase_field_fault_growth_criterion_h
+#define _aspect_material_model_phase_field_fault_growth_criterion_h
 #include <deal.II/base/numbers.h>
 #include <array>
 #include <cmath>

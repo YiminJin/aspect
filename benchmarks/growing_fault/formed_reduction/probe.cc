@@ -3,7 +3,7 @@
 #include <aspect/postprocess/interface.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator/assemblers/stokes.h>
-#include <aspect/simulator/solver/midpoint_system.h>
+#include <aspect/simulator/solver/fault_coupling_system.h>
 #include <aspect/simulator_signals.h>
 
 #include <fstream>

@@ -1,6 +1,6 @@
 // This file is part of ASPECT, distributed under the GNU GPL v2 or later.
-#ifndef _aspect_reconstructed_fault_compression_observer_h
-#define _aspect_reconstructed_fault_compression_observer_h
+#ifndef _aspect_simulator_solver_fault_compression_observer_h
+#define _aspect_simulator_solver_fault_compression_observer_h
 
 #include <aspect/global.h>
 #include <deal.II/grid/cell_id.h>

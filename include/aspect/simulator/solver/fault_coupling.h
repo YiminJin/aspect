@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#ifndef _aspect_midpoint_fault_h
-#define _aspect_midpoint_fault_h
+#ifndef _aspect_simulator_solver_fault_coupling_h
+#define _aspect_simulator_solver_fault_coupling_h
 #include <aspect/global.h>
 #include <deal.II/lac/solver_control.h>
 #include <deal.II/base/conditional_ostream.h>

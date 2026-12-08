@@ -82,7 +82,7 @@ end
             continuation(root/'principal/output',output,[1,2,3])
         if restart:
             if args.restart_linear_solver and args.restart_linear_solver != args.linear_solver:
-                from check_midpoint_solvers import compare
+                from check_linear_backends import compare
                 compare(root/'principal/output',output,restart_step=generation)
             else:
                 continuation(root/'principal/output',output,range(generation,4))

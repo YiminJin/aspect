@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#include <aspect/simulator/solver/midpoint_system.h>
-#include <aspect/simulator/solver/midpoint_fault.h>
+#include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/simulator/solver/fault_coupling.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/phase_field/bernstein_bounds.h>
 #include <numeric>

@@ -10,7 +10,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 BENCH = HERE.parents[4] / "benchmarks/growing_fault"
 sys.path.insert(0, str(BENCH))
-from check_midpoint_solvers import parameter_text
+from check_linear_backends import parameter_text
 
 
 def capture(args):

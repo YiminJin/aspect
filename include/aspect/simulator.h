@@ -47,7 +47,7 @@ DEAL_II_ENABLE_EXTRA_DIAGNOSTICS
 #include <aspect/simulator_access.h>
 #include <aspect/lateral_averaging.h>
 #include <aspect/simulator_signals.h>
-#include <aspect/simulator/solver/midpoint_fault.h>
+#include <aspect/simulator/solver/fault_coupling.h>
 #include <aspect/material_model/interface.h>
 #include <aspect/heating_model/interface.h>
 #include <aspect/prescribed_dilation/interface.h>

@@ -1,12 +1,12 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/reconstructed_fault/loading_reference.h>
-#include <aspect/reconstructed_fault/compression_observer.h>
+#include <aspect/simulator/solver/fault_compression_observer.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/initial_composition/interface.h>
 #include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
 #include <aspect/mesh_refinement/interface.h>
-#include <aspect/reconstructed_fault/prescribed_contact_region.h>
+#include <aspect/material_model/phase_field_fault/prescribed_contact_region.h>
 #include <aspect/phase_field/degradation.h>
 #include <aspect/simulator_signals.h>
 #include <fstream>

@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#ifndef _aspect_reconstructed_fault_prescribed_contact_region_h
-#define _aspect_reconstructed_fault_prescribed_contact_region_h
+#ifndef _aspect_material_model_phase_field_fault_prescribed_contact_region_h
+#define _aspect_material_model_phase_field_fault_prescribed_contact_region_h
 
 #include <deal.II/base/bounding_box.h>
 #include <optional>

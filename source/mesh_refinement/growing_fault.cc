@@ -4,7 +4,7 @@
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/geometry_model/box.h>
-#include <aspect/reconstructed_fault/onset_score.h>
+#include <aspect/material_model/phase_field_fault/growth_criterion.h>
 #include <aspect/initial_composition/interface.h>
 #include <aspect/simulator_signals.h>
 

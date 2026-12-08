@@ -1,7 +1,11 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
+#if __has_include(<aspect/simulator/solver/fault_coupling_system.h>)
+#include <aspect/simulator/solver/fault_coupling_system.h>
+#else
 #include <aspect/simulator/solver/midpoint_system.h>
+#endif
 #include <aspect/simulator_signals.h>
 #include <fstream>
 #include <type_traits>

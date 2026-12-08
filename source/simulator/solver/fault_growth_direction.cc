@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#include <aspect/simulator/solver/midpoint_system.h>
-#include <aspect/reconstructed_fault/onset_score.h>
+#include <aspect/simulator/solver/fault_coupling_system.h>
+#include <aspect/material_model/phase_field_fault/growth_criterion.h>
 #include <aspect/material_model/rheology/fault_maxwell.h>
 
 namespace aspect::GrowingFault

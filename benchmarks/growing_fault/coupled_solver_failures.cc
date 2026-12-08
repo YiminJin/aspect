@@ -2,7 +2,7 @@
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
 #include <aspect/simulator.h>
-#include <aspect/simulator/solver/midpoint_system.h>
+#include <aspect/simulator/solver/fault_coupling_system.h>
 
 namespace aspect::Postprocess
 {

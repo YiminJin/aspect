@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/simulator.h>
-#include <aspect/simulator/solver/midpoint_krylov.h>
+#include <aspect/simulator/solver/fault_coupling_krylov.h>
 
 #include <deal.II/lac/sparse_direct.h>
 

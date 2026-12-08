@@ -4,7 +4,7 @@
 */
 
 #include <aspect/reconstructed_fault/loading_reference.h>
-#include <aspect/reconstructed_fault/compression_observer.h>
+#include <aspect/simulator/solver/fault_compression_observer.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/boundary_velocity/interface.h>
@@ -13,7 +13,7 @@
 #include <aspect/simulator.h>
 #include <aspect/prescribed_dilation/interface.h>
 #include <aspect/mesh_refinement/interface.h>
-#include <aspect/reconstructed_fault/prescribed_contact_region.h>
+#include <aspect/material_model/phase_field_fault/prescribed_contact_region.h>
 #include <deal.II/fe/fe_tools.h>
 
 namespace aspect

@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/postprocess/interface.h>
-#include <aspect/phase_field/midpoint_fracture.h>
+#include <aspect/phase_field/at1_fracture_rows.h>
 #include <fstream>
 
 namespace aspect::Postprocess

@@ -7,7 +7,7 @@
 #define _aspect_material_model_phase_field_fault_h
 
 #include <aspect/material_model/equation_of_state/linearized_incompressible.h>
-#include <aspect/reconstructed_fault/stokes_coupling.h>
+#include <aspect/simulator/solver/mature_fault_stokes.h>
 #include <aspect/material_model/rheology/friction_normal_stress.h>
 
 namespace aspect
