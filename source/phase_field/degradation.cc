@@ -27,6 +27,11 @@ namespace aspect
       return excess_numerator/(excess_numerator+intact_factor);
     }
 
+    double CohesiveDegradation::locked_fraction() const
+    {
+      return intact_factor/(excess_numerator+intact_factor);
+    }
+
     double CohesiveDegradation::fraction_derivative() const
     {
       const double denominator = excess_numerator + intact_factor;

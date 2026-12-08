@@ -43,14 +43,34 @@ namespace aspect::GrowingFault
     };
     const double parent_shear = 2.*(parent.cohesive_strain * slip_plane);
     const Stress predictor = B * maxwell.trial_stress(parent.stress, strain_increment);
-    stage.force = (maxwell.resolved_shear(predictor, slip_plane) + G * B * parent_shear - resistance) + traction_remainder;
+    const double traction = maxwell.resolved_shear(predictor, slip_plane) - resistance;
+    const double relaxed_shear = B * parent_shear;
+    stage.force = std::fma(G, relaxed_shear, traction) + traction_remainder;
     const double stage_shear = stage.fraction * stage.force / G;
-    // The half-step slip strain is B*h*rate. Evaluate it from the local
-    // cohesive state before dividing by h to recover the engineering rate.
-    stage.slip_strain = stage_shear - B * parent_shear;
+
+    // Use the common denominator of F and 1-F. Rounding those ratios
+    // separately before subtraction can destroy a balanced partial-damage
+    // state. The locked numerator stays representable as F approaches one.
+    const double elastic_shear = traction / G;
+    const double locked_shear = law.intact_factor * relaxed_shear;
+    const double balance = std::fma(law.excess_numerator, elastic_shear, -locked_shear)
+                           + std::fma(-law.intact_factor, relaxed_shear, locked_shear);
+    const double locked_fraction = law.locked_fraction();
+    // A very large compliance numerator can overflow the unnormalized
+    // balance even for finite slip. In that case the terms cannot cancel.
+    const double shear_balance = std::isinf(balance)
+                                 ? std::fma(stage.fraction, elastic_shear, -locked_fraction * relaxed_shear)
+                                 : balance / (law.excess_numerator + law.intact_factor);
+    // Restore the low parts of B*a and traction/G after the leading terms
+    // cancel. Apply the independently supplied traction remainder last.
+    const double history_error = std::fma(B, parent_shear, -relaxed_shear);
+    const double traction_error = std::fma(-G, elastic_shear, traction);
+    const double slip = std::fma(-locked_fraction, history_error, shear_balance);
+    const double corrected_slip = std::fma(stage.fraction, traction_error / G, slip);
+    stage.slip_strain = std::fma(stage.fraction, traction_remainder / G, corrected_slip);
     stage.stress = maxwell.stress_after_slip(predictor, slip_plane, stage.slip_strain);
     stage.cohesive_strain = stage_shear * slip_plane;
-    stage.rate = (stage_shear / B - parent_shear) / half_duration;
+    stage.rate = stage.slip_strain / (B * half_duration);
     stage.driving = stage.driving_factor * stage.force * stage.force / (2.*G);
     return stage;
   }

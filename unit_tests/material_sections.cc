@@ -8,6 +8,7 @@
 #include <deal.II/distributed/tria.h>
 #include <deal.II/grid/grid_generator.h>
 #include <deal.II/grid/grid_tools.h>
+#include <iomanip>
 #include <numeric>
 
 TEST_CASE("Material sections preserve the signed work of an oblique distributed strip")
@@ -194,6 +195,99 @@ TEST_CASE("A small cohesive shear load survives a large transported prestress")
   const auto plus = law.response(parent, {}, phi, h, plane, predictor, .125-epsilon);
   const auto minus = law.response(parent, {}, phi, h, plane, predictor, .125+epsilon);
   REQUIRE((plus.slip_strain-minus.slip_strain)/(2.*epsilon) == variation.slip_strain);
+}
+
+TEST_CASE("Cohesive slip and rate resolve the same signed perturbation of incoming history")
+{
+  using namespace aspect::GrowingFault;
+  Stress plane;
+  plane[0][1] = .5;
+  MaxwellState parent;
+  parent.cohesive_strain = .03 * plane;
+  const double h = 1.;
+  const CohesiveMaxwell law
+  {
+    1., 2., 1.
+  };
+  for (const double r :
+  {
+    0., 1.e-20, -1.e-20
+  })
+  {
+    const auto stage = law.response(parent, {}, 1., h, plane, 0., r);
+    INFO(std::scientific << std::setprecision(17) << "r = " << r << " Pa, slip strain = " << stage.slip_strain
+         << ", rate = " << stage.rate << " /s");
+    CHECK(stage.slip_strain == r);
+    CHECK(stage.stress[0][1] == -r);
+    CHECK(std::abs(stage.rate - 1.5*r) <= 1.e-15*std::abs(r));
+    CHECK(stage.rate == stage.slip_strain/(law.relaxation(h)*h));
+  }
+
+  // At this partially damaged point B=1/2, F=3/4. The predictor
+  // contribution (3/4)*(1/4)/2 balances the locked shear (1/4)*(3/8).
+  const CohesiveMaxwell partial
+  {
+    2., 2., 1.
+  };
+  parent.cohesive_strain = .75 * plane;
+  parent.stress[0][1] = .5;
+  const double r = -1.e-20;
+  const auto stage = partial.response(parent, {}, .5, h, plane, 0., r);
+  CHECK(std::abs(stage.slip_strain - .375*r) <= 1.e-35);
+  CHECK(stage.rate == 2.*stage.slip_strain);
+  Stress direction;
+  direction[0][1] = .125;
+  const double dphi = .25, df = -.5, epsilon = 1.e-6;
+  const auto tangent = partial.derivative(stage, direction, dphi, h, plane, df);
+  const auto plus = partial.response(parent, epsilon*direction, .5+epsilon*dphi, h, plane, epsilon*df, r);
+  const auto minus = partial.response(parent, -epsilon*direction, .5-epsilon*dphi, h, plane, -epsilon*df, r);
+  CHECK(std::abs((plus.slip_strain-minus.slip_strain)/(2.*epsilon)-tangent.slip_strain) < 1.e-9);
+  CHECK(std::abs((plus.rate-minus.rate)/(2.*epsilon)-tangent.rate) < 1.e-9);
+  CHECK(std::abs((plus.driving-minus.driving)/(2.*epsilon)-tangent.driving) < 1.e-9);
+
+  const Stress stress_tangent = 2.*partial.G*(.5*direction-tangent.slip_strain*plane);
+  CHECK(((plus.stress-minus.stress)/(2.*epsilon)-stress_tangent).norm() < 1.e-9);
+
+  // F=5/8 and 1-F=3/8. Both weighted terms round to the same
+  // double. Their exact difference for these binary inputs is 2^-55.
+  const CohesiveMaxwell balanced
+  {
+    1., 1., 3.
+  };
+  parent.cohesive_strain = 2.*0x1.ffffffffffffap-1*plane;
+  parent.stress[0][1] = 2.*0x1.3333333333330p-1;
+  const auto near_balance = balanced.response(parent, {}, .25, h, plane, 0.);
+  CHECK(near_balance.slip_strain == std::ldexp(1.,-55));
+
+  // At phi=1/4, m=1 the weights are 5/14 and 9/14. Their separately
+  // rounded binary values would leave a spurious slip of order 1e-16.
+  const CohesiveMaxwell nonbinary
+  {
+    1., 1., 1.
+  };
+  parent.cohesive_strain = 10.*plane;
+  parent.stress[0][1] = 18.;
+  const auto rational_balance = nonbinary.response(parent, {}, .25, h, plane, 0., r);
+  CHECK(std::abs(rational_balance.slip_strain - (5./14.)*r) < 1.e-35);
+
+  parent.cohesive_strain = .75 * plane;
+  parent.stress[0][1] = .5;
+  // F rounds to one while the locked part of the incoming shear survives.
+  const double phi = std::nextafter(1., 0.);
+  const double locked = std::pow(1.-phi, 2)/(phi*(1.+phi)+std::pow(1.-phi, 2));
+  const auto nearly_mobile = partial.response(parent, {}, phi, h, plane, .25);
+  CHECK(std::abs(nearly_mobile.slip_strain + locked*.375) < 1.e-46);
+
+  // Large finite compliance and strain can overflow their unnormalized
+  // product. With full mobility the physical slip still equals traction/G.
+  const CohesiveMaxwell compliant
+  {
+    1., 1., 1.e200
+  };
+  parent.stress[0][1] = 2.e120;
+  const auto large = compliant.response(parent, {}, 1., h, plane, 0.);
+  CHECK(large.slip_strain == 1.e120);
+  CHECK(large.rate == 2.e120);
 }
 
 TEST_CASE("A fully damaged uniform segment releases its cohesive storage")

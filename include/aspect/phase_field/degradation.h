@@ -20,6 +20,8 @@ namespace aspect
         double cohesive_energy(double strain_energy) const;
         /** Mobile fraction of the cohesive-Maxwell response, in [0,1]. */
         double fraction() const;
+        /** Immobile fraction, evaluated directly even when fraction() rounds to one. */
+        double locked_fraction() const;
         double fraction_derivative() const;
         double driving_factor() const;
         double driving_factor_derivative() const;

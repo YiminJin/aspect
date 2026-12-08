@@ -686,7 +686,7 @@ namespace aspect::GrowingFault
               b.transport_energy += transport;
               b.storage_change += transport + point.area * ((endpoint_state.stress * endpoint_state.stress - old.stress * old.stress) / (4.*G) + change);
               b.bulk_loss += point.area * 2.*h * (response.stress * response.stress) / (2.*maxwell.eta);
-              const auto reaction = 2.*(1. - response.fraction) * response.force * slip_plane;
+              const auto reaction = 2.*maxwell.degradation(trial.phase).locked_fraction() * response.force * slip_plane;
               b.cohesive_loss += point.area * 2.*h * G / maxwell.eta * (reaction * response.cohesive_strain);
               b.adjoint_defect += point.area * 2.*h * f * response.rate;
               b.compliance_remainder += point.area * (reaction * (endpoint_state.cohesive_strain - old.cohesive_strain) - change - response.driving * (phase1 - point.old_phase));
