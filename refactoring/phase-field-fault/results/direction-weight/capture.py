@@ -41,6 +41,7 @@ def main():
     parser.add_argument('release', type=Path)
     parser.add_argument('scratch', type=Path)
     parser.add_argument('--baseline', action='store_true', help='observe the pinned selector and moment function')
+    parser.add_argument('--impose', action='store_true', help='replay the captured outgoing plane map at every call')
     args = parser.parse_args()
     scratch = args.scratch.resolve()
     scratch.mkdir(parents=True, exist_ok=False)
@@ -76,6 +77,28 @@ def main():
                   << material.maxwell().m << ' ' << h << ' ' << geometry.width(k) << ' '
                   << friction_pressures.values[k] << '\n';
             }
+''' + key)
+    if args.impose:
+        source = substitute(source, '    ++call;', '    ++call;\n    const auto incoming = angles;')
+        key = '    return changed;'
+        source = substitute(source, key, r'''    std::ifstream schedule(prefix+"-impose");
+    AssertThrow(schedule, ExcMessage("Missing plane schedule for selection call "+std::to_string(call)));
+    std::ofstream log(prefix+"-installed-r"+std::to_string(rank));
+    log << std::setprecision(17);
+    changed = false;
+    for (unsigned int k = 0; k < angles.size(); ++k)
+      {
+        unsigned int id;
+        double before, after;
+        AssertThrow((schedule >> id >> before >> after) && id==k && before==incoming[k] &&
+                    std::isfinite(after) && (eligible[k] || before==after),
+                    ExcMessage("Incompatible plane schedule"));
+        log << k << ' ' << before << ' ' << angles[k] << ' ' << after << '\n';
+        angles[k] = after;
+        changed |= before != after;
+      }
+    std::string extra;
+    AssertThrow(!(schedule >> extra), ExcMessage("Surplus plane schedule records"));
 ''' + key)
     (scratch/solver.name).write_text(source)
     build_binary(args.release.resolve(), scratch)

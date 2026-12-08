@@ -1,5 +1,14 @@
 # Phase-field fault working record
 
+## Focused 5 ms replay of the loaded-remesh plane choices
+
+On one and two MPI ranks, imposing the same complete map in both builds at all four selector calls eliminated the DG stress difference. Either imposed trajectory exactly reproduced its original parent and 5 ms endpoint tables. Switching only the plane trajectory in either executable reproduced the first xx stress discrepancy on cell `25_0:`, component 4, coefficient 8 (+4.54071e−7 Pa on one rank, +3.03260e−7 Pa on two ranks, allowance 2.9084e−7 Pa). The local high-precision peak comparison on strips 13–16 favors different proposals depending on strip and rank layout. The report gives the peak distances, losses, commands and the scope of this first-step attribution. Review these results before changing any strict trajectory reference.
+
+```text
+refactoring/phase-field-fault/results/direction-weight/replay-5ms.md
+refactoring/phase-field-fault/results/direction-weight/local-peaks.csv
+```
+
 ## Nearly complete phase in the prospective direction score
 
 On baseline `d9364255aa0c279c5f45580848f923409cee975d` the first lost quantity was the locked disk area. At φ = 1 − 2⁻²⁷ the one-point weight was zero. The repaired raw and centered sums use the degradation law’s locked fraction and recover 7.703719949740504e−34 m². The two-point test selected 0.168685236155 rad on one and two ranks (absolute error 5.99e−10 rad). The ordinary two-cell FE solve turned at 25 ms, with an error below 3.04e−9 rad against its pointwise peak and 36 contributing disk points per rank on two ranks. The pinned solver kept zero.
