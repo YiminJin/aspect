@@ -39,7 +39,7 @@ namespace aspect
      * @ingroup PrescribedSolution
      */
     template <int dim>
-    class VelocityFunction : public Interface<dim>, public SimulatorAccess<dim>
+    class VelocityFunction : public StageTimeInterface<dim>, public SimulatorAccess<dim>
     {
       public:
 
@@ -83,7 +83,26 @@ namespace aspect
                                  std::vector<bool> &should_be_constrained,
                                  std::vector<double> &solution) override;
 
+        /** @copydoc StageTimeInterface::constrain_solution_at_time() */
+        void constrain_solution_at_time (const typename DoFHandler<dim>::active_cell_iterator &cell,
+                                         const std::vector<Point<dim>>                       &positions,
+                                         const std::vector<unsigned int>                     &component_indices,
+                                         std::vector<bool>                                   &should_be_constrained,
+                                         std::vector<double>                                 &solution,
+                                         double                                               time) override;
+
       private:
+        void constrain_velocities (const std::vector<Point<dim>>          &positions,
+                                   const std::vector<unsigned int>        &component_indices,
+                                   std::vector<bool>                      &should_be_constrained,
+                                   std::vector<double>                    &solution,
+                                   const Functions::ParsedFunction<dim>   &indicator_function,
+                                   const Functions::ParsedFunction<dim>   &velocity_function) const;
+
+        /** Independent clocks for the stage indicator and value. */
+        Functions::ParsedFunction<dim> stage_indicator_function;
+        Functions::ParsedFunction<dim> stage_velocity_function;
+
         /**
          * A function object representing the indicator function for prescribed solution
          */

@@ -29,6 +29,7 @@
 #include <deal.II/base/parameter_handler.h>
 
 #include <boost/core/demangle.hpp>
+#include <optional>
 #include <typeinfo>
 
 
@@ -66,6 +67,21 @@ namespace aspect
                                  std::vector<double> &solution) = 0;
     };
 
+    /** A prescription that can select its rows and give their values at an
+     * explicit physical time (seconds) without changing the ordinary clock. */
+    template <int dim>
+    class StageTimeInterface : public Interface<dim>
+    {
+      public:
+        /** Select the components and values at the requested stage. */
+        virtual void constrain_solution_at_time (const typename DoFHandler<dim>::active_cell_iterator &cell,
+                                         const std::vector<Point<dim>>                       &positions,
+                                         const std::vector<unsigned int>                     &component_indices,
+                                         std::vector<bool>                                   &should_be_constrained,
+                                         std::vector<double>                                 &solution,
+                                         double                                               time) = 0;
+    };
+
     /**
      * A class that manages all prescribed solution objects.
      *
@@ -90,6 +106,9 @@ namespace aspect
          * the @p current_constraints object.
          */
         void constrain_solution (AffineConstraints<double> &current_constraints) const;
+
+        /** Evaluate both row selection and values at a requested physical time in seconds. */
+        void constrain_solution_at_time (AffineConstraints<double> &constraints, double time) const;
 
         /**
          * A function that is used to register prescribed solution objects in such
@@ -143,6 +162,10 @@ namespace aspect
          */
         void
         parse_parameters (ParameterHandler &prm) override;
+      private:
+        void apply_prescriptions (AffineConstraints<double> &constraints,
+                                  std::optional<double>      stage_time) const;
+
     };
 
 

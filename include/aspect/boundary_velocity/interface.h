@@ -72,6 +72,21 @@ namespace aspect
     };
 
     /**
+     * A velocity model that can evaluate a boundary at an explicit physical
+     * time without changing the clock used by ordinary boundary queries.
+     */
+    template <int dim>
+    class StageTimeInterface : public Interface<dim>
+    {
+      public:
+        /** Return velocity in m/s at the requested time in seconds. */
+        virtual Tensor<1,dim>
+        boundary_velocity_at_time (types::boundary_id boundary_indicator,
+                                   const Point<dim> &position,
+                                   double            time) const = 0;
+    };
+
+    /**
      * A class that manages all boundary velocity objects.
      *
      * @ingroup BoundaryVelocities
@@ -88,6 +103,13 @@ namespace aspect
         Tensor<1,dim>
         boundary_velocity (const types::boundary_id boundary_indicator,
                            const Point<dim> &position) const;
+
+        /**
+         * Prepare an evaluator for the given physical time (seconds).
+         * Checks all active models before interpolation on rank-local faces.
+         */
+        std::function<Tensor<1,dim>(types::boundary_id, const Point<dim> &)>
+        stage_time_boundary_velocity (double time) const;
 
         /**
          * A function that is used to register boundary velocity objects in such
@@ -273,6 +295,11 @@ namespace aspect
                         << arg1
                         << "> among the names of registered boundary velocity objects.");
       private:
+        /** Combine the selected plugin values using their configured component masks. */
+        template <typename Evaluate>
+        Tensor<1,dim> combine_boundary_velocities (types::boundary_id boundary_indicator,
+                                                   const Evaluate    &evaluate) const;
+
         /**
          * A list of boundary indicators that indicate for
          * each plugin in the list of plugin_objects which boundary id

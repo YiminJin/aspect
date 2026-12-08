@@ -843,6 +843,15 @@ namespace aspect
 
 
   template <int dim>
+  AffineConstraints<double>
+  SimulatorAccess<dim>::get_stage_stokes_constraints (const double time) const
+  {
+    return simulator->compute_stage_stokes_constraints(time);
+  }
+
+
+
+  template <int dim>
   bool
   SimulatorAccess<dim>::simulator_is_past_initialization () const
   {

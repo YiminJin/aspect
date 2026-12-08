@@ -933,6 +933,13 @@ namespace aspect
       get_current_constraints () const;
 
       /**
+       * Construct constraints for a Stokes stage on a stationary solid mesh.
+       * Prescribed velocity (m/s), pressure (Pa), and row selection are
+       * evaluated at the physical time in seconds. All ranks participate.
+       */
+      AffineConstraints<double> get_stage_stokes_constraints (double time) const;
+
+      /**
        * Return whether the Simulator object has been completely initialized
        * and has started to run its time stepping loop.
        *

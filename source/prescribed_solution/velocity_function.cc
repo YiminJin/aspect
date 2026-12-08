@@ -30,6 +30,8 @@ namespace aspect
     template <int dim>
     VelocityFunction<dim>::VelocityFunction ()
       :
+      stage_indicator_function (dim),
+      stage_velocity_function (dim),
       prescribed_velocity_indicator_function (dim),
       prescribed_velocity_function (dim)
     {}
@@ -119,6 +121,7 @@ namespace aspect
             try
               {
                 prescribed_velocity_function.parse_parameters (prm);
+                stage_velocity_function.parse_parameters (prm);
               }
             catch (...)
               {
@@ -138,6 +141,7 @@ namespace aspect
             try
               {
                 prescribed_velocity_indicator_function.parse_parameters (prm);
+                stage_indicator_function.parse_parameters (prm);
               }
             catch (...)
               {
@@ -168,6 +172,40 @@ namespace aspect
                                                std::vector<bool> &should_be_constrained,
                                                std::vector<double> &solution)
     {
+      constrain_velocities(positions, component_indices, should_be_constrained, solution,
+                           prescribed_velocity_indicator_function, prescribed_velocity_function);
+    }
+
+
+
+    template <int dim>
+    void VelocityFunction<dim>::constrain_solution_at_time (const typename DoFHandler<dim>::active_cell_iterator &,
+                                                            const std::vector<Point<dim>>                       &positions,
+                                                            const std::vector<unsigned int>                     &component_indices,
+                                                            std::vector<bool>                                   &should_be_constrained,
+                                                            std::vector<double>                                 &solution,
+                                                            const double                                         time)
+    {
+      const double function_time = this->convert_output_to_years() ? time / year_in_seconds : time;
+      if (stage_velocity_function.get_time() != function_time)
+        {
+          stage_velocity_function.set_time(function_time);
+          stage_indicator_function.set_time(function_time);
+        }
+      constrain_velocities(positions, component_indices, should_be_constrained, solution,
+                           stage_indicator_function, stage_velocity_function);
+    }
+
+
+
+    template <int dim>
+    void VelocityFunction<dim>::constrain_velocities (const std::vector<Point<dim>>        &positions,
+                                                      const std::vector<unsigned int>      &component_indices,
+                                                      std::vector<bool>                    &should_be_constrained,
+                                                      std::vector<double>                  &solution,
+                                                      const Functions::ParsedFunction<dim> &indicator_function,
+                                                      const Functions::ParsedFunction<dim> &velocity_function) const
+    {
       for (unsigned int q=0; q<positions.size(); ++q)
         {
           const unsigned int c_idx = component_indices[q];
@@ -193,13 +231,13 @@ namespace aspect
                   // spherical basis vector will constrain all Cartesian velocity components
                   for (unsigned int d=0; d<dim; ++d)
                     {
-                      indicator = std::max(indicator, prescribed_velocity_indicator_function.value(Utilities::convert_array_to_point<dim>(point.get_coordinates()),
+                      indicator = std::max(indicator, indicator_function.value(Utilities::convert_array_to_point<dim>(point.get_coordinates()),
                                                                                                    d));
                     }
                 }
               else
                 {
-                  indicator = prescribed_velocity_indicator_function.value(Utilities::convert_array_to_point<dim>(point.get_coordinates()),
+                  indicator = indicator_function.value(Utilities::convert_array_to_point<dim>(point.get_coordinates()),
                                                                            component_direction);
                 }
 
@@ -211,7 +249,7 @@ namespace aspect
                   Tensor<1,dim> velocity;
 
                   for (unsigned int d=0; d<dim; ++d)
-                    velocity[d] = prescribed_velocity_function.value(Utilities::convert_array_to_point<dim>(point.get_coordinates()),
+                    velocity[d] = velocity_function.value(Utilities::convert_array_to_point<dim>(point.get_coordinates()),
                                                                      d);
                   if (use_spherical_unit_vectors)
                     velocity = Utilities::Coordinates::spherical_to_cartesian_vector(velocity, positions[q]);

@@ -31,7 +31,8 @@ namespace aspect
     template <int dim>
     Function<dim>::Function ()
       :
-      boundary_velocity_function (dim)
+      boundary_velocity_function (dim),
+      stage_velocity_function (dim)
     {}
 
 
@@ -42,13 +43,37 @@ namespace aspect
     boundary_velocity (const types::boundary_id ,
                        const Point<dim> &position) const
     {
+      return velocity_from_function(boundary_velocity_function, position);
+    }
+
+
+
+    template <int dim>
+    Tensor<1,dim>
+    Function<dim>::boundary_velocity_at_time (const types::boundary_id,
+                                              const Point<dim> &position,
+                                              const double time) const
+    {
+      const double function_time = this->convert_output_to_years() ? time / year_in_seconds : time;
+      if (stage_velocity_function.get_time() != function_time)
+        stage_velocity_function.set_time(function_time);
+      return velocity_from_function(stage_velocity_function, position);
+    }
+
+
+
+    template <int dim>
+    Tensor<1,dim>
+    Function<dim>::velocity_from_function (const Functions::ParsedFunction<dim> &function,
+                                           const Point<dim>                    &position) const
+    {
       Tensor<1,dim> velocity;
 
       const Utilities::NaturalCoordinate<dim> point =
         this->get_geometry_model().cartesian_to_other_coordinates(position, coordinate_system);
 
       for (unsigned int d=0; d<dim; ++d)
-        velocity[d] = boundary_velocity_function.value(Utilities::convert_array_to_point<dim>(point.get_coordinates()), d);
+        velocity[d] = function.value(Utilities::convert_array_to_point<dim>(point.get_coordinates()), d);
 
       if (use_spherical_unit_vectors)
         velocity = Utilities::Coordinates::spherical_to_cartesian_vector(velocity, position);
@@ -135,6 +160,7 @@ namespace aspect
         try
           {
             boundary_velocity_function.parse_parameters (prm);
+            stage_velocity_function.parse_parameters (prm);
           }
         catch (...)
           {

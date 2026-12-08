@@ -28,6 +28,7 @@ namespace aspect
 {
   template <int dim>
   void modify_constraints (const SimulatorAccess<dim> &simulator_access,
+                           const double,
                            AffineConstraints<double> &current_constraints)
   {
     // Hack: the first pressure dof is only this easy to compute if we don't
@@ -53,7 +54,7 @@ namespace aspect
   template <int dim>
   void signal_connector (SimulatorSignals<dim> &signals)
   {
-    signals.post_constraints_creation.connect (&modify_constraints<dim>);
+    signals.post_constraints_creation_at_time.connect (&modify_constraints<dim>);
   }
 
   // Tell ASPECT to send signals to the connector functions

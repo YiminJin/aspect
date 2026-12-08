@@ -64,22 +64,57 @@ namespace aspect
     Manager<dim>::boundary_velocity (const types::boundary_id boundary_indicator,
                                      const Point<dim> &position) const
     {
+      return combine_boundary_velocities(boundary_indicator, [&](const Interface<dim> &plugin, const unsigned int)
+      {
+        return plugin.boundary_velocity(boundary_indicator, position);
+      });
+    }
+
+
+
+    template <int dim>
+    std::function<Tensor<1,dim>(types::boundary_id, const Point<dim> &)>
+    Manager<dim>::stage_time_boundary_velocity (const double time) const
+    {
+      std::vector<const StageTimeInterface<dim> *> models;
+      for (const auto &plugin : this->plugin_objects)
+        {
+          const auto *model = dynamic_cast<const StageTimeInterface<dim> *>(plugin.get());
+          AssertThrow(model, ExcMessage("Explicit stage-time velocity requires support from boundary velocity model '" +
+                                        this->plugin_names[models.size()] + "'."));
+          models.push_back(model);
+        }
+      return [this, models = std::move(models), time](const types::boundary_id id, const Point<dim> &position)
+      {
+        return combine_boundary_velocities(id, [&](const Interface<dim> &, const unsigned int i)
+        {
+          return models[i]->boundary_velocity_at_time(id, position, time);
+        });
+      };
+    }
+
+
+
+    template <int dim>
+    template <typename Evaluate>
+    Tensor<1,dim>
+    Manager<dim>::combine_boundary_velocities (const types::boundary_id boundary_indicator,
+                                               const Evaluate          &evaluate) const
+    {
       Tensor<1,dim> velocity;
 
       bool found_plugin = false;
-      unsigned int i=0;
-      for (const auto &plugin: this->plugin_objects)
+      unsigned int i = 0;
+      for (const auto &plugin : this->plugin_objects)
         {
           if (boundary_indicators[i] == boundary_indicator)
             {
               found_plugin = true;
-              const Tensor<1,dim> plugin_velocity = plugin->boundary_velocity(boundary_indicator,
-                                                                              position);
+              const Tensor<1,dim> plugin_velocity = evaluate(*plugin, i);
               for (unsigned int d=0; d<dim; ++d)
                 if (component_masks[i][d] == true)
                   velocity[d] += plugin_velocity[d];
             }
-
           ++i;
         }
 

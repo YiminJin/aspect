@@ -62,9 +62,38 @@ namespace aspect
     void
     Manager<dim>::constrain_solution (AffineConstraints<double> &current_constraints) const
     {
+      apply_prescriptions(current_constraints, std::nullopt);
+    }
+
+
+
+    template <int dim>
+    void
+    Manager<dim>::constrain_solution_at_time (AffineConstraints<double> &constraints, const double time) const
+    {
+      apply_prescriptions(constraints, time);
+    }
+
+
+
+    template <int dim>
+    void
+    Manager<dim>::apply_prescriptions (AffineConstraints<double>    &current_constraints,
+                                      const std::optional<double> stage_time) const
+    {
       // If there are no active plugins, return without doing anything
       if (this->plugin_objects.size() == 0)
         return;
+
+      std::vector<StageTimeInterface<dim> *> stage_models;
+      if (stage_time)
+        for (const auto &plugin : this->plugin_objects)
+          {
+            auto *model = dynamic_cast<StageTimeInterface<dim> *>(plugin.get());
+            AssertThrow(model, ExcMessage("Explicit stage-time constraints require support from prescribed solution model '" +
+                                          this->plugin_names[stage_models.size()] + "'."));
+            stage_models.push_back(model);
+          }
 
       this->get_computing_timer().enter_subsection("Prescribe solution");
 
@@ -120,14 +149,14 @@ namespace aspect
                 component_indices[q] = finite_element.system_to_component_index(q).first;
               }
 
-            for (auto &p: this->plugin_objects)
-              {
-                p->constrain_solution(cell,
-                                      fe_values.get_quadrature_points(),
-                                      component_indices,
-                                      should_be_constrained,
-                                      solution);
-              }
+            if (stage_time)
+              for (auto *model : stage_models)
+                model->constrain_solution_at_time(cell, fe_values.get_quadrature_points(),
+                                                  component_indices, should_be_constrained, solution, *stage_time);
+            else
+              for (const auto &model : this->plugin_objects)
+                model->constrain_solution(cell, fe_values.get_quadrature_points(),
+                                          component_indices, should_be_constrained, solution);
 
             for (unsigned int q=0; q<n_dofs; q++)
               {

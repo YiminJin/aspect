@@ -835,6 +835,7 @@ namespace aspect
 
     // Finally, let plugins add more constraints if they so choose:
     signals.post_constraints_creation(*this, new_current_constraints);
+    signals.post_constraints_creation_at_time(*this, time, new_current_constraints);
 
     new_current_constraints.close();
 
@@ -1468,20 +1469,25 @@ namespace aspect
       }
 
     const auto *reference = FaultLoadingReference<dim>::get(boundary_velocity_manager);
-    // Compute constraints for prescribed velocity boundaries for each boundary
+    interpolate_prescribed_velocity(constraints, [&](const types::boundary_id id, const Point<dim> &x)
+    {
+      if (!assemble_newton_stokes_system || nonlinear_iteration == 0)
+        return boundary_velocity_manager.boundary_velocity(id, x) - (reference ? reference->velocity(x) : Tensor<1,dim>());
+      return Tensor<1,dim>();
+    });
+  }
+
+
+
+  template <int dim>
+  void Simulator<dim>::interpolate_prescribed_velocity (
+    AffineConstraints<double> &constraints,
+    const std::function<Tensor<1,dim>(types::boundary_id, const Point<dim> &)> &velocity) const
+  {
     for (const auto boundary_id: boundary_velocity_manager.get_prescribed_boundary_velocity_indicators())
       {
         Utilities::VectorFunctionFromVelocityFunctionObject<dim> vel
-        (introspection.n_components,
-         [&] (const dealii::Point<dim> &x) -> Tensor<1,dim>
-        {
-          if (!assemble_newton_stokes_system || (assemble_newton_stokes_system && nonlinear_iteration == 0))
-            return boundary_velocity_manager.boundary_velocity(boundary_id, x) - (reference ? reference->velocity(x) : Tensor<1,dim>());
-          else
-            return Tensor<1,dim>();
-
-          return Tensor<1,dim>();
-        });
+        (introspection.n_components, [&](const Point<dim> &x) { return velocity(boundary_id, x); });
 
         VectorTools::interpolate_boundary_values (*mapping,
                                                   dof_handler,
@@ -1491,6 +1497,54 @@ namespace aspect
                                                   boundary_velocity_manager.get_component_mask(boundary_id));
       }
   }
+
+
+  template <int dim>
+  AffineConstraints<double>
+  Simulator<dim>::compute_stage_stokes_constraints (const double stage_time) const
+  {
+    AssertThrow(!parameters.mesh_deformation_enabled && !parameters.include_melt_transport,
+                ExcMessage("Explicit Stokes stage constraints require a stationary solid mesh."));
+    AssertThrow(Utilities::MPI::max(static_cast<unsigned int>(!signals.post_constraints_creation.empty()),
+                                    mpi_communicator) == 0,
+                ExcMessage("A post_constraints_creation callback cannot be reevaluated at an explicit stage time. "
+                           "Register the prescription with post_constraints_creation_at_time and use its time in seconds."));
+
+    AffineConstraints<double> stage(dof_handler.locally_owned_dofs(), introspection.index_sets.system_relevant_set);
+    stage.merge(constraints);
+    interpolate_prescribed_velocity(stage, boundary_velocity_manager.stage_time_boundary_velocity(stage_time));
+    prescribed_solution_manager.constrain_solution_at_time(stage, stage_time);
+    if (Utilities::MPI::max(static_cast<unsigned int>(!signals.post_constraints_creation_at_time.empty()),
+                            mpi_communicator) != 0)
+      {
+        // A closed static row may already have lost all its fixed masters.
+        // Keep the original slave identity so a hook cannot silently replace
+        // geometric interpolation by a point datum. Closing after the hook
+        // still lifts every newly prescribed independent master as usual.
+        const IndexSet hanging = DoFTools::extract_hanging_node_dofs(dof_handler);
+        std::vector<AffineConstraints<double>::ConstraintLine> dependent_rows;
+        for (const auto &line : stage.get_lines())
+          if (!line.entries.empty() || hanging.is_element(line.index))
+            dependent_rows.push_back(line);
+
+        signals.post_constraints_creation_at_time(*this, stage_time, stage);
+
+        types::global_dof_index changed = numbers::invalid_dof_index;
+        for (const auto &line : dependent_rows)
+          {
+            const auto *entries = stage.get_constraint_entries(line.index);
+            if (!entries || *entries != line.entries || stage.get_inhomogeneity(line.index) != line.inhomogeneity)
+              changed = std::min(changed, line.index);
+          }
+        changed = Utilities::MPI::min(changed, mpi_communicator);
+        AssertThrow(changed == numbers::invalid_dof_index,
+                    ExcMessage("Explicit stage prescriptions must preserve dependent geometric row " +
+                               std::to_string(changed) + ". Prescribe the independent coefficients instead."));
+      }
+    stage.close();
+    return stage;
+  }
+
 
 
   template <int dim>
@@ -2506,6 +2560,8 @@ namespace aspect
   template \
   void \
   Simulator<dim>::compute_current_constraints (); \
+  template AffineConstraints<double> \
+  Simulator<dim>::compute_stage_stokes_constraints (double) const; \
   \
   template \
   Table<2,DoFTools::Coupling> \

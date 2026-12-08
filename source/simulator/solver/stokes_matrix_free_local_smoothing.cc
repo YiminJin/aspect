@@ -1535,6 +1535,7 @@ namespace aspect
 
       // Let plugins add more constraints if they so choose:
       this->get_signals().post_constraints_creation(*this, constraints_v);
+      this->get_signals().post_constraints_creation_at_time(*this, this->get_time(), constraints_v);
 
       constraints_v.close ();
     }

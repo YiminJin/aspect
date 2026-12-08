@@ -116,6 +116,19 @@ namespace aspect
                                   AffineConstraints<double> &)>  post_constraints_creation;
 
     /**
+     * Extend open constraints after boundary and interior prescriptions. The
+     * time argument is the physical clock in seconds for both ordinary
+     * endpoint and explicit Stokes stage requests. A callback selecting or
+     * overriding velocity or pressure rows must use that argument and
+     * prescribe independent coefficients. Geometrically dependent rows
+     * retain their interpolation. The callback may be called more than once
+     * from the same accepted state.
+     */
+    boost::signals2::signal<void (const SimulatorAccess<dim> &,
+                                  double,
+                                  AffineConstraints<double> &)> post_constraints_creation_at_time;
+
+    /**
      * A signal that is called at the start of setup_dofs(). This allows for
      * editing of the parameters struct on the fly (such as changing boundary
      * conditions) to give ASPECT different behavior in mid-run than it

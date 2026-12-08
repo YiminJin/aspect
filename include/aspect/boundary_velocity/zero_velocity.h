@@ -34,7 +34,7 @@ namespace aspect
      * @ingroup BoundaryVelocities
      */
     template <int dim>
-    class ZeroVelocity : public Interface<dim>
+    class ZeroVelocity : public StageTimeInterface<dim>
     {
       public:
         /**
@@ -45,6 +45,16 @@ namespace aspect
         Tensor<1,dim>
         boundary_velocity (const types::boundary_id boundary_indicator,
                            const Point<dim> &position) const override;
+
+        /** @copydoc StageTimeInterface::boundary_velocity_at_time() */
+        Tensor<1,dim>
+        boundary_velocity_at_time (types::boundary_id boundary_indicator,
+                                   const Point<dim> &position,
+                                   double            /* time */) const override
+        {
+          return boundary_velocity(boundary_indicator, position);
+        }
+
     };
   }
 }

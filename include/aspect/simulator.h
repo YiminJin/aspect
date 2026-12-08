@@ -399,6 +399,13 @@ namespace aspect
        */
       void compute_current_velocity_boundary_constraints (AffineConstraints<double> &constraints);
 
+      /** Interpolate prescribed velocities with their configured component masks. */
+      void interpolate_prescribed_velocity (AffineConstraints<double> &destination,
+                                            const std::function<Tensor<1,dim>(types::boundary_id, const Point<dim> &)> &velocity) const;
+
+      /** Build explicit-time Stokes prescriptions on the static geometric constraints. */
+      AffineConstraints<double> compute_stage_stokes_constraints (double stage_time) const;
+
       /**
        * Given the 'constraints' member that contains all constraints that are
        * independent of the time (e.g., hanging node constraints, tangential

@@ -39,7 +39,7 @@ namespace aspect
      * @ingroup BoundaryVelocities
      */
     template <int dim>
-    class Function : public Interface<dim>, public SimulatorAccess<dim>
+    class Function : public StageTimeInterface<dim>, public SimulatorAccess<dim>
     {
       public:
         /**
@@ -48,13 +48,17 @@ namespace aspect
         Function ();
 
         /**
-         * Return the boundary velocity as a function of position. For the
-         * current class, this function obviously simply returns a zero
-         * tensor.
+         * Evaluate the boundary velocity at the ordinary simulator clock.
          */
         Tensor<1,dim>
         boundary_velocity (const types::boundary_id boundary_indicator,
                            const Point<dim> &position) const override;
+
+        /** @copydoc StageTimeInterface::boundary_velocity_at_time() */
+        Tensor<1,dim>
+        boundary_velocity_at_time (types::boundary_id boundary_indicator,
+                                   const Point<dim> &position,
+                                   double            time) const override;
 
         /**
          * A function that is called at the beginning of each time step to
@@ -83,6 +87,12 @@ namespace aspect
          * A function object representing the components of the velocity.
          */
         Functions::ParsedFunction<dim> boundary_velocity_function;
+
+        /** Separate clock for explicit stage evaluations, in configured input time units. */
+        mutable Functions::ParsedFunction<dim> stage_velocity_function;
+
+        Tensor<1,dim> velocity_from_function (const Functions::ParsedFunction<dim> &function,
+                                              const Point<dim>                    &position) const;
 
         /**
          * The coordinate representation to evaluate the function. Possible
