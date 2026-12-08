@@ -58,7 +58,7 @@ Actual `FaultStokesCoupling::accept_step` entries were counted at the function b
 | Same-duration retry, accepted | 0.0125 | 1 |
 | Next accepted step | 0.025 | 1 |
 
-The commit-4 `PhaseFieldFault::initialize` callback invokes the mature `FaultStokesCoupling::accept_step` at the existing ASPECT gate. On positive durations its cell projection calls `MaterialModel::write_fault_stress_fields`. This writer installs owned xx, yy and xy DG coefficients using insert compression. The zero-duration run exercises the separate initialized-rate update. [Material callback](../../../../source/material_model/phase_field_fault.cc) · [Mature stress projection](../../../../source/simulator/solver/mature_fault_stokes.cc) · [Shared DG writer](../../../../include/aspect/material_model/phase_field_fault/stress_fields.h)
+The commit-4 `PhaseFieldFault::initialize` callback invokes the mature `FaultStokesCoupling::accept_step` at the existing ASPECT gate. On positive durations its cell projection calls `MaterialModel::write_fault_stress_fields`. This writer installs owned xx, yy and xy DG coefficients using insert compression. The zero-duration run exercises the separate initialized-rate update. [Material callback](../../../../source/material_model/phase_field_fault.cc) · [Mature stress projection](../../../../source/simulator/solver/fault_stokes_coupling.cc) · [Shared DG writer](../../../../include/aspect/material_model/phase_field_fault/stress_fields.h)
 
 ## Replay
 

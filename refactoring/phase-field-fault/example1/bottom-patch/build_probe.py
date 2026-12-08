@@ -9,7 +9,7 @@ here = Path(__file__).resolve().parent
 root = here.parents[3]
 build, work = (Path(p).resolve() for p in sys.argv[1:])
 work.mkdir(exist_ok=False, parents=True)
-source = root / "source/simulator/solver/mature_fault_stokes.cc"
+source = root / "source/simulator/solver/fault_stokes_coupling.cc"
 text = source.read_text()
 capture = "const auto points = sample_bulk(solution,nullptr,true);"
 raw = "const double compression = material.normal_compression(position,pressure[q],frame.normal*(stress*frame.normal));"

@@ -92,7 +92,7 @@ include/aspect/material_model/rheology/fault_resistance.h
 include/aspect/material_model/phase_field_fault/strip_material_history.h
 include/aspect/reconstructed_fault/material_sections.h
 source/simulator/solver/fault_coupling.cc
-source/simulator/solver/mature_fault_stokes.cc
+source/simulator/solver/fault_stokes_coupling.cc
 benchmarks/growing_fault/check_state_free.py
 ~~~
 

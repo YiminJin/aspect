@@ -8,7 +8,7 @@
 
 #include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/material_model/equation_of_state/linearized_incompressible.h>
-#include <aspect/simulator/solver/mature_fault_stokes.h>
+#include <aspect/simulator/solver/fault_stokes_coupling.h>
 #include <aspect/material_model/rheology/friction_normal_stress.h>
 
 namespace aspect

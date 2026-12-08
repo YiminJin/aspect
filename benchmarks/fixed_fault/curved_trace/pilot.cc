@@ -3,7 +3,7 @@
 #include "pilot.h"
 #include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/reconstructed_fault/planar_fault_frame.h>
-#include <aspect/simulator/solver/mature_fault_stokes.h>
+#include <aspect/simulator/solver/fault_stokes_coupling.h>
 #include <chrono>
 #include <fstream>
 #include <iomanip>

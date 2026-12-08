@@ -3,6 +3,7 @@
   License version 2 or later. See the file LICENSE for details.
 */
 
+#include <aspect/simulator/solver/fault_stokes_coupling.h>
 #include <aspect/time_stepping/step_interval.h>
 #include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/simulator/solver/fault_compression_observer.h>

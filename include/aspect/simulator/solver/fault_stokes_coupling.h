@@ -3,8 +3,8 @@
   License version 2 or later. See the file LICENSE for details.
 */
 
-#ifndef _aspect_simulator_solver_mature_fault_stokes_h
-#define _aspect_simulator_solver_mature_fault_stokes_h
+#ifndef _aspect_simulator_solver_fault_stokes_coupling_h
+#define _aspect_simulator_solver_fault_stokes_coupling_h
 
 #include <aspect/reconstructed_fault/phase_profile.h>
 #include <aspect/material_model/rheology/fault_resistance.h>

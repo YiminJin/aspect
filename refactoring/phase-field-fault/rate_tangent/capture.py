@@ -92,7 +92,10 @@ def main():
     scratch = Path.cwd()
     repo = args.worktree.resolve()
     build = args.build.resolve() if args.build else repo / 'build-slice'
-    source = repo / 'source/simulator/solver/mature_fault_stokes.cc'
+    source = repo / 'source/simulator/solver/fault_stokes_coupling.cc'
+    # Historical comparisons supply their own worktree and source layout.
+    if not source.exists():
+        source = repo / 'source/simulator/solver/mature_fault_stokes.cc'
     if not source.exists():
         source = repo / 'source/reconstructed_fault/stokes_coupling.cc'
     instrumented = scratch / source.name

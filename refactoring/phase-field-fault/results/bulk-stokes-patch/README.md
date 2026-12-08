@@ -40,7 +40,7 @@ The cell [1/4, 3/8] × [3/8, 1/2] m crosses the first transfer boundary. The gro
 
 ## Ownership and next production change
 
-| Current responsibility in `mature_fault_stokes.cc` | Existing owner and boundary |
+| Responsibility in `mature_fault_stokes.cc` at `db04ed52c` | Existing owner and boundary |
 |---|---|
 | `Simulator::prepare_mature_stokes_stage` samples midpoint boundary conditions, scales pressure, applies the velocity lift and builds constraints and sparsity. | Simulator's Stokes stage preparation owns this beside `compute_stage_stokes_constraints`. The material supplies its pressure-datum requirement. ASPECT owns retries and the positive-step acceptance decision. |
 | `prepare_parent`, `sample_bulk`, `project_traction`, and the slip and interior-response projections connect bulk fields to material stations. | `MaterialFaultTrace` and `FaultPhaseProfile` own the foot, plane, interpolation and normal measure. `FaultStokesCoupling` owns distributed FE sampling, filtering, DG moments and their transpose action. The fault material owns the transported stress and its local Maxwell law. Keep collective operations outside pointwise evaluation. |
