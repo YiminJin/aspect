@@ -16,6 +16,8 @@ namespace aspect::MaterialModel
         prm.enter_subsection("Nodal pilot");
         prm.declare_entry("Smooth profile","false",Patterns::Bool(),
                           "Use compact C3 bumps for the midpoint timing check.");
+        prm.declare_entry("Finite slip spline","false",Patterns::Bool(),
+                          "Use the compact quadratic splines for the finite-slip 45 degree benchmark.");
         prm.declare_entry("Translation velocity","0",Patterns::Double(),"Horizontal velocity in m/s.");
         prm.declare_entry("Start from recovered midpoint","false",Patterns::Bool(),
                           "Initialize the independent outgoing transport control with exact recovered histories.");
@@ -32,6 +34,7 @@ namespace aspect::MaterialModel
         impedance=law.parameters().at(0);
         prm.enter_subsection("Nodal pilot");
         smooth=prm.get_bool("Smooth profile");
+        finite_slip=prm.get_bool("Finite slip spline");
         velocity=prm.get_double("Translation velocity");
         recovered_source=prm.get_bool("Start from recovered midpoint");
         amplitude=prm.get_double("Slip amplitude");
@@ -105,6 +108,15 @@ namespace aspect::MaterialModel
                             if (recovered_source) x[0]-=h*velocity;
                             const auto hat=[&](const double cx,const double cy)
                             {
+                              if (finite_slip)
+                                {
+                                  const auto spline=[](const double distance)
+                                  {
+                                    const double z=std::abs(distance);
+                                    return z<=.5 ? 1.-4.*z*z/3. : (2./3.)*std::pow(std::max(0.,1.5-z),2);
+                                  };
+                                  return spline(16.*(x[0]-cx))*spline(32.*(x[1]-cy));
+                                }
                               if (smooth)
                                 {
                                   const double dx=16.*(x[0]-cx), dy=16.*(x[1]-cy);
@@ -112,7 +124,8 @@ namespace aspect::MaterialModel
                                 }
                               return std::max(0.,1.-16.*std::abs(x[0]-cx))*std::max(0.,1.-16.*std::abs(x[1]-cy));
                             };
-                            const double r=amplitude*(hat(.8125,.375)-.65*hat(1.0625,.625));
+                            const double r=amplitude*(finite_slip ? hat(.78125,.359375)-.65*hat(1.0625,.640625) :
+                                                      hat(.8125,.375)-.65*hat(1.0625,.625));
                             const double s=(x[0]-.613+x[1]-.197)/std::sqrt(2.);
                             const unsigned int j=s<knots[1] ? 0 : s<knots[2] ? 1 : 2;
                             const double xi=std::clamp((s-knots[j])/(knots[j+1]-knots[j]),0.,1.);
@@ -174,8 +187,11 @@ namespace aspect::MaterialModel
         const auto candidate=op.assemble_stage(x,System::EvaluationMode::candidate_recovery);
         const unsigned int rank=Utilities::MPI::this_mpi_process(op.comm);
         std::ofstream out(sim.get_output_directory()+"trial-"+std::to_string(rank)+".csv");
-        out<<"cell,q,x,y,area,phi,parent_tau,parent_a,rate,returned_tau,returned_a\n"<<std::setprecision(17);
-        const auto plane=this->plane(curve_at(sim.get_time()-op.h));
+        out<<"cell,q,x,y,area,phi,parent_tau,parent_a,rate,returned_tau,returned_a";
+        if (finite_slip) out<<",node_left,xi";
+        out<<'\n'<<std::setprecision(17);
+        const auto midpoint_curve=curve_at(sim.get_time()-op.h);
+        const auto plane=this->plane(midpoint_curve);
         for (const auto &[id,cell]:op.cells)
           for (unsigned int q=0; q<cell.points.size(); ++q)
             {
@@ -184,7 +200,13 @@ namespace aspect::MaterialModel
               const auto &end=candidate.candidate.cells.at(id)[q];
               out << id<<','<<q<<','<<p.position[0]<<','<<p.position[1]<<','<<p.area<<','<<p.incoming_phase<<','<<old.stress *plane<<','
                   <<2.*(old.cohesive_strain*plane)<<','<<(end.signed_shear-old.signed_shear)/(2.*op.h)<<','
-                  <<end.stress *plane<<','<<2.*(end.cohesive_strain*plane)<<'\n';
+                  <<end.stress *plane<<','<<2.*(end.cohesive_strain*plane);
+              if (finite_slip)
+                {
+                  const auto foot=midpoint_curve.project(p.position);
+                  out<<','<<(foot.active ? static_cast<int>(foot.first_vertex) : -1)<<','<<foot.xi;
+                }
+              out<<'\n';
             }
 
         // Original physical x-momentum bubble row in the cell cut by node 1.
@@ -250,7 +272,7 @@ namespace aspect::MaterialModel
           AssertThrow(relative<1.e-7,ExcMessage("Condensed nodal momentum tangent mismatch."));
         }
       }
-      bool recovered_source=false, smooth=false;
+      bool recovered_source=false, smooth=false, finite_slip=false;
       double velocity=0.,amplitude=0.,impedance=0.;
       std::vector<double> initial_force;
       mutable std::vector<Point<2>> midpoint;

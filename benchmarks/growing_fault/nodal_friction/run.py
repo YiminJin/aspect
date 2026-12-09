@@ -64,6 +64,7 @@ def run(a):
     else:
         amp=0. if a.mode=='rigid' else 4.
         smooth=a.mode=='smooth'
+        finite_slip=a.mode=='finite-slip'
         if smooth:
             amp=.0004
         v=0. if a.mode=='static' else a.speed
@@ -71,9 +72,18 @@ def run(a):
         relaxation=1/(1+h*G/(1.e28 if smooth else 1.e8))
         outgoing=a.mode=="outgoing"
         shift=h*v if outgoing else 0.
-        b,rate=reference(amp,16 if smooth else 6,smooth)
-        np.testing.assert_allclose(reference(amp,12 if smooth else 4,smooth)[0],b,rtol=1e-13,atol=1e-17)
-        hats=[f'(max(0,1-16*abs(x-{i+shift}))*max(0,1-16*abs(y-{j})))' for i,j in CENTERS]
+        if finite_slip:
+            from finite_slip import CENTERS as spline_centers, SPACING, moments
+            b,rate=moments(12)
+            def axis_spline(coord,center,spacing):
+                z=f'abs(({coord}-{center})/{spacing})'
+                return f'if({z}<=0.5,1-4*{z}^2/3,(2/3)*max(0,1.5-{z})^2)'
+            hats=[f'({axis_spline("x",cx,SPACING[0])}*{axis_spline("y",cy,SPACING[1])})'
+                  for cx,cy in spline_centers]
+        else:
+            b,rate=reference(amp,16 if smooth else 6,smooth)
+            np.testing.assert_allclose(reference(amp,12 if smooth else 4,smooth)[0],b,rtol=1e-13,atol=1e-17)
+            hats=[f'(max(0,1-16*abs(x-{i+shift}))*max(0,1-16*abs(y-{j})))' for i,j in CENTERS]
         if smooth:
             hats=[f'((max(0,1-(16*(x-{i}))^2)*max(0,1-(16*(y-{j}))^2))^4)' for i,j in CENTERS]
         q=f'(2500/{relaxation:.17g}+{G*h*amp}*({hats[0]}-.65*{hats[1]}))'
@@ -148,6 +158,8 @@ subsection Material model
  end
 end
 '''
+        if finite_slip:
+            deck+='\nsubsection Nodal pilot\n set Finite slip spline = true\nend\n'
         if a.retry:
             deck+='\nsubsection Time stepping\n set List of model names = repeat nodal step\nend\n'
         np.savetxt(case/'reference.csv',np.column_stack((b,rate,ETA*rate)),delimiter=',',header='integral,V,f',comments='')
@@ -163,7 +175,7 @@ end
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('exe','plugin','directory'): p.add_argument(name,type=Path)
-    p.add_argument('--mode',choices=['operator','static','moving','rigid','outgoing','smooth'],required=True)
+    p.add_argument('--mode',choices=['operator','static','moving','rigid','outgoing','smooth','finite-slip'],required=True)
     p.add_argument('--ranks',type=int,default=1)
     p.add_argument('--cells',type=int,default=32)
     p.add_argument('--align-source',action='store_true',help='Align the outgoing-only source tents with cell edges')
