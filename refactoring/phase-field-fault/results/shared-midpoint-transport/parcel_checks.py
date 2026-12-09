@@ -59,16 +59,23 @@ def main(a):
             # interior linear ramp separately from the newly entering parcels.
             assert max(abs(marker[rows['x']>.3]-foot[rows['x']>.3]))<1e-10
         b=read(frozen,'balance-0001.csv')[0]
+        rates=read(frozen,'sections-0001.csv')['V']
+        assert max(abs(rates))<1e-9 and max(abs(end['signed_shear']))<1e-12
         assert abs(b['phase_work'])<1e-12 and abs(b['Df'])<1e-12
+        parent={}
         endpoint={}
         for name,base in [('frozen-band',a.band),('growing-band',a.evolving)]:
             out=replay(a,base,f'{name}-{n}',n)
+            parent[name]=np.sort(read(out,'fields-0000-r*.csv'),order=['cell','component','local'])
             endpoint[name]=accepted_phase(out)
             bounds=np.array([np.loadtxt(f) for f in out.glob('obstacle-*.csv')])
-            print(name,n,'midpoint production range',bounds[:,0].min(),bounds[:,1].max(),flush=True)
+            # The solve exports the full-duration recovery, 2*phi_mid - bound.
+            print(name,n,'stage increase',.5*bounds[:,0].min(),.5*bounds[:,1].max(),
+                  'recovered increase at midpoint coordinates',bounds[:,0].min(),bounds[:,1].max(),flush=True)
             assert bounds[:,0].min()>=-1e-12
             assert bounds[:,1].max()<1.e-12 if name=='frozen-band' else bounds[:,1].max()>.001
 
+        np.testing.assert_array_equal(parent['growing-band'],parent['frozen-band'])
         fixed=endpoint['frozen-band']
         grown=endpoint['growing-band']
         for key in ('cell','local'):
@@ -78,9 +85,10 @@ def main(a):
         failed=np.flatnonzero(change < -1e-12)
         if len(failed):
             i=failed[0]
+            j=np.argmin(change)
             violations.append(f"{n} ranks, cell {grown['cell'][i]}, local {grown['local'][i]}: "
                               f"growing {grown['value'][i]:.12g}, frozen {fixed['value'][i]:.12g}, "
-                              f"worst difference {min(change):.12g}")
+                              f"worst {change[j]:.12g} in cell {grown['cell'][j]}, local {grown['local'][j]}")
     if violations:
         raise SystemExit('Endpoint damage ordering failed:\n'+'\n'.join(violations))
 

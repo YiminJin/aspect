@@ -11,7 +11,7 @@ from check import records
 
 def main(root,figure):
     nodes=records(root/'report/nodes.csv')
-    fig,axes=plt.subplots(1,2,figsize=(9,3.5),layout='constrained')
+    fig,axes=plt.subplots(1,2,figsize=(9.5,4.2),layout='constrained')
     a=axes[0]
     static=nodes[nodes['case']=='static']
     a.plot(KNOT,static['exact_V'],'k-',label='Material-frame reference')
@@ -19,7 +19,7 @@ def main(root,figure):
         data=nodes[nodes['case']==name]
         a.plot(KNOT,data['measured_V'],marker,fillstyle='none',label={'static':'Stationary, 32 cells','moving-1':'Moving, 32 cells','moving-fine':'Moving, 64 cells'}[name])
     a.set(xlabel='Material arclength (m)',ylabel='Signed nodal rate (m/s)')
-    a.legend(fontsize=8)
+    a.legend(fontsize=8,ncol=2,loc='lower center',bbox_to_anchor=(.5,1.01))
     ax=axes[1]
     xx=np.linspace(.7,1.25,801)
     for shift,style,name in [(6*H,'-','Exact at midpoint'),(12*H,'--','Exact at endpoint')]:
@@ -34,7 +34,7 @@ def main(root,figure):
         i=(x>.7)&(x<1.25)
         ax.plot(x[i],line[i],'.',ms=3,color=col,label='Prepared, '+('32' if name=='moving-1' else '64')+' cells')
     ax.set(xlabel='Eulerian x (m)',ylabel='Depth-integrated damage (m)')
-    ax.legend(fontsize=8)
+    ax.legend(fontsize=8,ncol=2,loc='lower center',bbox_to_anchor=(.5,1.01))
     fig.savefig(figure,dpi=170)
 
 

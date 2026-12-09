@@ -12,8 +12,9 @@ pilot=$root/benchmarks/growing_fault/nodal_friction
 export ASPECT_SOURCE_DIR=$root
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 DEAL_II_NUM_THREADS=1
 exe=$build/aspect-release
+compiler=$(sed -n 's/^CMAKE_CXX_COMPILER:[^=]*=//p' "$build/CMakeCache.txt")
 for pair in "receivers:$p" "nodal:$pilot" "growing:$root/benchmarks/growing_fault" "hist:$hist" "layered:$root/benchmarks/layered_moving_fault"; do
-  cmake -S "${pair#*:}" -B "$d/${pair%%:*}" -DAspect_DIR="$build" -DCMAKE_BUILD_TYPE=Release
+  cmake -S "${pair#*:}" -B "$d/${pair%%:*}" -DAspect_DIR="$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER="$compiler"
   cmake --build "$d/${pair%%:*}" -j4
 done
 material=$d/hist/libloaded_parcel.release.so

@@ -1,5 +1,12 @@
 # Phase-field fault working record
 
+## Shared midpoint transport on the experimental nodal branch
+
+From `f5de7fe04`, candidate `e550dbace` carries histories half a step to mechanics, recovers a full-duration update at the midpoint, then carries the result half a step to its endpoint. Mature Picard and Newton both reproduce −0.303006743226 Pa m² on one and two ranks. Ordinary aligned strips reproduce the free bubble load −5.434027777778 Pa m, +0.2 m/s rate and 0.8 J/m work. Frozen flux, changing-duration retry, checkpoint continuation and all 3,525 unit assertions pass. Growth-enabled midpoint coefficients obey the transported bound. Independent outgoing transports of frozen and grown fields give a worst endpoint ordering defect of −0.00291135.
+
+Stage B stays open. On the moving 45° case, row 1016 now gives +11.00537 Pa m on the coarse mesh and its refined counterpart gives +2.28768 Pa m, versus the 0.01 Pa m budget. With exact midpoint histories on the same rule the coarse row is +1.50e−5 Pa m. The individual-leg controls locate error in the spatial DG transfer and limiter before mechanics, and quantify the separate native and stress-projection errors. Review conservative transport accuracy for narrow moving bands and order preservation for damage production before extending the friction model. Exact commands, per-rank counts, full physical budgets and the figure are in the [midpoint transport report](results/shared-midpoint-transport/README.md).
+
+
 ## Nodal cohesive friction pilot on the prescribed moving curve
 
 The experimental branch starts at `97289808cc33cb50ce4b842f1c77ea0132a4277f`. Stage A reproduces the four signed moments and 2 W/m independently on horizontal and 45° material curves, including fractional-cell translations on one and two ranks. The vertical-projection control splits the two 150 Pa readings into 75 and 225 Pa. The ordinary growing solve on a static, inclined, loaded band recovers all four free speeds to 1.71e−7 m/s at order six.

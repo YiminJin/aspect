@@ -1,0 +1,121 @@
+verified-unit
+All tests passed (3525 assertions in 86 test cases)
+
+verified-mature
+Nonfinite exterior parent stress yy on 1 of 1 ranks at SSPRK stage 2, time 0.0031250000000000002 s
+Nonfinite owned DG stage coefficient yy on 1 of 1 ranks at SSPRK stage 3, time 0.0015625000000000001 s
+receiver xy, expected, reversed (Pa), accepted rate (m/s): (0.05299509964556287, 0.0529950996455627, 0.05280791119842416, 0.09874431170626957)
+Nonfinite exterior parent stress yy on 1 of 2 ranks at SSPRK stage 2, time 0.0031250000000000002 s
+Nonfinite owned DG stage coefficient yy on 1 of 2 ranks at SSPRK stage 3, time 0.0015625000000000001 s
+receiver xy, expected, reversed (Pa), accepted rate (m/s): (0.052995099645562815, 0.052995099645562274, 0.05280791119842372, 0.09874431170604296)
+xx yy xy max nodal errors (Pa), by +u, -u, zero, jump, div(u): [[5.551115123125783e-16, 7.771561172376096e-16, 1.7763568394002505e-15], [6.661338147750939e-16, 1.3322676295501878e-15, 1.5543122344752192e-15], [0.0, 0.0, 0.0], [2.4424906541753444e-15, 4.884981308350689e-15, 7.105427357601002e-15], [2.220446049250313e-16, 4.440892098500626e-16, 8.881784197001252e-16]]
+signed interior face transfer (Pa m²/s) [14.666666666666663, 29.333333333333325, 43.999999999999964] errors [-3.552713678800501e-15, -7.105427357601002e-15, -3.552713678800501e-14]
+max |serial - MPI| by node (x,y,stress) [0.0, 0.0, 0.0]
+mpi max differences (x,y,age,slip,rate) [0.0, 0.0, 3.9968028886505635e-15, 1.214306433183765e-17, 3.733124920302089e-14] stress [5.037636974236648e-15]
+newton max differences (x,y,age,slip,rate) [0.0, 0.0, 1.9539925233402755e-14, 5.204170427930421e-17, 1.6739387653785798e-13] stress [1.730837695390619e-13]
+newton-mpi max differences (x,y,age,slip,rate) [0.0, 0.0, 2.042810365310288e-14, 5.551115123125783e-17, 1.6853185513809876e-13] stress [1.740274591099933e-13]
+retry max differences (x,y,age,slip,rate) [0.0, 0.0, 0.0, 0.0, 0.0] stress [0.0]
+Stokes action, analytic, full-step prediction (Pa m²) (-0.30300674322580157, -0.30300674322580134, -0.2954521768379962)
+accepted max stress error (Pa) 6.106226635438361e-15
+
+verified-patches
+aligned strip 1 row 281 measured/exact Pa m -5.434027777779249 -5.434027777777778 old departure -5.225694444444445 max row/endpoint errors 1.5516476992161188e-12 3.6408656645114945e-08 rate/work/a 0.19999999999999685 0.799999999999983 0.02598765432101899
+aligned strip 2 row 281 measured/exact Pa m -5.434027777779249 -5.434027777777778 old departure -5.225694444444445 max row/endpoint errors 1.5516476992161188e-12 3.6453552620940854e-08 rate/work/a 0.19999999999999685 0.799999999999983 0.02598765432101899
+interior 1 midpoint middle ID x/phase 0.03 0.18802499999999997
+interior 1 accepted-1 middle ID x/phase 0.06 0.18779999999999997
+interior 2 midpoint middle ID x/phase 0.03 0.18802499999999997
+interior 2 accepted-1 middle ID x/phase 0.06 0.18779999999999997
+
+verified-mixed
+all-implicit composition diagonal nnz by clock {(0.0, 0.0): (324, 0), (0.0125, 0.0125): (324, 0), (0.025, 0.0125): (324, 0)}
+mixed: [('companion', '0', '1', '1', '1'), ('tracer', '1', '0', '0', '0')], composition diagonal nnz by clock {(0.0, 0.0): (324, 0), (0.0125, 0.0125): (324, 0), (0.025, 0.0125): (324, 0)}, 6 field completions
+swapped: [('tracer', '1', '0', '0', '0'), ('companion', '0', '1', '1', '1')], composition diagonal nnz by clock {(0.0, 0.0): (324, 0), (0.0125, 0.0125): (324, 0), (0.025, 0.0125): (324, 0)}, 6 field completions
+broadcast/listed coefficient defect 0.0
+broadcast: [('companion', '1', '0', '0', '0'), ('tracer', '1', '0', '0', '0')], composition diagonal nnz by clock {(0.0, 0.0): (0, 0), (0.0125, 0.0125): (0, 0), (0.025, 0.0125): (0, 0)}, 6 field completions
+tracer: 2 cells, 2 intervals, max nodal defect 3.05e-16, entry/stage scales 0/0, partition faces 0, source 0, outward flux 0.00437500116, balance defect -2.86e-17
+tracer: 2 cells, 2 intervals, max nodal defect 3.05e-16, entry/stage scales 0/0, partition faces 0, source 0, outward flux 0.00437500116, balance defect -2.86e-17
+stress_xy: 2 cells, 2 intervals, max nodal defect 3.05e-16, entry/stage scales 0/0, partition faces 0, source 0, outward flux 0.00437500116, balance defect -2.86e-17
+implicit/explicit endpoint separations [0.00021587113965992888, 0.00016003931305746955]
+tracer: 2 cells, 2 intervals, max nodal defect 3.05e-16, entry/stage scales 0/0, partition faces 1, source 0, outward flux 0.00437500116, balance defect -2.86e-17
+mixed serial/MPI max defect 1.3877787807814457e-16
+false two-rank fixture rejected: tracer: missing expected cell owner
+tracer: 2 cells, 2 intervals, max nodal defect 9.58e-16, entry/stage scales 0/0, partition faces 0, source 0, outward flux -0.00384875121, balance defect -1.04e-17
+box/function boundary coefficient defect 0.0
+companion: 2 cells, 2 intervals, max nodal defect 3.05e-16, entry/stage scales 0/0, partition faces 0, source 0, outward flux 0.00437500116, balance defect -2.86e-17
+
+verified-lifecycle
+clean: 6 physical transport calls with 0 repeats
+retry: 10 physical transport calls with 2 repeats
+Continuation matched at step 1
+Continuation matched at step 2
+Continuation matched at step 3
+restart: 4 physical transport calls with 0 repeats
+Continuation matched at step 2
+Continuation matched at step 3
+
+verified-checkpoints
+curved-resume-1, step 2: 5 IDs, 2304 native samples; max |Δx,y| 0 m, ΔI 0 m, Δage 0 s, Δslip 0 m, ΔV 0 m/s, Δstress 0 Pa; work -3.71051349691962e-06 J/m, |Δwork| 0 J/m
+curved-resume-2, step 2: 5 IDs, 2304 native samples; max |Δx,y| 0 m, ΔI 0 m, Δage 6.217e-15 s, Δslip 6.072e-18 m, ΔV 1.11e-16 m/s, Δstress 1.815e-15 Pa; work -3.71051349698875e-06 J/m, |Δwork| 6.862e-17 J/m
+curved-resume-2, step 2: 5 IDs, 2304 native samples; max |Δx,y| 0 m, ΔI 1.665e-16 m, Δage 4.441e-15 s, Δslip 4.337e-18 m, ΔV 3.608e-16 m/s, Δstress 1.491e-15 Pa; work -3.71051349698875e-06 J/m, |Δwork| 6.913e-17 J/m
+curved-clean-two, step 0: 5 IDs, 2304 native samples; max |Δx,y| 0 m, ΔI 1.665e-16 m, Δage 0 s, Δslip 0 m, ΔV 1.388e-16 m/s, Δstress 0 Pa; work 0 J/m, |Δwork| 0 J/m
+curved-clean-two, step 1: 5 IDs, 2304 native samples; max |Δx,y| 0 m, ΔI 1.665e-16 m, Δage 7.105e-15 s, Δslip 4.337e-18 m, ΔV 3.331e-16 m/s, Δstress 1.57e-15 Pa; work -2.78217799888978e-05 J/m, |Δwork| 6.284e-17 J/m
+curved-clean-two, step 2: 5 IDs, 2304 native samples; max |Δx,y| 0 m, ΔI 1.665e-16 m, Δage 1.776e-15 s, Δslip 1.735e-18 m, ΔV 2.498e-16 m/s, Δstress 3.105e-15 Pa; work -3.71051349705737e-06 J/m, |Δwork| 1.378e-16 J/m
+curved-retry, step 0: 5 IDs, 2304 native samples; max |Δx,y| 0 m, ΔI 0 m, Δage 0 s, Δslip 0 m, ΔV 0 m/s, Δstress 0 Pa; work 0 J/m, |Δwork| 0 J/m
+curved-retry, step 1: 5 IDs, 2304 native samples; max |Δx,y| 0 m, ΔI 0 m, Δage 0 s, Δslip 0 m, ΔV 0 m/s, Δstress 0 Pa; work -2.78217799889606e-05 J/m, |Δwork| 0 J/m
+curved-retry, step 2: 5 IDs, 2304 native samples; max |Δx,y| 0 m, ΔI 0 m, Δage 0 s, Δslip 0 m, ΔV 0 m/s, Δstress 0 Pa; work -3.71051349691962e-06 J/m, |Δwork| 0 J/m
+changed-sense rejected: Mature fault slip sense differs from the checkpoint
+changed-vertex rejected: ordered prescribed vertices differ from the checkpoint
+changed-loading rejected: Persistent vertex shear tractions differ from the checkpoint
+changed-friction rejected: Mature fault resistance parameters differ from the checkpoint
+Initial fit displacements in material order (m): 0.16929463628348373 0.14513869982960423 0.0957033846222803 0.0020978111755288625 0.14002924446895446
+fitted-resume, step 2: 5 IDs, 2304 native samples; max |Δx,y| 0 m, ΔI 0 m, Δage 0 s, Δslip 0 m, ΔV 0 m/s, Δstress 0 Pa; work -8.33873529938495e-06 J/m, |Δwork| 0 J/m
+
+parcel (packaged reproducer)
+flux 1 0.03 errors phi,a,Pa 0.00013088911853272392 0.0001953745736349155 3.637978807091713e-12 stored gain/ref J/m 3.022038081835497 3.02205 native marker max error 2.220446049250313e-16
+flux 1 0.06 errors phi,a,Pa 8.08044551801404e-05 0.00011997740967724033 1.3642420526593924e-10 stored gain/ref J/m 6.086380552810802 6.0864 native marker max error 0.0001836310218174403
+frozen-band 1 stage increase 0.0 0.0 recovered increase at midpoint coordinates 0.0 0.0
+growing-band 1 stage increase 0.0 0.012798521835658109 recovered increase at midpoint coordinates 0.0 0.025597043671316218
+endpoint production range 1 -0.0029113544561164234 0.02423040804945241
+flux 2 0.03 errors phi,a,Pa 0.00013088911853272392 0.0001953745736349155 3.637978807091713e-12 stored gain/ref J/m 3.022038081835092 3.02205 native marker max error 2.220446049250313e-16
+flux 2 0.06 errors phi,a,Pa 8.08044551801404e-05 0.00011997740967724033 1.3642420526593924e-10 stored gain/ref J/m 6.086380552810546 6.0864 native marker max error 0.0001836310218174403
+frozen-band 2 stage increase 0.0 0.0 recovered increase at midpoint coordinates 0.0 0.0
+growing-band 2 stage increase 0.0 0.012798521835658112 recovered increase at midpoint coordinates 0.0 0.025597043671316225
+endpoint production range 2 -0.0029113544561164234 0.02423040804945241
+Endpoint damage ordering failed:
+1 ranks, cell 100_0:, local 0: growing 0.17112042957, frozen 0.171120443341, worst -0.00291135445612 in cell 122_0:, local 5
+2 ranks, cell 100_0:, local 0: growing 0.17112042957, frozen 0.171120443341, worst -0.00291135445612 in cell 122_0:, local 5
+
+verified-replay
+static max rate error m/s 1.7083015988600403e-07 momentum Pa m -3.8229363468270106e-05 stage phase centroid error m 1.1102230246251565e-16
+static-2 max rate error m/s 1.7083015987906514e-07 momentum Pa m -3.8229363468270106e-05 stage phase centroid error m 1.1102230246251565e-16
+static-high max rate error m/s 3.1093299977802413e-07 momentum Pa m -6.958094885857469e-05 stage phase centroid error m -2.220446049250313e-16
+moving-1 max rate error m/s 0.003731391648796628 momentum Pa m 11.005369773474122 stage phase centroid error m -0.0015447672664801182
+moving-2 max rate error m/s 0.0037313916487965552 momentum Pa m 11.005369773474122 stage phase centroid error m -0.0015447672664801182
+moving-fine max rate error m/s 0.0016235348387894644 momentum Pa m 2.2876755669608935 stage phase centroid error m -0.0002413213396721403
+rigid-1 max rate error m/s 9.959690618203789e-17 momentum Pa m -1.1939140448942653e-11 stage phase centroid error m -0.0015447672664801182
+retry-2 max rate error m/s 0.0037313916487965552 momentum Pa m 11.005369773474122 stage phase centroid error m -0.0015447672664801182
+Physical reference failures
+moving-1 midpoint damage centroid (m): -0.00154476727, tolerance 0.001
+moving-1 knot momentum (Pa m): 11.0053698, tolerance 0.01
+moving-1 free rate (m/s): 0.00373139165, tolerance 1e-05
+moving-1 returned stress (Pa): 3595.35265, tolerance 1
+moving-1 published stress (Pa): 3273.77102, tolerance 1
+moving-1 work (J/m): -0.0356045251, tolerance 1e-05
+moving-2 midpoint damage centroid (m): -0.00154476727, tolerance 0.001
+moving-2 knot momentum (Pa m): 11.0053698, tolerance 0.01
+moving-2 free rate (m/s): 0.00373139165, tolerance 1e-05
+moving-2 returned stress (Pa): 3595.35265, tolerance 1
+moving-2 published stress (Pa): 3273.77102, tolerance 1
+moving-2 work (J/m): -0.0356045251, tolerance 1e-05
+moving-fine knot momentum (Pa m): 2.28767557, tolerance 0.01
+moving-fine free rate (m/s): 0.00162353484, tolerance 1e-05
+moving-fine returned stress (Pa): 1269.3817, tolerance 1
+moving-fine published stress (Pa): 1145.22916, tolerance 1
+moving-fine work (J/m): -0.0161803281, tolerance 1e-05
+rigid-1 midpoint damage centroid (m): -0.00154476727, tolerance 0.001
+retry-2 midpoint damage centroid (m): -0.00154476727, tolerance 0.001
+retry-2 knot momentum (Pa m): 11.0053698, tolerance 0.01
+retry-2 free rate (m/s): 0.00373139165, tolerance 1e-05
+retry-2 returned stress (Pa): 3595.35265, tolerance 1
+retry-2 published stress (Pa): 3273.77102, tolerance 1
+retry-2 work (J/m): -0.0356045251, tolerance 1e-05
