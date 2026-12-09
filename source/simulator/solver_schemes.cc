@@ -283,7 +283,7 @@ namespace aspect
                   if constexpr (dim == 2)
                     if (!fault_stress_prepared)
                       {
-                        Transport::advance_fault_stress_fields(SimulatorAccess<dim>(*this), *fault);
+                        fault->prepare_stress_history_for_attempt();
                         fault_stress_prepared = true;
                       }
                 }

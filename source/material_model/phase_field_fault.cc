@@ -10,6 +10,10 @@
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/reconstructed_fault/fault_vertex_table.h>
 #include <aspect/adiabatic_conditions/interface.h>
+#include <aspect/boundary_composition/interface.h>
+#include <aspect/simulator/solver/dg_transport.h>
+#include <aspect/simulator/solver/explicit_composition.h>
+#include <aspect/time_stepping/step_interval.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
 #include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
@@ -84,6 +88,51 @@ namespace aspect
             rates.completed = *endpoint;
         }
       return rates;
+    }
+
+    template <int dim>
+    void PhaseFieldFault<dim>::prepare_stress_history_for_attempt()
+    {
+      if constexpr (dim == 2)
+        {
+          Transport::require_unconstrained_fields(*this, stress_fields, "Fault stress transport");
+          if (strips)
+            strips->begin_attempt();
+
+          Transport::CellStress arriving_stress;
+          Transport::CellStress cohesive_strain;
+          const TimeStepping::StepInterval step(*this);
+          if (step.duration > 0.)
+            {
+              TimerOutput::Scope timer(this->get_computing_timer(), "Transport DG stress");
+              if (strips)
+                cohesive_strain = strips->project_cohesive_strain(stress_fields[0]);
+              const auto boundary = this->get_boundary_composition_manager().stage_time_boundary_composition();
+              const Transport::StressInflow inflow = [&](const types::boundary_id id,
+                                                         const Point<2>          &point,
+                                                         const double             time,
+                                                         Vector<double>          &values)
+              {
+                for (unsigned int c=0; c<stress_fields.size(); ++c)
+                  {
+                    const auto value = boundary(id, point, stress_fields[c], time);
+                    if (!value)
+                      return false;
+                    values[c] = *value;
+                  }
+                return true;
+              };
+              arriving_stress = Transport::advect_stress(*this, stress_fields, this->get_old_solution(),
+                                                         inflow, step.start(), step.duration,
+                                                         strips ? &cohesive_strain : nullptr);
+            }
+          if (!strips)
+            coupling->prepare_parent(arriving_stress);
+          else if (step.duration > 0.)
+            // The companion now holds transported minus accepted DG strain.
+            // Add its admissible part to the native accepted strain once.
+            strips->prepare_transported_parent(arriving_stress, cohesive_strain, stress_fields[0]);
+        }
     }
 
     template <int dim>

@@ -13,16 +13,6 @@
 
 namespace aspect
 {
-  namespace Transport
-  {
-    /** Collectively prepare one material stress parent in the composition field
-     * stage. Read the three accepted DG fields in xx, yy, xy order. Transport
-     * them over the physical interval (s) before preparing the Stokes history.
-     * The accepted composition blocks are published only after acceptance. */
-    void advance_fault_stress_fields(const SimulatorAccess<2>          &sim,
-                                     MaterialModel::PhaseFieldFault<2> &fault);
-  }
-
   namespace GrowingFault
   {
     template <int dim> class StripMaterialHistory;
@@ -67,6 +57,12 @@ namespace aspect
         {
           return std::find(stress_fields.begin(), stress_fields.end(), compositional_index) != stress_fields.end();
         }
+
+        /** Collectively prepare the incoming stress for one plane-strain mechanics
+         * attempt. Use the accepted velocity and DG stresses (xx, yy, xy in Pa)
+         * over the full physical step. Cohesive strips also carry recoverable
+         * strain. Preparation rebuilds trial data from the accepted parent. */
+        void prepare_stress_history_for_attempt();
 
         /** Whether the phase method selects signed strip rates with midpoint AT1 evolution. */
         bool uses_growing_strips() const
@@ -214,8 +210,6 @@ namespace aspect
 
       private:
         friend class aspect::FaultStokesCoupling<dim>;
-        friend void Transport::advance_fault_stress_fields(const SimulatorAccess<2> &,
-                                                            MaterialModel::PhaseFieldFault<2> &);
 
         /** Accepted native strip history and the pending endpoint. */
         std::unique_ptr<GrowingFault::StripMaterialHistory<dim>> strips;

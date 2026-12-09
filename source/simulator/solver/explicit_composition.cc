@@ -1,90 +1,41 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#include <aspect/time_stepping/step_interval.h>
 #include <aspect/simulator/solver/explicit_composition.h>
 #include <aspect/simulator/solver/dg_transport.h>
 #include <aspect/parameters.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/geometry_model/initial_topography_model/zero_topography.h>
-#include <aspect/material_model/phase_field_fault.h>
-#include <aspect/material_model/phase_field_fault/strip_material_history.h>
+#include <aspect/material_model/interface.h>
 #include <aspect/boundary_composition/interface.h>
 
 namespace aspect
 {
   namespace Transport
   {
-    namespace
+    template <int dim>
+    void require_unconstrained_fields(const SimulatorAccess<dim>          &sim,
+                                      const ArrayView<const unsigned int>  fields,
+                                      const std::string                   &method)
     {
-      // Strong prescriptions on a selected field conflict with the explicit
-      // update. Inspect every attempt and agree on the same offending field
-      // even when a prescription is present on only one owner.
-      template <int dim, std::size_t size>
-      void require_unconstrained_fields(const SimulatorAccess<dim>          &sim,
-                                        const std::array<unsigned int,size> &fields,
-                                        const std::string                   &method)
-      {
-        const auto &solution = sim.get_old_solution();
-        const auto &intro = sim.introspection();
-        const auto lines = sim.get_current_constraints().get_lines();
-        unsigned int constrained = numbers::invalid_unsigned_int;
-        for (const unsigned int field : fields)
-          {
-            const auto block = intro.block_indices.compositional_fields[field];
-            const auto first = solution.get_block_indices().block_start(block);
-            const auto end = first + solution.block(block).size();
-            const bool has_constraint = std::any_of(lines.begin(), lines.end(), [&](const auto &line)
-            {
-              return first <= line.index && line.index < end;
-            });
-            if (has_constraint)
-              constrained = std::min(constrained, field);
-          }
-        constrained = Utilities::MPI::min(constrained, sim.get_mpi_communicator());
-        AssertThrow(constrained == numbers::invalid_unsigned_int,
-                    ExcMessage(method + " cannot advance prescribed DoFs on field " +
-                               intro.name_for_compositional_index(constrained)));
-      }
-    }
-
-    void advance_fault_stress_fields(const SimulatorAccess<2>          &sim,
-                                     MaterialModel::PhaseFieldFault<2> &fault)
-    {
-      // Check before the first mechanics solve and again if the prescription
-      // changes on a physical step or a retry.
-      require_unconstrained_fields(sim, fault.stress_fields, "Fault stress transport");
-      if (fault.strips)
-        fault.strips->begin_attempt();
-      CellStress transported;
-      CellStress cohesive_strain;
-      const TimeStepping::StepInterval step(sim);
-      if (step.duration > 0.)
+      const auto &solution = sim.get_old_solution();
+      const auto &intro = sim.introspection();
+      const auto lines = sim.get_current_constraints().get_lines();
+      unsigned int constrained = numbers::invalid_unsigned_int;
+      for (const unsigned int field : fields)
         {
-          TimerOutput::Scope timer(sim.get_computing_timer(), "Transport DG stress");
-          if (fault.strips)
-            cohesive_strain = fault.strips->project_cohesive_strain(fault.stress_fields[0]);
-          const auto boundary = sim.get_boundary_composition_manager().stage_time_boundary_composition();
-          const StressInflow inflow = [&](const types::boundary_id id,
-                                          const Point<2>          &point,
-                                          const double             time,
-                                          Vector<double>          &values)
+          const auto block = intro.block_indices.compositional_fields[field];
+          const auto first = solution.get_block_indices().block_start(block);
+          const auto end = first + solution.block(block).size();
+          const bool has_constraint = std::any_of(lines.begin(), lines.end(), [&](const auto &line)
           {
-            for (unsigned int c=0; c<fault.stress_fields.size(); ++c)
-              {
-                const auto value = boundary(id, point, fault.stress_fields[c], time);
-                if (!value)
-                  return false;
-                values[c] = *value;
-              }
-            return true;
-          };
-          transported = advect_stress(sim, fault.stress_fields, sim.get_old_solution(),
-                                      inflow, step.start(), step.duration,
-                                      fault.strips ? &cohesive_strain : nullptr);
+            return first <= line.index && line.index < end;
+          });
+          if (has_constraint)
+            constrained = std::min(constrained, field);
         }
-      if (!fault.strips)
-        fault.coupling->prepare_parent(transported);
-      else if (step.duration > 0.)
-        fault.strips->prepare_transported_parent(transported, cohesive_strain, fault.stress_fields[0]);
+      constrained = Utilities::MPI::min(constrained, sim.get_mpi_communicator());
+      AssertThrow(constrained == numbers::invalid_unsigned_int,
+                  ExcMessage(method + " cannot advance prescribed DoFs on field " +
+                             intro.name_for_compositional_index(constrained)));
     }
 
     template <int dim>
@@ -188,6 +139,8 @@ namespace aspect
       solution.block(block)=owned;
     }
 
+    template void require_unconstrained_fields(const SimulatorAccess<2> &, ArrayView<const unsigned int>, const std::string &);
+    template void require_unconstrained_fields(const SimulatorAccess<3> &, ArrayView<const unsigned int>, const std::string &);
     template void validate_explicit_composition_parameters(const Parameters<2> &);
     template void validate_explicit_composition_parameters(const Parameters<3> &);
     template void advance_composition(const SimulatorAccess<2> &, unsigned int, LinearAlgebra::BlockVector &);
