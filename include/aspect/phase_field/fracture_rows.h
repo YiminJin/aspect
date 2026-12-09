@@ -17,6 +17,10 @@ namespace aspect::PhaseField
       using Index = types::global_dof_index;
       using Matrix = std::map<std::pair<Index,Index>,double>;
 
+      /** Check whether this geometry has the polynomial density used by the
+       * discrete surface operator. Growing-fault admission is material-specific. */
+      static void require_supported_geometry(const CrackGeometry &geometry);
+
       /** Assemble the configured crack-surface model for the given phase field. */
       FractureRows(const SimulatorAccess<2> &sim, unsigned int composition);
 

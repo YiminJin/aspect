@@ -4,6 +4,16 @@
 
 namespace aspect::PhaseField
 {
+  void FractureRows::require_supported_geometry(const CrackGeometry &law)
+  {
+    // These configured geometries are quadratic, so their local Hessian is
+    // constant. A non-polynomial geometry needs state-dependent cell rows.
+    AssertThrow(&law == &CrackGeometry::select("AT1") ||
+                &law == &CrackGeometry::select("CZM") ||
+                &law == &CrackGeometry::select("AT2"),
+                ExcMessage("DG fracture rows require a quadratic crack geometry."));
+  }
+
   FractureRows::FractureRows(const SimulatorAccess<2> &sim, const unsigned int composition)
     : FractureRows(sim, composition, sim.get_parameters().surface_energy_model)
   {}
@@ -12,13 +22,8 @@ namespace aspect::PhaseField
                              const unsigned int        composition,
                              const SurfaceEnergyModel &model)
   {
-    // These configured geometries are quadratic, so their local Hessian is
-    // constant. A non-polynomial geometry needs state-dependent cell rows.
     const auto &law = model.geometry;
-    AssertThrow(&law == &CrackGeometry::select("AT1") ||
-                &law == &CrackGeometry::select("CZM") ||
-                &law == &CrackGeometry::select("AT2"),
-                ExcMessage("DG fracture rows require a quadratic crack geometry."));
+    require_supported_geometry(law);
     initial_slope = law.first_derivative(0.);
     const double curvature = law.second_derivative(0.);
     const double gradient_coefficient = 2. * model.length_scale * model.length_scale;
