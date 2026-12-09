@@ -139,7 +139,7 @@ def main():
         for generation,steps in [(1,[1,2,3]),(3,[3])]:
             other=run(f'restart-{generation}',snapshot=clean/'restart'/f'{generation:02}',end='.015')
             continuation(clean,other,steps)
-            for item in ['Transported growing fault v3','Growing fault accepted balance v2']:
+            for item in ['Transported growing fault v4', 'Growing fault crack geometry', 'Growing fault accepted balance v2']:
                 if (clean/('published-'+item)).read_bytes()!=(other/('pre-solve-'+item)).read_bytes():
                     raise ValueError(f'Generation {generation}: restored 10 ms {item} differs')
         legacy = []

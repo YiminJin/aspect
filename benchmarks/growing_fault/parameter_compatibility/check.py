@@ -94,7 +94,7 @@ end
     print("20 Pa s SDK trace override matched the ordinary trace at all three clocks")
 
     run("wrong-material", seed+"subsection Material model\nset Model name = simple\nend\n",
-        error=("Midpoint fault phase requires a material providing the Maxwell/AT1 midpoint response",))
+        error=("Midpoint fault phase requires a material providing the cohesive Maxwell midpoint response",))
     run("wrong-phase", seed+two_fields.format(methods=f"static, {midpoint}"),
         error=("Growing fault requires a top-level midpoint material and a midpoint fault phase",))
     run("second-midpoint", seed+two_fields.format(methods=f"{midpoint}, {midpoint}"),

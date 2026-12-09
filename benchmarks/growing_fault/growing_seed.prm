@@ -119,6 +119,7 @@ subsection Solver parameters
  end
 end
 subsection Phase field
+ # Select CZM for the crack density 2d-d^2 at the same homogeneous intact onset strength.
  set Crack geometry = AT1
  set Phase composition = phase_field
  set Fracture energy = 26.6666666667

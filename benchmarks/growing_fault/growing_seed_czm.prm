@@ -1,0 +1,8 @@
+# The oblique seed and loading match the AT1 example. Cohesion remains the
+# homogeneous intact onset strength (1000 Pa). Run through three 5 ms steps.
+include growing_seed.prm
+set End time = 0.015
+set Output directory = output-growing-seed-czm
+subsection Phase field
+  set Crack geometry = CZM
+end

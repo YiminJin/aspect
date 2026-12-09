@@ -107,9 +107,11 @@ def functional_controls(case, legacy, canonical):
         changed = subsection("Phase field", f"set {name} = {other}") if other else ""
         legacy_value = subsection("Postprocess", subsection("Phase field surface energy", f"set {name} = {value}"))
         case("conflict-" + name.replace(" ", "-"), canonical + changed + legacy_value, diagnostic=f"Conflicting {name}")
-    for law in ("AT2", "CZM"):
-        case("coupled-" + law, canonical + subsection("Phase field", "set Crack geometry = " + law),
-             diagnostic=f"requires the configured AT1 surface energy. Selected crack geometry: {law}.")
+    case("coupled-AT2", canonical + subsection("Phase field", "set Crack geometry = AT2"),
+         diagnostic="positive Cohesion requires a positive intact crack-density slope. Selected crack geometry: AT2.")
+    czm = case("coupled-CZM", canonical + subsection("Phase field", "set Crack geometry = CZM"))
+    if float(rows([czm / "balance-0001.csv"], ("step",))[1,]["time"]) != .005:
+        raise ValueError("CZM did not publish the 5 ms endpoint")
 
 
 def face_controls(case, canonical):

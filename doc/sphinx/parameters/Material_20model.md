@@ -136,7 +136,7 @@ The density is defined as $\rho = \exp(\text{Di}/\gamma \cdot z)  (1.0 - \alpha 
 
 &lsquo;perplex lookup&rsquo;: A material model that has constant values for viscosity and thermal conductivity, and calculates other properties on-the-fly using PerpleX meemum. Compositional fields correspond to the individual components in the order given in the PerpleX file.
 
-&lsquo;phase field fault&rsquo;: Plane-strain fault mechanics. The midpoint fault phase method selects irreversible AT1 growth on material strips. Other supported field methods use an existing ordered trace with Q1 material labels. Static or transported DG phase supplies the normalized slip distribution. Mature named outputs fault_tau_xx, fault_tau_yy and fault_tau_xy read accepted stress in Pa; growing fault history exports native tensors.
+&lsquo;phase field fault&rsquo;: Plane-strain fault mechanics. The midpoint fault phase method selects irreversible AT1 or CZM growth on material strips. Other supported field methods use an existing ordered trace with Q1 material labels. Static or transported DG phase supplies the normalized slip distribution. Mature named outputs fault_tau_xx, fault_tau_yy and fault_tau_xy read accepted stress in Pa; growing fault history exports native tensors.
 
 &lsquo;prescribed viscosity&rsquo;: A material model that applies a viscosity to a &rdquo;base model&rdquo; chosen from any of the other available material models. This prescribed viscosity material model allows the user to specify a function which describes where the viscosity should be prescribed and a second function which describes the viscosity in that region. This material model requires a base model which prescribes the viscosity and the other material parameters in the rest of the model.
 
@@ -1850,7 +1850,7 @@ Units: \si{\pascal\second}
 
 **Pattern:** [Double 0...MAX_DOUBLE (inclusive)]
 
-**Documentation:** Cohesive strength in Pa.
+**Documentation:** Magnitude of the effective shear in Pa at the homogeneous intact onset of phase growth.
 ::::
 
 ::::{dropdown} __Parameter:__ {ref}`Direct effect<parameters:Material_20model/Growing_20fault/Direct_20effect>`
@@ -3907,7 +3907,7 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 
 **Pattern:** [Double 0...MAX_DOUBLE (inclusive)]
 
-**Documentation:** Cohesive strength in Pa.
+**Documentation:** Magnitude of the effective shear in Pa at the homogeneous intact onset of phase growth.
 ::::
 
 ::::{dropdown} __Parameter:__ {ref}`Degradation magnitude<parameters:Material_20model/Phase_20field_20fault/Degradation_20magnitude>`

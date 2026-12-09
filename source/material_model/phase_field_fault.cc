@@ -973,7 +973,7 @@ namespace aspect
         }
 
       AssertThrow(!status.count("Native growing fault v1") && !status.count("Native growing fault v2") &&
-                  !status.count("Transported growing fault v3"),
+                  !status.count("Transported growing fault v3") && !status.count("Transported growing fault v4"),
                   ExcMessage("Cannot resume a growing fault checkpoint with mature trace mechanics."));
       const auto saved_reference = status.find("Mature velocity correction reference");
       const auto *reference = FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager());
@@ -1082,7 +1082,7 @@ namespace aspect
     }
 
     ASPECT_REGISTER_MATERIAL_MODEL(PhaseFieldFault,"phase field fault",
-                                   "Plane-strain fault mechanics. The midpoint fault phase method selects irreversible AT1 growth on material strips. "
+                                   "Plane-strain fault mechanics. The midpoint fault phase method selects irreversible AT1 or CZM growth on material strips. "
                                    "Other supported field methods use an existing ordered trace with Q1 material labels. "
                                    "Static or transported DG phase supplies the normalized slip distribution. "
                                    "Mature named outputs fault_tau_xx, fault_tau_yy and fault_tau_xy read accepted stress in Pa; growing fault history exports native tensors.")
@@ -1098,7 +1098,7 @@ namespace aspect
         const auto no_additional_parameters = [](ParameterHandler &) {};
         register_material_model<dim>("growing fault",
                                      "Compatibility spelling for phase field fault with midpoint fault phase: plane-strain "
-                                     "Maxwell response, signed strip resistance and irreversible AT1 evolution.",
+                                     "Maxwell response, signed strip resistance and irreversible AT1 or CZM evolution.",
                                      no_additional_parameters,
                                      &Factory::factory);
       }

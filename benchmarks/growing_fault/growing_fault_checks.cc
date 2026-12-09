@@ -337,6 +337,11 @@ namespace aspect::TimeStepping
               const auto &v=this->get_solution();
               GrowingFault::FaultStageSystem op(*this,m,v);
               op.freeze_direction_neighborhood();
+              // The returned solve may have selected a new plane on this step.
+              // Test its final map while the incoming material is still accepted.
+              const auto &returned_sections = *m.staged_sections();
+              for (unsigned int k=0; k<op.angles.size(); ++k)
+                op.angles[k] = returned_sections[k].angle;
               auto x=op.stage_vector();
               for (const unsigned int b:
               {
@@ -532,9 +537,11 @@ namespace aspect::Postprocess
           const auto &fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(this->get_material_model());
           if (fault.uses_growing_strips())
             {
-              const auto entry=status.find("Transported growing fault v3");
-              if (entry==status.end()) return;
-              std::istringstream bytes(entry->second);
+              if (Utilities::MPI::this_mpi_process(this->get_mpi_communicator()) != 0)
+                return;
+              AssertThrow(status.at("Growing fault crack geometry") ==
+                          this->get_parameters().surface_energy_model.geometry.name(), ExcInternalError());
+              std::istringstream bytes(status.at("Transported growing fault v4"));
               aspect::iarchive archive(bytes);
               std::vector<double> signature, edges, state;
               unsigned int order, step;

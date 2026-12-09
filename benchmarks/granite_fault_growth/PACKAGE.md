@@ -42,6 +42,13 @@ In a two-task Stampede3 allocation use `ibrun "$ASPECT" granite_startup.prm` for
 
 For a survey use either `granite_growth.prm` or `granite_observed.prm` in the same launch command. The surveys retain three checkpoint generations, write a checkpoint every 250 steps and request additional checkpoints at 2 and 10 ms. Continue a same-version survey from its own output directory and solver installation. Copy its input to a new parameter file, append `set Resume computation = true` and set the desired end time. Start fresh when migrating a native-only growing checkpoint.
 
+To select the CZM crack density with the same cohesive degradation and strip resistance,
+set `Crack geometry = CZM` under `Phase field` in a fresh input.
+`Cohesion` remains the effective shear strength at homogeneous intact onset.
+The CZM compact profile has half-width πℓ/2. The initial seed profile is supplied by
+the input and the direction-selection disk still has radius 2ℓ. The trajectory
+measurements above use the supplied AT1 seed and AT1 crack law.
+
 ## Interpreting output
 
 Compare the signed rate at strip 35, centered at x = 1.109375 m, with the largest signed-rate magnitude across all strips. Each rate samples the midpoint of the interval ending at the published clock. Slip, formation flags and phase describe the accepted endpoint. Compare the positions of the seed-connected 0.01 and 0.05 contours to their own initial positions. Check phase ahead of the original tip separately. The compact observer writes both strip records and the coefficients for this reconstruction. The built-in full history observer also writes native tensors, strip angles in radians and energies in J/m.

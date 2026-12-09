@@ -1,5 +1,6 @@
 """Exercise crack-law admission and finite seed coverage through an installed ASPECT."""
 import argparse
+import csv
 from pathlib import Path
 import shutil
 import subprocess
@@ -21,12 +22,24 @@ def check_support(executable, cases, benchmarks):
     run([executable], cases, "marker-AT2", affine + marker,
         diagnostic="A finite reference profile is required, but AT2 has infinite support.")
 
-    for law in ("AT2", "CZM"):
-        name = f"midpoint-{law}"
-        settings = f"include {benchmarks / 'growing_fault/growing_seed.prm'}\n" + phase_model.format(law)
-        run([executable], cases, name, settings,
-            diagnostic=f"requires the configured AT1 surface energy. Selected crack geometry: {law}.")
-    for name in ("marker-AT2", "midpoint-AT2", "midpoint-CZM"):
+    seed = f"include {benchmarks / 'growing_fault/growing_seed.prm'}\n"
+    run([executable], cases, "midpoint-AT2", seed + phase_model.format("AT2"),
+        diagnostic="positive Cohesion requires a positive intact crack-density slope. Selected crack geometry: AT2.")
+    # The phase-only helper reads a single initial frame. Here exercise the
+    # ordinary positive-time mechanics and check actual accepted publication.
+    case = cases / "midpoint-CZM"
+    case.mkdir()
+    output = case / "output"
+    prm = case / "input.prm"
+    prm.write_text(seed + phase_model.format("CZM") + f"set Output directory = {output}\n")
+    with (case / "run.log").open("w") as log:
+        subprocess.run([executable, prm], cwd=case, stdout=log, stderr=subprocess.STDOUT, check=True)
+    with (output / "balance-0001.csv").open() as stream:
+        record, = csv.DictReader(stream)
+    if int(record["step"]) != 1 or float(record["time"]) != .005:
+        raise ValueError("Growing CZM did not reach the first positive-time endpoint")
+    print("midpoint-CZM: accepted the 5 ms step through mechanics", flush=True)
+    for name in ("marker-AT2", "midpoint-AT2"):
         output = cases / name / "output"
         if any(list(output.glob(pattern)) for pattern in ("sections-*.csv", "points-*.csv", "balance-*.csv")):
             raise ValueError(f"{name} published native history after an inadmissible selection")

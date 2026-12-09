@@ -27,7 +27,7 @@ namespace aspect
      * phase composition selects the mechanical formulation. A prescribed
      * trace stores positive slip speeds on ordered material vertices and
      * accepted spatial deviatoric stresses (xx, yy, xy in Pa) in DG fields.
-     * Midpoint evolution of an AT1 phase couples signed rates on strips to
+     * Midpoint evolution of an AT1 or CZM phase couples signed rates on strips to
      * the same transported DG stress and a recoverable cohesive strain at
      * native integration points.
      * The selected resistance law owns its optional constitutive state.
@@ -64,7 +64,7 @@ namespace aspect
          * strain. Preparation rebuilds trial data from the accepted parent. */
         void prepare_stress_history_for_attempt();
 
-        /** Whether the phase method selects signed strip rates with midpoint AT1 evolution. */
+        /** Whether the phase method selects signed strip rates with midpoint phase evolution. */
         bool uses_growing_strips() const
         {
           return strips != nullptr;

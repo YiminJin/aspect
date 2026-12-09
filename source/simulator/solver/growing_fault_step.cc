@@ -423,14 +423,11 @@ namespace aspect::GrowingFault
     if (selected == methods.end())
       return;
     const auto *provider = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(&model);
-    AssertThrow(provider && provider->uses_growing_strips(), ExcMessage("Midpoint fault phase requires a material providing the Maxwell/AT1 midpoint response."));
+    AssertThrow(provider && provider->uses_growing_strips(), ExcMessage("Midpoint fault phase requires a material providing the cohesive Maxwell midpoint response."));
     const auto field = provider->strip_history().phase_field();
     p.surface_energy_model.validate();
-    AssertThrow(&p.surface_energy_model.geometry == &PhaseField::CrackGeometry::select("AT1"),
-                ExcMessage("Midpoint fault phase requires the configured AT1 surface energy. "
-                           "Selected crack geometry: " + p.surface_energy_model.geometry.name() + "."));
     AssertThrow(p.names_of_compositional_fields[selected - methods.begin()] == p.surface_energy_model.composition,
-                ExcMessage("Midpoint fault phase requires the configured AT1 surface energy on the selected phase field."));
+                ExcMessage("Midpoint fault phase requires the configured surface energy on the selected phase field."));
     AssertThrow(dim == 2 && !p.enable_elasticity &&
                 p.nonlinear_solver == Parameters<dim>::NonlinearSolver::single_Advection_iterated_Newton_Stokes &&
                 field == static_cast<unsigned int>(selected - methods.begin()) &&
@@ -462,7 +459,7 @@ namespace aspect::GrowingFault
                              PhaseWorkingSet                   &working_set)
   {
     AssertThrow(fault.uses_growing_strips(),
-                ExcMessage("Midpoint fault phase requires a material providing the Maxwell/AT1 midpoint response."));
+                ExcMessage("Midpoint fault phase requires a material providing the cohesive Maxwell midpoint response."));
     const auto &material = fault.strip_history();
     SolverControl control(sim.get_parameters().max_nonlinear_iterations, sim.get_parameters().nonlinear_tolerance);
     const auto field = material.phase_field();

@@ -111,10 +111,18 @@ tangent in degrees, and cohesion in Pa in the same subsection, then select
 `midpoint fault phase` on one discontinuous quadratic field of type `phase field`.
 The coupled mechanics and irreversible phase solve advances this field in the
 single-advection, iterated Newton Stokes scheme.
-Configure AT1 on the same named composition under
+Configure `Crack geometry = AT1` or `Crack geometry = CZM` on the same named composition under
 the {ref}`Phase field <parameters:Phase_20field>` subsection. Older inputs may use
 `Postprocess / Phase field surface energy` for the same four settings. Settings
 provided in both locations must agree.
+Both growing laws use the configured cohesion as the effective shear for homogeneous
+intact onset. CZM selects the crack density $2d-d^2$ with the current cohesive
+degradation and strip resistance. The crack law is part of each growing checkpoint.
+The refinement marker uses the stationary profile half-width ($2\ell$ for AT1,
+$\pi\ell/2$ for CZM), while the mechanical direction search samples a disk of
+radius $2\ell$ for either law. AT2 has zero intact slope and cannot supply the
+positive homogeneous onset specified by the growing fault material.
+
 These parameters also select the functional for the optional energy postprocessor.
 With an ordinary composition and no fault material, the postprocessor can measure
 AT1, AT2 or CZM surface energy in two or three dimensions.
@@ -194,7 +202,7 @@ Use the new names in any named field selections or composition-output readers.
 When resuming a mature checkpoint with the former component names, keep each
 physical component in its original slot.
 
-Growing faults use the same three stress fields. Select the growing AT1
+Growing faults use the same three stress fields. Select the coupled phase
 formulation with the fourth composition in the granite example.
 
 ```text

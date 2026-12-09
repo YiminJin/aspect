@@ -51,7 +51,7 @@ namespace aspect::GrowingFault
                       "Gauss points per strip subinterval and chord. Remeshing requires at least four points "
                       "to integrate the phase-weighted history moments.");
         declare_entry(prm, Use::growing, "Cohesion", "1000", Patterns::Double(0),
-                      "Cohesive strength in Pa.");
+                      "Magnitude of the effective shear in Pa at the homogeneous intact onset of phase growth.");
         prm.leave_subsection();
       }
 
@@ -110,7 +110,13 @@ namespace aspect::GrowingFault
     const double strength = prm.get_double("Cohesion");
     const double Kf = energy.fracture_energy / (energy.geometry.normalization() * energy.length_scale);
     AssertThrow(strength > 0., ExcMessage("Growing fault requires positive cohesion."));
-    point_law = {G, prm.get_double("Viscosity"), Kf * 2.*G / (strength * strength)};
+    const double intact_slope = energy.geometry.first_derivative(0.);
+    AssertThrow(intact_slope > 0.,
+                ExcMessage("Growing fault with positive Cohesion requires a positive intact crack-density slope. "
+                           "Selected crack geometry: " + energy.geometry.name() + "."));
+    // For an intact homogeneous point with zero history the phase equation
+    // in Pa is Kf alpha'(0) - m f^2/(2G) = 0 at |f| = Cohesion.
+    point_law = {G, prm.get_double("Viscosity"), Kf * 2.*G * intact_slope / (strength * strength)};
     AssertThrow(G > 0. && point_law.eta > 0., ExcMessage("Growing fault requires positive Maxwell scales."));
     // The SDK callback reads the same scoped declaration it registered for
     // the growing route, including its own defaults, patterns and actions.
@@ -873,7 +879,8 @@ namespace aspect::GrowingFault
           ar << checkpoint_parameters() << quadrature_order << seed_angle_degrees << geometry->edges << accepted.step
              << accepted.time << resistance_law->name() << accepted.sections << resistance_law->state() << all;
         }
-        status["Transported growing fault v3"] = out.str();
+        status["Transported growing fault v4"] = out.str();
+        status["Growing fault crack geometry"] = simulator.get_parameters().surface_energy_model.geometry.name();
         if (requested_strip_width > 0.)
           status["Growing fault target strip width"] = Utilities::to_string(requested_strip_width);
         if (normal_stress.uses_adiabat())
@@ -901,9 +908,21 @@ namespace aspect::GrowingFault
   template <int dim>
   void StripMaterialHistory<dim>::load(const std::map<std::string, std::string> &status)
   {
-    AssertThrow(status.count("Transported growing fault v3"),
+    const auto named = status.find("Transported growing fault v4");
+    const auto legacy = status.find("Transported growing fault v3");
+    AssertThrow(named != status.end() || legacy != status.end(),
                 ExcMessage("Growing fault restart requires a transported stress checkpoint. "
                            "Start from initial conditions: native-only archives lack the accepted DG stress fields."));
+    // The v3 writer admitted only AT1. Version 4 requires an explicit
+    // identity even when two choices give exactly the same degradation scale.
+    const auto geometry = status.find("Growing fault crack geometry");
+    AssertThrow(named == status.end() || geometry != status.end(),
+                ExcMessage("Growing fault checkpoint is missing its crack geometry."));
+    const std::string saved_law = named == status.end() ? "AT1" : geometry->second;
+    const auto &selected_law = simulator.get_parameters().surface_energy_model.geometry.name();
+    AssertThrow(saved_law == selected_law,
+                ExcMessage("Growing fault crack geometry changed from " + saved_law +
+                           " in the checkpoint to " + selected_law + " in the input."));
     const auto profile = status.find("Growing friction pressure profile");
     AssertThrow((profile != status.end()) == normal_stress.uses_adiabat(),
                 ExcMessage("Growing fault friction pressure source differs from the checkpoint."));
@@ -916,7 +935,7 @@ namespace aspect::GrowingFault
         AssertThrow(definition == normal_stress.checkpoint_profile(simulator),
                     ExcMessage("Growing fault friction pressure profile differs from the checkpoint."));
       }
-    checkpoint_bytes = status.at("Transported growing fault v3");
+    checkpoint_bytes = (named != status.end() ? named : legacy)->second;
     const auto entry = status.find("Growing fault accepted balance v2");
     balance_available = entry != status.end();
     if (balance_available)

@@ -34,7 +34,7 @@ def main():
         with (case/'log').open('w') as log:
             result = subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=150)
         if expected:
-            if result.returncode == 0 or expected not in (case/'log').read_text():
+            if result.returncode == 0 or expected not in ' '.join((case/'log').read_text().split()):
                 raise ValueError(f'Missing provider diagnosis in {case}/log')
         else:
             result.check_returncode()
@@ -42,10 +42,10 @@ def main():
 
     base = public_nine_strip_input()
     run('incompatible', base + subsection('Material model', 'set Model name = simple'),
-        'requires a material providing the Maxwell/AT1 midpoint response')
+        'requires a material providing the cohesive Maxwell midpoint response')
     settings = base + subsection('Material model',subsection('Phase field fault','set Resistance law = linear dashpot'))
     run('incompatible-energy',settings + subsection('Postprocess', subsection('Phase field surface energy', 'set Crack geometry = AT2')),
-        'requires the configured AT1 surface energy')
+        'positive Cohesion requires a positive intact crack-density slope')
     # The RSF-only scales and monotonicity guard must never reach the dashpot.
     settings += subsection('Material model', subsection('Phase field fault',
                            'set Initial age = 0\nset Direct effect = 0\nset Radiation damping = 0'))
