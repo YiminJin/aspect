@@ -6,21 +6,6 @@
 
 namespace aspect::GrowingFault
 {
-  void SectionTransfer::add(const unsigned int strip,
-                            const double       area_over_length,
-                            const double       free_shear_rate,
-                            const double       point_mobility)
-  {
-    free_rate[strip] += area_over_length * free_shear_rate;
-    mobility[strip] += area_over_length * point_mobility;
-  }
-
-  void SectionTransfer::sum(const MPI_Comm comm)
-  {
-    Utilities::MPI::sum(free_rate, comm, free_rate);
-    Utilities::MPI::sum(mobility, comm, mobility);
-  }
-
   Point<2> MaterialSections::AcceptedGraph::at(const double position) const
   {
     const unsigned int i = std::clamp<std::ptrdiff_t>(std::upper_bound(xi.begin(), xi.end(), position) - xi.begin() - 1, 0, xi.size() - 2);

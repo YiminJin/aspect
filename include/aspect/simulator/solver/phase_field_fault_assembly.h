@@ -11,6 +11,28 @@
 
 namespace aspect::GrowingFault
 {
+  /** Native quadrature integrals in the signed strip equation
+   * V = V_free - mobility * resistance. Each owned material point contributes
+   * its physical area divided by the current strip arclength. */
+  struct SectionTransfer
+  {
+    explicit SectionTransfer(unsigned int n) : free_rate(n), mobility(n) {}
+
+    /** Accumulate a free engineering shear rate (1/s) and its mobility
+     * (1/(Pa s)), weighted by area_over_length (m), in one local strip. */
+    void add(unsigned int strip,
+             double       area_over_length,
+             double       free_shear_rate,
+             double       point_mobility);
+
+    /** Collectively sum the owned contributions before solving the replicated
+     * strip resistance law at this stage. */
+    void sum(MPI_Comm comm);
+
+    std::vector<double> free_rate; ///< Signed free strip rates (m/s).
+    std::vector<double> mobility;  ///< Strip mobilities (m/(Pa s)).
+  };
+
   /** Data for one attempt only. Shape gradients and weights are evaluated
    * by ASPECT's mapping at the owned native material points, once per attempt.
    * The stage vector is ordered by displacement increment h*v (m),

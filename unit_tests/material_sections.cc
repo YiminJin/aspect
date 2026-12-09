@@ -3,6 +3,7 @@
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
 #include <aspect/material_model/rheology/cohesive_maxwell.h>
 #include <aspect/reconstructed_fault/material_sections.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/material_model/phase_field_fault/growth_criterion.h>
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/distributed/tria.h>
