@@ -148,22 +148,30 @@ def main():
         ('age-on-dashpot',data,fault('set Resistance law = linear dashpot'),'does not accept initial ages'),
     ]:
         vertex_case(name,text,setting,message,plugin=name=='age-on-dashpot')
-    # The initial DG tensor vanishes. Both rates respond to the same table
-    # shear at each endpoint, despite an intentionally different scalar.
+    # Compare the table against the equivalent scalar on the same two vertices.
+    # The conflicting scalar in the table case would produce a different rate.
     stateless=fault('set Background shear traction = 17\n set Resistance law = linear dashpot')
     # Use resolved traction for the analytic wall-traction control.
     homogeneous=(fixed/'fixed_fault.prm').read_text()
     file=root/'shear.txt'
     file.write_text('id x_m y_m background_shear_Pa\n0 0 0 3.85\n1 0 1 3.85\n')
     result=run('persistent',homogeneous,stateless+fault('set Fault vertex file = '+str(file)),plugin=True)
+    scalar=run('scalar-shear',homogeneous,fault('set Resistance law = linear dashpot\n'
+                                                'set Fault vertices = 0,0; 0,1'),plugin=True)
+    labels_equal(result,scalar)
     for step in (1,2):
         label_file=result/f'fault-labels-{step:05}.txt'
         if 'age(s)' in label_file.read_text().splitlines()[0]:
             raise ValueError('Stateless mature law published a constitutive age')
         actual=np.loadtxt(label_file)[:,-1]
-        expected=(3.85-(.02+.0125*step))/20
-        np.testing.assert_allclose(actual,expected,rtol=0,atol=2e-12)
-        print('Persistent shear, endpoint',step,'expected/measured',expected,actual,flush=True)
+        # Summing the two Q1 force rows on this homogeneous straight band
+        # gives equal vertex weights. The applied wall shear is 0.02+t_mid Pa.
+        # At the first stage the incoming DG stress is uniform as well.
+        expected=(3.85-(.02+.0125*(step-.5)))/20
+        np.testing.assert_allclose(actual.mean(),expected,rtol=0,atol=2e-12)
+        if step==1:
+            np.testing.assert_allclose(actual,expected,rtol=0,atol=2e-12)
+        print('Persistent shear, step',step,'expected mean and vertex rates',expected,actual,flush=True)
     alias=run('legacy-dashpot-trace',homogeneous,subsection('Material model','set Model name = linear trace resistance')
               +fault('set Background shear traction = 17\nset Fault vertex file = '+str(file)),plugin=True)
     labels_equal(alias,result)
@@ -227,7 +235,7 @@ def main():
     mature+=subsection('Boundary composition model','set Fixed composition boundary indicators = left,right,bottom,top\nset List of model names = function\n'+subsection('Function','set Function expression = 0;0;0;.35'))
     run('growth-to-mature',mature,checkpoint=grow_parent,expected='Cannot resume a growing fault checkpoint')
     trace_parent=run('mature-parent',mature,'\nset End time = .005\n'+save)
-    run('mature-to-growth',parent,checkpoint=trace_parent,expected='no native growing fault history')
+    run('mature-to-growth',parent,checkpoint=trace_parent,expected='Growing fault restart requires a transported stress checkpoint')
     # Change only the law while restoring each RSF parent. The strip reader
     # checks the law's physical parameter signature before its archived name.
     dashpot=fault('set Resistance law = linear dashpot')
