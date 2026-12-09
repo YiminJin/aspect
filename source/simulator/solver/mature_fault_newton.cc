@@ -4,7 +4,7 @@
 */
 
 #include <aspect/simulator/solver/mature_fault_newton.h>
-#include <aspect/simulator/solver/fault_section_balance.h>
+#include <aspect/simulator/solver/fault_stokes_coupling.h>
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/block_stokes_preconditioner.h>
 #include <aspect/simulator/solver/fault_newton.h>

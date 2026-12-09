@@ -5398,3 +5398,46 @@ refactoring/phase-field-fault/results/cohesive-slip/README.md
 refactoring/phase-field-fault/results/cohesive-slip/varying-transfer.png
 benchmarks/fixed_fault/bulk_stokes_patch/varying_transfer.py
 ```
+
+## Grouping fault solver files on 864b03ef
+
+The nonlinear step chooses the phase bounds. The direct and distributed
+implementations now share a source file with the entry that accepts prescribed
+increments and returns the correction and optional reaction. The distributed
+operator still exposes its unmasked tangent action to the correction probe.
+The prescribed-trace coupling now declares its complete section linearization
+in its own header. The old installed section header includes that header for
+out-of-tree plugins. The section-force and stress-projection implementations
+retain their respective responsibilities. See the [solver reading map](IMPLEMENTATION.md#solver-ownership).
+
+Source checks against `864b03ef` found both backend bodies byte-identical after
+removing file scaffolding and a repeated type alias. The full coupling and
+section declarations match the original bytes. The seven production and probe
+translation units using the old section include differ only in that directive.
+`git diff --check 864b03ef` passed. A Release build and numerical runs could not
+be performed in the source-review checkout. The existing correction test
+exercises both backends, the application of the unmasked operator, and
+prescribed rows. The midpoint patch exercises both Picard and Newton on the
+prescribed trace. Rebuild the ordinary executable and affected plugins on the
+configured host, then run these checks with fresh output directories:
+
+```sh
+"$aspect" --test
+python3 -B benchmarks/growing_fault/check_newton_correction.py "$aspect" "$growing_plugin" "$out/correction" --ranks 1 2 --mpiexec "$mpi"
+python3 -B benchmarks/fixed_fault/midpoint_patch/check.py "$aspect" "$midpoint_plugin" "$out/trace" --ranks 1 2 --mpiexec "$mpi"
+```
+
+Use the matching pre-move build at `864b03ef` for same-backend comparisons.
+Retain the historical 5 ms direction-weight discrepancy and its tolerance.
+
+The next ownership change concerns `Transport::advance_fault_stress_fields` in
+the generic composition solver. It prepares fault-specific parent history and
+accesses private fault state. Place that orchestration with the fault material,
+keep reuse of the generic DG operator and the shared constraint check, and
+verify transport-on retry and checkpoint continuation. Two further candidates
+are the mobility and free-rate reductions in reconstructed geometry
+(`SectionTransfer`) and the concrete fault-material lookup in the balanced
+loading gradient (`FaultLoadingReference`). Both deserve their own checks on
+oblique transfer or physical strain-rate output. Phase-field operators stay
+independent of reconstructed geometry, and geometry can be used with a
+state-free resistance law.

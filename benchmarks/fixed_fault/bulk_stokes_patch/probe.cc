@@ -3,7 +3,7 @@
 #include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator/solver/phase_field_fault_assembly.h>
-#include <aspect/simulator/solver/fault_section_balance.h>
+#include <aspect/simulator/solver/fault_stokes_coupling.h>
 #include <aspect/simulator_signals.h>
 #include <deal.II/lac/affine_constraints.templates.h>
 

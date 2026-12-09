@@ -1,6 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 
-#include <aspect/simulator/solver/fault_section_balance.h>
+#include <aspect/simulator/solver/fault_stokes_coupling.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator_signals.h>
