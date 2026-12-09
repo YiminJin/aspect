@@ -59,6 +59,26 @@ def verify():
     incoming = max(abs(integrate(v,incoming=True)[0]-f))
     np.testing.assert_allclose(collocated,.282732033,rtol=0,atol=1e-9)
     assert 24.50 < incoming < 24.52
+    direction = .05*np.array([.37,-.62,.41,.55])
+    full = np.zeros(4)
+    frozen = np.zeros(4)
+    eps=1.e-5
+    for station,weight in stations(v,56):
+        N=shape(station)
+        speed,parent,dv=N@v,N@SEED,N@direction
+        lo,hi=speed-eps*dv,speed+eps*dv
+        theta=age(speed,parent,H)
+        full+=N.T@(weight*(law(hi,age(hi,parent,H))-law(lo,age(lo,parent,H)))/(2*eps))
+        frozen+=N.T@(weight*(law(hi,theta)-law(lo,theta))/(2*eps))
+    defect=np.linalg.norm(full-frozen)/np.linalg.norm(full)
+    assert .026 < defect < .027
+    print('frozen stage-age relative tangent defect',defect)
+    for i in range(len(v)-1):
+        if v[i]*v[i+1]<0:
+            fraction=v[i]/(v[i]-v[i+1])
+            parent=(1-fraction)*SEED[i]+fraction*SEED[i+1]
+            assert age(np.array(0.),parent,H)==parent+H
+            assert age(np.array(0.),parent,2*H)==parent+2*H
     print('rates m/s',v,'projected traction Pa',f)
     print('work J/m (total, damping, positive, negative)',work)
     print('fixed rule errors Pa, J/m',max(abs(fq-f)),wq[0]-work[0])

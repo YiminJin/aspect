@@ -242,6 +242,7 @@ namespace aspect::GrowingFault
        */
       const MaterialSections &sections() const
       {
+        require_native_history();
         AssertThrow(geometry, ExcMessage("This material has no strip partition."));
         return *geometry;
       }
@@ -255,6 +256,13 @@ namespace aspect::GrowingFault
         AssertThrow(balance_available,ExcMessage("No accepted balance is available for this growing fault checkpoint or initial state."));
         return last_balance;
       }
+      /** Prescribed positive compression (Pa) for the rate-strengthening curve pilot. */
+      double curve_compression() const
+      {
+        AssertThrow(!normal_stress.uses_adiabat(),ExcMessage("Signed curve RSF requires prescribed compression."));
+        return prescribed_compression;
+      }
+
       /** Freeze the per-strip compression (Pa) from the accepted graph for one attempt. */
       SectionPressures section_pressures() const;
       /** Furthest seed-connected formed station with phase trace at least 0.05.

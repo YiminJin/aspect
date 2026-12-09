@@ -3,6 +3,7 @@
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator_signals.h>
+#include <aspect/material_model/rheology/curve_rate_state.h>
 #include <fstream>
 
 namespace aspect::MaterialModel
@@ -30,8 +31,8 @@ namespace aspect::MaterialModel
       {
         this->parse_fault_parameters(prm,true);
         const auto &law=this->strip_history().friction();
-        AssertThrow(law.name()=="linear dashpot",ExcMessage("The nodal pilot requires a signed linear dashpot."));
-        impedance=law.parameters().at(0);
+        rsf=dynamic_cast<const Rheology::CurveRateState *>(&law);
+        AssertThrow(rsf || law.linear_impedance().has_value(), ExcMessage("Select a signed curve resistance law."));
         prm.enter_subsection("Nodal pilot");
         smooth=prm.get_bool("Smooth profile");
         finite_slip=prm.get_bool("Finite slip spline");
@@ -54,16 +55,13 @@ namespace aspect::MaterialModel
         curve.initialize(Point<2>(),Point<2>(2.,1.),vertices,0.,.105,true);
         return curve;
       }
-      double dashpot_impedance() const override
-      {
-        return impedance;
-      }
       void stage_curve_endpoint(const Vector<double>          &rates,
                                 const std::vector<Point<2>>   &stations,
                                 const GrowingFault::History   &endpoint) const override
       {
         trial=rates;
         midpoint=stations;
+        if (rsf) parent_age=rsf->ages_in_seconds();
         raw=endpoint.cells;
       }
 
@@ -131,7 +129,7 @@ namespace aspect::MaterialModel
                             const double xi=std::clamp((s-knots[j])/(knots[j+1]-knots[j]),0.,1.);
                             const double f=initial_force[j]+xi*(initial_force[j+1]-initial_force[j]);
                             const double C=PhaseField::excess_compliance(GrowingFault::physical_phase(phi[q]),material.maxwell().m);
-                            const double stage_stress=2500.+(smooth ? 1200.*(x[0]+x[1]-1.5) : 0.);
+                            const double stage_stress=std::copysign(2500.,amplitude)+(smooth ? 1200.*(x[0]+x[1]-1.5) : 0.);
                             const double a=C*(stage_stress-f)/(1.e6*B)-h*r;
                             history.cells.at(cell->id())[q].cohesive_strain=(recovered_source ? (2.*B-1.)*a+2.*B*h*r : a)*plane;
                           }
@@ -154,6 +152,20 @@ namespace aspect::MaterialModel
                   const auto end=curve_at(this->get_time());
                   if (Utilities::MPI::this_mpi_process(this->get_mpi_communicator())==0)
                     {
+                      if (rsf)
+                        {
+                          std::ofstream ages(this->get_output_directory()+"ages-"+std::to_string(step)+".csv");
+                          ages<<"element,xi,weight,pressure,rate,parent,midpoint,endpoint,traction,slope\n"<<std::setprecision(17);
+                          for (unsigned int i=0; i<parent_age.size(); ++i)
+                            {
+                              const auto &station=rsf->stations()[i];
+                              const double v=station.interpolate(trial), h=.5*this->get_timestep(), p=material.curve_compression();
+                              const auto response=rsf->response(v,parent_age[i],h,p);
+                              ages<<station.element<<','<<station.xi<<','<<station.weight<<','<<p<<','<<v<<','<<parent_age[i]<<','
+                                  <<rsf->predict_age(v,parent_age[i],h)<<','<<rsf->ages_in_seconds()[i]<<','
+                                  <<response.traction<<','<<response.speed_derivative<<'\n';
+                            }
+                        }
                       std::ofstream out(this->get_output_directory()+"nodes-"+std::to_string(step)+".csv");
                       out << "id,xm,ym,x1,y1,V,f,slip\n" << std::setprecision(17);
                       for (unsigned int i=0; i<trial.size(); ++i)
@@ -235,8 +247,20 @@ namespace aspect::MaterialModel
             }
 
         auto direction=op.stage_vector(),action=op.stage_vector();
+        auto band=op.stage_vector();
+        if (rsf)
+          {
+            for (const auto &[id,cell] : op.cells)
+              if (std::any_of(cell.points.begin(),cell.points.end(),[](const auto &p)
+              {
+                return p.incoming_phase>1.e-6;
+              }))
+            for (const auto row : cell.indices)
+              if (row<op.nv) band[row]+=1.;
+            op.finish_assembly(band);
+          }
         for (const auto i:op.owned)
-          if (i<op.nv && !op.fixed.count(i)) direction[i]=1.e-4*std::cos(.3+i);
+          if (i<op.nv && !op.fixed.count(i) && (!rsf || band[i]>0.)) direction[i]=1.e-4*std::cos(.3+i);
         direction.update_ghost_values();
         std::vector<double> df(op.friction_dofs);
         for (const auto &[ij,a]:base.jacobian)
@@ -246,35 +270,67 @@ namespace aspect::MaterialModel
           if (ij.first<op.n)
             action[ij.first]+=a*(ij.second>=op.n?df[ij.second-op.n]:direction[ij.second]);
         op.finish_assembly(action);
-        for (const double eps:
-        {
-          .01,.001
-        })
-        {
-          auto plus=x,minus=x;
-          for (const auto i:op.owned)
-            {
-              plus[i]+=eps*direction[i];
-              minus[i]-=eps*direction[i];
-            }
-          plus.update_ghost_values();
-          minus.update_ghost_values();
-          const auto rp=op.assemble_stage(plus,System::EvaluationMode::residual);
-          const auto rm=op.assemble_stage(minus,System::EvaluationMode::residual);
-          double error=0.,scale=0.;
-          for (const auto i:op.owned)
-            if (i<op.nv && !op.fixed.count(i))
+        const std::vector<double> sweep=rsf ? std::vector<double> {.01,.001,.0001,.00001,.000001} :
+                                        std::vector<double> {.01,.001};
+        unsigned int resolved=0;
+        for (const double eps : sweep)
+          {
+            auto plus=x,minus=x;
+            for (const auto i:op.owned)
               {
-                error+=std::pow((rp.residual[i]-rm.residual[i])/(2.*eps)-action[i],2);
-                scale+=action[i]*action[i];
+                plus[i]+=eps*direction[i];
+                minus[i]-=eps*direction[i];
               }
-          const double relative=std::sqrt(Utilities::MPI::sum(error,op.comm)/Utilities::MPI::sum(scale,op.comm));
-          sim.get_pcout()<<"Nodal momentum tangent, epsilon "<<eps<<", relative error "<<relative<<std::endl;
-          AssertThrow(relative<1.e-7,ExcMessage("Condensed nodal momentum tangent mismatch."));
-        }
+            plus.update_ghost_values();
+            minus.update_ghost_values();
+            const auto rp=op.assemble_stage(plus,System::EvaluationMode::residual);
+            const auto rm=op.assemble_stage(minus,System::EvaluationMode::residual);
+            double error=0.,scale=0.;
+            for (const auto i:op.owned)
+              if (i<op.nv && !op.fixed.count(i))
+                {
+                  error+=std::pow((rp.residual[i]-rm.residual[i])/(2.*eps)-action[i],2);
+                  scale+=action[i]*action[i];
+                }
+            const double relative=std::sqrt(Utilities::MPI::sum(error,op.comm)/Utilities::MPI::sum(scale,op.comm));
+            sim.get_pcout()<<"Nodal momentum tangent, epsilon "<<eps<<", relative error "<<relative<<std::endl;
+            if (relative<1.e-7) ++resolved;
+            if (!rsf) AssertThrow(relative<1.e-7,ExcMessage("Condensed nodal momentum tangent mismatch."));
+          }
+        AssertThrow(resolved>=2,ExcMessage("Condensed nodal momentum tangent mismatch."));
+        if (rsf && rank==0)
+          {
+            const auto &v=candidate.nodal_rates;
+            Vector<double> dv(v.size()), Q, Qp, Qm, action(v.size());
+            FullMatrix<double> H;
+            const auto curve=curve_at(sim.get_time()-op.h);
+            for (unsigned int i=0; i<4; ++i) dv[i]=.05*std::array<double,4> {{.37,-.62,.41,.55}} [i];
+            const auto integrate=[&](const auto &velocity,auto &load)
+            {
+              rsf->integrate(curve,velocity,op.h,material.curve_compression(),load,H);
+            };
+            integrate(v,Q);
+            H.vmult(action,dv);
+            std::ofstream file(sim.get_output_directory()+"curve-tangent.csv");
+            file<<"epsilon,relative_error\n"<<std::setprecision(17);
+            for (const auto eps:sweep)
+              {
+                auto vp=v,vm=v;
+                vp.add(eps,dv);
+                vm.add(-eps,dv);
+                integrate(vp,Qp);
+                integrate(vm,Qm);
+                Qp-=Qm;
+                Qp*=.5/eps;
+                Qp-=action;
+                file<<eps<<','<<Qp.l2_norm()/action.l2_norm()<<'\n';
+              }
+          }
       }
+      const Rheology::CurveRateState *rsf=nullptr;
+      mutable std::vector<double> parent_age;
       bool recovered_source=false, smooth=false, finite_slip=false;
-      double velocity=0.,amplitude=0.,impedance=0.;
+      double velocity=0.,amplitude=0.;
       std::vector<double> initial_force;
       mutable std::vector<Point<2>> midpoint;
       mutable Vector<double> trial;

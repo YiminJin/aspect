@@ -1,4 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/material_model/rheology/curve_rate_state.h>
 #include <aspect/time_stepping/step_interval.h>
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/reconstructed_fault/nodal_cohesive_transfer.h>
@@ -526,7 +527,7 @@ namespace aspect::GrowingFault
     const unsigned int n_strips = nodal ? 0 : angles.size();
     std::optional<NodalCohesiveTransfer> nodes;
     if (nodal) nodes.emplace(curve);
-    Vector<double> node_rate, node_force;
+    dealii::Vector<double> node_rate, node_force;
     FullMatrix<double> force_derivative;
     std::vector<Stress> planes(n_strips);
     Values lengths(n_strips);
@@ -588,13 +589,27 @@ namespace aspect::GrowingFault
     if (nodes)
       {
         nodes->sum(comm);
-        const double eta=nodal->dashpot_impedance();
-        force_derivative=nodes->inverse_rate_operator(eta);
-        node_rate.reinit(nodes->mass.m());
-        force_derivative.vmult(node_rate,nodes->load);
-        node_force=node_rate;
-        node_force*=eta;
-        force_derivative*=eta;
+        if (const auto *rsf=dynamic_cast<const MaterialModel::Rheology::CurveRateState *>(&material.friction()))
+          {
+            const auto integrate=[&](const dealii::Vector<double> &v,dealii::Vector<double> &Q,FullMatrix<double> &H)
+            {
+              rsf->integrate(curve,v,h,material.curve_compression(),Q,H);
+            };
+            if (!nodes->solve_signed_curve(integrate,node_rate,node_force,force_derivative))
+              throw ExcNonlinearSolverNoConvergence();
+          }
+        else
+          {
+            const auto impedance=material.friction().linear_impedance();
+            AssertThrow(impedance,ExcMessage("A prescribed cohesive curve requires a signed curve law."));
+            const double eta=*impedance;
+            force_derivative=nodes->inverse_rate_operator(eta);
+            node_rate.reinit(nodes->mass.m());
+            force_derivative.vmult(node_rate,nodes->load);
+            node_force=node_rate;
+            node_force*=eta;
+            force_derivative*=eta;
+          }
       }
     else transfer.sum(comm);
     for (unsigned int k = 0; k < n_strips; ++k)
@@ -780,7 +795,7 @@ namespace aspect::GrowingFault
                 {
                   if (foot.active)
                     {
-                      // df=eta (M+eta K)^(-1) integral N dr|f dA, including the
+                      // Apply the implicit force derivative to integral N dr|f dA, including the
                       // variation of native mobility in dr|f. The border diagonal is I.
                       const unsigned int l=foot.first_vertex;
                       evaluation.jacobian[ {row,n+l}]+=(1.-foot.xi)*force_column;
@@ -887,7 +902,7 @@ namespace aspect::GrowingFault
           }
         if (nodes)
           {
-            Vector<double> moments(node_rate.size());
+            dealii::Vector<double> moments(node_rate.size());
             nodes->mass.vmult(moments,node_rate);
             b.friction_work=2.*h*(node_force*moments);
             signed_work_roundoff=1.e-11*std::max(1.e-12,std::abs(b.friction_work));

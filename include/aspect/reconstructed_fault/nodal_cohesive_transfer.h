@@ -52,6 +52,57 @@ namespace aspect::GrowingFault
       return inverse;
     }
 
+    /** Solve MV + Kf = b and Mf = Q(V). With D = inverse(M) Q'(V),
+     * the returned matrix D inverse(M + K D) acts on db - (dK) f. */
+    template <typename Integrate>
+    bool solve_signed_curve(const Integrate &integrate, dealii::Vector<double> &rate, dealii::Vector<double> &force,
+                            FullMatrix<double> &force_derivative) const
+    {
+      const unsigned int size=load.size();
+      FullMatrix<double> inverse_mass(mass), H(size), D(size), inverse(size);
+      inverse_mass.gauss_jordan();
+      rate.reinit(size);
+      force.reinit(size);
+      dealii::Vector<double> Q(size), residual(size), correction(size), trial(size);
+      const auto evaluate = [&](const dealii::Vector<double> &v)
+      {
+        integrate(v,Q,H);
+        inverse_mass.vmult(force,Q);
+        mass.vmult(residual,v);
+        mobility.vmult_add(residual,force);
+        residual-=load;
+        return residual.linfty_norm();
+      };
+      double error=evaluate(rate);
+      for (unsigned int iteration=0; iteration<=32; ++iteration)
+        {
+          inverse_mass.mmult(D,H);
+          mobility.mmult(inverse,D);
+          inverse.add(1.,mass);
+          inverse.gauss_jordan();
+          if (std::isfinite(error) && error<=1.e-12*load.linfty_norm())
+            {
+              force_derivative.reinit(size,size);
+              D.mmult(force_derivative,inverse);
+              return true;
+            }
+          if (iteration==32) break;
+          inverse.vmult(correction,residual);
+          double next=error;
+          for (double alpha=1.; alpha>=1./65536.; alpha*=.5)
+            {
+              trial=rate;
+              trial.add(-alpha,correction);
+              next=evaluate(trial);
+              if (next<error) break;
+            }
+          if (!(next<error)) break;
+          rate=trial;
+          error=next;
+        }
+      return false;
+    }
+
     FullMatrix<double> mass, mobility;
     dealii::Vector<double> load;
   };

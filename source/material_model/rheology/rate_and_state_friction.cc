@@ -3,7 +3,8 @@
   License version 2 or later. See the file LICENSE for details.
 */
 
-#include <aspect/material_model/rheology/rate_and_state_friction.h>
+#include <aspect/material_model/rheology/curve_rate_state.h>
+#include <deal.II/base/quadrature_lib.h>
 #include <aspect/global.h>
 #include <deal.II/base/parameter_handler.h>
 
@@ -41,9 +42,18 @@ namespace aspect
           const Number norm = std::hypot(Number(1), small);
           const Number asinh_z = log_z > 0 ? log_z + std::log1p(norm) : std::asinh(small);
           const Number ratio = (log_z > 0 ? Number(1) : small) / norm;
-          return {compression * law.direct_effect * asinh_z + law.damping * speed,
-                  compression * law.direct_effect * ratio,
-                  law.direct_effect * asinh_z};
+          return {compression *law.direct_effect *asinh_z + law.damping * speed,
+                  compression *law.direct_effect * ratio,
+                  law.direct_effect * asinh_z
+                 };
+        }
+
+        double aging_derivative(const double speed, const double age, const double h, const double Dc)
+        {
+          const double x = speed * h / Dc;
+          const double kernel = x < 1e-3 ? -.5 + x * (1. / 3. + x * (-.125 + x * (1. / 30. + x * (-1. / 144. + x / 840.))))
+                                : (std::expm1(-x) + x * std::exp(-x)) / (x * x);
+          return h / Dc * (h * kernel - age * std::exp(-x));
         }
       }
 
@@ -55,6 +65,25 @@ namespace aspect
         AssertThrow(speed > 0. && age > 0. && compression > 0., ExcMessage("Regularized mature friction requires positive speed, age and compression."));
         const auto result = evaluate_fixed_age(*this, speed, std::log(speed) - std::log(2.*reference_speed), age, compression);
         return {result.traction, result.friction_log_slope / speed + damping, result.compression_derivative};
+      }
+
+      FaultTraction RateAndStateFriction::signed_response(const double rate, const double age, const double h, const double pressure) const
+      {
+        const double w=std::abs(rate);
+        const double theta=advance_age(w,age,h);
+        if (w==0.)
+          {
+            const double log_k=(reference_coefficient+evolution_effect*std::log(theta*reference_speed/slip_distance))/direct_effect
+                               -std::log(2.*reference_speed);
+            return {0.,pressure *direct_effect *std::exp(log_k)+damping,0.};
+          }
+        const auto result=evaluate_fixed_age(*this,static_cast<long double>(w),
+                                             std::log(static_cast<long double>(w)/(2.L*reference_speed)),theta,pressure);
+        const auto slope=damping+result.friction_log_slope*(1.L/w+
+                                                            evolution_effect/(direct_effect*theta)*aging_derivative(w,age,h,slip_distance));
+        return {static_cast<double>(std::copysign(result.traction,rate)),static_cast<double>(slope),
+                static_cast<double>(std::copysign(result.compression_derivative,rate))
+               };
       }
 
       double
@@ -128,10 +157,7 @@ namespace aspect
           else
             {
               theta = advance_age(speed, age, h);
-              const double x = speed * h / Dc;
-              const double kernel = x < 1e-3 ? -.5 + x * (1. / 3. + x * (-.125 + x * (1. / 30. + x * (-1. / 144. + x / 840.))))
-                                    : (std::expm1(-x) + x * std::exp(-x)) / (x * x);
-              age_derivative = h / Dc * (h * kernel - age * std::exp(-x));
+              age_derivative = aging_derivative(speed,age,h,Dc);
             }
           long double traction, condensed, step_scale;
           // At extreme creep speed df/dV may exceed DBL_MAX. V df/dV is
@@ -347,6 +373,73 @@ namespace aspect
 
 namespace aspect::MaterialModel::Rheology
 {
+  CurveRateState::CurveRateState(const RateAndStateFriction &parameters, const double age, std::vector<double> vertex_ages)
+    : RateStateHistory(parameters,age), initial_vertex_ages(std::move(vertex_ages))
+  {}
+
+  void CurveRateState::validate_strip_resistance() const
+  {
+    AssertThrow(false, ExcMessage("Signed curve RSF requires a prescribed cohesive curve."));
+  }
+
+  void CurveRateState::initialize(const unsigned int n_vertices)
+  {
+    AssertThrow(initial_vertex_ages.empty() || initial_vertex_ages.size()==n_vertices,
+                ExcMessage("Supply one initial curve age per material vertex."));
+    const QGauss<1> line(8);
+    rule.clear();
+    std::vector<double> ages;
+    for (unsigned int i=0; i+1<n_vertices; ++i)
+      for (unsigned int panel=0; panel<4; ++panel)
+        for (unsigned int q=0; q<line.size(); ++q)
+          {
+            rule.push_back({i,(panel+line.point(q)[0])/4.,line.weight(q)/4.});
+            if (!initial_vertex_ages.empty())
+              ages.push_back(rule.back().interpolate(initial_vertex_ages));
+          }
+    set_initial_ages(std::move(ages));
+    RateStateHistory::initialize(rule.size());
+  }
+
+  std::vector<double> CurveRateState::station_rates(const std::vector<double> &vertices) const
+  {
+    std::vector<double> rates;
+    rates.reserve(rule.size());
+    for (const auto &station : rule)
+      rates.push_back(station.interpolate(vertices));
+    return rates;
+  }
+
+  FaultTraction CurveRateState::response(const double rate, const double age, const double h, const double pressure) const
+  {
+    return coefficients().signed_response(rate,age,h,pressure);
+  }
+
+  void CurveRateState::integrate(const MaterialFaultTrace<2> &curve,
+                                 const Vector<double> &velocity,
+                                 const double h,
+                                 const double pressure,
+                                 Vector<double> &force,
+                                 FullMatrix<double> &slope) const
+  {
+    force.reinit(velocity.size());
+    slope.reinit(velocity.size(),velocity.size());
+    for (unsigned int q=0; q<rule.size(); ++q)
+      {
+        const auto &station=rule[q];
+        const auto i=station.element;
+        const auto result=response(station.interpolate(velocity),ages_in_seconds()[q],h,pressure);
+        const double ds=curve.segment(i).length*station.weight;
+        const std::array<double,2> N= {{1.-station.xi,station.xi}};
+        for (unsigned int a=0; a<2; ++a)
+          {
+            force[i+a]+=ds*N[a]*result.traction;
+            for (unsigned int b=0; b<2; ++b)
+              slope(i+a,i+b)+=ds*N[a]*result.speed_derivative*N[b];
+          }
+      }
+  }
+
   std::pair<RateAndStateFriction, double>
   read_rate_state_parameters(const ParameterHandler &prm, const FaultResistance::Route route)
   {
@@ -425,6 +518,27 @@ namespace aspect::MaterialModel::Rheology
         return std::make_unique<GrowingRateStateHistory>(law, age);
       return std::make_unique<RateStateHistory>(law, age);
     }
+    void declare_curve_rsf(ParameterHandler &prm)
+    {
+      prm.declare_entry("Initial curve vertex ages", "", Patterns::List(Patterns::Double(0.)),
+                        "Initial ages in seconds at ordered prescribed-curve vertices. "
+                        "Q1 interpolation initializes the material integration stations once.");
+    }
+
+    std::unique_ptr<FaultResistance> read_curve_rsf(const ParameterHandler &prm, const FaultResistance::Route route)
+    {
+      AssertThrow(route==FaultResistance::Route::growing, ExcMessage("Signed curve RSF requires coupled cohesive mechanics."));
+      const auto [law,age]=read_rate_state_parameters(prm,route);
+      AssertThrow(law.direct_effect>law.evolution_effect,ExcMessage("Signed curve RSF requires rate strengthening."));
+      auto seeds=Utilities::string_to_double(Utilities::split_string_list(prm.get("Initial curve vertex ages")));
+      AssertThrow(std::all_of(seeds.begin(),seeds.end(),[](const double x)
+      {
+        return x>0. && std::isfinite(x);
+      }),
+      ExcMessage("Initial curve vertex ages must be finite and positive."));
+      return std::make_unique<CurveRateState>(law,age,std::move(seeds));
+    }
+    const auto registered_curve=(FaultResistance::register_law("signed curve rate and state",declare_curve_rsf,read_curve_rsf),true);
     const auto registered_rsf = (FaultResistance::register_law("rate and state", declare_rsf, read_rsf), true);
   }
 }

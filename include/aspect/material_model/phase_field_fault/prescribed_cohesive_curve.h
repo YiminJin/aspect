@@ -10,14 +10,13 @@ namespace aspect::GrowingFault
   struct History;
 
   /** Experimental material contract for a prescribed, straight, interior
-   * cohesive curve with frozen damage production and a signed nodal dashpot.
+   * cohesive curve with frozen damage production and signed nodal slip.
    * The ordered node index is a material identity. Times are physical seconds. */
   class PrescribedCohesiveCurve
   {
     public:
       virtual ~PrescribedCohesiveCurve() = default;
       virtual MaterialFaultTrace<2> curve_at(double time) const = 0;
-      virtual double dashpot_impedance() const = 0;
       /** Hold the solution until Simulator accepts or retries the attempt. */
       virtual void stage_curve_endpoint(const dealii::Vector<double>  &rates,
                                         const std::vector<Point<2>> &midpoint_stations,

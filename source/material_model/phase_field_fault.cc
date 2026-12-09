@@ -3,6 +3,7 @@
   License version 2 or later. See the file LICENSE for details.
 */
 
+#include <aspect/material_model/rheology/curve_rate_state.h>
 #include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
 #include <aspect/material_model/phase_field_fault.h>
@@ -74,6 +75,12 @@ namespace aspect
           rates.parent = strips->history().vertex_rates;
           if (const auto *endpoint = strips->staged_endpoint())
             rates.completed = endpoint->vertex_rates;
+          if (const auto *rsf=dynamic_cast<const Rheology::CurveRateState *>(&strips->friction()))
+            {
+              rates.parent=rsf->station_rates(rates.parent);
+              if (!rates.completed.empty())
+                rates.completed=rsf->station_rates(rates.completed);
+            }
         }
       else if (strips)
         {
@@ -1012,7 +1019,8 @@ namespace aspect
         }
 
       AssertThrow(!status.count("Native growing fault v1") && !status.count("Native growing fault v2") &&
-                  !status.count("Transported growing fault v3") && !status.count("Transported growing fault v4"),
+                  !status.count("Transported growing fault v3") && !status.count("Transported growing fault v4") &&
+                  !status.count("Prescribed cohesive curve v1"),
                   ExcMessage("Cannot resume a growing fault checkpoint with mature trace mechanics."));
       const auto saved_reference = status.find("Mature velocity correction reference");
       const auto *reference = FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager());

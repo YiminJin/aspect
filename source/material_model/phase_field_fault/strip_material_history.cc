@@ -1,4 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/material_model/rheology/curve_rate_state.h>
 #include <aspect/material_model/phase_field_fault/stress_fields.h>
 #include <aspect/phase_field/fracture_rows.h>
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
@@ -127,7 +128,13 @@ namespace aspect::GrowingFault
   {
     if (trial)
       {
-        if (!prescribed_cohesive_curve(simulator))
+        if (const auto *rsf=dynamic_cast<const MaterialModel::Rheology::CurveRateState *>(resistance_law.get()))
+          {
+            const auto rates=rsf->station_rates(trial->vertex_rates);
+            for (unsigned int i=0; i<rates.size(); ++i)
+              resistance_law->accept_rate(i,rates[i],duration);
+          }
+        else if (!prescribed_cohesive_curve(simulator))
           for (unsigned int k = 0; k < trial->sections.size(); ++k)
             resistance_law->accept_rate(k, trial->sections[k].rate, duration);
         accepted = std::move(*trial);
@@ -196,6 +203,8 @@ namespace aspect::GrowingFault
             AssertThrow(fix_phase, ExcMessage("A prescribed cohesive curve needs frozen damage production."));
             build_cartesian_cell_rules();
             const auto count = curve->curve_at(0.).labels().size();
+            if (auto *rsf=dynamic_cast<MaterialModel::Rheology::CurveRateState *>(resistance_law.get()))
+              rsf->initialize(count);
             accepted.vertex_rates.assign(count, 0.);
             accepted.vertex_tractions.assign(count, 0.);
             accepted.vertex_slip.assign(count, 0.);

@@ -398,3 +398,65 @@ TEST_CASE("Fault normal stress selection preserves the historical route defaults
        })
     CHECK(Pressure::parse(prm,legacy).uses_adiabat());
 }
+
+TEST_CASE("Signed stage-aged RSF has the analytic slope at and across zero")
+{
+  using namespace aspect::MaterialModel::Rheology;
+  const RateAndStateFriction law
+  {
+    .30,.10,.05,.02,.002,3000.
+  };
+  const double parent=.13,h=.005,p=3000.;
+  const auto response=[&](double v)
+  {
+    return law.signed_response(v,parent,h,p);
+  };
+  const double k=std::exp((.30+.05*std::log((parent+h)*.02/.002))/.10)/(.04);
+  const double zero_slope=3000.+p*.10*k;
+  CHECK(response(0.).traction==0.);
+  CHECK(response(0.).speed_derivative==Approx(zero_slope));
+  double previous=1.;
+  for (const double v :
+  {
+    1.e-5,1.e-6,1.e-7,1.e-8
+  })
+  {
+    const double error=std::abs(response(v).traction/v/zero_slope-1.);
+    CHECK(error<previous);
+    previous=error;
+  }
+  for (const double v :
+  {
+    .05,.023,1.e-9
+  })
+  {
+    CHECK(response(v).traction==-response(-v).traction);
+    CHECK(response(v).speed_derivative==response(-v).speed_derivative);
+    CHECK(response(v).traction*v>=0.);
+    for (const double scale : {.01,.001,.0001,.00001,.000001})
+      {
+        const double eps=v*scale;
+        const double slope=(response(v+eps).traction-response(v-eps).traction)/(2.*eps);
+        const double relative=std::abs(slope/response(v).speed_derivative-1.);
+        INFO("speed (m/s) = " << v << ", perturbation = " << scale << ", relative error = " << relative);
+        CHECK(relative < (scale==.01 ? 1.e-4 : 1.e-6));
+      }
+  }
+}
+
+TEST_CASE("Interior signed slip zeros gain the complete elapsed age")
+{
+  using namespace aspect::MaterialModel::Rheology;
+  const RateAndStateFriction law{.30,.10,.05,.02,.002,3000.};
+  const std::array<double,3> v={{-.0454840760943,.0929050704178,-.0350196297415}};
+  const std::array<double,3> seed={{.08,.12,.20}};
+  for (unsigned int j=0; j<2; ++j)
+    {
+      const double xi=v[j]/(v[j]-v[j+1]);
+      const double speed=(1.-xi)*v[j]+xi*v[j+1];
+      const double parent=(1.-xi)*seed[j]+xi*seed[j+1];
+      CHECK(std::abs(speed)<1.e-16);
+      for (const double duration : {.005,.01})
+        CHECK(std::abs(law.advance_age(std::abs(speed),parent,duration)-(parent+duration))<1.e-15);
+    }
+}

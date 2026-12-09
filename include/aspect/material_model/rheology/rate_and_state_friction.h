@@ -28,6 +28,9 @@ namespace aspect
         /** Evaluate the traction and tangent at fixed age and compression. */
         FaultTraction resistance(double speed, double age, double compression) const;
 
+        /** Signed resistance and total speed derivative at exact trial midpoint age. */
+        FaultTraction signed_response(double rate, double age, double h, double compression) const;
+
         /** Eliminate the signed, stage-aged RSF relation on a material strip. */
         SectionRoot solve_strip(double free_rate,
                                 double mobility,
@@ -122,6 +125,11 @@ namespace aspect
             return ages;
           }
           void restore_state(std::vector<double> values) override;
+        protected:
+          const RateAndStateFriction &coefficients() const
+          {
+            return law;
+          }
         private:
           RateAndStateFriction law;
           double initial_age;

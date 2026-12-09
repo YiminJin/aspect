@@ -10,6 +10,10 @@ namespace aspect::MaterialModel
     {
       public:
         explicit LinearResistance(double impedance) : impedance(impedance) {}
+        std::optional<double> linear_impedance() const override
+        {
+          return impedance;
+        }
         std::string name() const override
         {
           return "linear dashpot";

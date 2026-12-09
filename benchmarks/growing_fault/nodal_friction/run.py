@@ -64,7 +64,9 @@ def run(a):
     else:
         amp=0. if a.mode=='rigid' else 4.
         smooth=a.mode=='smooth'
-        finite_slip=a.mode=='finite-slip'
+        finite_slip=a.mode in ('finite-slip','signed-rsf')
+        rsf=a.mode=='signed-rsf'
+        sense=a.sense if rsf else 1
         if smooth:
             amp=.0004
         v=0. if a.mode=='static' else a.speed
@@ -75,6 +77,9 @@ def run(a):
         if finite_slip:
             from finite_slip import CENTERS as spline_centers, SPACING, moments
             b,rate=moments(12)
+            b*=sense
+            rate*=sense
+            amp*=sense
             def axis_spline(coord,center,spacing):
                 z=f'abs(({coord}-{center})/{spacing})'
                 return f'if({z}<=0.5,1-4*{z}^2/3,(2/3)*max(0,1.5-{z})^2)'
@@ -86,9 +91,13 @@ def run(a):
             hats=[f'(max(0,1-16*abs(x-{i+shift}))*max(0,1-16*abs(y-{j})))' for i,j in CENTERS]
         if smooth:
             hats=[f'((max(0,1-(16*(x-{i}))^2)*max(0,1-(16*(y-{j}))^2))^4)' for i,j in CENTERS]
-        q=f'(2500/{relaxation:.17g}+{G*h*amp}*({hats[0]}-.65*{hats[1]}))'
+        force=ETA*rate
+        if rsf:
+            from signed_reference import integrate
+            force,_=integrate(rate)
+        q=f'({2500*sense}/{relaxation:.17g}+{G*h*amp}*({hats[0]}-.65*{hats[1]}))'
         if outgoing: q=f'(5000-{q})'
-        exterior=5000.-2500./relaxation if outgoing else 2500./relaxation
+        exterior=5000.-2500./relaxation if outgoing else 2500.*sense/relaxation
         initial_xy='0'
         boundary=f'{-exterior:.17g};{exterior:.17g};0;0'
         if smooth:
@@ -112,7 +121,7 @@ subsection Nodal pilot
  set Translation velocity = {v}
  set Start from recovered midpoint = {str(outgoing).lower()}
  set Slip amplitude = {amp}
- set Initial conjugate = {','.join(format(f,'.17g') for f in ETA*rate)}
+ set Initial conjugate = {','.join(format(f,'.17g') for f in force)}
 end
 subsection Geometry model
  subsection Box
@@ -125,8 +134,8 @@ subsection Material model
  set Model name = loaded nodal cohesive fault
  subsection Phase field fault
   set Fix cohesive phase = true
-  set Resistance law = linear dashpot
-  set Dashpot impedance = {ETA}
+  set Resistance law = {"signed curve rate and state" if rsf else "linear dashpot"}
+  {"" if rsf else f"set Dashpot impedance = {ETA}"}
   set Cell quadrature order = {a.order}
  end
 end
@@ -159,9 +168,26 @@ end
 '''
         if finite_slip:
             deck+='\nsubsection Nodal pilot\n set Finite slip spline = true\nend\n'
+        if rsf:
+            deck+="""
+set Surface pressure =
+subsection Material model
+ subsection Phase field fault
+  set Friction normal stress = prescribed constant
+  set Prescribed fault compression = 3000
+  set Direct effect = .10
+  set Evolution effect = .05
+  set Reference friction coefficient = .30
+  set Reference speed = .02
+  set Slip distance = .002
+  set Radiation damping = 3000
+  set Initial curve vertex ages = .08,.12,.20,.10
+ end
+end
+"""
         if a.retry:
             deck+='\nsubsection Time stepping\n set List of model names = repeat nodal step\nend\n'
-        np.savetxt(case/'reference.csv',np.column_stack((b,rate,ETA*rate)),delimiter=',',header='integral,V,f',comments='')
+        np.savetxt(case/'reference.csv',np.column_stack((b,rate,force)),delimiter=',',header='integral,V,f',comments='')
     deck+=f'\nset Output directory = {case}/output\nset Additional shared libraries = {a.plugin.resolve()}\n'
     (case/'case.prm').write_text(deck)
     cmd=[a.exe.resolve(),'case.prm']
@@ -174,7 +200,8 @@ end
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('exe','plugin','directory'): p.add_argument(name,type=Path)
-    p.add_argument('--mode',choices=['operator','static','moving','rigid','outgoing','smooth','finite-slip'],required=True)
+    p.add_argument('--mode',choices=['operator','static','moving','rigid','outgoing','smooth','finite-slip','signed-rsf'],required=True)
+    p.add_argument('--sense',type=int,choices=(-1,1),default=1)
     p.add_argument('--ranks',type=int,default=1)
     p.add_argument('--cells',type=int,default=32)
     p.add_argument('--align-source',action='store_true',help='Align the outgoing-only source tents with cell edges')

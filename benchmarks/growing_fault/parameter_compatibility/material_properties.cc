@@ -70,7 +70,7 @@ namespace aspect::Postprocess
               }
             catch (const ExceptionBase &exception)
               {
-                if (std::string(exception.what()).find("Growing strip rules and history are available after") != std::string::npos)
+                if (std::string(exception.what()).find("rules and history are available after") != std::string::npos)
                   return;
                 throw;
               }

@@ -3727,6 +3727,15 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 **Documentation:** Persistent shear loading in Pa along the slip sense; the per-vertex column overrides this uniform value.
 ::::
 
+::::{dropdown} __Parameter:__ {ref}`Cell quadrature order<parameters:Material_20model/Phase_20field_20fault/Cell_20quadrature_20order>`
+:name: parameters:Material_20model/Phase_20field_20fault/Cell_20quadrature_20order
+**Default value:** 6
+
+**Pattern:** [Integer 2...MAX_INT (inclusive)]
+
+**Documentation:** Gauss points per cell direction for prescribed cohesive curves.
+::::
+
 ::::{dropdown} __Parameter:__ {ref}`Cohesion<parameters:Material_20model/Phase_20field_20fault/Cohesion>`
 :name: parameters:Material_20model/Phase_20field_20fault/Cohesion
 **Default value:** 1000
@@ -3842,6 +3851,15 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 **Pattern:** [List of <[Double 0...MAX_DOUBLE (inclusive)]> of length 0...1 (inclusive)]
 
 **Documentation:** Initial state age in seconds. Omitted values are 1 on a prescribed trace and 10 on coupled phase mechanics.
+::::
+
+::::{dropdown} __Parameter:__ {ref}`Initial curve vertex ages<parameters:Material_20model/Phase_20field_20fault/Initial_20curve_20vertex_20ages>`
+:name: parameters:Material_20model/Phase_20field_20fault/Initial_20curve_20vertex_20ages
+**Default value:**
+
+**Pattern:** [List of <[Double 0...MAX_DOUBLE (inclusive)]> of length 0...4294967295 (inclusive)]
+
+**Documentation:** Initial ages in seconds at ordered prescribed-curve vertices. Q1 interpolation initializes the material integration stations once.
 ::::
 
 ::::{dropdown} __Parameter:__ {ref}`Initial label ages<parameters:Material_20model/Phase_20field_20fault/Initial_20label_20ages>`
@@ -3983,7 +4001,7 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 :name: parameters:Material_20model/Phase_20field_20fault/Resistance_20law
 **Default value:** rate and state
 
-**Pattern:** [Selection rate and state ]
+**Pattern:** [Selection rate and state|signed curve rate and state ]
 
 **Documentation:** Surface resistance law evaluated on the active material trace or growing strips.
 ::::

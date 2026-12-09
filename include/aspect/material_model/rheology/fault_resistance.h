@@ -166,6 +166,13 @@ namespace aspect::MaterialModel::Rheology
         static const std::vector<double> empty;
         return empty;
       }
+      /** Constant signed impedance (Pa s/m) for f = eta V on a material
+       * curve. Only linear laws supply this closed-form reduction. */
+      virtual std::optional<double> linear_impedance() const
+      {
+        return std::nullopt;
+      }
+
       virtual void restore_state(std::vector<double> values)
       {
         AssertThrow(values.empty(),ExcMessage("A state-free fault law cannot restore constitutive history."));
