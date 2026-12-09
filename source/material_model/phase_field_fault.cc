@@ -96,8 +96,6 @@ namespace aspect
       if constexpr (dim == 2)
         {
           Transport::require_unconstrained_fields(*this, stress_fields, "Fault stress transport");
-          if (strips)
-            strips->begin_attempt();
 
           Transport::CellStress arriving_stress;
           Transport::CellStress cohesive_strain;
@@ -106,7 +104,10 @@ namespace aspect
             {
               TimerOutput::Scope timer(this->get_computing_timer(), "Transport DG stress");
               if (strips)
-                cohesive_strain = strips->project_cohesive_strain(stress_fields[0]);
+                {
+                  strips->prepare_incoming_phase();
+                  cohesive_strain = strips->project_mobile_strain(stress_fields[0]);
+                }
               const auto boundary = this->get_boundary_composition_manager().stage_time_boundary_composition();
               const Transport::StressInflow inflow = [&](const types::boundary_id id,
                                                          const Point<2>          &point,
@@ -122,14 +123,28 @@ namespace aspect
                   }
                 return true;
               };
-              arriving_stress = Transport::advect_stress(*this, stress_fields, this->get_old_solution(),
-                                                         inflow, step.start(), step.duration,
-                                                         strips ? &cohesive_strain : nullptr);
+              if (strips)
+                {
+                  const Transport::StressInflow strain_inflow = [&](const auto id, const auto &point, const double time,
+                                                                    Vector<double> &values)
+                  {
+                    const auto phase = boundary(id,point,strips->phase_field(),time);
+                    if (!phase)
+                      return false;
+                    strips->inflow_mobile_strain(point,time,*phase,values);
+                    return true;
+                  };
+                  arriving_stress = Transport::advect_stress(*this, stress_fields, this->get_old_solution(),
+                                                             inflow, step.start(), step.duration, &cohesive_strain, strain_inflow);
+                }
+              else
+                arriving_stress = Transport::advect_stress(*this, stress_fields, this->get_old_solution(),
+                                                           inflow, step.start(), step.duration);
             }
           if (!strips)
             coupling->prepare_parent(arriving_stress);
           else if (step.duration > 0.)
-            // The companion now holds transported minus accepted DG strain.
+            // The companion now holds the DG increment of strain per mobile fraction.
             // Add its admissible part to the native accepted strain once.
             strips->prepare_transported_parent(arriving_stress, cohesive_strain, stress_fields[0]);
         }

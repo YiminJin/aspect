@@ -481,7 +481,7 @@ namespace aspect::MaterialModel
             const auto &parent = material.transported_parent(id)[q].stress;
             const double bulk_rate = (unloaded_end.candidate.cells.at(id)[q].signed_shear-old.signed_shear)/(2.*op.h);
             AssertThrow(std::abs(bulk_rate)<2e-11,ExcMessage("Zero imposed slip produced local shear."));
-            samples << p.position[0] << ',' << p.position[1] << ',' << p.strip << ',' << p.area << ',' << p.old_phase << ','
+            samples << p.position[0] << ',' << p.position[1] << ',' << p.strip << ',' << p.area << ',' << p.incoming_phase << ','
                     << (ep.signed_shear-old.signed_shear)/(2.*op.h) << ','
                     << ep.stress[0][0] << ',' << ep.stress[1][1] << ',' << ep.stress[0][1] << ',' << ep.stress[2][2] << ','
                     << parent[0][0] << ',' << parent[1][1] << ',' << parent[0][1] << ','

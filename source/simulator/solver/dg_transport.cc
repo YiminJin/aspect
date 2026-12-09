@@ -224,7 +224,7 @@ namespace aspect
                       }
                     // Lobatto Q2 face trace bound: outward loss <= 6 J_face vn / J_cell.
                     if (bounded)
-                      mean_loss_rate += 6.*max_outflow/cell->measure();
+                      mean_loss_rate += 6.*max_outflow*(cell->face(f)->has_children() ? cell->face(f)->n_children() : 1)/cell->measure();
                     if (receives_from_neighbor)
                       {
                         row.upstream.emplace_back(neighbor->id(),FullMatrix<double>(n,n));
@@ -325,13 +325,17 @@ namespace aspect
           {
             const unsigned int n = row.self.m();
             Coefficients rhs(n);
+            const auto &local = current.at(id);
+            // The advective operator annihilates constants. Evaluate the bounded
+            // phase RHS about one cell coefficient, so a completely damaged
+            // constant remains exactly feasible as a Bernstein obstacle.
+            Value origin = row.mean_weights.size() ? local.front() : Value();
             const auto apply = [&](const FullMatrix<double> &block,const Coefficients &source)
             {
               for (unsigned int i=0; i<n; ++i)
                 for (unsigned int j=0; j<n; ++j)
-                  rhs[i] += block(i,j)*source[j];
+                  rhs[i] += block(i,j)*(source[j]-origin);
             };
-            const auto &local = current.at(id);
             apply(row.self,local);
             for (const auto &[neighbor,block] : row.upstream)
               {
@@ -362,7 +366,7 @@ namespace aspect
                 for (unsigned int c=0; c<N; ++c)
                   if (std::isfinite(value[c]) && (row.mean_weights.size()==0 || (value[c]>=0. && value[c]<=1.)))
                     for (unsigned int i=0; i<n; ++i)
-                      component_entry(rhs[i],c) += load.weights[i]*value[c];
+                      component_entry(rhs[i],c) += load.weights[i]*(value[c]-component_entry(origin,c));
                   else
                     invalid[c] = 1;
               }
@@ -472,6 +476,23 @@ namespace aspect
                              const double                      duration,
                              CellStress                      *companion)
     {
+      return advect_stress(sim,fields,accepted,exterior,start_time,duration,companion,
+                           [](const auto, const auto &, const double, Vector<double> &values)
+      {
+        values = 0.;
+        return true;
+      });
+    }
+
+    CellStress advect_stress(const SimulatorAccess<2>         &sim,
+                             const std::array<unsigned int,3> &fields,
+                             const LinearAlgebra::BlockVector &accepted,
+                             const StressInflow               &exterior,
+                             const double                      start_time,
+                             const double                      duration,
+                             CellStress                      *companion,
+                             const StressInflow               &companion_exterior)
+    {
       AssertThrow(std::isfinite(start_time) && std::isfinite(duration) && duration>=0.,
                   ExcMessage("DG stress transport requires a finite clock and nonnegative duration."));
       Timer timer;
@@ -504,13 +525,13 @@ namespace aspect
           {
             [&](types::boundary_id id, const Point<2> &point, double time, Vector<double> &values)
             {
-              Vector<double> prescribed(3);
-              if (!exterior(id, point, time, prescribed))
+              Vector<double> prescribed(3), carried(3);
+              if (!exterior(id, point, time, prescribed) || !companion_exterior(id, point, time, carried))
                 return false;
               for (unsigned int c=0; c<3; ++c)
                 {
                   values[c] = prescribed[c];
-                  values[3+c] = 0.;
+                  values[3+c] = carried[c];
                 }
               return true;
             }, boundary.first_field_name, boundary.diagnostic
@@ -543,8 +564,6 @@ namespace aspect
       AssertThrow(dg.degree==2 && dynamic_cast<const FE_DGQ<dim>*>(&dg)!=nullptr &&
                   (dynamic_cast<const FE_DGQBernstein<dim>*>(&dg)!=nullptr)==bounded,
                   ExcMessage("Explicit scalar transport requires the selected nodal or Bernstein DGQ2 basis."));
-      AssertThrow(!sim.get_triangulation().has_hanging_nodes(),
-                  ExcMessage("Explicit DG composition transport requires conforming Cartesian box faces."));
       const auto op = assemble_spatial_operator(sim,dg,accepted,bounded);
       const auto exterior_at_stage = [&](types::boundary_id id, const Point<dim> &point, double time, Vector<double> &values)
       {
@@ -561,6 +580,35 @@ namespace aspect
       sim.get_time()-sim.get_timestep(), sim.get_timestep(), bounded,
       number_of_substeps(sim.get_timestep(),op.maximum_inverse_substep,bounded));
     }
+    template <int dim>
+    void advect_scalar_into(const SimulatorAccess<dim> &sim,
+                            const unsigned int          field,
+                            const ScalarInflow<dim>    &inflow,
+                            const bool                  bounded,
+                            LinearAlgebra::BlockVector &trial)
+    {
+      const auto incoming = advect_scalar(sim,field,inflow,bounded);
+      const auto &intro = sim.introspection();
+      const auto &system = sim.get_fe();
+      const auto component = intro.component_indices.compositional_fields[field];
+      const auto block = intro.block_indices.compositional_fields[field];
+      LinearAlgebra::Vector owned(intro.index_sets.system_partitioning[block],sim.get_mpi_communicator());
+      std::vector<types::global_dof_index> indices(system.n_dofs_per_cell());
+      for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
+        if (cell->is_locally_owned())
+          {
+            cell->get_dof_indices(indices);
+            const auto &values = incoming.at(cell->id());
+            for (unsigned int i=0; i<values.size(); ++i)
+              owned[indices[system.component_to_system_index(component,i)]-trial.get_block_indices().block_start(block)] = values[i];
+          }
+      owned.compress(VectorOperation::insert);
+      trial.block(block) = owned;
+    }
+
+    template void advect_scalar_into(const SimulatorAccess<2> &, unsigned int, const ScalarInflow<2> &, bool, LinearAlgebra::BlockVector &);
+    template void advect_scalar_into(const SimulatorAccess<3> &, unsigned int, const ScalarInflow<3> &, bool, LinearAlgebra::BlockVector &);
+
     template CellScalar advect_scalar(const SimulatorAccess<2> &, unsigned int, const ScalarInflow<2> &, bool);
     template CellScalar advect_scalar(const SimulatorAccess<3> &, unsigned int, const ScalarInflow<3> &, bool);
   }

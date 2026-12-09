@@ -92,7 +92,7 @@ namespace aspect::Postprocess
                       {
                         auto &cell = system.cells.begin()->second;
                         if (invalid_parent)
-                          cell.points.front().old_phase = -1.;
+                          cell.points.front().incoming_phase = -1.;
                         else
                           for (const auto row : cell.indices)
                             if (row >= system.phase_begin)

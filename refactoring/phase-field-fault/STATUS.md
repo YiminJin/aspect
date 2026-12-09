@@ -1,5 +1,23 @@
 # Phase-field fault working record
 
+## Growing cohesive history transport — draft awaiting moving-strip geometry
+
+The immutable reference is 19fa23076. Commit 728ae2676 preserves the reproducer, independent parcel equations and seed comparison. In cell `10_0:`, q5 at 3.75 ms the baseline transports shear 8.92671e-14 into phase 3.84354e-25. Its 15 ms cohesive storage changes from 10940.53 to 0.00227208 J/m when the tiny input tail is zeroed.
+
+The material now prepares incoming bounded damage, stress, recoverable strain and shear inventories for every new attempt. The growing midpoint uses that incoming damage for irreversibility and frozen growth. For the same prepared point, the incoming damage is 2.76565e-12 and the independently recovered incoming shear is -8.96884e-18. Final storage is 0.002271897055 J/m with the original, cleaned and 100-fold tails. In the rigid translation with 16 cells across the specimen, the maximum errors in damage and strain are 8.05e-5 and 1.19e-4. Every receiver has 10 kPa to 3.64e-12 Pa. Incoming storage grows 6.08638 J/m against exact net influx 6.08640 J/m. Frozen parcel damage production is zero and largest slip inventory production is 1.11e-16. With growth enabled coefficients may decrease by 0.0524 at a fixed location while their increments from transported damage are nonnegative.
+
+**Release is blocked on material geometry.** Cell `1_0:`, q0 carries mechanics label 1 but receives material 0. A normal translation moves the damage centroid to 1.05968 m and leaves all eight pressure stations at 1.00000 m. The next change must transport the accepted graph and integrate the moving material cuts consistently in the nonlocal slip rows. The open-boundary normalization of a partial material strip requires a physical choice. The implementation, first failing coordinate, flux reference, commands, backend work and one/two-rank continuation results are recorded below. The replay returns nonzero for the reproducible geometry failures.
+
+```text
+refactoring/phase-field-fault/results/cohesive-history-transport/README.md
+refactoring/phase-field-fault/results/cohesive-history-transport/replay.sh
+refactoring/phase-field-fault/results/cohesive-history-transport/translation.png
+include/aspect/material_model/phase_field_fault/strip_material_history.h
+source/material_model/phase_field_fault/strip_material_history.cc
+source/simulator/solver/phase_field_fault_assembly.cc
+source/reconstructed_fault/material_sections.cc
+```
+
 ## Release roadmap Job 1 — initial seed qualification
 
 At the reviewed tip `dd580c298`, the 5 ms versus 2.5 ms replay recovered a maximum physical phase difference of 0.107067 (CZM) and 0.116832 (AT1) at 5 ms. The first affected CZM trace is at (0.25, 0.25) m, cell `0_0:`, basis 8. A second step releases that row. Through 5 ms the loaded and zero-wall CZM endpoints agree within 7.4e−13 on each schedule. The 2.5/1.25 ms CZM maximum decreases from 0.066111 at 5 ms to 0.00003188 at 15 ms. The seed-connected 0.10 contour ends 0.1305 m behind the initial tip. The slip-rate threshold reaches a separate station 0.0040 m behind it.

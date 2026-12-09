@@ -97,7 +97,7 @@ namespace aspect::GrowingFault
         std::vector<unsigned int> positive(formed.size());
         for (const auto &[id, cell] : cells)
           for (const auto &p : cell.points)
-            if (p.old_phase > 0.) positive[p.strip] = 1;
+            if (p.incoming_phase > 0.) positive[p.strip] = 1;
         Utilities::MPI::max(positive, comm, positive);
         AssertThrow(anchor < stations.size() && stations[anchor] <= tip_xi && positive[anchor], ExcMessage("The forward tip needs contiguous positive seed support one phase length behind the anchor."));
         unsigned int first = anchor, last = anchor + 1;
@@ -119,7 +119,7 @@ namespace aspect::GrowingFault
       }
 
     const Point<2> center = material.history().step ?
-                            material.phase_supported_tip(angles, formed, sim.get_old_solution()) : seed;
+                            material.phase_supported_tip(angles, formed, material.incoming_phase_field()) : seed;
     // Freeze both eligibility and the compact kernel from this accepted graph.
     const double radius = direction_search_radius(ell);
     for (auto &[id, cell] : cells)
@@ -180,13 +180,14 @@ namespace aspect::GrowingFault
             if (!eligible[k])
               continue;
             const auto &old = material.transported_parent(id)[q];
-            incompatible_history |= old.cohesive_strain.norm() != 0. || material.history().cells.at(id)[q].absolute_shear != 0.;
+            incompatible_history |= old.cohesive_strain.norm() != 0. || old.absolute_shear != 0.;
             Stress increment;
-            double stage_phase = 0.;
+            double stage_phase = p.incoming_phase;
             for (unsigned int j = 0; j < cell.indices.size(); ++j)
               {
                 increment += coefficients[j] * p.shapes[j].strain;
-                stage_phase += coefficients[j] * p.shapes[j].phase;
+                if (cell.indices[j] >= phase_begin)
+                  stage_phase += (coefficients[j] - lower[cell.indices[j]]) * p.shapes[j].phase;
               }
             const Stress predictor = B * maxwell.trial_stress(old.stress, increment);
             const double u0 = .5 * (predictor[1][1] - predictor[0][0]), v0 = predictor[0][1];

@@ -265,7 +265,7 @@ namespace aspect::GrowingFault
   void FaultStageSystem::initialize_stage_fields()
   {
     const auto &intro = sim.introspection();
-    const auto &old = sim.get_old_solution();
+    const auto &old = material.incoming_phase_field();
     const std::array<unsigned int, 3> blocks = {{0, 1, phase_block}};
     Index stage_begin = 0;
     for (const unsigned int block : blocks)
@@ -371,7 +371,6 @@ namespace aspect::GrowingFault
   {
     const auto &intro = sim.introspection();
     const auto &fe = sim.get_fe();
-    const auto &old = sim.get_old_solution();
     const auto c = intro.component_indices.compositional_fields[field];
     unsigned int nonzero_gravity = 0;
     double flux = 0., flux_scale = 0.;
@@ -400,7 +399,8 @@ namespace aspect::GrowingFault
               }
           for (unsigned int q = 0; q < rule.quadrature.size(); ++q)
             {
-              Sample p {rule.section[q], values.quadrature_point(q), values.JxW(q), 0., 0., {}};
+              const auto &parcel = material.transported_parent(cell->id())[q];
+              Sample p {rule.section[q], values.quadrature_point(q), values.JxW(q), parcel.phase, parcel.accepted_phase, 0., {}};
               nonzero_gravity |= sim.get_gravity_model().gravity_vector(p.position) != Tensor<1, 2>();
               for (const auto j : local)
                 {
@@ -414,8 +414,6 @@ namespace aspect::GrowingFault
                       flux += term;
                       flux_scale += std::abs(term);
                     }
-                  if (ids[j] >= phase_begin)
-                    p.old_phase += p.shapes.back().phase * old[ids[j]];
                 }
               data.points.push_back(std::move(p));
             }
@@ -547,13 +545,15 @@ namespace aspect::GrowingFault
           const auto &point = cell.points[q];
           const auto k = point.strip;
           Trial trial;
+          trial.phase = point.incoming_phase;
           double divergence = 0.;
           for (unsigned int j = 0; j < cell.indices.size(); ++j)
             {
               const double v = stage_fields[cell.indices[j]];
               trial.strain_increment += v * point.shapes[j].strain;
               divergence += v * point.shapes[j].div;
-              trial.phase += v * point.shapes[j].phase;
+              if (cell.indices[j] >= phase_begin)
+                trial.phase += (v-lower[cell.indices[j]]) * point.shapes[j].phase;
             }
           const auto &incoming = material.transported_parent(id)[q];
           AssertThrow(finite_tensor(incoming.stress) && finite_tensor(incoming.cohesive_strain),
@@ -666,9 +666,11 @@ namespace aspect::GrowingFault
               // The converged stage lies halfway between the transported parcel
               // and the candidate endpoint for both native tensors.
               using MaterialModel::Rheology::MaxwellStageCoefficients;
-              PointHistory endpoint_state {{MaxwellStageCoefficients::endpoint(old.stress, response.stress),
-                                            MaxwellStageCoefficients::endpoint(old.cohesive_strain, response.cohesive_strain)},
-                accepted.signed_shear + 2.*h * response.rate, accepted.absolute_shear + 2.*h *std::abs(response.rate)
+              PointHistory endpoint_state {{
+                  MaxwellStageCoefficients::endpoint(old.stress, response.stress),
+                  MaxwellStageCoefficients::endpoint(old.cohesive_strain, response.cohesive_strain)
+                },
+                old.signed_shear + 2.*h * response.rate, old.absolute_shear + 2.*h *std::abs(response.rate)
               };
               AssertThrow(std::isfinite(accepted.signed_shear) && std::isfinite(accepted.absolute_shear),
                           ExcMessage("Nonfinite shear inventory in accepted material history."));
@@ -682,20 +684,19 @@ namespace aspect::GrowingFault
               // inadmissible trial endpoint below remains a recoverable failure.
               try
                 {
-                  physical_phase(point.old_phase);
+                  physical_phase(point.incoming_phase);
                 }
               catch (const ExcCohesivePhaseDomain &exception)
                 {
                   AssertThrow(false, ExcMessage(std::string("Invalid accepted phase: ") + exception.what()));
                 }
-              const double phase1 = 2.*trial.phase - point.old_phase;
+              const double phase1 = 2.*trial.phase - point.incoming_phase;
               const double cohesive = maxwell.cohesive_energy(endpoint_state.cohesive_strain, phase1);
-              const double incoming_cohesive = maxwell.cohesive_energy(old.cohesive_strain, point.old_phase);
+              const double incoming_cohesive = maxwell.cohesive_energy(old.cohesive_strain, point.incoming_phase);
               const double change = cohesive - incoming_cohesive;
-              // Both endpoints below use the accepted phase. Separate the net
-              // energy carried with the rock from work in the local update.
+              // Compare storage at each tensor's own phase before local production.
               const double transport = point.area * ((old.stress - accepted.stress) * (old.stress + accepted.stress) / (4.*G)
-                                                     + (incoming_cohesive - maxwell.cohesive_energy(accepted.cohesive_strain, point.old_phase)));
+                                                     + (incoming_cohesive - maxwell.cohesive_energy(accepted.cohesive_strain, point.accepted_phase)));
               auto &b = evaluation.ledger;
               b.bulk += point.area * (endpoint_state.stress * endpoint_state.stress) / (4.*G);
               b.cohesive += point.area * cohesive;
@@ -705,7 +706,7 @@ namespace aspect::GrowingFault
               const auto reaction = 2.*maxwell.degradation(trial.phase).locked_fraction() * response.force * slip_plane;
               b.cohesive_loss += point.area * 2.*h * G / maxwell.eta * (reaction * response.cohesive_strain);
               b.adjoint_defect += point.area * 2.*h * f * response.rate;
-              b.compliance_remainder += point.area * (reaction * (endpoint_state.cohesive_strain - old.cohesive_strain) - change - response.driving * (phase1 - point.old_phase));
+              b.compliance_remainder += point.area * (reaction * (endpoint_state.cohesive_strain - old.cohesive_strain) - change - response.driving * (phase1 - point.incoming_phase));
             }
           for (unsigned int j = 0; j < size; ++j)
             {
@@ -770,9 +771,25 @@ namespace aspect::GrowingFault
     fracture.add_residual_and_tangent(stage_fields.block(2), evaluation.residual.block(2),
                                       tangent ? &evaluation.jacobian : nullptr, phase_begin);
     if (publish)
-      fracture.add_energy_and_change([&](const Index i) { return endpoint(phase_begin + i); },
-                                     [&](const Index i) { return lower.block(2)[i]; },
-                                     Kf, evaluation.ledger.fracture, evaluation.ledger.storage_change);
+      {
+        const auto incoming = [&](const Index i)
+        {
+          return lower.block(2)[i];
+        };
+        const auto accepted = [&](const Index i)
+        {
+          return sim.get_old_solution().block(phase_block)[i];
+        };
+        double incoming_energy = 0., transported = 0.;
+        fracture.add_energy_and_change(incoming, accepted, Kf, incoming_energy, transported);
+        evaluation.ledger.transport_energy += transported;
+        evaluation.ledger.storage_change += transported;
+        fracture.add_energy_and_change([&](const Index i)
+        {
+          return endpoint(phase_begin + i);
+        }, incoming,
+        Kf, evaluation.ledger.fracture, evaluation.ledger.storage_change);
+      }
     finish_assembly(evaluation.residual);
     // A direct factorization imports all rows. The distributed solve
     // counts each physical row exactly once, on its owner.

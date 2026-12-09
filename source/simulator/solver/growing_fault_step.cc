@@ -41,7 +41,7 @@ namespace aspect::GrowingFault
           {
             const auto &p = cell.points[q];
             const unsigned int k = p.strip;
-            const long double old = system.material.history().cells.at(id)[q].signed_shear;
+            const long double old = system.material.transported_parent(id)[q].signed_shear;
             const long double next = candidate.cells.at(id)[q].signed_shear;
             const long double weight = p.area / (2.*system.h * system.material.sections().length(k, candidate.sections[k].angle));
             rates[k] += weight * (next - old);

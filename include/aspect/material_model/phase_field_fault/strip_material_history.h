@@ -7,6 +7,7 @@
 #include <aspect/reconstructed_fault/material_sections.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
 
+#include <deal.II/base/parsed_function.h>
 #include <set>
 
 namespace aspect::GrowingFault
@@ -20,6 +21,14 @@ namespace aspect::GrowingFault
     {
       ar &stress &cohesive_strain &signed_shear &absolute_shear;
     }
+  };
+
+  /** Attempt-local histories on the native quadrature. Compare the transported
+   * energy at phase to the old Eulerian energy at accepted_phase. */
+  struct IncomingPoint : PointHistory
+  {
+    double phase = 0.;
+    double accepted_phase = 0.;
   };
 
   /** Replicated, ordered material-strip history. Slip is signed and in metres. */
@@ -114,7 +123,7 @@ namespace aspect::GrowingFault
       void finish_history_transfer(parallel::distributed::Triangulation<dim> &mesh,
                                    const std::array<unsigned int,3>            &stress_fields);
 
-      /** Whether the accepted phase and established strip planes are prescribed during mechanics. */
+      /** Whether the incoming parcel phase and established strip planes are prescribed during mechanics. */
       bool phase_is_fixed() const
       {
         return fix_phase;
@@ -156,12 +165,13 @@ namespace aspect::GrowingFault
       /** Publish the staged endpoint and advance law-owned state by the accepted duration (s). */
       void accept_endpoint(double duration);
 
-      /** Clear scratch state from the previous attempt. The accepted parent is unchanged. Local. */
-      void begin_attempt();
+      /** Discard the preceding trial and build the phase obstacle by bounded
+       * parcel transport from the accepted FE solution. Collective. */
+      void prepare_incoming_phase();
 
-      /** Project the accepted recoverable cohesive strain (dimensionless) to
-       * the stress element on each owned cell before parcel transport. Local. */
-      Transport::CellStress project_cohesive_strain(unsigned int stress_field) const;
+      /** Project recoverable strain divided by F=C/(1+C) to the stress element,
+       * retaining its native remainder and the signed shear inventories. Local. */
+      Transport::CellStress project_mobile_strain(unsigned int stress_field);
 
       /** Evaluate the transported DG stress (Pa) and resolved strain increment
        * at native points. Freeze both for the entire midpoint solve. Collective. */
@@ -169,9 +179,20 @@ namespace aspect::GrowingFault
                                       const Transport::CellStress &strain_increment,
                                       unsigned int                 stress_field);
 
+      /** Full FE parent for geometry queries. The phase block has been advected
+       * from the accepted parent using its velocity over this attempt. */
+      const LinearAlgebra::BlockVector &incoming_phase_field() const
+      {
+        return parcel_fields;
+      }
+
+      /** Cartesian recoverable strain per mobile fraction on an incoming
+       * physical face, evaluated with its prescribed damage at stage time (s). */
+      void inflow_mobile_strain(const Point<dim> &point, double time, double phase, Vector<double> &values);
+
       /** Read the incoming material tensors at native points in quadrature order.
        * Valid from the field stage until acceptance or mesh replacement. Local. */
-      const std::vector<MaxwellState> &transported_parent(const CellId &cell) const
+      const std::vector<IncomingPoint> &transported_parent(const CellId &cell) const
       {
         return parcel_parent.at(cell);
       }
@@ -277,12 +298,19 @@ namespace aspect::GrowingFault
       std::unique_ptr<MaterialModel::Rheology::FaultResistance> resistance_law;
       std::unique_ptr<MaterialSections> geometry;
       History accepted;
-      std::map<CellId,std::vector<MaxwellState>> parcel_parent;
+      std::map<CellId,std::vector<IncomingPoint>> parcel_parent;
       std::unique_ptr<History> trial;
       Balance last_balance,trial_balance;
       bool balance_available=false;
       /** Deferred until ASPECT restores the mesh and reconstructs native rules. */
       std::string checkpoint_bytes;
+      std::map<CellId,std::vector<Tensor<1,5>>> native_remainder;
+      Functions::ParsedFunction<dim> inlet_strain {3};
+      // Range of signed elastic shear traction/G among accepted and inflowing
+      // damaged parcels. This passive scalar is invariant during transport.
+      double minimum_conjugate, maximum_conjugate;
+      void include_parcel_traction(double phase, const Stress &strain, const Stress &plane);
+      LinearAlgebra::BlockVector parcel_fields; //!< Scratch for this attempt, never checkpointed.
       std::vector<double> checkpoint_parameters() const;
   };
 }

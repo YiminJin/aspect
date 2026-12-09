@@ -89,7 +89,6 @@ namespace aspect
       const auto &intro=sim.introspection();
       const auto comm=sim.get_mpi_communicator();
       require_unconstrained_fields(sim, std::array<unsigned int,1> {{field}}, "SSPRK3");
-      const unsigned int block=intro.block_indices.compositional_fields[field];
 
       // The implicit composition RHS tests a whole-step reaction increment at
       // this linearization point and quadrature. Only the selected row matters.
@@ -120,23 +119,9 @@ namespace aspect
       };
 
       const bool bounded_phase = p.composition_descriptions[field].type == CompositionalFieldDescription::phase_field;
-      const auto candidate = advect_scalar(sim, field, exterior, bounded_phase);
-      LinearAlgebra::Vector owned(intro.index_sets.system_partitioning[block],comm);
-      const auto &system=sim.get_fe();
-      std::vector<types::global_dof_index> indices(system.n_dofs_per_cell());
-      for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
-        if (cell->is_locally_owned())
-          {
-            cell->get_dof_indices(indices);
-            const auto &values=candidate.at(cell->id());
-            for (unsigned int i=0; i<values.size(); ++i)
-              {
-                const auto local=system.component_to_system_index(intro.component_indices.compositional_fields[field],i);
-                owned[indices[local]-solution.get_block_indices().block_start(block)]=values[i];
-              }
-          }
-      owned.compress(VectorOperation::insert);
-      solution.block(block)=owned;
+      AssertThrow(!sim.get_triangulation().has_hanging_nodes(),
+                  ExcMessage("Explicit DG composition transport requires conforming Cartesian box faces."));
+      advect_scalar_into(sim,field,exterior,bounded_phase,solution);
     }
 
     template void require_unconstrained_fields(const SimulatorAccess<2> &, ArrayView<const unsigned int>, const std::string &);

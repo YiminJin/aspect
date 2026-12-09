@@ -33,6 +33,17 @@ namespace aspect
                              double duration,
                              CellStress *companion = nullptr);
 
+    /** Advance stress and a dimensionless Cartesian companion on the same DG
+     * stages with separately prescribed inflow. Return the companion increment. */
+    CellStress advect_stress(const SimulatorAccess<2> &sim,
+                             const std::array<unsigned int,3> &fields,
+                             const LinearAlgebra::BlockVector &accepted,
+                             const StressInflow &exterior,
+                             double start_time,
+                             double duration,
+                             CellStress *companion,
+                             const StressInflow &companion_exterior);
+
     /** Scalar coefficients on owned cells in base-element order. The bounded
      * route uses native quadratic Bernstein coefficients and mapped means. */
     using CellScalar = std::map<CellId,std::vector<double>>;
@@ -51,6 +62,16 @@ namespace aspect
                              unsigned int                field,
                              const ScalarInflow<dim>    &inflow,
                              bool                        bounded_bernstein);
+
+    /** Import the advected coefficients into the selected block of a trial FE
+     * solution, including its ghost values. Collective. */
+    template <int dim>
+    void advect_scalar_into(const SimulatorAccess<dim> &sim,
+                            unsigned int                field,
+                            const ScalarInflow<dim>    &inflow,
+                            bool                        bounded_bernstein,
+                            LinearAlgebra::BlockVector &trial);
+
   }
 }
 #endif

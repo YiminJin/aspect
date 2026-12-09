@@ -54,7 +54,8 @@ namespace aspect::GrowingFault
         unsigned int strip;
         Point<2> position;
         double area;      //!< Mapped quadrature weight (m²).
-        double old_phase; //!< Phase interpolated from accepted Bernstein coefficients.
+        double incoming_phase; //!< Parcel phase used for irreversibility and local mechanics.
+        double accepted_phase; //!< Eulerian parent phase for the transport energy difference.
         double kernel=0.; //!< Compact direction-search weight frozen from the accepted front.
         std::vector<Shape> shapes;
       };
