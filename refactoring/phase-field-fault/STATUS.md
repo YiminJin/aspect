@@ -1,5 +1,9 @@
 # Phase-field fault working record
 
+## Finite-slip translating 45° fault
+
+On experimental base `e27d3ed3e`, preflight commit `68bfb8920` froze the resolved spline input and physical checks. The static control passed. Translation on one and two ranks gave rigid-stage and recovered maximum errors of 675.68 and 745.56 Pa against 600 Pa, starting at the rigid midpoint. The moving knot-cell slip force missed by 0.62354 Pa m against 0.34072 Pa m allowed, while total force, all signed rates, frictional work and published resolved stress passed. Exact incoming histories on the same receivers reduce the worst rigid-stage error to 0.055 Pa. At the worst receiver, almost all of the arriving strain error follows from the low transported damage through its mobile fraction. The separate published xy and zz MPI differences reached 2.58e−8 and 1.16e−8 Pa. Stage B stays open for review of incoming spatial transport. The [report and reproducer](results/finite-slip-45/README.md) contain the frozen criteria, three run results and receiver-level reproducer.
+
 ## Damage ordering and a separate midpoint clock test
 
 Base `44275bc0e`, production fix `8d00cbed9`, experimental nodal branch. The outgoing half-step now advances inherited damage and its full-duration nonnegative production together. At the formerly failing coefficient in cell `122_0:`, the grown value rises from 0.00225568 to 0.00821639 versus the same frozen value 0.00516703. All 480 endpoint ordering violations disappear. Both independently predicted nonzero boundary fluxes agree within 1e−16 m² on one and two ranks. Growing retry and checkpoint continuation and the full unit suite pass.

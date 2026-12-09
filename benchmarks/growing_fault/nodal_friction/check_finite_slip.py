@@ -176,16 +176,27 @@ def measure(case, speed, dest):
     return fails
 
 
-def compare_ranks(one,two):
-    for pattern,keys in [('nodes-1.csv',['id']),('trial-*.csv',['cell','q']),('points-0001-r*.csv',['cell','q']),
-                         ('returned-1-*.csv',['cell','q'])]:
+def compare_ranks(one,two,dest):
+    """Report every column at the frozen MPI tolerances, even after a physical failure."""
+    report, failed = [], []
+    for pattern,keys in [('points-0000-r*.csv',['cell','q']),('trial-*.csv',['cell','q']),('nodes-1.csv',['id']),
+                         ('returned-1-*.csv',['cell','q']),('points-0001-r*.csv',['cell','q'])]:
         a,b = (shards(c/'output',pattern,keys) for c in [one,two])
         for field in a.dtype.names:
             if field in keys or field=='node_left':
                 np.testing.assert_array_equal(a[field],b[field])
-            else:
-                atol = 1e-8 if 'tau' in field or field=='f' else 1e-11
-                np.testing.assert_allclose(a[field],b[field],rtol=3e-11,atol=atol)
+                continue
+            atol = 1e-8 if 'tau' in field or field=='f' else 1e-11
+            diff = abs(a[field]-b[field])
+            outside = ~np.isclose(a[field],b[field],rtol=3e-11,atol=atol)
+            i = np.argmax(diff)
+            report.append(dict(records=pattern,column=field,max_abs_difference=diff[i],
+                               identity='/'.join(str(a[k][i]) for k in keys),one=a[field][i],two=b[field][i],
+                               abs_tolerance=atol,rel_tolerance=3e-11,violations=sum(outside)))
+            if np.any(outside):
+                failed.append(pattern+' '+field+' rank comparison')
+    write(dest/'rank-comparison.csv',report)
+    return failed
 
 
 if __name__=='__main__':
@@ -197,6 +208,6 @@ if __name__=='__main__':
     args = p.parse_args()
     failed = measure(args.case,args.speed,args.dest)
     if args.compare:
-        compare_ranks(args.compare,args.case)
+        failed.extend(compare_ranks(args.compare,args.case,args.dest))
     if failed:
-        raise SystemExit('Failed physical gates: '+', '.join(failed))
+        raise SystemExit('Failed checks: '+', '.join(failed))
