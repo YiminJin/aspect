@@ -1,4 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/material_model/phase_field_fault/growth_criterion.h>
 #include <aspect/material_model/rheology/fault_maxwell.h>
@@ -77,6 +78,7 @@ namespace aspect::GrowingFault
 
   void FaultStageSystem::freeze_direction_neighborhood()
   {
+    if (prescribed_cohesive_curve(sim)) return;
     const auto &geometry = material.sections();
     const double ell = sim.get_parameters().surface_energy_model.length_scale;
     const auto &seed = material.seed_tip();

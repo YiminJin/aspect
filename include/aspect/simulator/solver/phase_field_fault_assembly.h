@@ -76,6 +76,8 @@ namespace aspect::GrowingFault
         Balance ledger;
         std::vector<MaterialModel::Rheology::SectionRoot> roots;
         History candidate;
+        std::vector<Point<2>> nodal_stations; //!< Coordinates used for midpoint projection (m).
+        dealii::Vector<double> nodal_rates; //!< Eliminated free curve rates (m/s) for the prescribed-curve pilot.
       };
 
       FaultStageSystem(const SimulatorAccess<2>         &simulator,
@@ -142,6 +144,7 @@ namespace aspect::GrowingFault
       const unsigned int field,phase_block;
       const Index solution_phase_begin; //!< Start of the selected phase block in the full ASPECT vector.
       const Index nv,phase_begin,n; //!< Start of pressure, start of phase, and end of physical rows.
+      const unsigned int friction_dofs; //!< Number of eliminated resistance unknowns.
       const bool distributed; //!< Selected using the physical rows plus the algebraic strip borders.
       IndexSet owned, relevant; //!< Compact stage indices on this rank; direct solves import all rows.
       std::vector<std::shared_ptr<const dealii::Utilities::MPI::Partitioner>> partitioners;

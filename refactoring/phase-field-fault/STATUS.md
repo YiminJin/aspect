@@ -1,5 +1,17 @@
 # Phase-field fault working record
 
+## Nodal cohesive friction pilot on the prescribed moving curve
+
+The experimental branch starts at `97289808cc33cb50ce4b842f1c77ea0132a4277f`. Stage A reproduces the four signed moments and 2 W/m independently on horizontal and 45° material curves, including fractional-cell translations on one and two ranks. The vertical-projection control splits the two 150 Pa readings into 75 and 225 Pa. The ordinary growing solve on a static, inclined, loaded band recovers all four free speeds to 1.71e−7 m/s at order six.
+
+The loaded moving solve fails. At 5 ms its curve is at the midpoint but the incoming phase centroid is 0.0299981 m ahead. The rigid-trial x-momentum bubble in cell `114_0:`, row 1016, is −4.80337 Pa m. Independently replacing the incoming histories with exact midpoint values on the same integration points gives +1.50e−5 Pa m. The largest moving rate error is 0.01917 m/s and remains 0.01689 m/s at half the cell width. The rejected attempt repeats cleanly, MPI agrees, and the separate rigid control produces zero slip to roundoff. Review how histories reach the midpoint and endpoint before extending this experiment. Reproduction commands, physical error budgets, the figure and timings are in the report.
+
+```text
+refactoring/phase-field-fault/results/nodal-friction/README.md
+refactoring/phase-field-fault/results/nodal-friction/comparison.png
+benchmarks/growing_fault/nodal_friction/replay.sh
+```
+
 ## Growing cohesive history transport — draft awaiting moving-strip geometry
 
 The immutable reference is 19fa23076. Commit 728ae2676 preserves the reproducer, independent parcel equations and seed comparison. In cell `10_0:`, q5 at 3.75 ms the baseline transports shear 8.92671e-14 into phase 3.84354e-25. Its 15 ms cohesive storage changes from 10940.53 to 0.00227208 J/m when the tiny input tail is zeroed.

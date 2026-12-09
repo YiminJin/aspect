@@ -1,0 +1,31 @@
+set Dimension = 2
+set End time = 0
+set Use years instead of seconds = false
+subsection Geometry model
+ set Model name = box
+ subsection Box
+  set X extent = 2
+  set Y extent = 1
+  set X repetitions = 8
+  set Y repetitions = 4
+ end
+end
+subsection Mesh refinement
+ set Initial global refinement = 0
+ set Initial adaptive refinement = 0
+end
+subsection Boundary velocity model
+ set Zero velocity boundary indicators = left, right, top, bottom
+end
+subsection Postprocess
+ set List of postprocessors = nodal cohesive operator test
+end
+subsection Material model
+ set Model name = simple
+end
+subsection Gravity model
+ set Model name = vertical
+ subsection Vertical
+  set Magnitude = 0
+ end
+end

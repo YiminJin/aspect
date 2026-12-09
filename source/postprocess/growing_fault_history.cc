@@ -1,4 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/postprocess/growing_fault_history.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
@@ -56,6 +57,8 @@ namespace aspect::Postprocess
       {
         const auto &material = dynamic_cast<const MaterialModel::PhaseFieldFault<2> &>(this->get_material_model()).strip_history();
         const auto &history=material.history();
+        const auto *nodal=GrowingFault::prescribed_cohesive_curve(*this);
+        const auto curve=nodal ? nodal->curve_at(history.time) : MaterialFaultTrace<2>();
         const auto comm=this->get_mpi_communicator();
         const auto rank=Utilities::MPI::this_mpi_process(comm);
         const auto path=this->get_output_directory();
@@ -78,7 +81,7 @@ namespace aspect::Postprocess
         };
         std::ofstream points(point_file);
         std::ofstream coefficients(field_file);
-        points<<std::setprecision(17)<<"cell,q,x,y,weight,section,phi,tauxx,tauyy,tauzz,tauxy,Axx,Ayy,Azz,Axy,signed_shear,absolute_shear\n";
+        points<<std::setprecision(17)<<"cell,q,x,y,weight,"<<(nodal ? "node_left,xi" : "section")<<",phi,tauxx,tauyy,tauzz,tauxy,Axx,Ayy,Azz,Axy,signed_shear,absolute_shear\n";
         coefficients<<std::setprecision(17)<<"cell,component,local,value\n";
         for (const auto &cell:this->get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
@@ -99,7 +102,14 @@ namespace aspect::Postprocess
                 {
                   const auto &point_history=history.cells.at(cell->id())[q];
                   const auto &p=values.quadrature_point(q);
-                  points<<cell->id()<<','<<q<<','<<p[0]<<','<<p[1]<<','<<values.JxW(q)<<','<<rule.section[q]<<','<<phase[q];
+                  points<<cell->id()<<','<<q<<','<<p[0]<<','<<p[1]<<','<<values.JxW(q)<<',';
+                  if (nodal)
+                    {
+                      const auto foot=curve.project(p);
+                      points<<(foot.active ? static_cast<int>(foot.first_vertex) : -1)<<','<<(foot.active ? foot.xi : 0.);
+                    }
+                  else points<<rule.section[q];
+                  points<<','<<phase[q];
                   for (const auto *tensor:
                   {
                     &point_history.stress,&point_history.cohesive_strain
@@ -118,19 +128,22 @@ namespace aspect::Postprocess
         finish_file(usage, memory_file);
         if (rank==0)
           {
-            std::ofstream strips(section_file);
-            const auto &ages=material.friction().ages_in_seconds();
-            strips<<std::setprecision(17)<<"section,xi,ds,beta,formed,"<<(ages.empty()?"":"age,")<<"slip,V,force\n";
-            for (unsigned int k=0; k<history.sections.size(); ++k)
+            if (!nodal)
               {
-                const auto &s=history.sections[k];
-                strips<<k<<','<<.5*(material.sections().edges[k]+material.sections().edges[k+1])<<','<<material.sections().length(k,s.angle)<<','<<s.angle
-                      <<','<<s.formed<<',';
-                if (!ages.empty())
-                  strips<<ages[k]<<',';
-                strips<<s.slip<<','<<s.rate<<','<<s.resistance<<'\n';
+                std::ofstream strips(section_file);
+                const auto &ages=material.friction().ages_in_seconds();
+                strips<<std::setprecision(17)<<"section,xi,ds,beta,formed,"<<(ages.empty()?"":"age,")<<"slip,V,force\n";
+                for (unsigned int k=0; k<history.sections.size(); ++k)
+                  {
+                    const auto &s=history.sections[k];
+                    strips<<k<<','<<.5*(material.sections().edges[k]+material.sections().edges[k+1])<<','<<material.sections().length(k,s.angle)<<','<<s.angle
+                          <<','<<s.formed<<',';
+                    if (!ages.empty())
+                      strips<<ages[k]<<',';
+                    strips<<s.slip<<','<<s.rate<<','<<s.resistance<<'\n';
+                  }
+                finish_file(strips, section_file);
               }
-            finish_file(strips, section_file);
             if (!history.friction_pressures.stations.empty())
               {
                 const std::string pressure_file = path+"friction-pressure-"+tag+".csv";

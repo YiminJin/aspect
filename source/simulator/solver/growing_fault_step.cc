@@ -1,4 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
+#include <aspect/reconstructed_fault/nodal_cohesive_transfer.h>
 #include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator/solver/growing_fault_step.h>
 #include <aspect/simulator/solver/fault_newton.h>
@@ -314,7 +316,30 @@ namespace aspect::GrowingFault
       auto returned = system.assemble_stage(x, Mode::candidate_recovery);
       if (!residual(returned.ledger).converged())
         throw ExcNonlinearSolverNoConvergence();
-      check_published_section_rates(system, returned.candidate);
+      if (const auto *nodal=prescribed_cohesive_curve(sim))
+        {
+          const auto curve=nodal->curve_at(sim.get_time()-system.h);
+          NodalCohesiveTransfer published(curve);
+          for (const auto &[id,cell]:system.cells)
+            for (unsigned int q=0; q<cell.points.size(); ++q)
+              {
+                const auto &point=cell.points[q];
+                const auto old=material.transported_parent(id)[q].signed_shear;
+                const auto end=returned.candidate.cells.at(id)[q].signed_shear;
+                published.add(curve.project(point.position),point.area,(end-old)/(2.*system.h),0.);
+              }
+          published.sum(system.comm);
+          dealii::Vector<double> moments(returned.nodal_rates.size());
+          published.mass.vmult(moments,returned.nodal_rates);
+          const double scale=moments.linfty_norm();
+          moments-=published.load;
+          // The absolute budget resolves zero rate at cancellation of finite
+          // nodal tractions (m^2/s); the relative part scales with the load.
+          AssertThrow(moments.linfty_norm()<=1.e-13+1.e-11*scale,ExcMessage("Published nodal slip moments disagree with the native shear increments."));
+          nodal->stage_curve_endpoint(returned.nodal_rates,returned.nodal_stations,returned.candidate);
+        }
+      else
+        check_published_section_rates(system, returned.candidate);
       system.write_candidate_fields(x, solution);
       next = std::move(returned.candidate);
       balance = returned.ledger;

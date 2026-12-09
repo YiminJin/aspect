@@ -1,0 +1,137 @@
+"""Interior nodal pilot. Generate the loads using independent integration in Cartesian coordinates."""
+import argparse
+from pathlib import Path
+import os
+import subprocess
+import numpy as np
+
+HERE=Path(__file__).resolve().parent
+START=np.array([.613,.197])
+T=np.ones(2)/np.sqrt(2.)
+KNOT=np.array([0.,.2,.5,.8])
+CENTERS=[(.8125,.375),(1.0625,.625)]
+WIDTH=1/16
+ETA=30000.
+H=.005
+G=1.e6
+B=1/(1+H*G/1.e8)
+M=np.zeros((4,4))
+for k,l in enumerate(np.diff(KNOT)):
+    M[k:k+2,k:k+2]+=l*np.array([[2,1],[1,2]])/6
+
+
+def shape(s):
+    return np.stack([np.interp(s,KNOT,e,left=0.,right=0.) for e in np.eye(4)],axis=-1)
+
+
+def fields(x,y,amplitude):
+    hats=[np.maximum(0.,1-abs(x-i)/WIDTH)*np.maximum(0.,1-abs(y-j)/WIDTH) for i,j in CENTERS]
+    return .04*(hats[0]+hats[1]),amplitude*(hats[0]-.65*hats[1])
+
+
+def reference(amplitude,order=6):
+    # Integrate whole signed tents; divide each Cartesian row at every
+    # support boundary and projected knot before Gaussian integration.
+    z,w=np.polynomial.legendre.leggauss(order)
+    result=np.zeros(4)
+    for cx,cy in CENTERS:
+        xs=[cx-WIDTH,cx,cx+WIDTH]
+        for k in KNOT:
+            for y in (cy-WIDTH,cy,cy+WIDTH):
+                x=sum(START)+np.sqrt(2)*k-y
+                if min(xs)<x<max(xs): xs.append(x)
+        for xl,xr in zip(sorted(xs),sorted(xs)[1:]):
+            for xx,ww in zip((xl+xr+(xr-xl)*z)/2,w*(xr-xl)/2):
+                ys=[cy-WIDTH,cy,cy+WIDTH]
+                for k in KNOT:
+                    y=sum(START)+np.sqrt(2)*k-xx
+                    if cy-WIDTH<y<cy+WIDTH: ys.append(y)
+                for yl,yr in zip(sorted(ys),sorted(ys)[1:]):
+                    yy=(yl+yr+(yr-yl)*z)/2
+                    _,r=fields(xx,yy,amplitude)
+                    result+=ww*(w*r*(yr-yl)/2)@shape((xx+yy-sum(START))/np.sqrt(2))
+    return result,np.linalg.solve(M,result)
+
+
+def run(a):
+    case=a.directory.resolve()
+    case.mkdir(parents=True)
+    if a.mode=='operator':
+        deck=(HERE/'operator.prm').read_text()
+    else:
+        amp=0. if a.mode=='rigid' else 4.
+        v=0. if a.mode=='static' else a.speed
+        b,rate=reference(amp)
+        np.testing.assert_allclose(reference(amp,4)[0],b,rtol=1e-13,atol=1e-17)
+        hats=[f'(max(0,1-16*abs(x-{i}))*max(0,1-16*abs(y-{j})))' for i,j in CENTERS]
+        q=f'(2500/{B:.17g}+{G*H*amp}*({hats[0]}-.65*{hats[1]}))'
+        deck=(HERE.parent/'growing_seed.prm').read_text()+f'''
+set End time = .01
+set Maximum time step = .01
+set Maximum first time step = .01
+set Nonlinear solver tolerance = 1.e-11
+subsection Solver parameters
+ set Growing fault linear solver = distributed Krylov
+end
+subsection Nodal pilot
+ set Translation velocity = {v}
+ set Slip amplitude = {amp}
+ set Initial conjugate = {','.join(format(f,'.17g') for f in ETA*rate)}
+end
+subsection Geometry model
+ subsection Box
+  set X repetitions = {a.cells}
+  set Y repetitions = {a.cells//2}
+ end
+end
+subsection Material model
+ set Model name = loaded nodal cohesive fault
+ subsection Phase field fault
+  set Fix cohesive phase = true
+  set Seed tangent angle = 0
+  set Forward seed tip = 1,.5
+  set Resistance law = linear dashpot
+  set Dashpot impedance = {ETA}
+  set Target strip width = 2
+  set Section quadrature order = {a.order}
+ end
+end
+subsection Initial composition model
+ subsection Function
+  set Function expression = -{q};{q};0;.04*({hats[0]}+{hats[1]})
+ end
+end
+subsection Boundary velocity model
+ subsection Function
+  set Function expression = {v};0
+ end
+end
+subsection Boundary composition model
+ subsection Function
+  set Function expression = {-2500/B:.17g};{2500/B:.17g};0;0
+ end
+end
+'''
+        if a.retry:
+            deck+='\nsubsection Time stepping\n set List of model names = repeat nodal step\nend\n'
+        np.savetxt(case/'reference.csv',np.column_stack((b,rate,ETA*rate)),delimiter=',',header='integral,V,f',comments='')
+    deck+=f'\nset Output directory = {case}/output\nset Additional shared libraries = {a.plugin.resolve()}\n'
+    (case/'case.prm').write_text(deck)
+    cmd=[a.exe.resolve(),'case.prm']
+    if a.ranks>1: cmd=[a.mpi,'-np',str(a.ranks),*cmd]
+    with (case/'log').open('w') as log:
+        subprocess.run(cmd,cwd=case,stdout=log,stderr=subprocess.STDOUT,
+                       env=dict(os.environ,OMP_NUM_THREADS='1',DEAL_II_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1'),check=True)
+
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__)
+    for name in ('exe','plugin','directory'): p.add_argument(name,type=Path)
+    p.add_argument('--mode',choices=['operator','static','moving','rigid'],required=True)
+    p.add_argument('--ranks',type=int,default=1)
+    p.add_argument('--cells',type=int,default=32)
+    p.add_argument('--order',type=int,default=6)
+    p.add_argument('--speed',type=float,default=6.)
+    p.add_argument('--mpi',default='mpiexec')
+    p.add_argument('--retry',action='store_true')
+    run(p.parse_args())

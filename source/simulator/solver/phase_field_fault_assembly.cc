@@ -1,5 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/time_stepping/step_interval.h>
+#include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
+#include <aspect/reconstructed_fault/nodal_cohesive_transfer.h>
 #include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator/assemblers/stokes.h>
 #include <aspect/phase_field/bernstein_bounds.h>
@@ -198,11 +200,13 @@ namespace aspect::GrowingFault
       nv(solution.block(0).size()),
       phase_begin(nv + solution.block(1).size()),
       n(phase_begin + solution.block(phase_block).size()),
-      distributed(sim.get_parameters().use_distributed_growing_fault_solver(n + m.history().sections.size())),
+      friction_dofs(prescribed_cohesive_curve(sim) ?
+                    prescribed_cohesive_curve(sim)->curve_at(sim.get_time()-h).labels().size() : m.history().sections.size()),
+      distributed(sim.get_parameters().use_distributed_growing_fault_solver(n + friction_dofs)),
       owned(n),
       relevant(n),
       fracture(sim, field),
-      friction_pressures(m.section_pressures())
+      friction_pressures(prescribed_cohesive_curve(sim) ? SectionPressures() : m.section_pressures())
   {
     AssertThrow(h > 0., ExcMessage("Midpoint mechanics needs a positive stage duration."));
     // Both admissibility bounds depend on this attempt's half-duration and
@@ -231,7 +235,7 @@ namespace aspect::GrowingFault
       }
     sim.get_pcout() << "   Growing fault midpoint linear solver: "
                     << (distributed ? "distributed Krylov" : "UMFPACK direct factorization (separate velocity and pressure blocks)")
-                    << ", bordered size " << n + m.history().sections.size()
+                    << ", bordered size " << n + friction_dofs
                     << ", MPI ranks " << Utilities::MPI::n_mpi_processes(comm) << std::endl;
     initialize_stage_fields();
     initialize_geometric_constraints();
@@ -375,11 +379,14 @@ namespace aspect::GrowingFault
     unsigned int nonzero_gravity = 0;
     double flux = 0., flux_scale = 0.;
     const auto &sections = material.sections();
-    for (const auto &s : material.history().sections)
-      {
-        angles.push_back(s.angle);
-        formed.push_back(s.formed);
-      }
+    if (prescribed_cohesive_curve(sim))
+      AssertThrow(material.phase_is_fixed(),ExcMessage("A prescribed cohesive curve needs frozen damage production."));
+    else
+      for (const auto &s : material.history().sections)
+        {
+          angles.push_back(s.angle);
+          formed.push_back(s.formed);
+        }
     eligible.assign(angles.size(), 0);
     std::vector<Index> ids(fe.n_dofs_per_cell());
     for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
@@ -514,7 +521,14 @@ namespace aspect::GrowingFault
     const auto &maxwell = material.maxwell();
     const auto &parent = material.history();
     const auto &geometry = material.sections();
-    const unsigned int n_strips = angles.size();
+    const auto *nodal = prescribed_cohesive_curve(sim);
+    const auto curve = nodal ? nodal->curve_at(sim.get_time()-h) : MaterialFaultTrace<2>();
+    const Stress curve_plane = nodal ? nodal->plane(curve) : Stress();
+    const unsigned int n_strips = nodal ? 0 : angles.size();
+    std::optional<NodalCohesiveTransfer> nodes;
+    if (nodal) nodes.emplace(curve);
+    Vector<double> node_rate, node_force;
+    FullMatrix<double> force_derivative;
     std::vector<Stress> planes(n_strips);
     Values lengths(n_strips);
     for (unsigned int k = 0; k < n_strips; ++k)
@@ -531,6 +545,7 @@ namespace aspect::GrowingFault
     {
       Stress strain_increment;
       double phase = 0.;
+      MaterialFaultTrace<2>::Projection foot {};
     };
     std::map<CellId, std::vector<Trial>> trials;
     evaluate_owned_cells([&](const CellId &id, const Cell &cell)
@@ -558,16 +573,31 @@ namespace aspect::GrowingFault
           const auto &incoming = material.transported_parent(id)[q];
           AssertThrow(finite_tensor(incoming.stress) && finite_tensor(incoming.cohesive_strain),
                       ExcMessage("Nonfinite transported parent in midpoint point law."));
-          const auto free = maxwell.response(incoming, trial.strain_increment, trial.phase, h, planes[k], 0., 0.,
+          if (nodal) trial.foot = curve.project(point.position);
+          const auto free = maxwell.response(incoming, trial.strain_increment, trial.phase, h, nodal ? curve_plane : planes[k], 0., 0.,
                                              CohesiveMaxwell::ResponseMode::physical);
           AssertThrow(std::isfinite(free.rate) && std::isfinite(free.fraction)
                       && std::isfinite(divergence),
                       ExcNonlinearSolverNoConvergence());
-          transfer.add(k, point.area / lengths[k], free.rate, free.fraction / (G * B * h));
+          if (nodes)
+            nodes->add(trial.foot,point.area,free.rate,free.fraction/(G*B*h));
+          else
+            transfer.add(k, point.area / lengths[k], free.rate, free.fraction / (G * B * h));
           states.push_back(trial);
         }
     });
-    transfer.sum(comm);
+    if (nodes)
+      {
+        nodes->sum(comm);
+        const double eta=nodal->dashpot_impedance();
+        force_derivative=nodes->inverse_rate_operator(eta);
+        node_rate.reinit(nodes->mass.m());
+        force_derivative.vmult(node_rate,nodes->load);
+        node_force=node_rate;
+        node_force*=eta;
+        force_derivative*=eta;
+      }
+    else transfer.sum(comm);
     for (unsigned int k = 0; k < n_strips; ++k)
       {
         AssertThrow(std::isfinite(transfer.free_rate[k]) && std::isfinite(transfer.mobility[k]), ExcNonlinearSolverNoConvergence());
@@ -582,7 +612,7 @@ namespace aspect::GrowingFault
     // forming the native endpoint tensors and shear inventories.
     Values traction_remainder(n_strips);
     long double signed_work_roundoff = 0.;
-    if (publish)
+    if (publish && !nodal)
       {
         std::vector<long double> native_rate(n_strips), magnitude(n_strips);
         std::vector<unsigned int> count(n_strips);
@@ -653,13 +683,15 @@ namespace aspect::GrowingFault
         {
           const auto &point = cell.points[q];
           const auto k = point.strip;
-          const auto &slip_plane = planes[k];
+          const auto &slip_plane = nodal ? curve_plane : planes[k];
           const auto &trial = states[q];
           const auto &accepted = history[q];
           const auto &old = material.transported_parent(id)[q];
-          const double f = evaluation.roots[k].resistance;
+          const auto &foot=trial.foot;
+          const double f = !nodal ? evaluation.roots[k].resistance :
+                           (foot.active ? foot.interpolate(node_force[foot.first_vertex],node_force[foot.first_vertex+1]) : 0.);
           const auto response = maxwell.response(old, trial.strain_increment, trial.phase, h, slip_plane, f,
-                                                 traction_remainder[k], tangent ? CohesiveMaxwell::ResponseMode::linearized
+                                                 nodal ? 0. : traction_remainder[k], tangent ? CohesiveMaxwell::ResponseMode::linearized
                                                  : CohesiveMaxwell::ResponseMode::physical);
           if (publish)
             {
@@ -678,8 +710,11 @@ namespace aspect::GrowingFault
                           && std::isfinite(endpoint_state.signed_shear) && std::isfinite(endpoint_state.absolute_shear),
                           ExcNonlinearSolverNoConvergence());
               evaluation.candidate.cells[id].push_back(endpoint_state);
-              admitted[k] |= (formed[k] || eligible[k]) && trial.phase > 0.;
-              detached |= !formed[k] && !eligible[k] && (endpoint_state.absolute_shear != 0. || endpoint_state.cohesive_strain.norm() != 0.);
+              if (!nodal)
+                {
+                  admitted[k] |= (formed[k] || eligible[k]) && trial.phase > 0.;
+                  detached |= !formed[k] && !eligible[k] && (endpoint_state.absolute_shear != 0. || endpoint_state.cohesive_strain.norm() != 0.);
+                }
               // An inadmissible immutable phase is a history/input error. An
               // inadmissible trial endpoint below remains a recoverable failure.
               try
@@ -741,8 +776,25 @@ namespace aspect::GrowingFault
               const auto field_derivative = maxwell.derivative(response, v.strain, v.phase, h, slip_plane, 0.);
               // The last row represents df = condensed slope * integral(dw|f).
               // Its Schur complement is the cross-cell, cross-rank derivative.
-              evaluation.jacobian[ {n + k, row}] -= evaluation.roots[k].slope * point.area / lengths[k] * field_derivative.rate;
-              evaluation.jacobian[ {row, n + k}] += point.area * (slip_test[j] * resistance_derivative.slip_strain - v.phase * resistance_derivative.driving / Kf);
+              const double force_column = point.area * (slip_test[j] * resistance_derivative.slip_strain - v.phase * resistance_derivative.driving / Kf);
+              if (nodes)
+                {
+                  if (foot.active)
+                    {
+                      // df=eta (M+eta K)^(-1) integral N dr|f dA, including the
+                      // variation of native mobility in dr|f. The border diagonal is I.
+                      const unsigned int l=foot.first_vertex;
+                      evaluation.jacobian[ {row,n+l}]+=(1.-foot.xi)*force_column;
+                      evaluation.jacobian[ {row,n+l+1}]+=foot.xi*force_column;
+                      for (unsigned int a=0; a<node_rate.size(); ++a)
+                        evaluation.jacobian[ {n+a,row}]-=foot.interpolate(force_derivative(a,l),force_derivative(a,l+1))*point.area*field_derivative.rate;
+                    }
+                }
+              else
+                {
+                  evaluation.jacobian[ {n + k, row}] -= evaluation.roots[k].slope * point.area / lengths[k] * field_derivative.rate;
+                  evaluation.jacobian[ {row, n + k}] += force_column;
+                }
               for (unsigned int i = 0; i < size; ++i)
                 {
                   const auto &test = point.shapes[i];
@@ -816,7 +868,7 @@ namespace aspect::GrowingFault
     if (publish)
       {
         AssertThrow(!Utilities::MPI::max(detached, comm), ExcMessage("Detached exterior cohesive history requires a formation law."));
-        Utilities::MPI::max(admitted, comm, admitted);
+        if (!nodal) Utilities::MPI::max(admitted, comm, admitted);
         auto &b = evaluation.ledger;
         for (auto *v :
              {
@@ -833,6 +885,16 @@ namespace aspect::GrowingFault
             s.slip += 2.*h * s.rate;
             AssertThrow(std::isfinite(s.angle) && std::isfinite(s.slip), ExcNonlinearSolverNoConvergence());
             b.friction_work += 2.*h * lengths[k] * s.rate * s.resistance;
+          }
+        if (nodes)
+          {
+            Vector<double> moments(node_rate.size());
+            nodes->mass.vmult(moments,node_rate);
+            b.friction_work=2.*h*(node_force*moments);
+            signed_work_roundoff=1.e-11*std::max(1.e-12,std::abs(b.friction_work));
+            evaluation.nodal_rates=node_rate;
+            for (const auto &label:curve.labels())
+              evaluation.nodal_stations.push_back(label.position);
           }
         b.adjoint_defect -= b.friction_work;
         AssertThrow(std::isfinite(b.adjoint_defect) && std::isfinite(signed_work_roundoff)

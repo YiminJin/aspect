@@ -1,0 +1,272 @@
+/* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#include <aspect/material_model/phase_field_fault.h>
+#include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
+#include <aspect/simulator/solver/phase_field_fault_assembly.h>
+#include <aspect/simulator_signals.h>
+#include <fstream>
+
+namespace aspect::MaterialModel
+{
+  template <int dim>
+  class LoadedNodalFault : public PhaseFieldFault<dim>, public GrowingFault::PrescribedCohesiveCurve
+  {
+    public:
+      static void declare_parameters(ParameterHandler &prm)
+      {
+        prm.enter_subsection("Nodal pilot");
+        prm.declare_entry("Translation velocity","0",Patterns::Double(),"Horizontal velocity in m/s.");
+        prm.declare_entry("Slip amplitude","4",Patterns::Double(),"Initial signed loading amplitude in inverse seconds.");
+        prm.declare_entry("Initial conjugate","0,0,0,0",Patterns::List(Patterns::Double(),4,4),
+                          "Four independent material-frame tractions in Pa used only to manufacture initial strain.");
+        prm.leave_subsection();
+      }
+      void parse_parameters(ParameterHandler &prm) override
+      {
+        this->parse_fault_parameters(prm,PhaseFieldFault<dim>::StripInputs::current);
+        const auto &law=this->strip_history().friction();
+        AssertThrow(law.name()=="linear dashpot",ExcMessage("The nodal pilot requires a signed linear dashpot."));
+        impedance=law.parameters().at(0);
+        prm.enter_subsection("Nodal pilot");
+        velocity=prm.get_double("Translation velocity");
+        amplitude=prm.get_double("Slip amplitude");
+        initial_force=Utilities::string_to_double(Utilities::split_string_list(prm.get("Initial conjugate")));
+        prm.leave_subsection();
+      }
+      MaterialFaultTrace<2> curve_at(const double time) const override
+      {
+        const double c=std::sqrt(.5);
+        std::vector<Point<2>> vertices;
+        for (const double s :
+        {
+          0.,.20,.50,.80
+        })
+        vertices.emplace_back(.613+time*velocity+c*s,.197+c*s);
+        MaterialFaultTrace<2> curve;
+        curve.initialize(Point<2>(),Point<2>(2.,1.),vertices,0.,.105,true);
+        return curve;
+      }
+      double dashpot_impedance() const override
+      {
+        return impedance;
+      }
+      void stage_curve_endpoint(const Vector<double>          &rates,
+                                const std::vector<Point<2>>   &stations,
+                                const GrowingFault::History   &endpoint) const override
+      {
+        trial=rates;
+        midpoint=stations;
+        raw=endpoint.cells;
+      }
+
+      void initialize() override
+      {
+        if constexpr (dim==2)
+          {
+            // Publish diagnostics only when ASPECT accepts this candidate.
+            PhaseFieldFault<dim>::initialize();
+            this->get_signals().post_accept_timestep.connect([this](LinearAlgebra::BlockVector &solution)
+            {
+              const auto step=this->get_timestep_number();
+              const auto &material=this->strip_history();
+              const auto &intro=this->introspection();
+              const auto &system=this->get_fe();
+              if (step==0)
+                {
+                  auto &history=const_cast<GrowingFault::History &>(material.history());
+                  LinearAlgebra::Vector u(intro.index_sets.system_partitioning[0],this->get_mpi_communicator());
+                  std::vector<types::global_dof_index> ids(system.n_dofs_per_cell());
+                  GrowingFault::Stress plane;
+                  plane[0][0]=-.5;
+                  plane[1][1]=.5;
+                  const std::array<double,4> knots= {{0.,.20,.50,.80}};
+                  const double B=1./(1.+.005*1.e6/1.e8);
+                  for (const auto &cell:this->get_dof_handler().active_cell_iterators())
+                    if (cell->is_locally_owned())
+                      {
+                        cell->get_dof_indices(ids);
+                        for (unsigned int i=0; i<ids.size(); ++i)
+                          if (system.system_to_component_index(i).first==intro.component_indices.velocities[0] &&
+                              u.locally_owned_elements().is_element(ids[i])) u[ids[i]]=velocity;
+                        const auto &rule=material.sections().cells.at(cell->id()).quadrature;
+                        FEValues<2> fe(this->get_mapping(),system,rule,update_values|update_quadrature_points);
+                        fe.reinit(cell);
+                        std::vector<double> phi(rule.size());
+                        fe[intro.extractors.compositional_fields[material.phase_field()]].get_function_values(solution,phi);
+                        for (unsigned int q=0; q<rule.size(); ++q)
+                          {
+                            const auto &x=fe.quadrature_point(q);
+                            const auto hat=[&](const double cx,const double cy)
+                            {
+                              return std::max(0.,1.-16.*std::abs(x[0]-cx))*std::max(0.,1.-16.*std::abs(x[1]-cy));
+                            };
+                            const double r=amplitude*(hat(.8125,.375)-.65*hat(1.0625,.625));
+                            const double s=(x[0]-.613+x[1]-.197)/std::sqrt(2.);
+                            const unsigned int j=s<knots[1] ? 0 : s<knots[2] ? 1 : 2;
+                            const double xi=std::clamp((s-knots[j])/(knots[j+1]-knots[j]),0.,1.);
+                            const double f=initial_force[j]+xi*(initial_force[j+1]-initial_force[j]);
+                            const double C=PhaseField::excess_compliance(GrowingFault::physical_phase(phi[q]),material.maxwell().m);
+                            history.cells.at(cell->id())[q].cohesive_strain=(C*(2500.-f)/(1.e6*B)-.005*r)*plane;
+                          }
+                      }
+                  u.compress(VectorOperation::insert);
+                  solution.block(0)=u;
+                  slip.reinit(4);
+                }
+              else
+                {
+                  slip.add(this->get_timestep(),trial);
+                  const auto rank=Utilities::MPI::this_mpi_process(this->get_mpi_communicator());
+                  std::ofstream file(this->get_output_directory()+"returned-"+std::to_string(step)+"-"+std::to_string(rank)+".csv");
+                  const auto plane=this->plane(curve_at(this->get_time()-.5*this->get_timestep()));
+                  file<<"cell,q,returned_tau,returned_a,signed_shear\n"<<std::setprecision(17);
+                  for (const auto &[id,points]:raw)
+                    for (unsigned int q=0; q<points.size(); ++q)
+                      file<<id<<','<<q<<','<<points[q].stress *plane<<','<<2.*(points[q].cohesive_strain*plane)<<','<<points[q].signed_shear<<'\n';
+                  raw.clear();
+                  const auto end=curve_at(this->get_time());
+                  if (Utilities::MPI::this_mpi_process(this->get_mpi_communicator())==0)
+                    {
+                      std::ofstream out(this->get_output_directory()+"nodes-"+std::to_string(step)+".csv");
+                      out << "id,xm,ym,x1,y1,V,f,slip\n" << std::setprecision(17);
+                      for (unsigned int i=0; i<trial.size(); ++i)
+                        out<<i<<','<<midpoint[i][0]<<','<<midpoint[i][1]<<','
+                           <<end.labels()[i].position[0]<<','<<end.labels()[i].position[1]<<','
+                           <<trial[i]<<','<<dashpot_impedance()*trial[i]<<','<<slip[i]<<'\n';
+                    }
+                }
+            });
+            this->get_signals().post_advection_solver.connect([this](const SimulatorAccess<2> &sim,
+                                                                     const bool temperature, const unsigned int field,
+                                                                     const SolverControl &)
+            {
+              if (!temperature && field==sim.introspection().compositional_index_for_name("stress_xx") && this->get_timestep_number()==1)
+                audit(sim);
+            });
+          }
+      }
+
+    private:
+      // At the unperturbed trial use the same physical assembly as Newton.
+      // The manufactured continuum solution is rigid velocity and constant
+      // stage stress. This test records its local and global discrete defects.
+      void audit(const SimulatorAccess<2> &sim) const
+      {
+        using System=GrowingFault::FaultStageSystem;
+        const auto &material=dynamic_cast<const PhaseFieldFault<2> &>(sim.get_material_model()).strip_history();
+        System op(sim,material,sim.get_solution());
+        auto x=op.initial;
+        const auto base=op.assemble_stage(x,System::EvaluationMode::linearization);
+        const auto candidate=op.assemble_stage(x,System::EvaluationMode::candidate_recovery);
+        const unsigned int rank=Utilities::MPI::this_mpi_process(op.comm);
+        std::ofstream out(sim.get_output_directory()+"trial-"+std::to_string(rank)+".csv");
+        out<<"x,y,area,phi,parent_tau,parent_a,rate,returned_tau,returned_a\n"<<std::setprecision(17);
+        const auto plane=this->plane(curve_at(sim.get_time()-op.h));
+        for (const auto &[id,cell]:op.cells)
+          for (unsigned int q=0; q<cell.points.size(); ++q)
+            {
+              const auto &p=cell.points[q];
+              const auto &old=this->strip_history().transported_parent(id)[q];
+              const auto &end=candidate.candidate.cells.at(id)[q];
+              out << p.position[0]<<','<<p.position[1]<<','<<p.area<<','<<p.incoming_phase<<','<<old.stress *plane<<','
+                  <<2.*(old.cohesive_strain*plane)<<','<<(end.signed_shear-old.signed_shear)/(2.*op.h)<<','
+                  <<end.stress *plane<<','<<2.*(end.cohesive_strain*plane)<<'\n';
+            }
+
+        // Original physical x-momentum bubble row in the cell cut by node 1.
+        // The assembled residual includes pressure, both Maxwell terms and the
+        // complete nonlocal response. The cell bubble has no face trace.
+        const auto knot=curve_at(sim.get_time()-op.h).labels()[1].position;
+        for (const auto &cell:sim.get_dof_handler().active_cell_iterators())
+          if (cell->is_locally_owned() && cell->bounding_box().point_inside(knot))
+            {
+              const auto &fe=sim.get_fe();
+              std::vector<types::global_dof_index> ids(fe.n_dofs_per_cell());
+              cell->get_dof_indices(ids);
+              const auto component=sim.introspection().component_indices.velocities[0];
+              const auto &element=fe.base_element(fe.component_to_base_index(component).first);
+              for (unsigned int j=0; j<element.n_dofs_per_cell(); ++j)
+                if (element.unit_support_point(j)==Point<2>(.5,.5))
+                  {
+                    const auto row=ids[fe.component_to_system_index(component,j)];
+                    std::ofstream file(sim.get_output_directory()+"knot-momentum.csv");
+                    file<<"cell,row,x0,y0,dx,dy,residual_Pa_m\n"<<std::setprecision(17)
+                        <<cell->id()<<','<<row<<','<<cell->vertex(0)[0]<<','<<cell->vertex(0)[1]<<','
+                        <<cell->vertex(3)[0]-cell->vertex(0)[0]<<','<<cell->vertex(3)[1]-cell->vertex(0)[1]<<','
+                        <<op.G *base.residual[row]<<'\n';
+                  }
+            }
+
+        auto direction=op.stage_vector(),action=op.stage_vector();
+        for (const auto i:op.owned)
+          if (i<op.nv && !op.fixed.count(i)) direction[i]=1.e-4*std::cos(.3+i);
+        direction.update_ghost_values();
+        std::vector<double> df(op.friction_dofs);
+        for (const auto &[ij,a]:base.jacobian)
+          if (ij.first>=op.n) df[ij.first-op.n]-=a*direction[ij.second];
+        Utilities::MPI::sum(df,op.comm,df);
+        for (const auto &[ij,a]:base.jacobian)
+          if (ij.first<op.n)
+            action[ij.first]+=a*(ij.second>=op.n?df[ij.second-op.n]:direction[ij.second]);
+        op.finish_assembly(action);
+        for (const double eps:
+        {
+          .01,.001
+        })
+        {
+          auto plus=x,minus=x;
+          for (const auto i:op.owned)
+            {
+              plus[i]+=eps*direction[i];
+              minus[i]-=eps*direction[i];
+            }
+          plus.update_ghost_values();
+          minus.update_ghost_values();
+          const auto rp=op.assemble_stage(plus,System::EvaluationMode::residual);
+          const auto rm=op.assemble_stage(minus,System::EvaluationMode::residual);
+          double error=0.,scale=0.;
+          for (const auto i:op.owned)
+            if (i<op.nv && !op.fixed.count(i))
+              {
+                error+=std::pow((rp.residual[i]-rm.residual[i])/(2.*eps)-action[i],2);
+                scale+=action[i]*action[i];
+              }
+          const double relative=std::sqrt(Utilities::MPI::sum(error,op.comm)/Utilities::MPI::sum(scale,op.comm));
+          sim.get_pcout()<<"Nodal momentum tangent, epsilon "<<eps<<", relative error "<<relative<<std::endl;
+          AssertThrow(relative<1.e-7,ExcMessage("Condensed nodal momentum tangent mismatch."));
+        }
+      }
+      double velocity=0.,amplitude=0.,impedance=0.;
+      std::vector<double> initial_force;
+      mutable std::vector<Point<2>> midpoint;
+      mutable Vector<double> trial;
+      mutable std::map<CellId,std::vector<GrowingFault::PointHistory>> raw;
+      Vector<double> slip;
+  };
+  ASPECT_REGISTER_MATERIAL_MODEL(LoadedNodalFault,"loaded nodal cohesive fault","Manufactured translating straight cohesive fault.")
+}
+
+#include <aspect/time_stepping/interface.h>
+namespace aspect::TimeStepping
+{
+  template <int dim>
+  class RepeatNodalStep : public Interface<dim>, public SimulatorAccess<dim>
+  {
+    public:
+      double execute() override
+      {
+        return .01;
+      }
+      std::pair<Reaction,double> determine_reaction(const TimeStepInfo &) override
+      {
+        if (this->get_timestep_number()==1 && !repeated)
+          {
+            repeated=true;
+            return {Reaction::repeat_step,this->get_timestep()};
+          }
+        return {Reaction::advance,std::numeric_limits<double>::max()};
+      }
+    private:
+      bool repeated=false;
+  };
+  ASPECT_REGISTER_TIME_STEPPING_MODEL(RepeatNodalStep,"repeat nodal step","Discard the first solved trial and repeat at identical duration.")
+}

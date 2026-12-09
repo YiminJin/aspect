@@ -1,0 +1,38 @@
+/* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+#ifndef _aspect_material_model_prescribed_cohesive_curve_h
+#define _aspect_material_model_prescribed_cohesive_curve_h
+#include <aspect/material_model/rheology/cohesive_maxwell.h>
+#include <aspect/reconstructed_fault/planar_fault_frame.h>
+#include <aspect/reconstructed_fault/material_fault_trace.h>
+
+namespace aspect::GrowingFault
+{
+  struct History;
+
+  /** Experimental material contract for a prescribed, straight, interior
+   * cohesive curve with frozen damage production and a signed nodal dashpot.
+   * The ordered node index is a material identity. Times are physical seconds. */
+  class PrescribedCohesiveCurve
+  {
+    public:
+      virtual ~PrescribedCohesiveCurve() = default;
+      virtual MaterialFaultTrace<2> curve_at(double time) const = 0;
+      virtual double dashpot_impedance() const = 0;
+      /** Hold the solution until Simulator accepts or retries the attempt. */
+      virtual void stage_curve_endpoint(const dealii::Vector<double>  &rates,
+                                        const std::vector<Point<2>> &midpoint_stations,
+                                        const History               &endpoint) const = 0;
+      static Stress plane(const MaterialFaultTrace<2> &curve)
+      {
+        const auto &t=curve.segment(0).tangent;
+        return PlanarFaultFrame<3>::shear_plane(Tensor<1,3>({t[0],t[1],0.}));
+      }
+  };
+
+  template <int dim>
+  const PrescribedCohesiveCurve *prescribed_cohesive_curve(const SimulatorAccess<dim> &sim)
+  {
+    return dynamic_cast<const PrescribedCohesiveCurve *>(&sim.get_material_model());
+  }
+}
+#endif

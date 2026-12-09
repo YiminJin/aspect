@@ -22,7 +22,7 @@ namespace aspect::GrowingFault
                               const FaultStageSystem::Evaluation          &evaluation,
                               const std::vector<FaultStageSystem::Matrix> &parts)
           : n(system.n),
-            rows(n + system.angles.size()),
+            rows(n + system.friction_dofs),
             G(system.G),
             residual(evaluation.residual),
             result(rows),
@@ -284,7 +284,7 @@ namespace aspect::GrowingFault
     // receives a list of all bulk DoFs contributing to that strip.
     Matrix collect_owned_rows(const FaultStageSystem &system, const Matrix &local)
     {
-      const Index n = system.n, strips = system.angles.size();
+      const Index n = system.n, strips = system.friction_dofs;
       IndexSet remote(n);
       for (const auto &[ij, value] : local)
         if (value != 0.)
@@ -416,7 +416,7 @@ namespace aspect::GrowingFault
     pressure_mass_inverse(partition[1], s.comm)
     {
       const Matrix entries = collect_owned_rows(s, e.jacobian);
-      const Index strips = s.angles.size();
+      const Index strips = s.friction_dofs;
       BlockDynamicSparsityPattern graph(3,3);
       for (unsigned int i = 0; i < 3; ++i)
         for (unsigned int j = 0; j < 3; ++j)
@@ -498,7 +498,7 @@ namespace aspect::GrowingFault
       bulk.vmult(dst,src);
       // The solved scalar equation has zero residual. Its linearized row
       // C dx + df = 0 gives df = -C dx, so the tangent is A - B C.
-      std::vector<double> moments(system.angles.size(),0.);
+      std::vector<double> moments(system.friction_dofs,0.);
       for (const auto &entry : bulk_to_force)
         moments[entry.strip] += entry.value * src[entry.row];
       Utilities::MPI::sum(moments, system.comm, moments);

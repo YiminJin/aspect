@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1 REQUIRED HINTS ${Aspect_DIR} $ENV{ASPECT_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(nodal_pilot)
+add_library(nodal_pilot SHARED operator.cc loaded.cc ../linear_resistance.cc)
+ASPECT_SETUP_PLUGIN(nodal_pilot)

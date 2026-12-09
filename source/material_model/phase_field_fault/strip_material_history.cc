@@ -1,6 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/phase_field_fault/stress_fields.h>
 #include <aspect/material_model/phase_field_fault/input_compatibility.h>
+#include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
@@ -152,8 +153,9 @@ namespace aspect::GrowingFault
   {
     if (trial)
       {
-        for (unsigned int k = 0; k < trial->sections.size(); ++k)
-          resistance_law->accept_rate(k, trial->sections[k].rate, duration);
+        if (!prescribed_cohesive_curve(simulator))
+          for (unsigned int k = 0; k < trial->sections.size(); ++k)
+            resistance_law->accept_rate(k, trial->sections[k].rate, duration);
         accepted = std::move(*trial);
         trial.reset();
         last_balance = trial_balance;
@@ -955,7 +957,8 @@ namespace aspect::GrowingFault
         PlaneTensor strain;
         for (unsigned int c=0; c<3; ++c)
           strain.access_raw_entry(c) = values[c];
-        include_parcel_traction(phase,deviator(strain),geometry.shear(accepted.sections[k].angle));
+        const auto *nodal=prescribed_cohesive_curve(simulator);
+        include_parcel_traction(phase,deviator(strain),nodal ? nodal->plane(nodal->curve_at(time)) : geometry.shear(accepted.sections[k].angle));
       }
     const double fraction = point_law.degradation(phase).fraction();
     if (fraction > 0.)
@@ -970,6 +973,8 @@ namespace aspect::GrowingFault
     Transport::CellStress result;
     if constexpr (dim == 2)
       {
+        const auto *nodal=prescribed_cohesive_curve(simulator);
+        const Stress curve_plane=nodal ? nodal->plane(nodal->curve_at(accepted.time)) : Stress();
         native_remainder.clear();
         minimum_conjugate = std::numeric_limits<double>::infinity();
         maximum_conjugate = -minimum_conjugate;
@@ -984,7 +989,7 @@ namespace aspect::GrowingFault
               for (unsigned int q=0; q<points.size(); ++q)
                 {
                   const auto k = sections().cells.at(id).section[q];
-                  include_parcel_traction(phase[q],points[q].cohesive_strain,geometry->shear(accepted.sections[k].angle));
+                  include_parcel_traction(phase[q],points[q].cohesive_strain,nodal ? curve_plane : geometry->shear(accepted.sections[k].angle));
                   const double fraction = point_law.degradation(phase[q]).fraction();
                   if (fraction > 0.)
                     points[q].cohesive_strain /= fraction;
@@ -1024,7 +1029,9 @@ namespace aspect::GrowingFault
         // admissible space. This is a projection of internal crack strain;
         // the Cartesian physical stress retains all transported components.
         std::vector<Stress> planes;
-        for (const auto &strip : accepted.sections)
+        const auto *nodal=prescribed_cohesive_curve(simulator);
+        const Stress curve_plane=nodal ? nodal->plane(nodal->curve_at(simulator.get_time())) : Stress();
+        if (!nodal) for (const auto &strip : accepted.sections)
           planes.push_back(geometry->shear(strip.angle));
         minimum_conjugate = Utilities::MPI::min(minimum_conjugate,simulator.get_mpi_communicator());
         maximum_conjugate = Utilities::MPI::max(maximum_conjugate,simulator.get_mpi_communicator());
@@ -1059,8 +1066,9 @@ namespace aspect::GrowingFault
                                                accepted.cells.at(id)[q].absolute_shear : positive+negative;
                   const double before = point_law.degradation(phase[q]).fraction();
                   const double after = point_law.degradation(physical_phase(arriving_phase[q])).fraction();
-                  const Stress admissible = accepted.sections[k].formed ?
-                                            2.*(increment*planes[k])*planes[k] : Stress();
+                  const Stress &plane=nodal ? curve_plane : planes[k];
+                  const bool formed=nodal || accepted.sections[k].formed;
+                  const Stress admissible = formed ? 2.*(increment*plane)*plane : Stress();
                   // D_t(A/F)=0 during transport, F=C/(1+C). Reconstruct
                   // at the incoming phase, including the transported native
                   // remainder, so strain and stored energy vanish at intact rock.
@@ -1074,15 +1082,15 @@ namespace aspect::GrowingFault
                   // extremum of that passive conjugate. Compare in extended
                   // precision to retain the finite-strain limit as phi -> 1.
                   const auto law = point_law.degradation(arriving_phase[q]);
-                  if (accepted.sections[k].formed && after>0. && law.intact_factor>0. &&
+                  if (formed && after>0. && law.intact_factor>0. &&
                       minimum_conjugate<=maximum_conjugate)
                     {
-                      const double shear = 2.*(incoming[q].cohesive_strain*planes[k]);
+                      const double shear = 2.*(incoming[q].cohesive_strain*plane);
                       const long double conjugate = static_cast<long double>(shear)*law.intact_factor/law.excess_numerator;
                       if (conjugate<minimum_conjugate || conjugate>maximum_conjugate)
                         {
                           const long double bounded = std::clamp<long double>(conjugate,minimum_conjugate,maximum_conjugate);
-                          incoming[q].cohesive_strain = static_cast<double>(bounded*law.excess_numerator/law.intact_factor)*planes[k];
+                          incoming[q].cohesive_strain = static_cast<double>(bounded*law.excess_numerator/law.intact_factor)*plane;
                         }
                     }
                   maximum_discarded = std::max(maximum_discarded,(increment-admissible).norm());
