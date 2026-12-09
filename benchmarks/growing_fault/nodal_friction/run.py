@@ -98,7 +98,9 @@ def run(a):
             initial_xy='1200*(y-x)'
             inlet=f'(2500+1200*(x-{v}*t+y-1.5))'
             boundary=f'-{inlet};{inlet};1200*(y-x+{v}*t);0'
-        deck=(HERE.parent/'growing_seed.prm').read_text()+f'''
+        base=(HERE.parent/'growing_seed.prm').read_text()
+        base="\n".join(line for line in base.splitlines() if not line.strip().startswith(("set Seed tangent angle", "set Forward seed tip")))
+        deck=base+f'''
 set End time = {a.duration}
 set Maximum time step = {a.duration}
 set Maximum first time step = {a.duration}
@@ -123,12 +125,9 @@ subsection Material model
  set Model name = loaded nodal cohesive fault
  subsection Phase field fault
   set Fix cohesive phase = true
-  set Seed tangent angle = 0
-  set Forward seed tip = 1,.5
   set Resistance law = linear dashpot
   set Dashpot impedance = {ETA}
-  set Target strip width = 2
-  set Section quadrature order = {a.order}
+  set Cell quadrature order = {a.order}
  end
 end
 subsection Initial composition model

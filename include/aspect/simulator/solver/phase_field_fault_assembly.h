@@ -51,7 +51,7 @@ namespace aspect::GrowingFault
       };
       struct Sample
       {
-        unsigned int strip;
+        std::optional<unsigned int> strip;
         Point<2> position;
         double area;      //!< Mapped quadrature weight (m²).
         double incoming_phase; //!< Parcel phase used for irreversibility and local mechanics.

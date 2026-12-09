@@ -474,3 +474,15 @@ For an installed run, build with `ASPECT_INSTALL_EXAMPLES=ON`, then invoke `bash
 `MaxwellStageCoefficients` supplies implicit-midpoint viscosity and parent weight.
 `StepInterval::midpoint()` gives the physical sampling time. Material history
 is published at the ASPECT acceptance gate. [Intact Maxwell qualification](results/intact-maxwell/README.md)
+
+### Native history on a prescribed cohesive curve
+
+A prescribed material curve uses frozen damage production. Each owned Cartesian cell supplies tensor Gauss points and weights independently of the curve. The curve projects a point onto a material edge and interpolates the two vertex functions. The native history owner stages the resulting signed vertex rate, traction and slip together with the bulk tensors. A rejected attempt discards the staged endpoint. The curve checkpoint stores vertex positions and histories, the native order, physical parameters and owned-cell records. Refinement transfers one phase-weighted reconstruction per parent cell.
+
+Read StripMaterialHistory::initialize_native_history, FaultStageSystem::assemble_stage, and the growing step's candidate recovery in that order. At the optional RSF timestepper a speed must be interpolated at the same material station as its accepted age. Nodal mechanics has no independent strip root.
+
+| Remaining use of the ordinary growing partition | Physical output | Prerequisite for retirement |
+|---|---|---|
+| Native cut rules and section transfer | Signed rate, traction, work and strip age at the section's compression | Verify curve projection, conservative return, pressure and history initialization on newly attached segments. |
+| Prospective-plane selection and seed-connected graph | Admitted plane, orientation and damage-supported tip | Verify an autonomous curve-based growth direction and attachment law under refinement. |
+| Growth-directed refinement, checkpoint and output | Supported damaged region, persistent material identities and restartable native tensors | Transfer material-curve labels and histories across growth and mesh changes, then compare against the ordinary growing route. |

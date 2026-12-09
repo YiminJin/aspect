@@ -378,8 +378,8 @@ namespace aspect::GrowingFault
     const auto c = intro.component_indices.compositional_fields[field];
     unsigned int nonzero_gravity = 0;
     double flux = 0., flux_scale = 0.;
-    const auto &sections = material.sections();
-    if (prescribed_cohesive_curve(sim))
+    const auto *curve = prescribed_cohesive_curve(sim);
+    if (curve)
       AssertThrow(material.phase_is_fixed(),ExcMessage("A prescribed cohesive curve needs frozen damage production."));
     else
       for (const auto &s : material.history().sections)
@@ -392,8 +392,8 @@ namespace aspect::GrowingFault
     for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
       if (cell->is_locally_owned())
         {
-          const auto &rule = sections.cells.at(cell->id());
-          FEValues<2> values(sim.get_mapping(), fe, rule.quadrature, update_values | update_gradients | update_JxW_values | update_quadrature_points);
+          const auto &rule = material.native_quadrature(cell->id());
+          FEValues<2> values(sim.get_mapping(), fe, rule, update_values | update_gradients | update_JxW_values | update_quadrature_points);
           values.reinit(cell);
           cell->get_dof_indices(ids);
           auto &data = cells[cell->id()];
@@ -404,10 +404,10 @@ namespace aspect::GrowingFault
                 local.push_back(j);
                 data.indices.push_back(stage_row(ids[j]));
               }
-          for (unsigned int q = 0; q < rule.quadrature.size(); ++q)
+          for (unsigned int q = 0; q < rule.size(); ++q)
             {
               const auto &parcel = material.transported_parent(cell->id())[q];
-              Sample p {rule.section[q], values.quadrature_point(q), values.JxW(q), parcel.phase, parcel.accepted_phase, 0., {}};
+              Sample p {curve ? std::nullopt : std::optional<unsigned int>(material.sections().cells.at(cell->id()).section[q]), values.quadrature_point(q), values.JxW(q), parcel.phase, parcel.accepted_phase, 0., {}};
               nonzero_gravity |= sim.get_gravity_model().gravity_vector(p.position) != Tensor<1, 2>();
               for (const auto j : local)
                 {
@@ -520,7 +520,6 @@ namespace aspect::GrowingFault
     const bool publish = mode == EvaluationMode::candidate_recovery;
     const auto &maxwell = material.maxwell();
     const auto &parent = material.history();
-    const auto &geometry = material.sections();
     const auto *nodal = prescribed_cohesive_curve(sim);
     const auto curve = nodal ? nodal->curve_at(sim.get_time()-h) : MaterialFaultTrace<2>();
     const Stress curve_plane = nodal ? nodal->plane(curve) : Stress();
@@ -533,8 +532,8 @@ namespace aspect::GrowingFault
     Values lengths(n_strips);
     for (unsigned int k = 0; k < n_strips; ++k)
       {
-        planes[k] = geometry.shear(angles[k]);
-        lengths[k] = geometry.length(k, angles[k]);
+        planes[k] = material.sections().shear(angles[k]);
+        lengths[k] = material.sections().length(k, angles[k]);
       }
     Evaluation evaluation;
     evaluation.residual = stage_vector();
@@ -574,7 +573,7 @@ namespace aspect::GrowingFault
           AssertThrow(finite_tensor(incoming.stress) && finite_tensor(incoming.cohesive_strain),
                       ExcMessage("Nonfinite transported parent in midpoint point law."));
           if (nodal) trial.foot = curve.project(point.position);
-          const auto free = maxwell.response(incoming, trial.strain_increment, trial.phase, h, nodal ? curve_plane : planes[k], 0., 0.,
+          const auto free = maxwell.response(incoming, trial.strain_increment, trial.phase, h, nodal ? curve_plane : planes[*k], 0., 0.,
                                              CohesiveMaxwell::ResponseMode::physical);
           AssertThrow(std::isfinite(free.rate) && std::isfinite(free.fraction)
                       && std::isfinite(divergence),
@@ -582,7 +581,7 @@ namespace aspect::GrowingFault
           if (nodes)
             nodes->add(trial.foot,point.area,free.rate,free.fraction/(G*B*h));
           else
-            transfer.add(k, point.area / lengths[k], free.rate, free.fraction / (G * B * h));
+            transfer.add(*k, point.area / lengths[*k], free.rate, free.fraction / (G * B * h));
           states.push_back(trial);
         }
     });
@@ -621,7 +620,7 @@ namespace aspect::GrowingFault
           for (unsigned int q = 0; q < cell.points.size(); ++q)
             {
               const auto &point = cell.points[q];
-              const auto k = point.strip;
+              const auto k = point.strip.value();
               const auto &trial = trials.at(id)[q];
               const auto &old = material.transported_parent(id)[q];
               const auto &root = evaluation.roots[k];
@@ -683,15 +682,15 @@ namespace aspect::GrowingFault
         {
           const auto &point = cell.points[q];
           const auto k = point.strip;
-          const auto &slip_plane = nodal ? curve_plane : planes[k];
+          const auto &slip_plane = nodal ? curve_plane : planes[*k];
           const auto &trial = states[q];
           const auto &accepted = history[q];
           const auto &old = material.transported_parent(id)[q];
           const auto &foot=trial.foot;
-          const double f = !nodal ? evaluation.roots[k].resistance :
+          const double f = !nodal ? evaluation.roots[*k].resistance :
                            (foot.active ? foot.interpolate(node_force[foot.first_vertex],node_force[foot.first_vertex+1]) : 0.);
           const auto response = maxwell.response(old, trial.strain_increment, trial.phase, h, slip_plane, f,
-                                                 nodal ? 0. : traction_remainder[k], tangent ? CohesiveMaxwell::ResponseMode::linearized
+                                                 nodal ? 0. : traction_remainder[*k], tangent ? CohesiveMaxwell::ResponseMode::linearized
                                                  : CohesiveMaxwell::ResponseMode::physical);
           if (publish)
             {
@@ -712,8 +711,8 @@ namespace aspect::GrowingFault
               evaluation.candidate.cells[id].push_back(endpoint_state);
               if (!nodal)
                 {
-                  admitted[k] |= (formed[k] || eligible[k]) && trial.phase > 0.;
-                  detached |= !formed[k] && !eligible[k] && (endpoint_state.absolute_shear != 0. || endpoint_state.cohesive_strain.norm() != 0.);
+                  admitted[*k] |= (formed[*k] || eligible[*k]) && trial.phase > 0.;
+                  detached |= !formed[*k] && !eligible[*k] && (endpoint_state.absolute_shear != 0. || endpoint_state.cohesive_strain.norm() != 0.);
                 }
               // An inadmissible immutable phase is a history/input error. An
               // inadmissible trial endpoint below remains a recoverable failure.
@@ -792,8 +791,8 @@ namespace aspect::GrowingFault
                 }
               else
                 {
-                  evaluation.jacobian[ {n + k, row}] -= evaluation.roots[k].slope * point.area / lengths[k] * field_derivative.rate;
-                  evaluation.jacobian[ {row, n + k}] += force_column;
+                  evaluation.jacobian[ {n + *k, row}] -= evaluation.roots[*k].slope * point.area / lengths[*k] * field_derivative.rate;
+                  evaluation.jacobian[ {row, n + *k}] += force_column;
                 }
               for (unsigned int i = 0; i < size; ++i)
                 {
@@ -892,6 +891,12 @@ namespace aspect::GrowingFault
             nodes->mass.vmult(moments,node_rate);
             b.friction_work=2.*h*(node_force*moments);
             signed_work_roundoff=1.e-11*std::max(1.e-12,std::abs(b.friction_work));
+            auto &endpoint = evaluation.candidate;
+            endpoint.vertex_rates.assign(node_rate.begin(), node_rate.end());
+            endpoint.vertex_tractions.assign(node_force.begin(), node_force.end());
+            endpoint.vertex_slip = parent.vertex_slip;
+            for (unsigned int i=0; i<node_rate.size(); ++i)
+              endpoint.vertex_slip[i] += 2.*h*node_rate[i];
             evaluation.nodal_rates=node_rate;
             for (const auto &label:curve.labels())
               evaluation.nodal_stations.push_back(label.position);

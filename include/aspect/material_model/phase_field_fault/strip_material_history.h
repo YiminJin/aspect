@@ -9,6 +9,7 @@
 
 #include <deal.II/base/parsed_function.h>
 #include <set>
+#include <optional>
 
 namespace aspect::GrowingFault
 {
@@ -61,6 +62,9 @@ namespace aspect::GrowingFault
     unsigned int step=0;
     double time=0.;
     std::vector<SectionHistory> sections;
+    // Signed midpoint speed (m/s), conjugate traction (Pa) and accumulated
+    // slip (m), indexed by material vertex on a prescribed cohesive curve.
+    std::vector<double> vertex_rates, vertex_tractions, vertex_slip;
     SectionPressures friction_pressures;
     std::map<CellId,std::vector<PointHistory>> cells;
   };
@@ -160,7 +164,24 @@ namespace aspect::GrowingFault
       /** Whether the material-strip rules and accepted point history exist on this mesh. Local. */
       bool has_native_history() const
       {
+        return geometry || cell_rules.has_value();
+      }
+
+      /** Native points and reference weights on an owned cell. Ordinary growing
+       * faults integrate strip intersections. Prescribed curves use a tensor rule. */
+      const Quadrature<2> &native_quadrature(const CellId &id) const
+      {
+        return cell_rules ? cell_rules->at(id) : sections().cells.at(id).quadrature;
+      }
+
+      bool has_material_sections() const
+      {
         return geometry != nullptr;
+      }
+
+      const History *staged_endpoint() const
+      {
+        return trial.get();
       }
 
       /** Publish the staged endpoint and advance law-owned state by the accepted duration (s). */
@@ -221,7 +242,7 @@ namespace aspect::GrowingFault
        */
       const MaterialSections &sections() const
       {
-        require_native_history();
+        AssertThrow(geometry, ExcMessage("This material has no strip partition."));
         return *geometry;
       }
       /** False at initialization and for legacy checkpoints without work data. */
@@ -268,7 +289,7 @@ namespace aspect::GrowingFault
 
       void require_native_history() const
       {
-        AssertThrow(geometry, ExcMessage("Growing strip rules and history are available after initial composition "
+        AssertThrow(has_native_history(), ExcMessage("Native rules and history are available after initial composition "
                                          "setup or checkpoint mesh restoration."));
       }
 
@@ -278,8 +299,8 @@ namespace aspect::GrowingFault
       bool fix_phase;
       unsigned int quadrature_order;
       const unsigned int phase_field_index;
-      double seed_angle_degrees;
-      double requested_strip_width;
+      double seed_angle_degrees=0.;
+      double requested_strip_width=0.;
       unsigned int transfer_handle = numbers::invalid_unsigned_int;
       double prescribed_compression; //!< Constant compression in Pa when that source is selected.
       MaterialModel::Rheology::FrictionNormalStress normal_stress;
@@ -289,6 +310,8 @@ namespace aspect::GrowingFault
       CohesiveMaxwell point_law;
       std::unique_ptr<MaterialModel::Rheology::FaultResistance> resistance_law;
       std::unique_ptr<MaterialSections> geometry;
+      std::optional<std::map<CellId,Quadrature<2>>> cell_rules;
+      void build_cartesian_cell_rules();
       History accepted;
       std::map<CellId,std::vector<IncomingPoint>> parcel_parent;
       std::unique_ptr<History> trial;

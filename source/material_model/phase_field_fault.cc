@@ -69,7 +69,13 @@ namespace aspect
     typename PhaseFieldFault<dim>::RatePrediction PhaseFieldFault<dim>::timestep_rates() const
     {
       RatePrediction rates {strips ? strips->friction() :*friction, {}, {}};
-      if (strips)
+      if (strips && !strips->history().vertex_rates.empty())
+        {
+          rates.parent = strips->history().vertex_rates;
+          if (const auto *endpoint = strips->staged_endpoint())
+            rates.completed = endpoint->vertex_rates;
+        }
+      else if (strips)
         {
           // All strips age for the full duration at their signed midpoint rate,
           // including unformed strips and strips first admitted in this attempt.

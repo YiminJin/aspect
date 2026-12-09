@@ -99,7 +99,7 @@ namespace aspect::GrowingFault
         std::vector<unsigned int> positive(formed.size());
         for (const auto &[id, cell] : cells)
           for (const auto &p : cell.points)
-            if (p.incoming_phase > 0.) positive[p.strip] = 1;
+            if (p.incoming_phase > 0.) positive[p.strip.value()] = 1;
         Utilities::MPI::max(positive, comm, positive);
         AssertThrow(anchor < stations.size() && stations[anchor] <= tip_xi && positive[anchor], ExcMessage("The forward tip needs contiguous positive seed support one phase length behind the anchor."));
         unsigned int first = anchor, last = anchor + 1;
@@ -129,8 +129,8 @@ namespace aspect::GrowingFault
         {
           const double factor = std::max(0., 1. - p.position.distance_square(center) / (radius * radius));
           p.kernel = factor * factor;
-          if (factor > 0. && !formed[p.strip])
-            eligible[p.strip] = 1;
+          if (factor > 0. && !formed[p.strip.value()])
+            eligible[p.strip.value()] = 1;
         }
     Utilities::MPI::max(eligible, comm, eligible);
   }
@@ -149,11 +149,11 @@ namespace aspect::GrowingFault
 
   bool FaultStageSystem::select_prospective_planes(const StageVector &stage_fields)
   {
-    const auto &geometry = material.sections();
     if (std::none_of(eligible.begin(), eligible.end(), [](unsigned int a)
     {
       return a != 0;
     })) return false;
+    const auto &geometry = material.sections();
     // First three moments use the entire strip. Only the last six apply the
     // compact physical-area kernel to the squared candidate traction.
     Values moments(9 * angles.size()), centered(3 * angles.size());
@@ -178,7 +178,7 @@ namespace aspect::GrowingFault
         for (unsigned int q = 0; q < cell.points.size(); ++q)
           {
             const auto &p = cell.points[q];
-            const auto k = p.strip;
+            const auto k = p.strip.value();
             if (!eligible[k])
               continue;
             const auto &old = material.transported_parent(id)[q];

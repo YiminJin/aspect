@@ -97,7 +97,7 @@ namespace aspect::MaterialModel
                         for (unsigned int i=0; i<ids.size(); ++i)
                           if (system.system_to_component_index(i).first==intro.component_indices.velocities[0] &&
                               u.locally_owned_elements().is_element(ids[i])) u[ids[i]]=velocity;
-                        const auto &rule=material.sections().cells.at(cell->id()).quadrature;
+                        const auto &rule=material.native_quadrature(cell->id());
                         FEValues<2> fe(this->get_mapping(),system,rule,update_values|update_quadrature_points);
                         fe.reinit(cell);
                         std::vector<double> phi(rule.size());
@@ -138,11 +138,11 @@ namespace aspect::MaterialModel
                       }
                   u.compress(VectorOperation::insert);
                   solution.block(0)=u;
-                  slip.reinit(4);
+                  AssertThrow(!material.has_material_sections() && history.sections.empty(),ExcInternalError());
                 }
               else
                 {
-                  slip.add(this->get_timestep(),trial);
+                  const auto &accepted=material.history();
                   const auto rank=Utilities::MPI::this_mpi_process(this->get_mpi_communicator());
                   std::ofstream file(this->get_output_directory()+"returned-"+std::to_string(step)+"-"+std::to_string(rank)+".csv");
                   const auto plane=this->plane(curve_at(this->get_time()-.5*this->get_timestep()));
@@ -159,7 +159,7 @@ namespace aspect::MaterialModel
                       for (unsigned int i=0; i<trial.size(); ++i)
                         out<<i<<','<<midpoint[i][0]<<','<<midpoint[i][1]<<','
                            <<end.labels()[i].position[0]<<','<<end.labels()[i].position[1]<<','
-                           <<trial[i]<<','<<dashpot_impedance()*trial[i]<<','<<slip[i]<<'\n';
+                           <<trial[i]<<','<<accepted.vertex_tractions[i]<<','<<accepted.vertex_slip[i]<<'\n';
                     }
                 }
             });
@@ -185,6 +185,7 @@ namespace aspect::MaterialModel
         auto x=op.initial;
         const auto base=op.assemble_stage(x,System::EvaluationMode::linearization);
         const auto candidate=op.assemble_stage(x,System::EvaluationMode::candidate_recovery);
+        AssertThrow(base.roots.empty() && candidate.roots.empty(),ExcInternalError());
         const unsigned int rank=Utilities::MPI::this_mpi_process(op.comm);
         std::ofstream out(sim.get_output_directory()+"trial-"+std::to_string(rank)+".csv");
         out<<"cell,q,x,y,area,phi,parent_tau,parent_a,rate,returned_tau,returned_a";
@@ -278,7 +279,6 @@ namespace aspect::MaterialModel
       mutable std::vector<Point<2>> midpoint;
       mutable Vector<double> trial;
       mutable std::map<CellId,std::vector<GrowingFault::PointHistory>> raw;
-      Vector<double> slip;
   };
   ASPECT_REGISTER_MATERIAL_MODEL(LoadedNodalFault,"loaded nodal cohesive fault","Manufactured translating straight cohesive fault.")
 }

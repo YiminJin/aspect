@@ -86,10 +86,10 @@ namespace aspect::Postprocess
         for (const auto &cell:this->get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
             {
-              const auto &rule=material.sections().cells.at(cell->id());
-              FEValues<2> values(this->get_mapping(),fe,rule.quadrature,update_values|update_JxW_values|update_quadrature_points);
+              const auto &rule=material.native_quadrature(cell->id());
+              FEValues<2> values(this->get_mapping(),fe,rule,update_values|update_JxW_values|update_quadrature_points);
               values.reinit(cell);
-              std::vector<double> phase(rule.quadrature.size());
+              std::vector<double> phase(rule.size());
               values[FEValuesExtractors::Scalar(c)].get_function_values(solution,phase);
               std::vector<types::global_dof_index> ids(fe.n_dofs_per_cell());
               cell->get_dof_indices(ids);
@@ -108,7 +108,7 @@ namespace aspect::Postprocess
                       const auto foot=curve.project(p);
                       points<<(foot.active ? static_cast<int>(foot.first_vertex) : -1)<<','<<(foot.active ? foot.xi : 0.);
                     }
-                  else points<<rule.section[q];
+                  else points<<material.sections().cells.at(cell->id()).section[q];
                   points<<','<<phase[q];
                   for (const auto *tensor:
                   {

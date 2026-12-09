@@ -71,9 +71,9 @@ namespace aspect::Postprocess
                 double phase = 0.;
                 for (unsigned int i=0; i<cell.indices.size(); ++i)
                   phase += point.shapes[i].phase * stage[cell.indices[i]];
-                band << id << ',' << q << ',' << point.strip << ',' << point.area << ',' << phase << ','
+                band << id << ',' << q << ',' << point.strip.value() << ',' << point.area << ',' << phase << ','
                      << .5*(incoming.stress[0][1]+endpoint.stress[0][1]) << ','
-                     << evaluation.roots[point.strip].resistance << ','
+                     << evaluation.roots[point.strip.value()].resistance << ','
                      << incoming.cohesive_strain[0][1]+endpoint.cohesive_strain[0][1] << ','
                      << (endpoint.signed_shear-accepted.signed_shear)/(2.*system.h) << '\n';
               }

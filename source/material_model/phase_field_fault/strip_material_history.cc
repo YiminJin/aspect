@@ -38,6 +38,8 @@ namespace aspect::GrowingFault
                       "Maximum material-strip spacing in metres. A positive width establishes the physical "
                       "stations independently of bulk refinement. Zero derives the spacing from the finest "
                       "bulk cell on a fixed mesh.");
+    prm.declare_entry("Cell quadrature order", "6", Patterns::Integer(2),
+                      "Gauss points per cell direction for prescribed cohesive curves.");
     prm.declare_entry("Section quadrature order", "6", Patterns::Integer(2),
                       "Gauss points per strip subinterval and chord. Remeshing requires at least four points "
                       "to integrate the phase-weighted history moments.");
@@ -86,11 +88,14 @@ namespace aspect::GrowingFault
     inlet_strain.parse_parameters(prm);
     prm.leave_subsection();
     fix_phase = prm.get_bool("Fix cohesive phase");
-    seed_angle_degrees = prm.get_double("Seed tangent angle");
-    const auto coordinates = Utilities::string_to_double(Utilities::split_string_list(prm.get("Forward seed tip")));
-    seed_tip_position = Point<2>(coordinates[0], coordinates[1]);
-    requested_strip_width = prm.get_double("Target strip width");
-    quadrature_order = prm.get_integer("Section quadrature order");
+    if (!prescribed_cohesive_curve(simulator))
+      {
+        seed_angle_degrees = prm.get_double("Seed tangent angle");
+        const auto coordinates = Utilities::string_to_double(Utilities::split_string_list(prm.get("Forward seed tip")));
+        seed_tip_position = Point<2>(coordinates[0], coordinates[1]);
+        requested_strip_width = prm.get_double("Target strip width");
+      }
+    quadrature_order = prm.get_integer(prescribed_cohesive_curve(simulator) ? "Cell quadrature order" : "Section quadrature order");
     const double G = prm.get("Shear modulus").empty() ? 1e6 : prm.get_double("Shear modulus");
     const double strength = prm.get_double("Cohesion");
     const double Kf = energy.fracture_energy / (energy.geometry.normalization() * energy.length_scale);
@@ -104,13 +109,15 @@ namespace aspect::GrowingFault
     point_law = {G, prm.get_double("Viscosity"), Kf * 2.*G * intact_slope / (strength * strength)};
     AssertThrow(G > 0. && point_law.eta > 0., ExcMessage("Growing fault requires positive Maxwell scales."));
     resistance_law = MaterialModel::Rheology::FaultResistance::create(prm, MaterialModel::Rheology::FaultResistance::Route::growing);
-    resistance_law->validate_strip_resistance();
+    if (!prescribed_cohesive_curve(simulator))
+      resistance_law->validate_strip_resistance();
     prm.leave_subsection();
     prm.leave_subsection();
 
     prm.enter_subsection("Solver parameters");
     using Solver = MaterialModel::Rheology::GrowingRSFSolver;
-    resistance_law->configure_strip_solver(prm.get("Growing fault friction solver") == "lagged state" ?
+    if (!prescribed_cohesive_curve(simulator))
+      resistance_law->configure_strip_solver(prm.get("Growing fault friction solver") == "lagged state" ?
                                           Solver::lagged_state : Solver::safeguarded_newton);
     prm.leave_subsection();
   }
@@ -131,11 +138,50 @@ namespace aspect::GrowingFault
   }
 
   template <int dim>
+  void StripMaterialHistory<dim>::build_cartesian_cell_rules()
+  {
+    if constexpr (dim == 2)
+      {
+        cell_rules.emplace();
+        const QGauss<1> line(quadrature_order);
+        for (const auto &cell : simulator.get_triangulation().active_cell_iterators())
+          if (cell->is_locally_owned())
+            {
+              const auto origin = cell->vertex(0);
+              const auto horizontal = cell->vertex(1) - origin;
+              const auto vertical = cell->vertex(2) - origin;
+              const double width = horizontal[0], height = vertical[1];
+              AssertThrow(width > 0. && height > 0. && horizontal[1] == 0. && vertical[0] == 0.,
+                          ExcMessage("Prescribed cohesive curves require Cartesian cells."));
+              std::vector<Point<2>> points;
+              std::vector<double> weights;
+              for (unsigned int i=0; i<line.size(); ++i)
+                {
+                  // Place the Gauss abscissa in metres. Map it back along the
+                  // counterclockwise bottom and top edges separately to retain
+                  // the physical receiver coordinates used by native history.
+                  const double x = origin[0] + width*line.point(i)[0];
+                  const Point<2> bottom((x-origin[0])/width, 0.);
+                  const Point<2> top(1.-(x-cell->vertex(3)[0])/(-width), 1.);
+                  const auto delta = top-bottom;
+                  const double length = (delta[0]*horizontal+delta[1]*vertical).norm();
+                  for (unsigned int j=0; j<line.size(); ++j)
+                    {
+                      points.push_back(bottom+line.point(j)[0]*delta);
+                      weights.push_back(width*line.weight(i)*length*line.weight(j)/(width*height));
+                    }
+                }
+              cell_rules->emplace(cell->id(),Quadrature<2>(points,weights));
+            }
+      }
+  }
+
+  template <int dim>
   void StripMaterialHistory<dim>::initialize_native_history(const std::array<unsigned int,3> &stress_fields)
   {
     if constexpr (dim == 2)
       {
-        if (geometry)
+        if (has_native_history())
           {
             // ASPECT has evaluated the initial composition model again after
             // refinement. Its new polynomial may differ from the prolonged
@@ -144,11 +190,26 @@ namespace aspect::GrowingFault
             sample_stress_fields(simulator.get_old_solution(), stress_fields);
             return;
           }
-        geometry = std::make_unique<MaterialSections>(simulator.get_triangulation(), simulator.get_mpi_communicator(), seed_angle_degrees, quadrature_order, requested_strip_width);
-        accepted.sections.resize(geometry->edges.size() - 1);
-        resistance_law->initialize(accepted.sections.size());
-        for (const auto &[cell_id, rule] : geometry->cells)
-          accepted.cells[cell_id].resize(rule.quadrature.size());
+        const auto *curve = prescribed_cohesive_curve(simulator);
+        if (curve)
+          {
+            AssertThrow(fix_phase, ExcMessage("A prescribed cohesive curve needs frozen damage production."));
+            build_cartesian_cell_rules();
+            const auto count = curve->curve_at(0.).labels().size();
+            accepted.vertex_rates.assign(count, 0.);
+            accepted.vertex_tractions.assign(count, 0.);
+            accepted.vertex_slip.assign(count, 0.);
+          }
+        else
+          {
+            geometry = std::make_unique<MaterialSections>(simulator.get_triangulation(), simulator.get_mpi_communicator(),
+                                                          seed_angle_degrees, quadrature_order, requested_strip_width);
+            accepted.sections.resize(geometry->edges.size() - 1);
+            resistance_law->initialize(accepted.sections.size());
+          }
+        for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
+          if (cell->is_locally_owned())
+            accepted.cells[cell->id()].resize(native_quadrature(cell->id()).size());
         if (checkpoint_bytes.empty())
           sample_stress_fields(simulator.get_old_solution(), stress_fields);
         else
@@ -161,21 +222,41 @@ namespace aspect::GrowingFault
             std::vector<double> signature;
             ar >> signature;
             AssertThrow(signature == checkpoint_parameters(), ExcMessage("Growing fault physical parameters differ from the checkpoint."));
-            ar >> saved_quadrature_order >> saved_seed_angle >> edges >> accepted.step >> accepted.time;
-            // Material IDs refer to these physical intervals. The bulk mesh
-            // target and the requested upper bound on strip spacing may
-            // change if the realized partition stays identical.
-            AssertThrow(edges == geometry->edges,
-                        ExcMessage("Physical strip edges differ from the growing fault checkpoint."));
-            AssertThrow(saved_quadrature_order == quadrature_order && saved_seed_angle == seed_angle_degrees,
-                        ExcMessage("Incompatible native material strip checkpoint."));
-            std::string name;
-            std::vector<double> state;
-            ar >> name >> accepted.sections >> state;
-            AssertThrow(name == resistance_law->name(), ExcMessage("Growing fault checkpoint resistance law changed."));
-            resistance_law->restore_state(std::move(state));
-            AssertThrow(accepted.sections.size() + 1 == edges.size(),
-                        ExcMessage("Incompatible native material strip checkpoint."));
+            if (curve)
+              {
+                std::vector<Point<2>> positions;
+                std::string law;
+                std::vector<double> state;
+                ar >> saved_quadrature_order >> accepted.step >> accepted.time >> law >> positions
+                   >> accepted.vertex_rates >> accepted.vertex_tractions >> accepted.vertex_slip >> state;
+                const auto trace = curve->curve_at(accepted.time);
+                const auto n = trace.labels().size();
+                AssertThrow(saved_quadrature_order == quadrature_order && law == resistance_law->name() &&
+                            positions.size() == n && accepted.vertex_rates.size() == n &&
+                            accepted.vertex_tractions.size() == n && accepted.vertex_slip.size() == n,
+                            ExcMessage("Incompatible prescribed cohesive curve checkpoint."));
+                for (unsigned int i=0; i<n; ++i)
+                  AssertThrow(trace.labels()[i].position == positions[i], ExcMessage("Checkpoint material vertices differ."));
+                resistance_law->restore_state(std::move(state));
+              }
+            else
+              {
+                ar >> saved_quadrature_order >> saved_seed_angle >> edges >> accepted.step >> accepted.time;
+                // Material IDs refer to these physical intervals. The bulk mesh
+                // target and the requested upper bound on strip spacing may
+                // change if the realized partition stays identical.
+                AssertThrow(edges == geometry->edges,
+                            ExcMessage("Physical strip edges differ from the growing fault checkpoint."));
+                AssertThrow(saved_quadrature_order == quadrature_order && saved_seed_angle == seed_angle_degrees,
+                            ExcMessage("Incompatible native material strip checkpoint."));
+                std::string name;
+                std::vector<double> state;
+                ar >> name >> accepted.sections >> state;
+                AssertThrow(name == resistance_law->name(), ExcMessage("Growing fault checkpoint resistance law changed."));
+                resistance_law->restore_state(std::move(state));
+                AssertThrow(accepted.sections.size() + 1 == edges.size(),
+                            ExcMessage("Incompatible native material strip checkpoint."));
+              }
             std::map<std::string, std::pair<std::array<Point<2>, 4>, std::vector<PointHistory>>> points;
             ar >> points;
             for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
@@ -398,7 +479,7 @@ namespace aspect::GrowingFault
   template <int dim>
   void StripMaterialHistory<dim>::validate_refinement() const
   {
-    AssertThrow(std::isfinite(requested_strip_width) && requested_strip_width > 0.,
+    AssertThrow(prescribed_cohesive_curve(simulator) || (std::isfinite(requested_strip_width) && requested_strip_width > 0.),
                 ExcMessage("Growing fault mesh refinement requires a positive Target strip width."));
     AssertThrow(simulator.get_parameters().coarsening_fraction == 0.,
                 ExcMessage("Growing fault mesh refinement requires zero Coarsening fraction."));
@@ -449,7 +530,7 @@ namespace aspect::GrowingFault
             flags = std::max(flags, cell->coarsen_flag_set() ? 2u : cell->refine_flag_set() ? 1u : 0u);
         flags = Utilities::MPI::max(flags,simulator.get_mpi_communicator());
         AssertThrow(flags != 2, ExcMessage("Growing fault history supports refinement only. Set Coarsening fraction = 0."));
-        if (!flags || !geometry)
+        if (!flags || !has_native_history())
           return;
         validate_refinement();
         AssertThrow(transfer_handle == numbers::invalid_unsigned_int, ExcInternalError());
@@ -462,6 +543,15 @@ namespace aspect::GrowingFault
           if (status == CellStatus::cell_will_persist)
             return dealii::Utilities::pack(old, false);
           AssertThrow(status == CellStatus::cell_will_be_refined, ExcInternalError());
+          if (cell_rules)
+            {
+              const auto &cell_rule = native_quadrature(cell->id());
+              const auto phase = accepted_phase_on_rule(simulator,cell,cell_rule,phase_field_index,accepted.step);
+              std::vector<Point<2>> corners;
+              for (const auto v : cell->vertex_indices())
+                corners.push_back(GeometryInfo<2>::unit_cell_vertex(v));
+              return dealii::Utilities::pack(fit_strip_patch(cell_rule,old,phase,0,old.size(),corners),false);
+            }
           const auto &rule = geometry->cells.at(cell->id());
           const auto phase = accepted_phase_on_rule(simulator,cell,rule.quadrature,phase_field_index,accepted.step);
           std::array<double,4> station;
@@ -494,10 +584,15 @@ namespace aspect::GrowingFault
           return;
         // Source station coordinates are fixed by the material resolution.
         // Rebuild only the intersections and rank-local ownership.
-        auto refined = std::make_unique<MaterialSections>(mesh, simulator.get_mpi_communicator(),
-                                                          seed_angle_degrees, quadrature_order, requested_strip_width);
-        AssertThrow(refined->edges == geometry->edges, ExcMessage("Growing fault refinement changed the physical strip partition."));
-        geometry = std::move(refined);
+        if (geometry)
+          {
+            auto refined = std::make_unique<MaterialSections>(mesh, simulator.get_mpi_communicator(),
+                                                              seed_angle_degrees, quadrature_order, requested_strip_width);
+            AssertThrow(refined->edges == geometry->edges, ExcMessage("Growing fault refinement changed the physical strip partition."));
+            geometry = std::move(refined);
+          }
+        else
+          build_cartesian_cell_rules();
         accepted.cells.clear();
         std::set<CellId> children;
         mesh.notify_ready_to_unpack(transfer_handle,
@@ -508,25 +603,30 @@ namespace aspect::GrowingFault
           else
             {
               AssertThrow(status == CellStatus::cell_will_be_refined, ExcInternalError());
-              const auto fits = dealii::Utilities::unpack<std::map<unsigned int,StripPatch>>(bytes.begin(),bytes.end(),false);
+              StripPatch cell_fit;
+              std::map<unsigned int,StripPatch> fits;
+              if (cell_rules)
+                cell_fit = dealii::Utilities::unpack<StripPatch>(bytes.begin(),bytes.end(),false);
+              else
+                fits = dealii::Utilities::unpack<std::map<unsigned int,StripPatch>>(bytes.begin(),bytes.end(),false);
               for (unsigned int child=0; child<cell->n_children(); ++child)
                 {
                   const auto id = cell->child(child)->id();
                   children.insert(id);
-                  const auto &rule = geometry->cells.at(id);
-                  const auto phase = accepted_phase_on_rule(simulator,cell->child(child),rule.quadrature,
+                  const auto &rule = native_quadrature(id);
+                  const auto phase = accepted_phase_on_rule(simulator,cell->child(child),rule,
                                                             phase_field_index,accepted.step);
                   auto &values = accepted.cells[id];
-                  values.reserve(rule.quadrature.size());
-                  for (unsigned int q=0; q<rule.quadrature.size(); ++q)
+                  values.reserve(rule.size());
+                  for (unsigned int q=0; q<rule.size(); ++q)
                     {
                       // The distributed p4est triangulation refines Cartesian
                       // quads isotropically. Use the parent's recorded case to
                       // map the new material point into its old reconstruction.
-                      const auto parent_point = GeometryInfo<2>::child_to_cell_coordinates(rule.quadrature.point(q),
+                      const auto parent_point = GeometryInfo<2>::child_to_cell_coordinates(rule.point(q),
                                                                                            child,
                                                                                            cell->refinement_case());
-                      values.push_back(fits.at(rule.section[q]).evaluate(parent_point,phase[q]));
+                      values.push_back((cell_rules ? cell_fit : fits.at(geometry->cells.at(id).section[q])).evaluate(parent_point,phase[q]));
                     }
                 }
             }
@@ -538,7 +638,7 @@ namespace aspect::GrowingFault
                             simulator.get_solution() : simulator.get_old_solution();
         sample_stress_fields(field, stress_fields, &children);
         transfer_handle = numbers::invalid_unsigned_int;
-        AssertThrow(accepted.cells.size() == geometry->cells.size(), ExcMessage("Growing mesh transfer missed native cell records."));
+        AssertThrow(accepted.cells.size() == mesh.n_locally_owned_active_cells(), ExcMessage("Growing mesh transfer missed native cell records."));
       }
   }
 
@@ -712,7 +812,7 @@ namespace aspect::GrowingFault
                   for (unsigned int j=0; j<coefficients.size(); ++j)
                     coefficients[j].access_raw_entry(c) = solution[indices[system.component_to_system_index(component,j)]];
                 }
-              const auto &rule = geometry->cells.at(cell->id()).quadrature;
+              const auto &rule = native_quadrature(cell->id());
               auto &points = accepted.cells.at(cell->id());
               for (unsigned int q=0; q<rule.size(); ++q)
                 {
@@ -795,7 +895,7 @@ namespace aspect::GrowingFault
     // accepted physical velocity. New rock has no unresolved mode or
     // accumulated slip. The inflow DG load supplies its prescribed strain.
     NativeField pull_back_native_history(const SimulatorAccess<2> &sim,
-                                         const MaterialSections   &geometry,
+                                         const StripMaterialHistory<2> &material,
                                          const unsigned int        order,
                                          const NativeField        &native,
                                          const double              duration)
@@ -811,7 +911,7 @@ namespace aspect::GrowingFault
       for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
         if (cell->is_locally_owned())
           {
-            const auto &rule = geometry.cells.at(cell->id()).quadrature;
+            const auto &rule = material.native_quadrature(cell->id());
             FEValues<2> fe(sim.get_mapping(),sim.get_fe(),rule,update_values|update_quadrature_points);
             fe.reinit(cell);
             std::vector<Tensor<1,2>> velocity(rule.size());
@@ -880,9 +980,9 @@ namespace aspect::GrowingFault
             auto output=cells.get_data_view(c,values);
             Tensor<1,2> gradient;
             for (unsigned int d=0; d<2; ++d)
-              gradient[d]=geometry.tangent[d]*(cell->vertex(3)[d]-cell->vertex(0)[d]);
+              gradient[d]=(material.has_material_sections() ? material.sections().tangent[d] : double(d==0))*(cell->vertex(3)[d]-cell->vertex(0)[d]);
             for (unsigned int i=0; i<points.size(); ++i)
-              output[i]=sample_native_block(geometry.cells.at(id).quadrature,native.at(id),gradient,line,points[i]);
+              output[i]=sample_native_block(material.native_quadrature(id),native.at(id),gradient,line,points[i]);
           }
       });
       NativeField result=native;
@@ -919,15 +1019,20 @@ namespace aspect::GrowingFault
     inlet_strain.vector_value(point,values);
     if constexpr (dim == 2)
       {
-        const auto &geometry = sections();
-        const double xi = geometry.coordinate(point);
-        const unsigned int k = std::clamp<std::ptrdiff_t>(std::upper_bound(geometry.edges.begin(),geometry.edges.end(),xi)
-                                                          -geometry.edges.begin()-1,0,source.sections.size()-1);
         PlaneTensor strain;
         for (unsigned int c=0; c<3; ++c)
           strain.access_raw_entry(c) = values[c];
         const auto *nodal=prescribed_cohesive_curve(simulator);
-        include_parcel_traction(phase,deviator(strain),nodal ? nodal->plane(nodal->curve_at(time)) : geometry.shear(source.sections[k].angle));
+        if (nodal)
+          include_parcel_traction(phase,deviator(strain),nodal->plane(nodal->curve_at(time)));
+        else
+          {
+            const auto &geometry = sections();
+            const double xi = geometry.coordinate(point);
+            const unsigned int k = std::clamp<std::ptrdiff_t>(std::upper_bound(geometry.edges.begin(),geometry.edges.end(),xi)
+                                                              -geometry.edges.begin()-1,0,source.sections.size()-1);
+            include_parcel_traction(phase,deviator(strain),geometry.shear(source.sections[k].angle));
+          }
       }
     const double fraction = point_law.degradation(phase).fraction();
     if (fraction > 0.)
@@ -956,13 +1061,12 @@ namespace aspect::GrowingFault
           if (cell->is_locally_owned())
             {
               const auto id = cell->id();
-              const auto &rule = sections().cells.at(id).quadrature;
+              const auto &rule = native_quadrature(id);
               const auto phase = phase_on_rule(simulator,cell,rule,phase_field_index,fields);
               auto points = source.cells.at(id);
               for (unsigned int q=0; q<points.size(); ++q)
                 {
-                  const auto k = sections().cells.at(id).section[q];
-                  include_parcel_traction(phase[q],points[q].cohesive_strain,nodal ? curve_plane : geometry->shear(source.sections[k].angle));
+                  include_parcel_traction(phase[q],points[q].cohesive_strain,nodal ? curve_plane : geometry->shear(source.sections[geometry->cells.at(id).section[q]].angle));
                   const double fraction = point_law.degradation(phase[q]).fraction();
                   if (fraction > 0.)
                     points[q].cohesive_strain /= fraction;
@@ -1015,14 +1119,13 @@ namespace aspect::GrowingFault
           planes.push_back(geometry->shear(strip.angle));
         minimum_conjugate = Utilities::MPI::min(minimum_conjugate,simulator.get_mpi_communicator());
         maximum_conjugate = Utilities::MPI::max(maximum_conjugate,simulator.get_mpi_communicator());
-        const auto carried=pull_back_native_history(simulator,sections(),quadrature_order,native_remainder,duration);
+        const auto carried=pull_back_native_history(simulator,*this,quadrature_order,native_remainder,duration);
         double maximum_discarded = 0.;
         for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
             {
               const auto id = cell->id();
-              const auto &cut = sections().cells.at(id);
-              const auto &rule = cut.quadrature;
+              const auto &rule = native_quadrature(id);
               const auto phase = phase_on_rule(simulator,cell,rule,phase_field_index,fields);
               const auto arriving_phase = phase_on_rule(simulator,cell,rule,phase_field_index,arriving);
               auto &incoming = result[id];
@@ -1032,7 +1135,6 @@ namespace aspect::GrowingFault
                   incoming[q].phase = arriving_phase[q];
                   incoming[q].accepted_phase = phase[q];
                   incoming[q].stress = sample_tensor(dg,stress.at(id),rule.point(q));
-                  const auto k = cut.section[q];
                   const auto &donor=carried.at(id)[q];
                   const auto &local=native_remainder.at(id)[q];
                   PlaneTensor subcell_change;
@@ -1046,8 +1148,8 @@ namespace aspect::GrowingFault
                                                source.cells.at(id)[q].absolute_shear : positive+negative;
                   const double before = point_law.degradation(phase[q]).fraction();
                   const double after = point_law.degradation(physical_phase(arriving_phase[q])).fraction();
-                  const Stress &plane=nodal ? curve_plane : planes[k];
-                  const bool formed=nodal || source.sections[k].formed;
+                  const Stress &plane=nodal ? curve_plane : planes[geometry->cells.at(id).section[q]];
+                  const bool formed=nodal || source.sections[geometry->cells.at(id).section[q]].formed;
                   const Stress admissible = formed ? 2.*(increment*plane)*plane : Stress();
                   // D_t(A/F)=0 during transport, F=C/(1+C). Reconstruct
                   // at the incoming phase, including the transported native
@@ -1132,7 +1234,7 @@ namespace aspect::GrowingFault
           for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
             if (cell->is_locally_owned())
               {
-                const auto &rule = sections().cells.at(cell->id()).quadrature;
+                const auto &rule = native_quadrature(cell->id());
                 const auto &points = source.cells.at(cell->id());
                 auto &coefficients = recovered[cell->id()];
                 coefficients = project_tensor(dg,rule,points,&MaxwellState::stress);
@@ -1157,7 +1259,7 @@ namespace aspect::GrowingFault
         for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
             {
-              const auto &rule = sections().cells.at(cell->id()).quadrature;
+              const auto &rule = native_quadrature(cell->id());
               auto &points = trial->cells.at(cell->id());
               for (unsigned int q=0; q<rule.size(); ++q)
                 {
@@ -1212,7 +1314,7 @@ namespace aspect::GrowingFault
   template <int dim>
   void StripMaterialHistory<dim>::save(std::map<std::string, std::string> &status) const
   {
-    if (!geometry)
+    if (!has_native_history())
       return;
     const auto pressure_profile = normal_stress.checkpoint_profile(simulator);
     using CellRecord = std::pair<std::array<Point<2>, 4>, std::vector<PointHistory>>;
@@ -1235,12 +1337,24 @@ namespace aspect::GrowingFault
         std::ostringstream out;
         {
           aspect::oarchive ar(out);
-          ar << checkpoint_parameters() << quadrature_order << seed_angle_degrees << geometry->edges << accepted.step
-             << accepted.time << resistance_law->name() << accepted.sections << resistance_law->state() << all;
+          ar << checkpoint_parameters() << quadrature_order;
+          if (const auto *curve = prescribed_cohesive_curve(simulator))
+            {
+              const auto trace = curve->curve_at(accepted.time);
+              std::vector<Point<2>> positions;
+              for (const auto &label : trace.labels())
+                positions.push_back(label.position);
+              ar << accepted.step << accepted.time << resistance_law->name() << positions
+                 << accepted.vertex_rates << accepted.vertex_tractions << accepted.vertex_slip << resistance_law->state();
+            }
+          else
+            ar << seed_angle_degrees << geometry->edges << accepted.step << accepted.time
+               << resistance_law->name() << accepted.sections << resistance_law->state();
+          ar << all;
         }
-        status["Transported growing fault v4"] = out.str();
+        status[cell_rules ? "Prescribed cohesive curve v1" : "Transported growing fault v4"] = out.str();
         status["Growing fault crack geometry"] = simulator.get_parameters().surface_energy_model.geometry.name();
-        if (requested_strip_width > 0.)
+        if (geometry && requested_strip_width > 0.)
           status["Growing fault target strip width"] = Utilities::to_string(requested_strip_width);
         if (normal_stress.uses_adiabat())
           {
@@ -1267,7 +1381,9 @@ namespace aspect::GrowingFault
   template <int dim>
   void StripMaterialHistory<dim>::load(const std::map<std::string, std::string> &status)
   {
-    const auto named = status.find("Transported growing fault v4");
+    const bool curve = prescribed_cohesive_curve(simulator);
+    const auto named = status.find(curve ? "Prescribed cohesive curve v1" : "Transported growing fault v4");
+    AssertThrow(!curve || named != status.end(), ExcMessage("A prescribed curve checkpoint must contain its material vertex histories."));
     const auto legacy = status.find("Transported growing fault v3");
     AssertThrow(named != status.end() || legacy != status.end(),
                 ExcMessage("Growing fault restart requires a transported stress checkpoint. "
