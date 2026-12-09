@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1 REQUIRED HINTS ${Aspect_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(ordered_damage_flux)
+add_library(ordered_damage_flux SHARED flux.cc)
+ASPECT_SETUP_PLUGIN(ordered_damage_flux)

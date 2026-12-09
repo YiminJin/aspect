@@ -78,6 +78,20 @@ namespace aspect
                             double duration,
                             LinearAlgebra::BlockVector &trial);
 
+    /** Transport inherited damage and the nonnegative recovered increment
+     * with the same accepted velocity and upwind flux. Inflow carries the
+     * prescribed damage and zero local production. Each stage preserves both
+     * cell means under limiting and orders the recovered field above the
+     * transported inherited field. Write their sum into the trial phase. */
+    void advect_phase_with_production(const SimulatorAccess<2>         &sim,
+                                      unsigned int                      field,
+                                      const ScalarInflow<2>            &inflow,
+                                      const LinearAlgebra::BlockVector &inherited,
+                                      const LinearAlgebra::BlockVector &recovered,
+                                      double                            start_time,
+                                      double                            duration,
+                                      LinearAlgebra::BlockVector       &trial);
+
     /** Import the advected coefficients into the selected block of a trial FE
      * solution, including its ghost values. Collective. */
     template <int dim>

@@ -32,7 +32,8 @@ namespace aspect
       {
         return value;
       }
-      double &component_entry(Tensor<1,6> &value, unsigned int c)
+      template <int n_components>
+      double &component_entry(Tensor<1,n_components> &value, unsigned int c)
       {
         return value[c];
       }
@@ -274,6 +275,65 @@ namespace aspect
         return PhaseField::limit_bernstein<dim>(values,mean);
       }
 
+      // The first component is inherited damage, the second is the damage
+      // produced during mechanics. Limit each cell without changing either
+      // mapped mean. A scalar limiter on their sum can erase production.
+      template <int dim>
+      bool limit_cell_about_mean(std::vector<Tensor<1,2>> &values, const Vector<double> &weights)
+      {
+        std::vector<double> inherited(values.size());
+        double production_mean = 0.;
+        for (unsigned int i=0; i<values.size(); ++i)
+          {
+            inherited[i] = values[i][0];
+            if (!std::isfinite(values[i][1]))
+              return false;
+            production_mean += weights[i]*values[i][1];
+          }
+        if (!limit_cell_about_mean<dim>(inherited,weights))
+          return false;
+
+        // The ordinary limiter can certify a polynomial by subdivision. For
+        // the coefficient obstacle we also need nonnegative remaining room at
+        // each coefficient, including when inherited damage is near saturation.
+        const double mean = std::inner_product(inherited.begin(),inherited.end(),weights.begin(),0.);
+        const double maximum = *std::max_element(inherited.begin(),inherited.end());
+        if (maximum>1.)
+          {
+            const double scale = maximum>mean ? std::clamp((1.-mean)/(maximum-mean),0.,1.) : 0.;
+            for (double &v : inherited)
+              v = std::min(1.,mean+scale*(v-mean));
+          }
+        double room_mean = 0.;
+        for (unsigned int i=0; i<values.size(); ++i)
+          room_mean += weights[i]*(1.-inherited[i]);
+        constexpr double tolerance = 128.*std::numeric_limits<double>::epsilon();
+        if (!(production_mean>=-tolerance && production_mean<=room_mean+tolerance))
+          return false;
+
+        // An admissible polynomial with the production mean is the same
+        // fraction of every coefficient's available room. Contract towards
+        // this distribution until 0 <= production_i <= 1 - inherited_i.
+        const double fraction = room_mean>0. ? std::clamp(production_mean/room_mean,0.,1.) : 0.;
+        double scale = 1.;
+        for (unsigned int i=0; i<values.size(); ++i)
+          {
+            const double room = 1.-inherited[i], center = fraction*room, value = values[i][1];
+            if (value<0.)
+              scale = std::min(scale,center/(center-value));
+            else if (value>room)
+              scale = std::min(scale,(room-center)/(value-center));
+          }
+        for (unsigned int i=0; i<values.size(); ++i)
+          {
+            values[i][0] = inherited[i];
+            const double room = 1.-inherited[i], center = fraction*room;
+            if (scale<1.)
+              values[i][1] = std::clamp(center+scale*(values[i][1]-center),0.,room);
+          }
+        return true;
+      }
+
       // The substep parent and current stage contain only owned coefficients.
       // The halo belongs to this evaluation, even when current aliases parent.
       template <typename Value, std::size_t N, int dim>
@@ -305,7 +365,7 @@ namespace aspect
         Vector<double> value(N);
         // First N flags cover exterior data, the next N cover owned stage
         // coefficients. A bounded scalar also reports inadmissible cell means.
-        constexpr unsigned int missing_inflow = 2*N+(N==1);
+        constexpr unsigned int missing_inflow = 2*N+(N<=2);
         constexpr unsigned int query_failure = missing_inflow+1;
         constexpr unsigned int n_flags = query_failure+1;
         std::string query_error;
@@ -382,7 +442,7 @@ namespace aspect
                   if (!std::isfinite(component_entry(result[i],c)))
                     invalid[N+c] = 1;
               }
-            if constexpr (N==1)
+            if constexpr (N<=2)
               if (row.mean_weights.size() && !limit_cell_about_mean<dim>(result,row.mean_weights))
                 invalid[2*N]=1;
           }
@@ -442,7 +502,7 @@ namespace aspect
                            const bool                       bounded,
                            const unsigned int               steps)
       {
-        if constexpr (N==1)
+        if constexpr (N<=2)
           if (bounded)
             {
               bool valid=true;
@@ -594,15 +654,9 @@ namespace aspect
     }
 
     template <int dim>
-    void advect_scalar_into(const SimulatorAccess<dim> &sim,
-                            const unsigned int          field,
-                            const ScalarInflow<dim>    &inflow,
-                            const bool                  bounded,
-                            const LinearAlgebra::BlockVector &source,
-                            const double start_time, const double duration,
-                            LinearAlgebra::BlockVector &trial)
+    static void write_scalar_field(const SimulatorAccess<dim> &sim, const unsigned int field,
+                                   const CellScalar &incoming, LinearAlgebra::BlockVector &trial)
     {
-      const auto incoming = transport_scalar_leg(sim,field,inflow,bounded,source,start_time,duration);
       const auto &intro = sim.introspection();
       const auto &system = sim.get_fe();
       const auto component = intro.component_indices.compositional_fields[field];
@@ -619,6 +673,65 @@ namespace aspect
           }
       owned.compress(VectorOperation::insert);
       trial.block(block) = owned;
+    }
+
+    template <int dim>
+    void advect_scalar_into(const SimulatorAccess<dim> &sim,
+                            const unsigned int          field,
+                            const ScalarInflow<dim>    &inflow,
+                            const bool                  bounded,
+                            const LinearAlgebra::BlockVector &source,
+                            const double start_time, const double duration,
+                            LinearAlgebra::BlockVector &trial)
+    {
+      const auto incoming = transport_scalar_leg(sim,field,inflow,bounded,source,start_time,duration);
+      write_scalar_field(sim,field,incoming,trial);
+    }
+
+    void advect_phase_with_production(const SimulatorAccess<2>             &sim,
+                                      const unsigned int                    field,
+                                      const ScalarInflow<2>                &inflow,
+                                      const LinearAlgebra::BlockVector     &inherited,
+                                      const LinearAlgebra::BlockVector     &recovered,
+                                      const double                          start_time,
+                                      const double                          duration,
+                                      LinearAlgebra::BlockVector           &trial)
+    {
+      const auto &dg = sim.get_fe().base_element(sim.introspection().base_elements.compositional_fields[field]);
+      AssertThrow(dynamic_cast<const FE_DGQBernstein<2>*>(&dg) && dg.degree==2,
+                  ExcMessage("Damage transport requires a quadratic Bernstein field."));
+      const std::array<unsigned int,1> fields{{field}};
+      auto base = read_owned_coefficients<double>(sim,fields,inherited,dg.n_dofs_per_cell());
+      const auto total = read_owned_coefficients<double>(sim,fields,recovered,dg.n_dofs_per_cell());
+      Field<Tensor<1,2>> history;
+      for (const auto &[id,old] : base)
+        {
+          auto &cell = history[id];
+          cell.resize(old.size());
+          for (unsigned int i=0; i<old.size(); ++i)
+            {
+              cell[i][0] = old[i];
+              cell[i][1] = total.at(id)[i]-old[i];
+            }
+        }
+      const Exterior<2> boundary {
+        [&](const types::boundary_id id, const Point<2> &point, const double time, Vector<double> &values)
+        {
+          const auto phase = inflow(id,point,time);
+          if (!phase)
+            return false;
+          values[0] = *phase;
+          values[1] = 0.; // Entering rock carries the specified reservoir damage.
+          return true;
+        }, sim.introspection().name_for_compositional_index(field), "Invalid exterior damage "
+      };
+      const auto op = assemble_spatial_operator(sim,dg,sim.get_old_solution(),true);
+      history = advance(sim,op,std::move(history),boundary,std::array<std::string,2>{{"inherited damage","damage production"}},
+                        start_time,duration,true,number_of_substeps(duration,op.maximum_inverse_substep,true));
+      for (auto &[id,values] : base)
+        for (unsigned int i=0; i<values.size(); ++i)
+          values[i] = history.at(id)[i][0]+history.at(id)[i][1];
+      write_scalar_field(sim,field,base,trial);
     }
 
     template <int dim>

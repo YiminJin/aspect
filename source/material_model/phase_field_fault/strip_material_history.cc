@@ -1154,7 +1154,10 @@ namespace aspect::GrowingFault
         auto &receivers = outgoing ? destination : parcel_fields;
         receivers.reinit(fields);
         receivers = fields;
-        Transport::advect_scalar_into(simulator,phase_field_index,phase_inflow,true,fields,start,duration,receivers);
+        if (outgoing)
+          Transport::advect_phase_with_production(simulator,phase_field_index,phase_inflow,parcel_fields,fields,start,duration,receivers);
+        else
+          Transport::advect_scalar_into(simulator,phase_field_index,phase_inflow,true,fields,start,duration,receivers);
         auto strain = project_mobile_strain(stress_fields[0],source,fields,start);
         const auto &dg = simulator.get_fe().base_element(simulator.introspection().base_elements.compositional_fields[stress_fields[0]]);
         Transport::CellStress recovered;
