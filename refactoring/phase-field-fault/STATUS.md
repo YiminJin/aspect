@@ -1,5 +1,19 @@
 # Phase-field fault working record
 
+## Release roadmap Job 1 — initial seed qualification
+
+At the reviewed tip `dd580c298`, the 5 ms versus 2.5 ms replay recovered a maximum physical phase difference of 0.107067 (CZM) and 0.116832 (AT1) at 5 ms. The first affected CZM trace is at (0.25, 0.25) m, cell `0_0:`, basis 8. A second step releases that row. Through 5 ms the loaded and zero-wall CZM endpoints agree within 7.4e−13 on each schedule. The 2.5/1.25 ms CZM maximum decreases from 0.066111 at 5 ms to 0.00003188 at 15 ms. The seed-connected 0.10 contour ends 0.1305 m behind the initial tip. The slip-rate threshold reaches a separate station 0.0040 m behind it.
+
+Forks from identical accepted histories at 5 and 15 ms meet the spatial targets, including the time-dependent ramp through 25 ms. Unchanged-duration restarts reproduce all physical publications. An independently prepared seed preserves the original obstacle and increases its integrated damage by 0.00902 m² without advancing time. The initially held patch has positive lower reactions, zero mechanical residual and stationary phase through later loading on all three schedules. The fine pair was verified across both linear backends and MPI layouts. The report includes exact clocks, work, costs, the field figure and the replay command.
+
+An immediate-load control isolates unbounded cohesive storage when DG transport delivers strain to a receiver with vanishing positive phase. Point 5 of cell `10_0:` has phase 3.84e−25. At 3.75 ms its transported increment alone accounts for 0.000640 J/m. A hundredfold change in the positive tail reduces final storage by almost exactly a factor of 100. Review finite-energy transfer at low receiving compliance before changing the solver or interpreting the work as physical. No production change was made.
+
+```text
+refactoring/phase-field-fault/results/seed-equilibrium/README.md
+refactoring/phase-field-fault/results/seed-equilibrium/matched-fields.png
+refactoring/phase-field-fault/results/seed-equilibrium/replay.sh
+```
+
 ## Crack-surface equations and CZM growth
 
 Starting from `bd37324db`, the archive comparison now rejects matching incomplete trajectories (`6fa4f53bb`). The complete archived data recovered 54 mature, six constraint and 58 scalar publications. Deleting both timestep logs or both spatial families failed on the first affected case.

@@ -30,6 +30,10 @@ def run(args):
               subsection('Postprocess', 'set List of postprocessors = phase field fault history, returned phase rows'),
               subsection('Solver parameters', f'set Growing fault linear solver = {args.solver}'),
               subsection('Time stepping', 'set List of model names = convection time step, check returned midpoint')]
+    # Stop at the twelfth physical correction interval. Adding 1.25 ms
+    # twelve times can leave the clock one ULP short of the decimal end time.
+    if args.dt == .00125:
+        params.append(subsection('Termination criteria','set Termination criteria = end step\nset End step = 12'))
     prm = folder/'case.prm'
     prm.write_text('\n'.join(params)+'\n')
     command = [args.aspect.resolve(), prm]
@@ -137,7 +141,7 @@ if __name__ == '__main__':
     parser.add_argument('--law',choices=('AT1','CZM'),default='CZM')
     parser.add_argument('--solver',choices=('direct','distributed Krylov'),default='direct')
     parser.add_argument('--ranks',type=int,choices=(1,2),default=1)
-    parser.add_argument('--dt',type=float,choices=(.005,.0025),default=.005)
+    parser.add_argument('--dt',type=float,choices=(.005,.0025,.00125),default=.005)
     parser.add_argument('--mpiexec',default='mpiexec')
     parser.add_argument('--check-only',action='store_true')
     args = parser.parse_args()
