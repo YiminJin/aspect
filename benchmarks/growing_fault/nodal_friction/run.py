@@ -107,8 +107,7 @@ def run(a):
             initial_xy='1200*(y-x)'
             inlet=f'(2500+1200*(x-{v}*t+y-1.5))'
             boundary=f'-{inlet};{inlet};1200*(y-x+{v}*t);0'
-        base=(HERE.parent/'growing_seed.prm').read_text()
-        base="\n".join(line for line in base.splitlines() if not line.strip().startswith(("set Seed tangent angle", "set Forward seed tip")))
+        base=(HERE/'base.prm').read_text()
         deck=base+f'''
 set End time = {a.duration}
 set Maximum time step = {a.duration}
