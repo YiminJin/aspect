@@ -10,6 +10,7 @@ PILOT=HERE.parents[3]/'benchmarks/growing_fault/nodal_friction'
 sys.path.insert(0,str(PILOT))
 from check_finite_slip import measure, compare_ranks
 from signed_reference import verify
+from diagnose import diagnose
 
 
 def run(exe,plugin,root,results,case,speed,ranks,sense=1,retry=False,rsf=True):
@@ -37,15 +38,23 @@ def main():
     assert not run(a.exe,a.plugin,a.root,a.results,'dashpot',0,1,rsf=False)
     for f in ['ages-1.csv','nodes-1.csv','balance-0001.csv']:
         assert filecmp.cmp(a.root/'plus/output'/f,a.root/'retry/output'/f,shallow=False),f
-    for case,speed in [('plus',0),('moving',6)]:
-        if speed:
-            for name,ranks in [('moving',1),('moving-2',2)]:
-                print(name,run(a.exe,a.plugin,a.root,a.results,name,speed,ranks),flush=True)
-        dest=a.results/(case+'-mpi')
-        dest.mkdir(exist_ok=True,parents=True)
-        differences=compare_ranks(a.root/case,a.root/(case+'-2'),dest)
-        if differences and not speed: raise ValueError(differences)
-        print(case,'MPI comparison',differences,flush=True)
+    ranks=a.results/'plus-mpi'
+    ranks.mkdir(exist_ok=True,parents=True)
+    assert not compare_ranks(a.root/'plus',a.root/'plus-2',ranks)
+    control=run(a.exe,a.plugin,a.root,a.results,'moving-dashpot',6,1,rsf=False)
+    assert control==['rigid stage maximum Pa','recovered maximum Pa','rigid knot slip term Pa m'],control
+    failed={}
+    for name,ranks in [('moving',1),('moving-2',2)]:
+        gates=run(a.exe,a.plugin,a.root,a.results,name,6,ranks)
+        if gates:
+            failed[name]=gates
+            diagnose(a.root/name,a.results)
+    ranks=a.results/'moving-mpi'
+    ranks.mkdir(exist_ok=True,parents=True)
+    difference=compare_ranks(a.root/'moving',a.root/'moving-2',ranks)
+    if difference: failed['moving MPI']=difference
+    if failed: raise SystemExit(f'Translating RSF requires review: {failed}')
+
 
 
 if __name__=='__main__':

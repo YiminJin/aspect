@@ -123,3 +123,37 @@ To repeat the inventory:
 git diff --name-status 0d97d2d3311154ca3f01d801b18f3945dc8b8bad 5a20641882347ae7c6c896814dfc3fa4dc8d8e8e -- include/aspect source
 git diff --stat 5a2064188 8bd477b0b -- include/aspect source benchmarks
 ```
+
+## Revised assignment on the experimental branch
+
+Parent c3c297f1f. The public-input deletion is b48560555 and the cleanup tip for C1 is 881a59273. The earlier 5a2064188 comparison above remains historical evidence. The tested material selector and settings are in Material model / Phase field fault. The old growing selector/subsection, root friction pressure override, cross-subsection viscosity copying, retired prestress/exterior spellings and dual-scope law declarations were removed. Simple model retains its ordinary ASPECT inputs. Both routes now require explicit Maxwell viscosity in Pa s. The factory resolves omitted formulation-dependent RSF coefficients.
+
+| Canonical run | G (Pa), viscosity (Pa s) | f0, a, b, V0 (m/s), Dc (m), damping (Pa s/m), age (s) | Compression |
+|---|---|---|---|
+| Prescribed curved trace | 10, 10 | 0.6, 0.025, 0.015, 0.001, 0.008, 1, 10 | 5 Pa background plus resolved stress |
+| Growing seed | 1e6, 1e8 | 0.6, 0.015, 0.02, 0.001, 0.01, 1000, 10 | ASPECT adiabatic profile. At 0.967004940 m the strip consumed 248.350246981238 Pa. |
+
+Growing fresh and continued frames reproduced all FE coefficients, native histories, pressure and work at steps 0–3. Mature fresh and continued frames reproduced the five material IDs and all three accepted stress fields. The external registered law gave 750, 1500 and 2500 Pa s/m and the ordinary fault-free AT1 check gave 3.1171875 J/m. The public selector rejection, parameter validation, public-interface tests and unit suite passed (3,525 assertions, 86 cases).
+
+A first tensor rule placed the same six-by-six abscissas directly in reference space. Its first physical x difference was 1.73e−18 m. It changed the recovered moving shear by up to 3.56e−6 Pa and published xy stress by 4.50e−6 Pa, outside the component comparison. The final ordinary Cartesian tensor rule maps the physical abscissa back along both cell edges. It preserves the old floating-point receiver locations, weights and point order on the comparison mesh. It allocates no material strips or strip roots. Assertions in the loaded material verify both conditions.
+
+| 64 × 32, 10 ms, one thread per rank | Ranks | Knot slip / Maxwell / sum (Pa m) | Frictional work (J/m) | Corrections / rejected attempts |
+|---|---:|---|---:|---|
+| Stationary | 1, 2 | −18.5174883 / +18.5175926 / +0.000104335 | 0.402238337329 | 1 / 0 |
+| Translating at 6 m/s | 1, 2 | −17.6597296 / +17.6648518 / +0.00512221 | 0.400525605012 | 1 / 0 |
+
+The moving rigid-stage maximum remained 675.675058 Pa and the recovered maximum remained 745.558700 Pa, both against 600 Pa. The slip term remained 0.623544 Pa m from its −17.0361852 Pa m reference, against 0.340724 Pa m. All four signed rates, nodal slip and traction, native snapshots, local forces, FE coefficients and work were byte-identical for matched rank layouts. A forced repeat reproduced all nine clean serial CSVs. A separate 16 × 8 two-step test resumed from the first accepted checkpoint and reproduced the second vertex, native, FE and balance exports byte for byte. An adaptive startup traversed 128 and 512 cells and completed both accepted steps.
+
+The reproduction uses the environment and plugin build commands above, with separate output trees and matching plugin headers for each binary. Generate the historical MPI fixtures with the parent runner. Generate the candidate fixtures with the current runner. For continuation, set End time to 0.02 and Steps between checkpoint to 1 on the 16 × 8 stationary fixture. In a second directory stop at 0.01, set Resume computation to true, and continue to 0.02.
+
+~~~sh
+python3 benchmarks/growing_fault/parameter_compatibility/check.py "$exe" "$sdk" "$out/sdk-check"
+python3 benchmarks/growing_fault/check_interface.py "$exe" "$growing_plugin" "$out/interface"
+python3 benchmarks/growing_fault/check_material_settings.py "$exe" "$out/settings"
+python3 benchmarks/growing_fault/check_adiabatic_pressure.py "$exe" "$growing_plugin" "$out/pressure" profile
+python3 refactoring/phase-field-fault/results/canonical-material/compare_inputs.py "$layout" "$out/frames" --reference "$parent_frames"
+python3 benchmarks/growing_fault/nodal_friction/run.py "$exe" "$nodal_plugin" "$out/static-2" --mode finite-slip --cells 64 --speed 0 --ranks 2
+python3 refactoring/phase-field-fault/results/pre-stage-c-cleanup/verify_removal.py "$parent_serial" "$parent_mpi" "$out" "$report"
+~~~
+
+Use speeds 0 and 6, ranks 1 and 2, and the serial stationary --retry fixture for the other comparison directories. The recorded list contains 61 identical exports. The working directories on this machine were /tmp/pre-c-cleanup/final, /tmp/pre-c-removal/base and /tmp/pre-c-removal/matched.

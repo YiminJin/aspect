@@ -3731,7 +3731,7 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 :name: parameters:Material_20model/Phase_20field_20fault/Cell_20quadrature_20order
 **Default value:** 6
 
-**Pattern:** [Integer 2...MAX_INT (inclusive)]
+**Pattern:** [Integer range 2...2147483647 (inclusive)]
 
 **Documentation:** Gauss points per cell direction for prescribed cohesive curves.
 ::::

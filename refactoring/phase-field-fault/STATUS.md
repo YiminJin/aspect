@@ -5548,3 +5548,17 @@ loading gradient (`FaultLoadingReference`). Both deserve their own checks on
 oblique transfer or physical strain-rate output. Phase-field operators stay
 independent of reconstructed geometry, and geometry can be used with a
 state-free resistance law.
+
+## Revised pre-C1 cleanup and signed RSF pilot
+
+The actual experimental parent was c3c297f1f. The canonical input migration is b48560555 and the strip-free cleanup base is 881a59273. The prescribed and growing accepted frames and continuations matched their parents. The rebuilt external resistance plugin retained its three independent impedance checks. Matched-layout stationary and translating dashpot CSVs were byte-identical at one and two ranks. The retry and checkpoint controls brought the comparison to 61 byte-identical exports. The ordinary growing route retains its section resistance, prospective-plane selection, autonomous growth and refinement. The remaining consumers and deletion prerequisites are listed in IMPLEMENTATION.md.
+
+Signed-RSF reference dd57397bd and implementation 38b402ed4 used the canonical settings on the four-node 45-degree curve. All 88 unit tests passed (3,561 assertions). Stationary plus, two-rank plus, mirror and forced repeat passed the physical gates. A resumed run reproduced the native tensors, vertex data, station ages, FE fields and balance. The translating run failed the rigid and recovered peak stress gates and both knot-force component gates on both rank layouts. At cell 472_0:, q=5, (0.876055164,0.342694836) m, the observed midpoint stress was 3177.158 Pa against 2500 Pa. Replacing the three incoming histories together on the same rule gave 2499.994 Pa there and maximum stress error 0.02948 Pa over the mesh. The constitutive rows, ages, tangent and work identities passed. The translating result remains unqualified. Review the incoming spatial history accuracy before extending the moving case.
+
+The cleanup reproduction commands and matched export manifest are under results/pre-stage-c-cleanup. The signed law, independent reference, frozen gates, per-rank rows, full station tables, figure command and receiver reproducer are under results/signed-rsf-45. The normal scientific call path is FaultStageSystem::assemble_stage → CurveRateState::integrate → RateAndStateFriction::signed_response, then StripMaterialHistory::accept_endpoint after the repeat decision.
+
+~~~sh
+python3 benchmarks/growing_fault/nodal_friction/signed_reference.py
+python3 refactoring/phase-field-fault/results/pre-stage-c-cleanup/verify_removal.py /tmp/pre-c-cleanup/final /tmp/pre-c-removal/base /tmp/pre-c-removal/matched refactoring/phase-field-fault/results/pre-stage-c-cleanup
+python3 refactoring/phase-field-fault/results/signed-rsf-45/diagnose.py /tmp/pre-c-removal/c1/moving refactoring/phase-field-fault/results/signed-rsf-45
+~~~
