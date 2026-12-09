@@ -1,5 +1,13 @@
 # Phase-field fault working record
 
+## Pre-Stage C source cleanup on the experimental branch
+
+The [stationary 45° source map](IMPLEMENTATION.md#read-the-stationary-45-finite-slip-case) starts at Simulator dispatch and ends where the material commits the accepted endpoint. From parent `5a2064188`, the map landed first in `20c343508`, the dispatch and projection cleanup in `19d1e39d5`, and the separate parameter-registration simplification in `9068da985`. A fixed-layout replay isolated a roundoff change to the four nodal-force tangent columns. Preserving their original accumulation in `8bd477b0b` restored the complete rigid-trial matrix, residual and accepted solution. Test-only commit `ea9453383` checks the mature input against midpoint loading and the equivalent scalar-shear history.
+
+The complete unit suite passed (3,525 assertions, 86 cases). On one rank and one thread the prescribed trace and ordinary strips matched through continuation, all nine stationary and moving nodal CSVs per case were byte-identical, and both builds passed the updated public-input and external-law suites. The moving 45° case still misses the 600 Pa rigid and recovered stress budgets and the 0.34072 Pa m slip-force budget. The [audit, commands and measurements](results/pre-stage-c-cleanup/README.md) include the three failing values, parser migration costs and plugin inventory.
+
+Use this documentation commit as the C1 base. Keep Stage B experimental. At C1 review, trace each optional timestep-controller age and its parent and completed speed to the same material line station before advancing its law state.
+
 ## Finite-slip translating 45° fault
 
 On experimental base `e27d3ed3e`, preflight commit `68bfb8920` froze the resolved spline input and physical checks. The static control passed. Translation on one and two ranks gave rigid-stage and recovered maximum errors of 675.68 and 745.56 Pa against 600 Pa, starting at the rigid midpoint. The moving knot-cell slip force missed by 0.62354 Pa m against 0.34072 Pa m allowed, while total force, all signed rates, frictional work and published resolved stress passed. Exact incoming histories on the same receivers reduce the worst rigid-stage error to 0.055 Pa. At the worst receiver, almost all of the arriving strain error follows from the low transported damage through its mobile fraction. The separate published xy and zz MPI differences reached 2.58e−8 and 1.16e−8 Pa. Stage B stays open for review of incoming spatial transport. The [report and reproducer](results/finite-slip-45/README.md) contain the frozen criteria, three run results and receiver-level reproducer.
