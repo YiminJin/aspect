@@ -4,7 +4,6 @@
 */
 #include "common.h"
 #include <aspect/adiabatic_conditions/interface.h>
-#include <aspect/material_model/phase_field_fault/input_compatibility.h>
 #include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/material_model/rheology/friction_normal_stress.h>
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
@@ -202,7 +201,7 @@ TEST_CASE("Signed growing strip requests preserve external overrides and carry t
   CHECK_THROWS(external.configure_strip_solver(GrowingRSFSolver::lagged_state));
 
   dealii::ParameterHandler prm;
-  FaultResistance::declare_parameters(prm, FaultResistance::Route::growing);
+  FaultResistance::declare_parameters(prm);
   auto registered = FaultResistance::create(prm, FaultResistance::Route::growing);
   registered->initialize(1);
   registered->configure_strip_solver(GrowingRSFSolver::lagged_state);
@@ -382,15 +381,17 @@ TEST_CASE("Fault normal stress selection preserves the historical route defaults
        })
     CHECK_FALSE(Pressure::parse(prm,legacy).uses_adiabat());
   prm.enter_subsection("Material model");
+  prm.enter_subsection("Phase field fault");
   prm.set("Friction normal stress","resolved normal traction");
   prm.leave_subsection();
-  aspect::MaterialModel::FaultInputCompatibility::resolve(prm, true, false);
+  prm.leave_subsection();
   REQUIRE_THROWS(Pressure::parse(prm,Pressure::Source::prescribed_constant));
   aspect::AdiabaticConditions::declare_parameters<2>(prm);
   prm.enter_subsection("Material model");
+  prm.enter_subsection("Phase field fault");
   prm.set("Friction normal stress","adiabatic pressure");
   prm.leave_subsection();
-  aspect::MaterialModel::FaultInputCompatibility::resolve(prm, true, false);
+  prm.leave_subsection();
   for (auto legacy :
        {
          Pressure::Source::resolved_traction, Pressure::Source::prescribed_constant

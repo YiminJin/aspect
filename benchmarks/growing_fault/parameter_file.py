@@ -37,11 +37,7 @@ def composition_names(output):
 
 def public_nine_strip_input():
     """Use the frozen four-field specimen as the physical base for new parameter variants."""
-    frozen = Path(__file__).with_name('onecut.prm').read_text()
-    old = ' set Model name = growing fault\n subsection Growing fault\n'
-    if frozen.count(old) != 1:
-        raise ValueError('Cannot identify the material in the frozen nine-strip input')
-    return frozen.replace(old, ' set Model name = phase field fault\n subsection Phase field fault\n')
+    return Path(__file__).with_name('onecut.prm').read_text()
 
 
 def strip_material(parameters):

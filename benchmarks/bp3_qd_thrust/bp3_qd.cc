@@ -82,19 +82,16 @@ namespace aspect::MaterialModel::Rheology
       AssertThrow(route == FaultResistance::Route::mature && prm.get("Fault geometry") == "boundary spanning" &&
                   !prm.get_bool("Fit trace to phase") && !prm.get("Fault vertex file").empty(),
                   ExcMessage("BP3 resistance requires a prescribed boundary-spanning vertex table."));
-      const RateAndStateFriction law = {prm.get_double("Reference friction coefficient"), prm.get_double("Direct effect"),
-                                        prm.get_double("Evolution effect"), prm.get_double("Reference speed"),
-                                        prm.get_double("Slip distance"), prm.get_double("Radiation damping")
-                                       };
+      const auto [law, age] = read_rate_state_parameters(prm, route);
       // Resistance factories receive no simulation communicator. Read this small
       // static table once per process, including in standalone parameter validation.
       const auto table = FaultVertexTable<2>::read(prm.get("Fault vertex file"), MPI_COMM_SELF);
       AssertThrow(table.initial_ages.size() == table.positions.size(),
                   ExcMessage("BP3 requires an initial RSF age for every station."));
-      return std::make_unique<BP3Resistance>(law, prm.get_double("Initial age"), table.positions);
+      return std::make_unique<BP3Resistance>(law, age, table.positions);
     }
     const bool registered = (FaultResistance::register_law("BP3 depth dependent RSF",
-    [](ParameterHandler &, FaultResistance::Route) {}, make_resistance), true);
+    [](ParameterHandler &) {}, make_resistance), true);
   }
 }
 

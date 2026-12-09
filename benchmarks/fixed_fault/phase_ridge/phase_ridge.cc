@@ -303,18 +303,13 @@ namespace aspect
           prm.leave_subsection();
           prm.leave_subsection();
           prm.enter_subsection("Material model");
-          prm.enter_subsection("Simple model");
-          eta=prm.get_double("Viscosity");
-          prm.leave_subsection();
           prm.enter_subsection("Phase field fault");
-          G=prm.get_double("Shear modulus");
+          eta=prm.get_double("Viscosity");
+          G=prm.get("Shear modulus").empty() ? 1.e10 : prm.get_double("Shear modulus");
           initial_dt=prm.get_double("Initialization interval");
-          initial_age=prm.get_double("Initial age");
           compression=prm.get("Background compression").empty() ? 5e7 : prm.get_double("Background compression");
           shear=prm.get_double("Background shear traction");
-          law= {prm.get_double("Reference friction coefficient"),prm.get_double("Direct effect"),prm.get_double("Evolution effect"),
-                prm.get_double("Reference speed"),prm.get_double("Slip distance"),prm.get_double("Radiation damping")
-               };
+          std::tie(law, initial_age) = MaterialModel::Rheology::read_rate_state_parameters(prm, MaterialModel::Rheology::FaultResistance::Route::mature);
           prm.leave_subsection();
           prm.leave_subsection();
         }

@@ -1,4 +1,4 @@
-"""Check the modulus in the accepted native stress, aliases and route-specific defaults."""
+"""Check the modulus in the accepted native stress, and coupled-phase defaults."""
 import argparse
 import csv
 import math
@@ -8,7 +8,7 @@ import re
 import subprocess
 
 from check_adiabatic_pressure import adiabatic_constants
-from parameter_file import legacy_mature_input, subsection, take_material_subsection
+from parameter_file import subsection, take_material_subsection
 
 
 def remove_setting(settings, name):
@@ -30,11 +30,10 @@ def main():
     # The reference for this regression uses 200 Pa + (50 Pa/m) times depth.
     example += adiabatic_constants(200, 50)
     public = 'Phase field fault'
-    legacy = 'Growing fault'
     outside, settings = take_material_subsection(example, public)
     shared = remove_setting(settings, 'Shear modulus')
     # Keep the geometry and pressure profile fixed when testing route defaults.
-    required = ('Friction normal stress', 'Seed tangent angle', 'Forward seed tip', 'Cohesion')
+    required = ('Viscosity', 'Friction normal stress', 'Seed tangent angle', 'Forward seed tip', 'Cohesion')
     seed = '\n'.join(line for line in shared.splitlines()
                      if any(line.strip().startswith('set '+key+' =') for key in required))
     omitted = outside + subsection('Material model', subsection(public, seed))
@@ -70,7 +69,6 @@ def main():
 
     for n, reference in ((1, 75.978862635792), (2, 151.95405267759796)):
         result = run(f'public-{n}', modulus_input(public, n))
-        compare(result, run(f'legacy-{n}', modulus_input(legacy, n)))
         with (result/'balance-0001.csv').open() as stream:
             clock = float(next(csv.DictReader(stream))['time'])
         if not math.isclose(clock, .005, rel_tol=0., abs_tol=1e-15):
@@ -85,28 +83,8 @@ def main():
 
     base = root/'public-1/output'
     compare(base, run('omitted', omitted))
-    compare(base, run('equal', example+setting(legacy, 'Shear modulus', '1000000.0')))
-    # Both spellings equal a historical default in this negative control.
-    run('both-defaults', example+setting(public,'Shear modulus','1e10')+setting(legacy,'Shear modulus','1e6'),
-        [public+' / Shear modulus', legacy+' / Shear modulus'])
-    run('conflict', example+setting(public,'Shear modulus','2e6')+setting(legacy,'Shear modulus','1e6'),
-        [public+' / Shear modulus', legacy+' / Shear modulus'])
-    run('rsf-conflict', example+setting(legacy,'Direct effect','.01'),
-        [public+' / Direct effect', legacy+' / Direct effect'])
-    run('viscosity-conflict', example+setting('Simple model','Viscosity','5e24'),
-        [public+' / Viscosity', 'Simple model / Viscosity'])
-    run('mature-only-at-default', example+setting(public,'Fit trace to phase','true'),
-        ['Fit trace to phase requires mature trace mechanics'])
-    fixed = (Path(__file__).resolve().parents[1]/'fixed_fault/fixed_fault.prm').read_text()
-    old_trace = run('mature-legacy-viscosity', legacy_mature_input(fixed))
-    new_trace = run('mature-public-viscosity', fixed)
-    for step in range(3):
-        name = f'fault-labels-{step:05}.txt'
-        if (old_trace/name).read_bytes() != (new_trace/name).read_bytes():
-            raise ValueError(f'Mature viscosity spelling changed {name}')
-    print('Mature public and Simple viscosity: identical label histories at all three clocks')
-    run('growing-only-at-default', fixed+setting(legacy,'Section quadrature order','6'),
-        ['Section quadrature order requires growing strip mechanics'])
+    run('removed-selector', example+'\nsubsection Material model\n set Model name = growing fault\nend\n',
+        ['growing fault', 'Model name'])
 
 
 if __name__ == '__main__':

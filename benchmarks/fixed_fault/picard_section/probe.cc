@@ -116,7 +116,7 @@ namespace aspect::MaterialModel
 
     const bool registered = []()
     {
-      Rheology::FaultResistance::register_law("log section probe",[](ParameterHandler &, Rheology::FaultResistance::Route) {},
+      Rheology::FaultResistance::register_law("log section probe",[](ParameterHandler &) {},
       [](const ParameterHandler &, Rheology::FaultResistance::Route) -> std::unique_ptr<Rheology::FaultResistance>
       {
         return std::make_unique<LogResistance>();

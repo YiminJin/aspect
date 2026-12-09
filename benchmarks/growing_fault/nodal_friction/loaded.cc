@@ -28,7 +28,7 @@ namespace aspect::MaterialModel
       }
       void parse_parameters(ParameterHandler &prm) override
       {
-        this->parse_fault_parameters(prm,PhaseFieldFault<dim>::StripInputs::current);
+        this->parse_fault_parameters(prm,true);
         const auto &law=this->strip_history().friction();
         AssertThrow(law.name()=="linear dashpot",ExcMessage("The nodal pilot requires a signed linear dashpot."));
         impedance=law.parameters().at(0);

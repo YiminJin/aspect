@@ -337,10 +337,8 @@ end
                        (same_parent, [2]), (retry, [0, 1, 1, 2])):
         solver_trace(out, NEWTON, "coupled Newton", trace)
 
-    for method in ("Picard", "coupled Newton"):
-        legacy = "" if method == "Picard" else fault("set Mature fault solver = coupled Newton")
-        run("legacy-"+method.replace(" ", "-"), example, plugins,
-            settings=settings+scheme(OLD)+legacy, diagnostic="Mature stress transport requires a field stage", **common)
+    run("missing-field-stage", example, plugins, settings=settings+scheme(OLD),
+        diagnostic="Mature stress transport requires a field stage", **common)
 
     # These fields have the same mechanical parameters and static compositions.
     # Numerical temperature evolution gives an independent check on the field schedule.
@@ -411,15 +409,9 @@ end
             ("interior", "set Fault geometry = fixed interior",
              "Coupled Newton requires a boundary-spanning mature fault"),
             ("transport", "set Advect physical stress = false",
-             "Advect physical stress = false")):
+             "Advect physical stress")):
         run("unsupported-"+name,example,plugins,settings=settings+newton+fault(setting),**common,
             diagnostic=reason)
-    for global_scheme, old_choice in ((NEWTON, "Picard"), (PICARD, "coupled Newton")):
-        run("conflict-"+old_choice.replace(" ", "-"), example, plugins,
-            settings=settings+scheme(global_scheme)+fault("set Mature fault solver = "+old_choice),
-            diagnostic=f"Conflicting Nonlinear solver scheme = {global_scheme} and "
-                       f"Material model / Phase field fault / Mature fault solver = {old_choice}.", **common)
-
     for name, entries, selection, reason in (
             ("static-yy", "set Compositional field methods = explicit DG SSPRK3, static, explicit DG SSPRK3, static", NEWTON,
              "All three fault stress components must select explicit DG SSPRK3"),

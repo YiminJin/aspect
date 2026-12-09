@@ -4,7 +4,6 @@
 */
 
 #include <aspect/reconstructed_fault/loading_reference.h>
-#include <aspect/material_model/phase_field_fault/input_compatibility.h>
 #include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
@@ -471,7 +470,6 @@ namespace aspect
     template <int dim>
     void PhaseFieldFault<dim>::declare_parameters(ParameterHandler &prm)
     {
-      using FaultInputCompatibility::Use;
       Rheology::FrictionNormalStress::declare_parameters(prm);
       GrowingFault::StripMaterialHistory<dim>::declare_parameters(prm);
 
@@ -479,131 +477,104 @@ namespace aspect
       {
         prm.enter_subsection("Phase field fault");
         {
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Advect physical stress", "",
-                                                 Patterns::List(Patterns::Bool(), 0, 1),
-                                                 "Legacy setting. Mature DG stress transport is mandatory. Select the "
-                                                 "explicit DG SSPRK3 composition method on stress_xx, stress_yy and stress_xy. "
-                                                 "Boundary composition model supplies their inflow in Pa.");
-          prm.enter_subsection("Exterior parent stress");
-          {
-            // Keep the previous parameter names solely to diagnose explicit
-            // assignments, including an explicitly specified zero reservoir.
-            for (const auto name : {"Variable names", "Function constants", "Function expression"})
-              {
-                prm.declare_entry(name, "", Patterns::Anything(),
-                                  "Retired. Set the stress components in Boundary composition model.");
-                prm.add_action(name, [](const std::string &)
-                {
-                  AssertThrow(false, ExcMessage("Exterior parent stress has moved. Prescribe stress_xx, "
-                                                "stress_yy and stress_xy in Pa under Boundary composition model. "
-                                                "Boundary functions use the configured time units."));
-                }, false);
-              }
-          }
-          prm.leave_subsection();
+          prm.declare_entry("Fault geometry", "automatic",
+                            Patterns::Selection("automatic|boundary spanning|fixed interior|advected interior"),
+                            "Boundary spanning uses the stationary section law. Both interior modes use "
+                            "the prescribed material seed and the same Q8 projected Maxwell response. "
+                            "Advected interior moves vertices with accepted velocity and requires "
+                            "bounded phase and physical stress transport. Fixed interior holds the "
+                            "vertices fixed. Automatic preserves earlier inputs by selecting advected "
+                            "interior for the phase field composition role and boundary spanning for "
+                            "the generic role.");
+          prm.declare_entry("Fault vertex file", "",
+                            Patterns::FileName(),
+                            "Ordered ASCII table: id x_m y_m, optionally initial_age_s and "
+                            "background_shear_Pa. IDs start at zero. Row order sets the tangent; "
+                            "shear persists through all timesteps.");
+          prm.declare_entry("Mature slip sense", "along tangent",
+                            Patterns::Selection("along tangent|opposite tangent"),
+                            "The tangent follows increasing vertex ID and its counterclockwise "
+                            "normal points to the positive side. Positive slip speed moves this "
+                            "side relative to the negative side along or opposite the tangent. "
+                            "Background shear is measured in this slip sense. Accumulated slip "
+                            "and aging use the positive speed in either sense.");
+          prm.declare_entry("Fault vertices", "",
+                            Patterns::List(Patterns::List(Patterns::Double(), 2, 2),
+                            0, Patterns::List::max_int_value, ";"),
+                            "Ordered x,y label positions in metres separated by semicolons. "
+                            "The default joins the ends of the left box boundary.");
+          prm.declare_entry("Degradation magnitude", "1",
+                            Patterns::Double(0.),
+                            "Scale of mature excess compliance and of its projected normal integral. "
+                            "At fixed phase it cancels in the normalized slip weight.");
+          prm.declare_entry("Fit trace to phase", "true",
+                            Patterns::Bool(),
+                            "Fit a straight boundary-spanning seed to the initialized FE phase "
+                            "ridge. Constant phase retains the seed. Set to false to use the "
+                            "prescribed vertex positions, including curved traces.");
+          prm.declare_entry("Profile half width", "0",
+                            Patterns::Double(0.),
+                            "Normal association support in metres. Zero uses the full physical "
+                            "cross-section.");
 
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Fault geometry", "automatic",
-                                                 Patterns::Selection("automatic|boundary spanning|fixed interior|advected interior"),
-                                                 "Boundary spanning uses the stationary section law. Both interior modes use "
-                                                 "the prescribed material seed and the same Q8 projected Maxwell response. "
-                                                 "Advected interior moves vertices with accepted velocity and requires "
-                                                 "bounded phase and physical stress transport. Fixed interior holds the "
-                                                 "vertices fixed. Automatic preserves earlier inputs by selecting advected "
-                                                 "interior for the phase field composition role and boundary spanning for "
-                                                 "the generic role.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Fault vertex file", "",
-                                                 Patterns::FileName(),
-                                                 "Ordered ASCII table: id x_m y_m, optionally initial_age_s and "
-                                                 "background_shear_Pa. IDs start at zero. Row order sets the tangent; "
-                                                 "shear persists through all timesteps.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Mature slip sense", "along tangent",
-                                                 Patterns::Selection("along tangent|opposite tangent"),
-                                                 "The tangent follows increasing vertex ID and its counterclockwise "
-                                                 "normal points to the positive side. Positive slip speed moves this "
-                                                 "side relative to the negative side along or opposite the tangent. "
-                                                 "Background shear is measured in this slip sense. Accumulated slip "
-                                                 "and aging use the positive speed in either sense.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Fault vertices", "",
-                                                 Patterns::List(Patterns::List(Patterns::Double(), 2, 2),
-                                                                0, Patterns::List::max_int_value, ";"),
-                                                 "Ordered x,y label positions in metres separated by semicolons. "
-                                                 "The default joins the ends of the left box boundary.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Degradation magnitude", "1",
-                                                 Patterns::Double(0.),
-                                                 "Scale of mature excess compliance and of its projected normal integral. "
-                                                 "At fixed phase it cancels in the normalized slip weight.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Fit trace to phase", "true",
-                                                 Patterns::Bool(),
-                                                 "Fit a straight boundary-spanning seed to the initialized FE phase "
-                                                 "ridge. Constant phase retains the seed. Set to false to use the "
-                                                 "prescribed vertex positions, including curved traces.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Profile half width", "0",
-                                                 Patterns::Double(0.),
-                                                 "Normal association support in metres. Zero uses the full physical "
-                                                 "cross-section.");
+          prm.declare_entry("Viscosity", "",
+                            Patterns::List(Patterns::Double(0.), 0, 1),
+                            "Required Maxwell viscosity in Pa s. To reproduce the historical omitted value, "
+                            "set 5e24 on a mature trace or 1e8 on coupled phase mechanics.");
+          prm.declare_entry("Shear modulus", "",
+                            Patterns::List(Patterns::Double(0.), 0, 1),
+                            "Elastic shear modulus in Pa. With no explicit setting, mature traces "
+                            "use 1e10 and growing strips use 1e6.");
+          prm.declare_entry("Initialization interval", "1",
+                            Patterns::Double(0.),
+                            "Maxwell interval in seconds for the initial Stokes solve.");
+          prm.declare_entry("Background shear traction", "0",
+                            Patterns::Double(),
+                            "Persistent shear loading in Pa along the slip sense; the per-vertex "
+                            "column overrides this uniform value.");
+          prm.declare_entry("Background compression", "",
+                            Patterns::List(Patterns::Double(0.), 0, 1),
+                            "Compression in Pa added to resolved normal traction (default 5e7 Pa). "
+                            "Leave empty for adiabatic pressure, which supplies the complete "
+                            "compression.");
 
-          FaultInputCompatibility::declare_entry(prm, "Viscosity", "5e24",
-                                                 Patterns::Double(0.),
-                                                 "Maxwell viscosity in Pa s. The default is 5e24 for a mature trace "
-                                                 "and 1e8 for growing strips.");
-          FaultInputCompatibility::declare_entry(prm, "Shear modulus", "1e10",
-                                                 Patterns::Double(0.),
-                                                 "Elastic shear modulus in Pa. With no explicit setting, mature traces "
-                                                 "use 1e10 and growing strips use 1e6.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Initialization interval", "1",
-                                                 Patterns::Double(0.),
-                                                 "Maxwell interval in seconds for the initial Stokes solve.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Background shear traction", "0",
-                                                 Patterns::Double(),
-                                                 "Persistent shear loading in Pa along the slip sense; the per-vertex "
-                                                 "column overrides this uniform value.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Background compression", "",
-                                                 Patterns::List(Patterns::Double(0.), 0, 1),
-                                                 "Compression in Pa added to resolved normal traction (default 5e7 Pa). "
-                                                 "Leave empty for adiabatic pressure, which supplies the complete "
-                                                 "compression.");
+          prm.declare_entry("Normal integral subdivisions", "0", Patterns::Integer(0),
+                            "Number of three-point panels on each material segment for projecting the normal integral. "
+                            "Zero selects one for boundary-spanning traces and eight for interior traces.");
+          prm.declare_entry("Normal traction filter length", "0", Patterns::Double(0.),
+                            "Helmholtz length in metres for the resolved normal traction perturbation "
+                            "on a mature boundary-spanning trace. Zero uses the pointwise traction.");
+          prm.declare_entry("Allow filtered prescribed contact closure", "false", Patterns::Bool(),
+                            "Test closure after filtering finite signed normal traction in the physical contact "
+                            "region supplied by the mesh plugin on segments with both speeds prescribed. "
+                            "Elsewhere, and with no filter, require positive raw compression.");
+          prm.declare_entry("Complete prescribed contact profiles", "false", Patterns::Bool(),
+                            "Continue the fixed initial phase outside the box for normalization and extend the "
+                            "endpoint rate into each in-box terminal wedge. Requires a straight, unfitted trace "
+                            "with finite support and an initial phase function valid on the exterior lattice.");
+          prm.declare_entry("Report section convergence", "false", Patterns::Bool(),
+                            "Report the material identity with the largest relative rate change when the "
+                            "mature section requires another Stokes Picard iteration.");
+          prm.declare_entry("Record section tractions", "false", Patterns::Bool(),
+                            "Project accepted shear and normal tractions onto the material vertices for output.");
 
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Normal integral subdivisions", "0", Patterns::Integer(0),
-                                                 "Number of three-point panels on each material segment for projecting the normal integral. "
-                                                 "Zero selects one for boundary-spanning traces and eight for interior traces.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Normal traction filter length", "0", Patterns::Double(0.),
-                                                 "Helmholtz length in metres for the resolved normal traction perturbation "
-                                                 "on a mature boundary-spanning trace. Zero uses the pointwise traction.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Allow filtered prescribed contact closure", "false", Patterns::Bool(),
-                                                 "Test closure after filtering finite signed normal traction in the physical contact "
-                                                 "region supplied by the mesh plugin on segments with both speeds prescribed. "
-                                                 "Elsewhere, and with no filter, require positive raw compression.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Complete prescribed contact profiles", "false", Patterns::Bool(),
-                                                 "Continue the fixed initial phase outside the box for normalization and extend the "
-                                                 "endpoint rate into each in-box terminal wedge. Requires a straight, unfitted trace "
-                                                 "with finite support and an initial phase function valid on the exterior lattice.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Mature fault solver", "",
-                                                 Patterns::List(Patterns::Selection("Picard|coupled Newton"), 0, 1),
-                                                 "Legacy solver selection. Leave empty and choose the global "
-                                                 "Nonlinear solver scheme with a single advection stage.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Report section convergence", "false", Patterns::Bool(),
-                                                 "Report the material identity with the largest relative rate change when the "
-                                                 "mature section requires another Stokes Picard iteration.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Record section tractions", "false", Patterns::Bool(),
-                                                 "Project accepted shear and normal tractions onto the material vertices for output.");
-
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Minimum speed", "1e-20",
-                                                 Patterns::Double(0.),
-                                                 "Minimum admissible sliding speed in m/s.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Initial slip rate", "",
-                                                 Patterns::List(Patterns::Double(0.), 0, 1),
-                                                 "Positive initial material vertex speed in m/s, used before the first "
-                                                 "section solve. An empty entry uses Reference speed for compatibility "
-                                                 "with earlier trace inputs.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Initial label ages", "",
-                                                 Patterns::List(Patterns::Double(0.)),
-                                                 "Optional ordered initial material ages in seconds.");
-          FaultInputCompatibility::declare_entry(prm, Use::mature, "Initial label shear tractions", "",
-                                                 Patterns::List(Patterns::Double()),
-                                                 "Optional persistent shear tractions in Pa, ordered by vertex.");
+          prm.declare_entry("Minimum speed", "1e-20",
+                            Patterns::Double(0.),
+                            "Minimum admissible sliding speed in m/s.");
+          prm.declare_entry("Initial slip rate", "",
+                            Patterns::List(Patterns::Double(0.), 0, 1),
+                            "Positive initial material vertex speed in m/s, used before the first "
+                            "section solve. An empty entry uses Reference speed for compatibility "
+                            "with earlier trace inputs.");
+          prm.declare_entry("Initial label ages", "",
+                            Patterns::List(Patterns::Double(0.)),
+                            "Optional ordered initial material ages in seconds.");
+          prm.declare_entry("Initial label shear tractions", "",
+                            Patterns::List(Patterns::Double()),
+                            "Optional persistent shear tractions in Pa, ordered by vertex.");
 
           SlipSpeedPrescription::declare_parameters(prm);
-          Rheology::FaultResistance::declare_parameters(prm, Rheology::FaultResistance::Route::mature);
+          Rheology::FaultResistance::declare_parameters(prm);
         }
         prm.leave_subsection();
       }
@@ -613,18 +584,11 @@ namespace aspect
     template <int dim>
     void PhaseFieldFault<dim>::parse_parameters(ParameterHandler &prm)
     {
-      const auto name = prm.get({"Material model"}, "Model name");
-      if (name == "phase field fault")
-        parse_fault_parameters(prm, StripInputs::current);
-      else if (name == "growing fault")
-        parse_fault_parameters(prm, StripInputs::historical);
-      else
-        parse_fault_parameters(prm, StripInputs::trace_only);
+      parse_fault_parameters(prm, prm.get({"Material model"}, "Model name") == "phase field fault");
     }
 
     template <int dim>
-    void PhaseFieldFault<dim>::parse_fault_parameters(ParameterHandler  &prm,
-                                                      const StripInputs strip_inputs)
+    void PhaseFieldFault<dim>::parse_fault_parameters(ParameterHandler &prm, const bool supports_coupled_phase)
     {
       using AdvectionMethod = typename Parameters<dim>::AdvectionFieldMethod;
       const auto &parameters = this->get_parameters();
@@ -632,11 +596,7 @@ namespace aspect
       phase_field = this->introspection().compositional_index_for_name(parameters.surface_energy_model.composition);
       const bool growing = methods[phase_field] == AdvectionMethod::midpoint_fault_phase;
 
-      // A midpoint field on a different composition must be diagnosed before
-      // the trace path tries to read its three stress fields. The historical
-      // material name also required a midpoint solve on the configured phase.
-      if (prm.get({"Material model"}, "Model name") == "growing fault" ||
-          std::find(methods.begin(), methods.end(), AdvectionMethod::midpoint_fault_phase) != methods.end())
+      if (std::find(methods.begin(), methods.end(), AdvectionMethod::midpoint_fault_phase) != methods.end())
         AssertThrow(growing && &this->get_material_model() == this,
                     ExcMessage("Growing fault requires a top-level midpoint material and a midpoint fault phase."));
 
@@ -644,11 +604,27 @@ namespace aspect
       AssertThrow(&this->get_material_model() == this,
                   ExcMessage("Phase field fault must be the top-level material model so Stokes and "
                              "the fault use the same Maxwell coefficient."));
-      AssertThrow(!growing || strip_inputs != StripInputs::trace_only,
+      AssertThrow(!growing || supports_coupled_phase,
                   ExcMessage("The " + prm.get({"Material model"}, "Model name") +
                              " selector requires mature trace mechanics. Its material registration "
                              "does not support midpoint strip mechanics."));
-      FaultInputCompatibility::resolve(prm, growing, strip_inputs == StripInputs::historical);
+      // Viscosity used to have two possible owners with different defaults.
+      // Require the physical Maxwell value in the fault subsection on both routes.
+      const std::vector<std::string> fault_section = {"Material model", "Phase field fault"};
+      AssertThrow(!prm.get(fault_section,"Viscosity").empty(),
+                  ExcMessage("Specify Maxwell viscosity in Material model / Phase field fault / Viscosity (Pa s)."));
+      if (growing)
+        {
+          AssertThrow(prm.get(fault_section,"Fault geometry") == "automatic" &&
+                      prm.get(fault_section,"Fault vertices").empty() && prm.get(fault_section,"Fault vertex file").empty() &&
+                      prm.get(fault_section,"Initial label ages").empty() && prm.get(fault_section,"Initial label shear tractions").empty() &&
+                      prm.get(fault_section,"Slip speed prescription") == "none" && prm.get(fault_section,"Background compression").empty(),
+                      ExcMessage("Supplying prescribed-trace geometry, vertex data, compression or speed constraints requires mature trace mechanics."));
+        }
+      else
+        AssertThrow(prm.get(fault_section,"Prescribed fault compression").empty() &&
+                    !prm.get_bool(fault_section,"Fix cohesive phase") && prm.get_double(fault_section,"Target strip width") == 0.,
+                    ExcMessage("Strip compression, spacing and frozen cohesive damage require coupled phase mechanics."));
       // Trace normalization and the pressure stations on the growing graph
       // both use the faces of the undeformed box.
       AssertThrow(Plugins::plugin_type_matches<InitialTopographyModel::ZeroTopography<dim>>(
@@ -717,7 +693,6 @@ namespace aspect
         parameters.compositional_field_methods[phase_field] == AdvectionMethod::explicit_dg_ssprk3;
 
       const std::string scheme = prm.get("Nonlinear solver scheme");
-      const std::string legacy_solver = prm.get({"Material model", "Phase field fault"}, "Mature fault solver");
       const bool no_advection = parameters.nonlinear_solver == NonlinearSolver::no_Advection_iterated_Stokes;
       const bool newton_scheme = parameters.nonlinear_solver == NonlinearSolver::single_Advection_iterated_Newton_Stokes;
       AssertThrow(!no_advection,
@@ -728,10 +703,6 @@ namespace aspect
                   parameters.nonlinear_solver == NonlinearSolver::single_Advection_iterated_Stokes,
                   ExcMessage("Unsupported mature fault Nonlinear solver scheme = " + scheme +
                              ". Select single Advection, iterated Stokes or single Advection, iterated Newton Stokes."));
-      AssertThrow(legacy_solver.empty() || (legacy_solver == "coupled Newton") == newton_scheme,
-                  ExcMessage("Conflicting Nonlinear solver scheme = " + scheme +
-                             " and Material model / Phase field fault / Mature fault solver = " + legacy_solver +
-                             ". Remove the legacy material entry to use the global scheme."));
       use_coupled_newton = newton_scheme;
 
       double initial_speed;
@@ -766,9 +737,6 @@ namespace aspect
                                  "The selected geometry is an interior seed."));
           AssertThrow(!use_coupled_newton || !transport_phase,
                       ExcMessage("Coupled Newton requires a static phase field."));
-          AssertThrow(prm.get("Advect physical stress") != "false",
-                      ExcMessage("Advect physical stress = false requests retired stationary stress history. "
-                                 "Remove the entry and select explicit DG SSPRK3 on stress_xx, stress_yy and stress_xy."));
           AssertThrow(!advect_vertices || transport_phase,
                       ExcMessage("An advected interior seed requires bounded SSPRK3 transport of the "
                                  "selected phase composition."));
@@ -778,7 +746,7 @@ namespace aspect
           AssertThrow(this->get_geometry_model().get_periodic_boundary_pairs().empty(),
                       ExcMessage("Mature stress transport requires a nonperiodic Cartesian box."));
           viscosity = prm.get_double("Viscosity");
-          modulus = prm.get_double("Shear modulus");
+          modulus = prm.get("Shear modulus").empty() ? 1e10 : prm.get_double("Shear modulus");
           initial_interval = prm.get_double("Initialization interval");
           background_shear = prm.get_double("Background shear traction");
           AssertThrow(!normal_stress.uses_adiabat() || prm.get("Background compression").empty(),
@@ -798,7 +766,7 @@ namespace aspect
           background_compression = prm.get("Background compression").empty() ?
                                    5e7 : prm.get_double("Background compression");
           initial_speed = prm.get("Initial slip rate").empty() ?
-                          prm.get_double("Reference speed") : prm.get_double("Initial slip rate");
+                          (prm.get("Reference speed").empty() ? 1e-6 : prm.get_double("Reference speed")) : prm.get_double("Initial slip rate");
           friction = Rheology::FaultResistance::create(prm, Rheology::FaultResistance::Route::mature);
           minimum_speed = prm.get_double("Minimum speed");
 
@@ -1152,23 +1120,5 @@ namespace aspect
                                    "Static or transported DG phase supplies the normalized slip distribution. "
                                    "Mature named outputs fault_tau_xx, fault_tau_yy and fault_tau_xy read accepted stress in Pa; growing fault history exports native tensors.")
 
-    namespace
-    {
-      // Both names construct the same class. The canonical registration above
-      // declares both input subsections and installs their observation actions.
-      template <int dim>
-      void register_growing_fault_alias()
-      {
-        using Factory = aspect::internal::Plugins::RegisterHelper<Interface<dim>, PhaseFieldFault<dim>>;
-        const auto no_additional_parameters = [](ParameterHandler &) {};
-        register_material_model<dim>("growing fault",
-                                     "Compatibility spelling for phase field fault with midpoint fault phase: plane-strain "
-                                     "Maxwell response, signed strip resistance and irreversible AT1 or CZM evolution.",
-                                     no_additional_parameters,
-                                     &Factory::factory);
-      }
-
-      const auto growing_fault_registered = (register_growing_fault_alias<2>(), register_growing_fault_alias<3>(), true);
-    }
   }
 }

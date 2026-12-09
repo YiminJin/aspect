@@ -59,6 +59,10 @@ namespace aspect
         double advance_age(double speed, double age, double dt) const;
       };
 
+      /** Read SI coefficients and the initial age (s) in the current material subsection. */
+      std::pair<RateAndStateFriction, double>
+      read_rate_state_parameters(const ParameterHandler &prm, FaultResistance::Route route);
+
       /** Regularized RSF and its accepted age in seconds, indexed by material
        * identity. The mature response interpolates age before evaluating the law. */
       class RateStateHistory : public FaultResistance

@@ -19,7 +19,6 @@
 */
 
 
-#include <aspect/material_model/phase_field_fault/input_compatibility.h>
 #include <aspect/global.h>
 #include <aspect/simulator_access.h>
 #include <aspect/material_model/interface.h>
@@ -208,7 +207,6 @@ namespace aspect
       prm.leave_subsection ();
 
       std::get<dim>(registered_plugins).declare_parameters (prm);
-      FaultInputCompatibility::observe_simple_viscosity(prm);
     }
 
 

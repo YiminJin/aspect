@@ -1,7 +1,6 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/phase_field_fault/stress_fields.h>
 #include <aspect/phase_field/fracture_rows.h>
-#include <aspect/material_model/phase_field_fault/input_compatibility.h>
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
@@ -20,61 +19,33 @@ namespace aspect::GrowingFault
   template <int dim>
   void StripMaterialHistory<dim>::declare_parameters(ParameterHandler &prm)
   {
-    using MaterialModel::FaultInputCompatibility::declare_entry;
-    using MaterialModel::FaultInputCompatibility::Use;
     prm.enter_subsection("Material model");
-    const char *const input_sections[] = {"Phase field fault", "Growing fault"};
-    for (const auto *section : input_sections)
-      {
-        prm.enter_subsection(section);
-        declare_entry(prm, Use::growing, "Prescribed fault compression", "", Patterns::List(Patterns::Double(0.), 0, 1),
+    prm.enter_subsection("Phase field fault");
+    prm.declare_entry("Prescribed fault compression", "", Patterns::List(Patterns::Double(0.), 0, 1),
                       "Positive compression in Pa used by the signed fault resistance law. An empty entry "
                       "uses the explicitly supplied Surface pressure from legacy growing fault inputs.");
-        // Retain the old spelling to diagnose an explicit prestress before a run
-        // can silently initialize the three composition fields to zero.
-        prm.declare_entry("Initial deviatoric stress", "0, 0, 0", Patterns::List(Patterns::Double(), 3, 3),
-                          "Retired. Set stress_xx, stress_yy and stress_xy in Pa through Initial composition model.");
-        prm.add_action("Initial deviatoric stress", [section](const std::string &)
-        {
-          AssertThrow(false, ExcMessage(std::string("Material model / ") + section +
-                                        " / Initial deviatoric stress has been retired. Set stress_xx, stress_yy "
-                                        "and stress_xy in Pa through Initial composition model."));
-        }, false);
-        declare_entry(prm, Use::growing, "Fix cohesive phase", "false", Patterns::Bool(),
+    prm.declare_entry("Fix cohesive phase", "false", Patterns::Bool(),
                       "Hold the transported incoming phase coefficients and established strip planes fixed during "
                       "the cohesive midpoint solve. The initial seed must cover all material strips. "
                       "Slip, recoverable cohesive strain and rock stress continue to evolve. Inflow cohesive strain "
                       "supplies the dimensionless Cartesian xx, yy and xy tensor components at the boundary "
                       "stage time in seconds; xy is half the engineering shear on a horizontal plane.");
-        declare_entry(prm, Use::growing, "Seed tangent angle", "0", Patterns::Double(),
+    prm.declare_entry("Seed tangent angle", "0", Patterns::Double(),
                       "Angle in degrees counterclockwise from x.");
-        declare_entry(prm, Use::growing, "Forward seed tip", "0,0", Patterns::List(Patterns::Double(), 2, 2),
+    prm.declare_entry("Forward seed tip", "0,0", Patterns::List(Patterns::Double(), 2, 2),
                       "Physical tip of the initial contiguous seed in metres.");
-        declare_entry(prm, Use::growing, "Target strip width", "0", Patterns::Double(0.),
+    prm.declare_entry("Target strip width", "0", Patterns::Double(0.),
                       "Maximum material-strip spacing in metres. A positive width establishes the physical "
                       "stations independently of bulk refinement. Zero derives the spacing from the finest "
                       "bulk cell on a fixed mesh.");
-        declare_entry(prm, Use::growing, "Section quadrature order", "6", Patterns::Integer(2),
+    prm.declare_entry("Section quadrature order", "6", Patterns::Integer(2),
                       "Gauss points per strip subinterval and chord. Remeshing requires at least four points "
                       "to integrate the phase-weighted history moments.");
-        declare_entry(prm, Use::growing, "Cohesion", "1000", Patterns::Double(0),
+    prm.declare_entry("Cohesion", "1000", Patterns::Double(0),
                       "Magnitude of the effective shear in Pa at the homogeneous intact onset of phase growth.");
-        prm.enter_subsection("Inflow cohesive strain");
-        Functions::ParsedFunction<dim>::declare_parameters(prm,3);
-        for (const auto *name : {"Function expression", "Function constants", "Variable names"})
-          MaterialModel::FaultInputCompatibility::observe_entry(prm, Use::growing, name, Patterns::Anything());
-        prm.leave_subsection();
-        prm.leave_subsection();
-      }
-
-    // Keep the historical strip defaults, including defaults of external laws.
-    // The resolver selects them only for a midpoint fault phase.
-    prm.enter_subsection("Growing fault");
-    declare_entry(prm, "Shear modulus", "1e6", Patterns::Double(0),
-                  "Shear modulus in Pa.");
-    declare_entry(prm, "Viscosity", "1e8", Patterns::Double(0),
-                  "Maxwell viscosity in Pa s.");
-    MaterialModel::Rheology::FaultResistance::declare_parameters(prm, MaterialModel::Rheology::FaultResistance::Route::growing);
+      prm.enter_subsection("Inflow cohesive strain");
+      Functions::ParsedFunction<dim>::declare_parameters(prm,3);
+    prm.leave_subsection();
     prm.leave_subsection();
     prm.leave_subsection();
   }
@@ -107,7 +78,6 @@ namespace aspect::GrowingFault
         AssertThrow(!legacy_compression || prescribed_compression == p.surface_pressure,
                     ExcMessage("Conflicting Prescribed fault compression and Surface pressure. "
                                "Material model / Phase field fault / Prescribed fault compression "
-                               "(legacy Material model / Growing fault / Prescribed fault compression) "
                                "must agree with Surface pressure when both are supplied."));
       }
     AssertThrow(normal_stress.uses_adiabat() || (std::isfinite(prescribed_compression) && prescribed_compression > 0.),
@@ -121,7 +91,7 @@ namespace aspect::GrowingFault
     seed_tip_position = Point<2>(coordinates[0], coordinates[1]);
     requested_strip_width = prm.get_double("Target strip width");
     quadrature_order = prm.get_integer("Section quadrature order");
-    const double G = prm.get_double("Shear modulus");
+    const double G = prm.get("Shear modulus").empty() ? 1e6 : prm.get_double("Shear modulus");
     const double strength = prm.get_double("Cohesion");
     const double Kf = energy.fracture_energy / (energy.geometry.normalization() * energy.length_scale);
     AssertThrow(strength > 0., ExcMessage("Growing fault requires positive cohesion."));
@@ -133,10 +103,6 @@ namespace aspect::GrowingFault
     // in Pa is Kf alpha'(0) - m f^2/(2G) = 0 at |f| = Cohesion.
     point_law = {G, prm.get_double("Viscosity"), Kf * 2.*G * intact_slope / (strength * strength)};
     AssertThrow(G > 0. && point_law.eta > 0., ExcMessage("Growing fault requires positive Maxwell scales."));
-    // The SDK callback reads the same scoped declaration it registered for
-    // the growing route, including its own defaults, patterns and actions.
-    prm.leave_subsection();
-    prm.enter_subsection("Growing fault");
     resistance_law = MaterialModel::Rheology::FaultResistance::create(prm, MaterialModel::Rheology::FaultResistance::Route::growing);
     resistance_law->validate_strip_resistance();
     prm.leave_subsection();

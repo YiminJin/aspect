@@ -35,13 +35,14 @@ namespace aspect::MaterialModel
   namespace
   {
     using Law=Rheology::FaultResistance;
-    void declare_dashpot(ParameterHandler &prm, const Law::Route route)
+    void declare_dashpot(ParameterHandler &prm)
     {
-      prm.declare_entry("Dashpot impedance",route==Law::Route::growing?"1000":"20",Patterns::Double(0.),"Fault impedance in Pa s/m.");
+      prm.declare_entry("Dashpot impedance","",Patterns::List(Patterns::Double(0.),0,1),"Fault impedance in Pa s/m.");
     }
-    std::unique_ptr<Law> read_dashpot(const ParameterHandler &prm,Law::Route)
+    std::unique_ptr<Law> read_dashpot(const ParameterHandler &prm,Law::Route route)
     {
-      return std::make_unique<LinearResistance>(prm.get_double("Dashpot impedance"));
+      return std::make_unique<LinearResistance>(prm.get("Dashpot impedance").empty() ?
+                                                  (route==Law::Route::growing ? 1000. : 20.) : prm.get_double("Dashpot impedance"));
     }
     const auto registered=(Law::register_law("linear dashpot",declare_dashpot,read_dashpot),true);
   }

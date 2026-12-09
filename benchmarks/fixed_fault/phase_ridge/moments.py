@@ -111,7 +111,7 @@ def check_moments(directory,grid,step,dt):
     # Q3 smooth remainder (viscous gradient + projected relaxed DG parent)
     # is a tensor Q2 polynomial on each Cartesian cell.
     material=json.loads((output/"parameters.json").read_text())["Material model"]
-    eta=float(material["Simple model"]["Viscosity"]["value"])
+    eta=float(material["Phase field fault"]["Viscosity"]["value"])
     modulus=float(material["Phase field fault"]["Shear modulus"]["value"])
     # The published stress uses twice the stage slip coefficient.
     kappa=modulus*dt/(1.+.5*modulus*dt/eta)

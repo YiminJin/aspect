@@ -27,7 +27,7 @@ namespace aspect::MaterialModel
     public:
       void parse_parameters(ParameterHandler &prm) override
       {
-        this->parse_fault_parameters(prm, PhaseFieldFault<dim>::StripInputs::current);
+        this->parse_fault_parameters(prm, true);
       }
   };
 

@@ -4,7 +4,6 @@
 */
 
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
-#include <aspect/material_model/phase_field_fault/input_compatibility.h>
 #include <aspect/global.h>
 #include <deal.II/base/parameter_handler.h>
 
@@ -348,6 +347,23 @@ namespace aspect
 
 namespace aspect::MaterialModel::Rheology
 {
+  std::pair<RateAndStateFriction, double>
+  read_rate_state_parameters(const ParameterHandler &prm, const FaultResistance::Route route)
+  {
+    const bool growing = route == FaultResistance::Route::growing;
+    const auto coefficient = [&](const char *name, const double trace_default, const double strip_default)
+    {
+      return prm.get(name).empty() ? (growing ? strip_default : trace_default) : prm.get_double(name);
+    };
+    const RateAndStateFriction law = {prm.get_double("Reference friction coefficient"), coefficient("Direct effect", .01, .015),
+                                      coefficient("Evolution effect", .015, .02), coefficient("Reference speed", 1e-6, .001),
+                                      prm.get_double("Slip distance"), coefficient("Radiation damping", 0., 1000.)};
+    const double age = coefficient("Initial age", 1., 10.);
+    AssertThrow(route == FaultResistance::Route::growing || law.reference_coefficient >= 0.,
+                ExcMessage("Mature RSF requires a nonnegative reference friction coefficient."));
+    return {law, age};
+  }
+
   namespace
   {
     /** The registered growing law owns its bounded root and numerical method.
@@ -384,36 +400,30 @@ namespace aspect::MaterialModel::Rheology
         GrowingRSFSolver solver = GrowingRSFSolver::safeguarded_newton;
     };
 
-    void declare_rsf(ParameterHandler &prm, const FaultResistance::Route route)
+    void declare_rsf(ParameterHandler &prm)
     {
-      const bool growing = route == FaultResistance::Route::growing;
-      FaultInputCompatibility::declare_entry(prm, "Initial age", growing ? "10" : "1", Patterns::Double(0.),
-                                     "Initial state age in seconds.");
-      FaultInputCompatibility::declare_entry(prm, "Reference friction coefficient", "0.6", Patterns::Double(),
-                                     "Dimensionless reference coefficient.");
-      FaultInputCompatibility::declare_entry(prm, "Direct effect", growing ? "0.015" : "0.01", Patterns::Double(0.),
-                                     "Dimensionless direct effect.");
-      FaultInputCompatibility::declare_entry(prm, "Evolution effect", growing ? "0.02" : "0.015", Patterns::Double(0.),
-                                     "Dimensionless evolution effect.");
-      FaultInputCompatibility::declare_entry(prm, "Reference speed", growing ? "0.001" : "1e-6", Patterns::Double(0.),
-                                     "Reference slip speed in m/s.");
-      FaultInputCompatibility::declare_entry(prm, "Slip distance", "0.01", Patterns::Double(0.),
-                                     "Characteristic slip distance in m.");
-      FaultInputCompatibility::declare_entry(prm, "Radiation damping", growing ? "1000" : "0", Patterns::Double(0.),
-                                     "Radiation impedance in Pa s/m.");
+      prm.declare_entry("Initial age", "", Patterns::List(Patterns::Double(0.), 0, 1),
+                        "Initial state age in seconds. Omitted values are 1 on a prescribed trace and 10 on coupled phase mechanics.");
+      prm.declare_entry("Reference friction coefficient", "0.6", Patterns::Double(),
+                        "Dimensionless reference coefficient.");
+      prm.declare_entry("Direct effect", "", Patterns::List(Patterns::Double(0.), 0, 1),
+                        "Dimensionless direct effect. Omitted values are 0.01 on a prescribed trace and 0.015 on coupled phase mechanics.");
+      prm.declare_entry("Evolution effect", "", Patterns::List(Patterns::Double(0.), 0, 1),
+                        "Dimensionless evolution effect. Omitted values are 0.015 on a prescribed trace and 0.02 on coupled phase mechanics.");
+      prm.declare_entry("Reference speed", "", Patterns::List(Patterns::Double(0.), 0, 1),
+                        "Reference slip speed in m/s. Omitted values are 1e-6 on a prescribed trace and 0.001 on coupled phase mechanics.");
+      prm.declare_entry("Slip distance", "0.01", Patterns::Double(0.),
+                        "Characteristic slip distance in m.");
+      prm.declare_entry("Radiation damping", "", Patterns::List(Patterns::Double(0.), 0, 1),
+                        "Radiation impedance in Pa s/m. Omitted values are 0 on a prescribed trace and 1000 on coupled phase mechanics.");
     }
 
     std::unique_ptr<FaultResistance> read_rsf(const ParameterHandler &prm, const FaultResistance::Route route)
     {
-      const RateAndStateFriction law = {prm.get_double("Reference friction coefficient"), prm.get_double("Direct effect"),
-                                        prm.get_double("Evolution effect"), prm.get_double("Reference speed"),
-                                        prm.get_double("Slip distance"), prm.get_double("Radiation damping")
-                                       };
-      AssertThrow(route == FaultResistance::Route::growing || law.reference_coefficient >= 0.,
-                  ExcMessage("Mature RSF requires a nonnegative reference friction coefficient."));
+      const auto [law, age] = read_rate_state_parameters(prm, route);
       if (route == FaultResistance::Route::growing)
-        return std::make_unique<GrowingRateStateHistory>(law, prm.get_double("Initial age"));
-      return std::make_unique<RateStateHistory>(law, prm.get_double("Initial age"));
+        return std::make_unique<GrowingRateStateHistory>(law, age);
+      return std::make_unique<RateStateHistory>(law, age);
     }
     const auto registered_rsf = (FaultResistance::register_law("rate and state", declare_rsf, read_rsf), true);
   }

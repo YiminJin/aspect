@@ -28,6 +28,8 @@ def run(args, name, input_text, ranks, *, source=None, use_observer=True, checkp
     if source:
         # The archived executable uses native-only history. Supply the old
         # FE layout for that writer and exercise the current reader separately.
+        old_control = old_control.replace("set Model name = phase field fault", "set Model name = growing fault")
+        old_control = old_control.replace("subsection Phase field fault", "subsection Growing fault")
         old_control = old_control.replace("stress_xx, stress_yy, stress_xy", "tau_xx, tau_yy, tau_xy")
         old_control = old_control.replace("stress, stress, stress,", "generic, generic, generic,")
         old_control = old_control.replace("explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3,", "static, static, static,")
@@ -40,7 +42,7 @@ def run(args, name, input_text, ranks, *, source=None, use_observer=True, checkp
         seed = seed.replace("explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, ", "")
         seed = seed.replace("set Function expression = 0; 0; 0; ", "set Function expression = ")
         seed, _ = take_material_subsection(seed, "Phase field fault")
-        _, old_material = take_material_subsection((GROWING/"onecut.prm").read_text(), "Growing fault")
+        _, old_material = take_material_subsection(old_control, "Growing fault")
         seed += subsection("Material model", "set Friction normal stress = adiabatic pressure" +
                            subsection("Growing fault", old_material))
         seed = seed.replace("set List of postprocessors = phase field fault history",

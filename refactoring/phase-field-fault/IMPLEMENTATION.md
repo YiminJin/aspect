@@ -152,7 +152,7 @@ The two inputs below use the built-in `Material model / Model name = phase field
 | [Mature trace](../../benchmarks/fixed_fault/mature_trace.prm) | `Fault geometry = boundary spanning` and a static phase. A prescribed interior curve can instead use `fixed interior` with static or transported phase, or `advected interior` with transported phase and physical stress. | `mature fault statistics` writes `fault-labels-NNNNN.txt`. Read `fault_tau_xx`, `fault_tau_yy` and `fault_tau_xy` from the named additional visualization outputs. The older `fixed fault statistics` selector produces the same files. |
 | [Growing seed](../../benchmarks/growing_fault/growing_seed.prm) | `Compositional field methods = midpoint fault phase` on one `phase field` selects the irreversible strip solve with the configured AT1 or CZM geometry. Set the seed tip, tangent, cohesion, Maxwell modulus and viscosity under `Material model / Phase field fault`. This example takes friction pressure from the ASPECT adiabatic profile. | The built-in `phase field fault history` postprocessor writes the accepted native tensors in `points-NNNN-rR.csv`, one strip table per clock, and the physical-step work ledger. |
 
-ASPECT's ordinary factory constructs `MaterialModel::PhaseFieldFault` for both inputs. In `parse_parameters()` the material finds the composition named by `Phase field / Phase composition` and reads its already resolved method. The historical `growing fault` name constructs this same class and requires the midpoint method. A mature geometry declaration or vertex source conflicts with midpoint selection. Growing seed and prescribed-compression controls require that selection. Older mature files keep the original `automatic` inference of geometry from the phase role. [Material registration and selection](../../source/material_model/phase_field_fault.cc)
+ASPECT's ordinary factory constructs `MaterialModel::PhaseFieldFault` for both inputs. In `parse_parameters()` the material finds the composition named by `Phase field / Phase composition` and reads its already resolved method. A mature geometry declaration or vertex source conflicts with midpoint selection. Growing seed and prescribed-compression controls require that selection. Older mature files keep the original `automatic` inference of geometry from the phase role. [Material registration and selection](../../source/material_model/phase_field_fault.cc)
 
 Both formulations require the box's `zero topography` initial model. The
 trace normal integrals use the box faces, and the growing graph uses those
@@ -160,7 +160,7 @@ faces to locate the stations where friction samples adiabatic pressure.
 A separately registered material that inherits the parser supports the
 mature trace, including spatial viscosity overrides. To support growing
 strips, its parameter reader must opt into the homogeneous midpoint Maxwell
-response and select its viscosity input convention. [Material extension contract](../../include/aspect/material_model/phase_field_fault.h)
+response. [Material extension contract](../../include/aspect/material_model/phase_field_fault.h)
 
 At the first fault stress field the Simulator calls `PhaseFieldFault::prepare_stress_history_for_attempt()`. The fault material transports accepted DG stress to the midpoint with the accepted physical velocity and stage-time boundary values. Growing strips carry bounded damage, the DG projection of cohesive strain per mobile fraction, its native remainder and signed/absolute shear inventories. The arriving Bernstein damage supplies the midpoint obstacle. Frozen growth gives zero material damage production. A mature interior fault samples its midpoint phase and geometry during mechanics. Its ordinary full-duration composition result supplies its endpoint phase. The mature stress parent rotates by half an interval of accepted bulk-minus-slip spin before the full-duration midpoint Maxwell update.
 
@@ -189,7 +189,7 @@ subsection Material model
 end
 ```
 
-`Viscosity` is the Maxwell viscosity in Pa s. `Resistance law` and its coefficients are also shared. The public material accepts the historical `Growing fault` spellings and `Simple model / Viscosity`. With the historical material name `growing fault`, an entry under `Simple model` remains independent of growing Maxwell viscosity. Omitting both fault viscosities on that route gives 1e8 Pa s. Multiple values for the same quantity must agree after parsing, including values equal to a default. Leave a setting out to use the active route's default. The default modulus and viscosity are 1e10 Pa and 5e24 Pa s for a mature trace, and 1e6 Pa and 1e8 Pa s for growing strips. Growing startup reports the resolved modulus and viscosity. ASPECT saves the input in `original.prm` for reproduction. The complete parameter listing also includes declarations for inactive models. Trace initialization settings apply to mature mechanics, while the seed tip, fixed strips, cohesion and prescribed strip compression apply to growth. Supplying one of these controls to the other route gives an input error.
+Specify Maxwell `Viscosity` in Pa s under `Material model / Phase field fault`. Both routes require this value. When migrating an omitted historical fault viscosity, use 5e24 on a prescribed trace or 1e8 on the old growing selector. Simple-model viscosity alone was ignored on that growing selector. On older public inputs that used Simple viscosity for the fault, move the effective value into the fault subsection. The default shear moduli remain 1e10 and 1e6 Pa respectively. Use the same subsection for `Friction normal stress` and the selected law's coefficients. Phase energy, compositional fields, Stokes parameters and thermal background properties keep their ordinary ASPECT owners.
 
 For an already formed cohesive band on a fixed mesh, keep the `midpoint fault phase` composition method and set `Material model / Phase field fault / Fix cohesive phase = true`. Give every material strip an established seed plane. The midpoint phase bounds both equal the transported incoming coefficient. The material still transports and publishes recoverable shear, signed slip and physical stress. The default value `false` permits phase growth. The [frozen cohesive trial](results/frozen-cohesive/README.md) measures the reaction and compares this choice to a storage-free prescribed mature trace.
 
@@ -211,16 +211,7 @@ Supply each vertex quantity once. Without a per-ID value, `Initial age` in secon
 
 Set `Resistance law = rate and state` in the public material subsection to select RSF. The default law and its route-specific default coefficients reproduce historical inputs. To add a law, implement `FaultResistance`, declare its inputs with the ordinary ASPECT parameter handler and register its declaration and constructor once. It provides positive-speed traction at fixed incoming state for the mature trace and the signed stage root for the growing strip. Ages in seconds and opaque checkpoint state have separate accessors. The [dashpot plugin](../../benchmarks/growing_fault/linear_resistance.cc) exercises both contracts and has empty constitutive history.
 
-A registered law may give the same coefficient different defaults and ranges on the two routes.
-The public setting is validated against the active route during material setup. If a law
-uses different custom patterns for the same key, declare it with
-`FaultInputCompatibility::declare_entry` from
-`aspect/material_model/phase_field_fault/input_compatibility.h` on both routes so ASPECT
-can clone the actual validators. deal.II 9.6 exposes only a text description for a raw
-`ParameterHandler::declare_entry` callback. A previously compiled plugin with an opaque,
-route-specific mature pattern retains its original input ranges in both original
-subsections. That plugin needs the typed declaration helper to accept a growing value
-outside its mature range under the shared public key.
+The declaration callback runs once in the canonical subsection. Its constructor reads the same entries and receives the physical route. RSF uses an empty optional numeric entry to select an omitted value at construction. Prescribed-trace/coupled defaults are 1/10 s for initial age, 0.01/0.015 for direct effect, 0.015/0.02 for evolution effect, 1e−6/0.001 m/s for reference speed and 0/1000 Pa s/m for damping. Route-specific SDK ranges are checked at construction. The [external dashpot](../../benchmarks/growing_fault/parameter_compatibility/weighted_dashpot.cc) declares its nested weights through the ordinary parameter handler.
 
 For a mature trace, `Initial slip rate` (m/s) seeds the vertices before the first Stokes solve. RSF uses `Reference speed` in its constitutive law. Omitting the initial rate uses the historical reference-speed input, or its mature default of 1e−6 m/s, including for historical stateless runs. An explicit initial rate makes the two choices independent.
 

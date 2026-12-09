@@ -64,13 +64,13 @@ namespace aspect::MaterialModel::Rheology
       {
         mature, growing
       };
-      using Declare = void (*)(ParameterHandler &, Route);
+      using Declare = void (*)(ParameterHandler &);
       using Create = std::unique_ptr<FaultResistance> (*)(const ParameterHandler &, Route);
 
       /** Register a surface law once for both the positive-speed and signed
        * contracts. Parameters are relative to the active material subsection. */
       static void register_law(const std::string &name, Declare declare, Create create);
-      static void declare_parameters(ParameterHandler &prm, Route route);
+      static void declare_parameters(ParameterHandler &prm);
       static std::unique_ptr<FaultResistance> create(const ParameterHandler &prm, Route route);
       /** Optional initial ages in seconds, ordered by material identity. */
       virtual void set_initial_ages(std::vector<double> ages)

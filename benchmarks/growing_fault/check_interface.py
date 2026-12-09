@@ -93,7 +93,7 @@ def main():
     seed=run('growth',example,extra_files=inputs)
     legacy=run('legacy-growth',(growing/'adiabatic_pressure.prm').read_text(),extra_files=inputs[:1])
     compare_growing_frames(seed,legacy)
-    print('Canonical and legacy material inputs: accepted native stress and strips match',flush=True)
+    print('Standalone and included material inputs: accepted native stress and strips match',flush=True)
     topography = subsection('Geometry model', subsection('Initial topography model',
         'set Model name = function\n' + subsection('Function',
         'set Function expression = 0.02\nset Maximum topography value = 0.02')))
@@ -172,22 +172,7 @@ def main():
         if step==1:
             np.testing.assert_allclose(actual,expected,rtol=0,atol=2e-12)
         print('Persistent shear, step',step,'expected mean and vertex rates',expected,actual,flush=True)
-    alias=run('legacy-dashpot-trace',homogeneous,subsection('Material model','set Model name = linear trace resistance')
-              +fault('set Background shear traction = 17\nset Fault vertex file = '+str(file)),plugin=True)
-    labels_equal(alias,result)
-    alias=run('legacy-dashpot-strip','include adiabatic_pressure.prm\n'+
-              subsection('Material model','set Model name = linear strip resistance')
-              + material('Simple model', 'set Viscosity = 1e6'), extra_files=inputs, plugin=True)
     explicit=run('dashpot-strip',example,fault('set Resistance law = linear dashpot'),inputs,plugin=True)
-    if (alias/'sections-0001.csv').read_bytes()!=(explicit/'sections-0001.csv').read_bytes():
-        raise ValueError('Legacy dashpot strip selector changed the law')
-    run('strip-selector-on-trace', homogeneous,
-        subsection('Material model', 'set Model name = linear strip resistance'),
-        expected='Additional information: The linear strip resistance selector requires midpoint strip mechanics.', plugin=True)
-    run('trace-selector-on-strips', example,
-        subsection('Material model', 'set Model name = linear trace resistance')
-        + fault('set Resistance law = linear dashpot'), inputs,
-        expected='Additional information: The linear trace resistance selector requires mature trace mechanics.', plugin=True)
     def check_dashpot(output, impedance):
         strips=rows([output/'sections-0001.csv'],('section',))
         for row in strips.values():
@@ -198,13 +183,7 @@ def main():
     check_dashpot(explicit,1000.)
     alternate='set Resistance law = linear dashpot\nset Dashpot impedance = 750'
     public_impedance=run('public-impedance',example,fault(alternate),inputs,plugin=True)
-    legacy_impedance=run('legacy-impedance','include adiabatic_pressure.prm',
-                         material('Growing fault',alternate),inputs,plugin=True)
-    compare_growing_frames(public_impedance,legacy_impedance,with_age=False)
     check_dashpot(public_impedance,750.)
-    run('legacy-selector-conflict',example,subsection('Material model','set Model name = linear strip resistance')+
-        fault('set Resistance law = rate and state'),inputs,'Legacy dashpot selector conflicts',plugin=True)
-
     run('wrong-statistics',example,subsection('Postprocess','set List of postprocessors = mature fault statistics'),inputs,'require a mature material trace')
     run('wrong-history',homogeneous,subsection('Postprocess','set List of postprocessors = growing fault history'),
         expected='requires the two-dimensional phase field fault material with the midpoint fault phase composition method')
@@ -224,7 +203,7 @@ def main():
     # Keep the checkpoint-compatible mesh and FE slots and remove the growth
     # physics from this mature input. A mature checkpoint must reach the
     # growing material's archive reader to exercise its wrong-route guard.
-    mature, _ = take_material_subsection(parent, 'Growing fault')
+    mature, _ = take_material_subsection(parent, 'Phase field fault')
     mature+='\nset Nonlinear solver scheme = single Advection, iterated Stokes\n'
     mature+=subsection('Compositional fields','set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3')
     mature+=fault('set Fault geometry = fixed interior\nset Fit trace to phase = false\nset Fault vertices = .5,.2; 1,.8\nset Background shear traction = 128\nset Shear modulus = 10\nset Radiation damping = 100\nset Reference speed = .001\nset Direct effect = .1')

@@ -202,21 +202,8 @@ namespace aspect
         void load(const std::map<std::string,std::string> &status) override;
 
       protected:
-        /** Which strip input convention a material registration supports. */
-        enum class StripInputs
-        {
-          trace_only, //!< An extension of mature trace mechanics, including a spatial viscosity override.
-          current,    //!< The midpoint solver uses the configured homogeneous strip Maxwell response.
-          historical  //!< Same strip mechanics, with the original growing input's ignored Simple viscosity.
-        };
-
-        /**
-         * Parse the selected phase and configure its mechanics. A derived material
-         * that implements the strip contract calls this from its parameter reader
-         * with the input convention it supports. The inherited parameter reader
-         * treats an independently registered material as a mature trace extension.
-         */
-        void parse_fault_parameters(ParameterHandler &prm, StripInputs strip_inputs);
+        /** Parse the canonical material settings. Trace-only extensions reject the midpoint phase method. */
+        void parse_fault_parameters(ParameterHandler &prm, bool supports_coupled_phase);
 
         /**
          * Return positive-in-compression normal stress (Pa) for friction.

@@ -74,7 +74,7 @@ namespace aspect::MaterialModel
     const bool registered = []()
     {
       Rheology::FaultResistance::register_law("patch kinematics",
-                                              [](ParameterHandler &prm, Rheology::FaultResistance::Route)
+                                              [](ParameterHandler &prm)
       {
         prm.declare_entry("Patch speed", "1e-30", Patterns::Double(0.),
                           "Mean section speed in m/s.");
@@ -496,7 +496,7 @@ namespace aspect::MaterialModel
     public:
       void parse_parameters(ParameterHandler &prm) override
       {
-        this->parse_fault_parameters(prm, PhaseFieldFault<dim>::StripInputs::current);
+        this->parse_fault_parameters(prm, true);
         prm.enter_subsection("Material model");
         prm.enter_subsection("Phase field fault");
         varying = prm.get_bool("Vary patch speed");
@@ -604,7 +604,7 @@ namespace aspect::MaterialModel
     public:
       void parse_parameters(ParameterHandler &prm) override
       {
-        this->parse_fault_parameters(prm, PhaseFieldFault<dim>::StripInputs::current);
+        this->parse_fault_parameters(prm, true);
         prm.enter_subsection("Material model");
         prm.enter_subsection("Phase field fault");
         scheduled = prm.get("Resistance law") == "patch kinematics";

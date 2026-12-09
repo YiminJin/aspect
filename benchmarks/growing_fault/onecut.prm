@@ -62,8 +62,8 @@ subsection Initial composition model
  end
 end
 subsection Material model
- set Model name = growing fault
- subsection Growing fault
+ set Model name = phase field fault
+ subsection Phase field fault
   set Seed tangent angle = 30
   set Forward seed tip = 1.4330127018922194,0.75
   set Section quadrature order = 6

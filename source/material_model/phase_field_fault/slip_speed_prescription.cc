@@ -1,6 +1,5 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
-#include <aspect/material_model/phase_field_fault/input_compatibility.h>
 
 namespace aspect::MaterialModel::SlipSpeedPrescription
 {
@@ -37,11 +36,10 @@ namespace aspect::MaterialModel::SlipSpeedPrescription
         choices += "|" + name;
         factory.declare(prm);
       }
-    FaultInputCompatibility::declare_entry(prm, FaultInputCompatibility::Use::both,
-                                           "Slip speed prescription", "none", Patterns::Selection(choices),
-                                           "Optional kinematic condition on a boundary-spanning mature trace. "
-                                           "The rule selects positive speeds by initial station arclength in metres. "
-                                           "The default leaves every station to the resistance law.");
+    prm.declare_entry("Slip speed prescription", "none", Patterns::Selection(choices),
+                      "Optional kinematic condition on a boundary-spanning mature trace. "
+                      "The rule selects positive speeds by initial station arclength in metres. "
+                      "The default leaves every station to the resistance law.");
   }
 
   Rule parse(const ParameterHandler &prm)

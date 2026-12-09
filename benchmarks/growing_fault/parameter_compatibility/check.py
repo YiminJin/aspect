@@ -23,7 +23,7 @@ set Thermal conductivity = 2.7
 set Thermal expansion coefficient = .001""")
     for name, deck, trace in (("public-trace", curved, True),
                               ("public-seed", growing/"growing_seed.prm", False),
-                              ("historical-strips", growing/"onecut.prm", False)):
+                              ("prescribed-compression-strips", growing/"onecut.prm", False)):
         dt = .0125 if trace else .005
         inputs = (f"include {deck}\nset End time = {dt}\n" + thermal +
                   "\nsubsection Postprocess\n set List of postprocessors = fault material properties\nend\n")
@@ -103,9 +103,6 @@ end
         error=("Growing fault requires a single midpoint fault phase",))
     run("three-dimensional", seed+"set Dimension = 3\n",
         error=("Midpoint fault phase requires a 2-D DGQ2 phase field",))
-    run("historical-without-midpoint", seed+"subsection Material model\nset Model name = growing fault\nend\n"
-        "subsection Compositional fields\nset Compositional field methods = static\nend\n",
-        error=("Growing fault requires a top-level midpoint material and a midpoint fault phase",))
     run("trace-wrapper", trace+"""subsection Material model
 set Model name = depth dependent
 subsection Depth dependent model
@@ -121,30 +118,8 @@ end
 
 
 def check_canonical_settings(growing, run):
-    """Both input locations describe the same physics. The active phase method admits a setting."""
-    public, legacy = "Phase field fault", "Growing fault"
+    """Check canonical initialization against the native history."""
     seed = f'include {growing/"growing_seed.prm"}\n'
-    trace = f'include {growing.parent/"fixed_fault/fixed_fault.prm"}\n'
-    for key, value in (("Forward seed tip", "0,0"), ("Seed tangent angle", "0"),
-                       ("Section quadrature order", "6"), ("Target strip width", "0"),
-                       ("Cohesion", "1000"),
-                       ("Prescribed fault compression", "200")):
-        run("trace-with-"+key.lower().replace(" ", "-"), trace+material(public, f"set {key} = {value}"),
-            error=(f"Material model / {public} / {key} requires growing strip mechanics",))
-    for key, value in (("Normal integral subdivisions", "0"), ("Normal traction filter length", "0"),
-                       ("Report section convergence", "false"), ("Record section tractions", "false"),
-                       ("Complete prescribed contact profiles", "false"), ("Background compression", "1")):
-        run("seed-with-"+key.lower().replace(" ", "-"), seed+material(public, f"set {key} = {value}"),
-            error=(f"Material model / {public} / {key} requires mature trace mechanics",))
-
-    for spelling in (public, legacy):
-        run("retired-prestress-"+spelling.replace(" ", "-"),
-            seed+material(spelling, "set Initial deviatoric stress = 7,-2,3"),
-            error=("Initial deviatoric stress", "Initial composition model"))
-    for route, deck in (("mature", trace), ("growing", seed)):
-        run("retired-exterior-"+route,
-            deck+material(public, "subsection Exterior parent stress\n set Function expression = 0;0;42*t\nend"),
-            error=("Exterior parent stress has moved", "Boundary composition model", "configured time units"))
     # Keep the prescribed seed when setting the three signed stress components.
     baseline = run("unloaded-seed", seed)
     parameters = json.loads((baseline/"parameters.json").read_text())
@@ -162,31 +137,6 @@ def check_canonical_settings(growing, run):
     if not points or any(tuple(float(row[col]) for col in columns) != (7, -2, -5, 3, 0, 0, 0, 0, 0, 0)
                          for row in points):
         raise ValueError("The initial native tensor or zero cohesive/slip history changed")
-    # The coordinates and angle duplicate the public input in a different numeric spelling.
-    duplicate = material(legacy, """set Seed tangent angle = 30.0
-set Forward seed tip = 1.4330127018922194,7.5e-1
-set Cohesion = 1e3""")
-    same = run("equivalent-seed", seed+stress+duplicate)
-    for filename in ("points-0000-r0.csv", "points-0001-r0.csv", "sections-0001.csv", "balance-0001.csv"):
-        if (ordinary/filename).read_bytes() != (same/filename).read_bytes():
-            raise ValueError(f"Equivalent strip settings changed {filename}")
-    for key, other in (("Forward seed tip", "1,0.75"), ("Cohesion", "1001")):
-        run("alias-conflict-"+key.lower().replace(" ", "-"),
-            seed+stress+material(legacy, f"set {key} = {other}"),
-            error=(f"Material model / {public} / {key}", f"Material model / {legacy} / {key}"))
-    selector = "Friction normal stress"
-    run("normal-stress-source-conflict", seed+f"subsection Material model\n set {selector} = model default\nend\n",
-        error=(f"Material model / {public} / {selector}", f"Material model / {selector}"))
-    for name, deck, source, filename in (
-        ("seed", seed, "prescribed constant", "sections-0001.csv"),
-        ("trace", trace, "resolved normal traction", "fault-labels-00002.txt"),
-    ):
-        single = deck+material(public, f"set {selector} = {source}")
-        a = run(name+"-single-source", single)
-        b = run(name+"-same-source", single+f"subsection Material model\n set {selector} = model default\nend\n")
-        if (a/filename).read_bytes() != (b/filename).read_bytes():
-            raise ValueError(f"{name}: spelling the default friction pressure changed accepted history")
-    print("Equivalent typed strip inputs reproduced the accepted prestressed trajectory.")
 
 
 def main():
@@ -196,7 +146,7 @@ def main():
     args = parser.parse_args()
     args.destination.mkdir(parents=True, exist_ok=False)
     growing = Path(__file__).resolve().parents[1]
-    public, old = "Phase field fault", "Growing fault"
+    public = "Phase field fault"
     base, count = re.subn(r"(?m)^\s*set Viscosity\s*=.*$", "", (growing/"onecut.prm").read_text())
     if count != 1:
         raise ValueError("Expected one historical growing viscosity")
@@ -243,14 +193,7 @@ def main():
         print(f"{name}: G={modulus:g} Pa, eta={eta:g} Pa s, 5 ms tau_xy={stress:.15g} Pa")
         return (output/"points-0001-r0.csv").read_bytes()
 
-    # Before the common material name, the growing parser ignored Simple viscosity.
-    irrelevant = material("Simple model", "set Viscosity = 1e6")
-    for eta, reference, explicit in ((1e8, 75.978862635792, ""),
-                                     (1e6, 75.791283897615, material(old, "set Viscosity = 1e6"))):
-        unchanged = check_stress(f"growth-{eta:g}", explicit, eta, reference)
-        other = irrelevant if not explicit else material("Simple model", "set Viscosity = 5e24")
-        if check_stress(f"growth-{eta:g}-simple", explicit+other, eta, reference) != unchanged:
-            raise ValueError("Simple viscosity changed the historical growth solution")
+    check_stress("explicit-viscosity", material(public, "set Viscosity = 1e6"), 1e6, 75.791283897615)
     # Drop the remaining shared entries so the reported pair tests actual
     # route defaults. The legacy geometry and boundary loading stay the same.
     for key in ("Shear modulus", "Initial age", "Reference friction coefficient", "Direct effect",
@@ -258,13 +201,9 @@ def main():
         base, count = re.subn(r"(?m)^[ \t]*set[ \t]+" + re.escape(key) + r"[ \t]*=.*$", "", base)
         if count != 1:
             raise ValueError(f"Expected one historical {key}")
-    check_stress("public-omitted", public_name, 1e8, 75.978862635792)
-    simple_reference = check_stress("public-simple", public_name+irrelevant, 1e6, 75.791283897615)
-    sdk_name = "\nsubsection Material model\n set Model name = SDK strip material\nend\n"
-    if check_stress("sdk-strip-simple", sdk_name+irrelevant, 1e6, 75.791283897615,
-                    plugin=True) != simple_reference:
-        raise ValueError("Explicitly admitted strip extension lost the Simple viscosity alias")
-
+    run("missing-viscosity", base, error=("Specify Maxwell viscosity",))
+    public_name += material(public, "set Viscosity = 1e8")
+    check_stress("public-default-rsf", public_name, 1e8, 75.978862635792)
     check_stress("public-modulus", public_name+material(public, "set Shear modulus = 2e6"),
                  1e8, 151.954052677598, modulus=2e6)
 
@@ -298,30 +237,11 @@ def main():
         print(f"{name}: strip 8 V={sample['V']} m/s, f={sample['force']} Pa, f/V={impedance:g} Pa s/m")
         return (output/"sections-0001.csv").read_bytes()
 
-    a = law_case("literal-public", material(public, f"set {key} = 750"), 750)
-    if law_case("literal-legacy", material(old, f"set {key} = 750"), 750) != a:
-        raise ValueError("The spelling changed the accepted strip response")
-    weighted = material(public, weights("1, 2"))
-    a = law_case("typed-single", weighted, 1500)
-    if law_case("typed-equal", weighted+material(old, weights("1.0, 2.0")), 1500) != a:
-        raise ValueError("Equal numeric weights changed the accepted strip response")
-    run("typed-conflict", base+weighted+material(old, weights("2, 2")), plugin=True,
-        error=("Phase field fault / Nested law / Weights", "Growing fault / Nested law / Weights"))
-    # The SDK declares this nested coefficient only for strips. Its impedance
-    # default is also different on the two routes. Measure the product in Pa s/m.
-    factor = "subsection Nested law\n set Strip factor = 2.5\nend"
-    a = law_case("strip-only-public", material(public, factor), 2500)
-    if law_case("strip-only-legacy", material(old, factor), 2500) != a:
-        raise ValueError("The strip-only SDK coefficient changed across spellings")
-    trace = growing.parent/"fixed_fault/fixed_fault.prm"
-    run("strip-only-sdk-on-trace", f"include {trace}\n"+material(public, factor), plugin=True,
-        error=("Material model / Phase field fault / Nested law / Strip factor", "requires growing strip mechanics"))
-    run("trace-only-sdk-on-strips", base+material(public, "subsection Nested law\nset Trace factor = 1\nend"),
-        plugin=True, error=("Material model / Phase field fault / Nested law / Trace factor requires mature trace mechanics",))
-    run("trace-range-on-strips", base+material(public, f"set {key} = 2000"), plugin=True,
-        error=(f"Material model / {public} / {key} does not match the growing strip pattern",))
-    run("strip-range-on-trace", f"include {trace}\n"+material(public, f"set {key} = 750"), plugin=True,
-        error=(f"Material model / {public} / {key} does not match the mature trace pattern",))
+    law_case("literal-public", material(public, f"set {key} = 750"), 750)
+    law_case("weighted", material(public, weights("1, 2")), 1500)
+    law_case("scaled", material(public, "subsection Nested law\nset Factor = 2.5\nend"), 2500)
+    run("invalid-impedance", base+material(public, f"set {key} = 2000"), plugin=True,
+        error=("strip impedance",))
 
 
 if __name__ == "__main__":
