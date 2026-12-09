@@ -1,7 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
-#include <aspect/phase_field/at1_fracture_rows.h>
+#include <aspect/phase_field/fracture_rows.h>
 #include <aspect/postprocess/interface.h>
 #include <aspect/simulator_signals.h>
 
@@ -104,11 +104,9 @@ namespace aspect::Postprocess
             const double Kf = model.fracture_energy/(model.geometry.normalization()*model.length_scale);
             const auto &phase = endpoint.block(intro.block_indices.compositional_fields[field]);
             const PhaseField::FractureRows rows(*this,field);
-            double fracture = 0.;
-            for (const auto &[i,mass] : rows.mass)
-              fracture += Kf*mass*phase[i];
-            for (const auto &[ij,K] : rows.stiffness)
-              fracture += .5*Kf*phase[ij.first]*K*phase[ij.second];
+            double fracture = 0., fracture_change = 0.;
+            const auto &old_phase = parent.block(intro.block_indices.compositional_fields[field]);
+            rows.add_energy_and_change(phase,old_phase,Kf,fracture,fracture_change);
             std::ofstream summary(tag+".txt");
             summary << std::setprecision(17) << "energy " << bulk << ' ' << cohesive << ' ' << fracture << '\n';
             summary << "operator " << model.length_scale << ' ' << Kf << ' ' << this->get_parameters().phase_discontinuous_penalty << '\n';

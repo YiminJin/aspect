@@ -639,8 +639,8 @@ namespace aspect::GrowingFault
           if (bound_mask[s.phase_begin+i])
             free_phase_metric.set(i,i,1.);
         free_phase_metric.compress(VectorOperation::insert);
-        // Precondition the free phase coefficients with the positive
-        // SIPG-plus-mass metric on the current working set. Its inverse
+        // Precondition the free phase coefficients with SIPG plus the positive
+        // lumped mass, independently of the crack-density curvature. Its inverse
         // resolves the smooth modes missed by purely diagonal scaling.
         const LinearAlgebra::PreconditionILU::AdditionalData ilu(2);
         apply_local_inverse_collectively(s, [&]()

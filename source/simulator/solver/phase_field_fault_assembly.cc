@@ -752,29 +752,12 @@ namespace aspect::GrowingFault
     {
       return 2.*stage_fields[i] - lower[i];
     };
-    for (const auto &[row, value] : fracture.mass)
-      {
-        const auto i = phase_begin + row;
-        evaluation.residual[i] += value;
-        if (publish)
-          {
-            evaluation.ledger.fracture += Kf * value * endpoint(i);
-            evaluation.ledger.storage_change += Kf * value * (endpoint(i) - lower[i]);
-          }
-      }
-    for (const auto &[indices, value] : fracture.stiffness)
-      {
-        const auto i = phase_begin + indices.first, j = phase_begin + indices.second;
-        double &entry = evaluation.residual[i];
-        entry = std::fma(value, stage_fields[j], entry);
-        if (tangent)
-          evaluation.jacobian[ {i, j}] += value;
-        if (publish)
-          {
-            evaluation.ledger.fracture += .5 * Kf * value * endpoint(i) * endpoint(j);
-            evaluation.ledger.storage_change += .5 * Kf * value * (endpoint(i) * endpoint(j) - lower[i] * lower[j]);
-          }
-      }
+    fracture.add_residual_and_tangent(stage_fields.block(2), evaluation.residual.block(2),
+                                      tangent ? &evaluation.jacobian : nullptr, phase_begin);
+    if (publish)
+      fracture.add_energy_and_change([&](const Index i) { return endpoint(phase_begin + i); },
+                                     [&](const Index i) { return lower.block(2)[i]; },
+                                     Kf, evaluation.ledger.fracture, evaluation.ledger.storage_change);
     finish_assembly(evaluation.residual);
     // A direct factorization imports all rows. The distributed solve
     // counts each physical row exactly once, on its owner.
@@ -933,6 +916,8 @@ namespace aspect::GrowingFault
 
   void FaultStageSystem::use_phase_search_metric(Evaluation &e) const
   {
+    // Keep the coupled mechanics tangent and replace the physical phase rows
+    // by the same SIPG plus lumped mass used for the projected correction.
     for (auto it = e.jacobian.begin(); it != e.jacobian.end();)
       if (it->first.first >= phase_begin && it->first.first < n)
         it = e.jacobian.erase(it);

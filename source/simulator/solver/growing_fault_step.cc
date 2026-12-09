@@ -66,8 +66,8 @@ namespace aspect::GrowingFault
     }
   }
 
-  // Approximate the box-constrained phase correction of the positive H + M
-  // search matrix. Its mechanics rows are the full coupled physical tangent.
+  // Solve the box-constrained phase model with H + diag(integral N_i).
+  // This positive metric also applies when the physical CZM density is concave.
   static dealii::LinearAlgebra::distributed::Vector<double>
   positive_phase_correction(const FaultStageSystem              &system,
                             const FaultStageSystem::StageVector &stage,
@@ -426,7 +426,9 @@ namespace aspect::GrowingFault
     AssertThrow(provider && provider->uses_growing_strips(), ExcMessage("Midpoint fault phase requires a material providing the Maxwell/AT1 midpoint response."));
     const auto field = provider->strip_history().phase_field();
     p.surface_energy_model.validate();
-    PhaseField::FractureRows::require_supported_geometry(p.surface_energy_model.geometry);
+    AssertThrow(&p.surface_energy_model.geometry == &PhaseField::CrackGeometry::select("AT1"),
+                ExcMessage("Midpoint fault phase requires the configured AT1 surface energy. "
+                           "Selected crack geometry: " + p.surface_energy_model.geometry.name() + "."));
     AssertThrow(p.names_of_compositional_fields[selected - methods.begin()] == p.surface_energy_model.composition,
                 ExcMessage("Midpoint fault phase requires the configured AT1 surface energy on the selected phase field."));
     AssertThrow(dim == 2 && !p.enable_elasticity &&

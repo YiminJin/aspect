@@ -2,7 +2,7 @@
 #ifndef _aspect_simulator_solver_phase_field_fault_assembly_h
 #define _aspect_simulator_solver_phase_field_fault_assembly_h
 #include <aspect/material_model/phase_field_fault/strip_material_history.h>
-#include <aspect/phase_field/at1_fracture_rows.h>
+#include <aspect/phase_field/fracture_rows.h>
 #include <aspect/simulator/solver/growing_fault_step.h>
 #include <deal.II/lac/full_matrix.h>
 #include <deal.II/lac/la_parallel_block_vector.h>

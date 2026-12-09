@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from numpy.lib.recfunctions import structured_to_unstructured as columns
 
-from check_fracture_rows import Cell
+from check_fracture_rows import Cell, surface_step
 
 
 TENSORS = ("xx", "yy", "zz", "xy", "Axx", "Ayy", "Azz", "Axy")
@@ -114,7 +114,8 @@ def check(path, step, pass_id, ranks):
         expect = parent.shape(columns(rows[["x", "y"]]))[0]@old_phase[parent.name]
         phase_error = np.maximum(phase_error, abs(expect-actual).max(axis=0))
 
-    fields = json.loads((path/'parameters.json').read_text())['Compositional fields']
+    parameters = json.loads((path/'parameters.json').read_text())
+    fields = parameters['Compositional fields']
     dg_stress = 'stress_xx' in fields['Names of fields']['value'].split(', ')
     moment_error = np.zeros(len(HISTORY))
     first_error = np.zeros(len(TENSORS))
@@ -181,6 +182,21 @@ def check(path, step, pass_id, ranks):
     delta_penalty = (penalty_energy(new_cells.values(),new_phase,float(ell),float(kf),float(penalty)) -
                      penalty_energy(old_cells.values(),old_phase,float(ell),float(kf),float(penalty)))
     np.testing.assert_allclose(e1[2]-e0[2],delta_penalty,rtol=2e-9,atol=4e-12*max(e0[2],1.))
+    # Reconstruct the complete surface functional independently on both meshes.
+    # The local density uses the selected geometry, including legacy input.
+    phase_settings = parameters.get('Phase field', {})
+    legacy_settings = parameters['Postprocess']['Phase field surface energy']
+    law = (phase_settings.get('Crack geometry', {}).get('value')
+           or legacy_settings['Crack geometry']['value'] or 'AT1')
+    energy_errors = []
+    for boxes, phase, recorded in ((old_cells,old_phase,e0[2]), (new_cells,new_phase,e1[2])):
+        cells = []
+        for i, c in enumerate(boxes.values()):
+            cells.append(Cell(c.name, c.lo, c.hi, np.arange(9*i,9*i+9), c.owner))
+        end, start = np.concatenate([phase[c.name] for c in cells]).T
+        _, independent_energy, _ = surface_step(cells,start,end,law,float(ell),float(penalty),float(kf))
+        np.testing.assert_allclose(recorded, independent_energy, rtol=4e-12, atol=4e-12)
+        energy_errors.append(recorded-independent_energy)
     return dict(step=step,pass_id=pass_id,ranks=ranks,cells_before=len(pre),cells_after=len(post),
                 cells_migrated=migrations,strip_count=sum(line.startswith("strip ") for line in meta),
                 law_state_count=sum(line.startswith("state ") for line in meta),
@@ -189,7 +205,8 @@ def check(path, step, pass_id, ranks):
                 native_integral_defects=moment_error.tolist(),tensor_first_moment_defects=first_error.tolist(),
                 tensor_affine_defects=affine_error.tolist(), constant_stress_error_Pa=cellwise_constant_defect,
                 bulk_cohesive_fracture_before_J_m=e0.tolist(), bulk_cohesive_fracture_after_J_m=e1.tolist(),
-                bulk_cohesive_fracture_change_J_m=(e1-e0).tolist(), independent_penalty_change_J_m=delta_penalty)
+                bulk_cohesive_fracture_change_J_m=(e1-e0).tolist(), independent_penalty_change_J_m=delta_penalty,
+                fracture_energy_errors_J_m=energy_errors)
 
 
 if __name__ == "__main__":

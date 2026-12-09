@@ -1,20 +1,26 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#include <aspect/phase_field/at1_fracture_rows.h>
+#include <aspect/phase_field/fracture_rows.h>
 #include <deal.II/fe/fe_values.h>
 
 namespace aspect::PhaseField
 {
-  void FractureRows::require_supported_geometry(const CrackGeometry &geometry)
-  {
-    AssertThrow(&geometry == &CrackGeometry::select("AT1"),
-                ExcMessage("Midpoint fault phase requires the configured AT1 surface energy. "
-                           "Selected crack geometry: " + geometry.name() + "."));
-  }
-
   FractureRows::FractureRows(const SimulatorAccess<2> &sim, const unsigned int composition)
+    : FractureRows(sim, composition, sim.get_parameters().surface_energy_model)
+  {}
+
+  FractureRows::FractureRows(const SimulatorAccess<2> &sim,
+                             const unsigned int        composition,
+                             const SurfaceEnergyModel &model)
   {
-    const auto &model = sim.get_parameters().surface_energy_model;
-    require_supported_geometry(model.geometry);
+    // These configured geometries are quadratic, so their local Hessian is
+    // constant. A non-polynomial geometry needs state-dependent cell rows.
+    const auto &law = model.geometry;
+    AssertThrow(&law == &CrackGeometry::select("AT1") ||
+                &law == &CrackGeometry::select("CZM") ||
+                &law == &CrackGeometry::select("AT2"),
+                ExcMessage("DG fracture rows require a quadratic crack geometry."));
+    initial_slope = law.first_derivative(0.);
+    const double curvature = law.second_derivative(0.);
     const double gradient_coefficient = 2. * model.length_scale * model.length_scale;
 
     const auto &system = sim.get_fe();
@@ -52,6 +58,16 @@ namespace aspect::PhaseField
                   stiffness[ {rows[i],rows[j]}] += volume.JxW(q) * gradient_coefficient
                                                    * (volume.shape_grad(i,q) * volume.shape_grad(j,q));
               }
+
+          if (curvature != 0.)
+            for (unsigned int i=0; i<rows.size(); ++i)
+              for (unsigned int j=0; j<rows.size(); ++j)
+                {
+                  double integral = 0.;
+                  for (unsigned int q=0; q<volume_rule.size(); ++q)
+                    integral += volume.JxW(q) * volume.shape_value(i,q) * volume.shape_value(j,q);
+                  density_tangent[ {rows[i], rows[j]}] = curvature * integral;
+                }
 
           // Each rank assembles test rows only for its owned cells. Integrate
           // the two traces on the same physical interval, including when it is
