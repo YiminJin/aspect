@@ -85,7 +85,11 @@ def check_repeated(output,step):
                                err_msg="Receiving parcel cohesive strain tensor")
 
     observed=[section['V'],float((output/f'parcel-work-{tag}.txt').read_text())]
-    print(f'Step {step}, arriving (rate, work) {expected}, measured {observed}, stationary-strain control {stale}, max strain increment {strain_increment:.9g}')
+    print(f'Step {step}, arriving (rate, work) {expected}, measured {observed}, stationary-strain control {stale}')
+    print(f'Step {step}, maximum absolute strain component: incoming {np.max(np.abs(prev)):.12g}, '
+          f'DG increment {np.max(np.abs(increment)):.12g}, projected increment {strain_increment:.12g}, '
+          f'reconstructed endpoint {np.max(np.abs(endpoint_strain)):.12g}, '
+          f'endpoint error {np.max(np.abs(endpoint_strain-physical_strain)):.12g}')
     error=abs(observed-expected)
     if not np.all(np.isfinite(error) & (error<[1e-11,1e-8])):
         raise ValueError(f'Step {step} parcel discrepancy {error}')

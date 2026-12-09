@@ -1,5 +1,22 @@
 # Phase-field fault working record
 
+## Fault solver regrouping and material-owned stress history
+
+Applied the supplied two-message mailbox to the actual pre-patch commit `42fc81296`. Commit `3db08e6d9` groups the direct and distributed Krylov corrections with their dispatch. Commit `3d3a8e41f` puts the complete section linearization in its owning coupling header and is the numerical baseline for the transport move. Both SDK header paths compiled. On one and two ranks, all 24 growing correction cases and four prescribed-trace Picard/Newton cases passed. The physical rows, accepted DG coefficients, signed reactions, iteration decisions and solve counts matched the respective pre-patch runs exactly.
+
+In `1dfc0db0b` the Simulator schedules stress preparation at the first owned composition and the material prepares the accepted DG parent and optional recoverable strain for that attempt. All three builds passed the serial suite (3,525 assertions in 86 cases). In the stock two-rank launch, rank one reproduced the same 58 pre-patch failures across three fixtures. Accounting for the rank-dependent random seed and collective file-read exception in the isolated test fixtures gave 3,461 passing assertions in 86 cases per rank for each build.
+
+Stage B repeated the focused checks with exact agreement. On two ranks the three-step remesh run made three positive tensor advances on the clean trajectory and five with two discards. Accepted DG stress, native strain, slip, age and energy matched on both trajectories. Cross-version continuation from the same 5 ms checkpoint reproduced the accepted 10 and 15 ms fields. The retry clock differed from clean by 1.735e−18 s at 10 ms on both builds. On both layouts the six-component parcel test recovered the receiving strain to within 6.83e−19, and the frozen fault retained 0.0001378764420 J/m of cohesive energy at 75 ms. The mature continuation from a common 12.5 ms checkpoint reproduced its 25 ms endpoint. The mixed scalar control and physical-step stress-constraint diagnostic passed. The latter uses a stage-time-aware test provider so initialization can complete before the prescribed stress becomes active.
+
+Review the transport ownership change and the separate fixture and comparison record. The following reports give the build and comparison commands, rank and thread layouts, physical tolerances, first stock fixture failures and attempt counts.
+
+```text
+refactoring/phase-field-fault/results/stress-history/README.md
+refactoring/phase-field-fault/results/stress-history/focused.md
+refactoring/phase-field-fault/results/stress-history/trace.md
+refactoring/phase-field-fault/results/stress-history/cohesive.md
+```
+
 ## Focused 5 ms replay of the loaded-remesh plane choices
 
 On one and two MPI ranks, imposing the same complete map in both builds at all four selector calls eliminated the DG stress difference. Either imposed trajectory exactly reproduced its original parent and 5 ms endpoint tables. Switching only the plane trajectory in either executable reproduced the first xx stress discrepancy on cell `25_0:`, component 4, coefficient 8 (+4.54071e−7 Pa on one rank, +3.03260e−7 Pa on two ranks, allowance 2.9084e−7 Pa). The local high-precision peak comparison on strips 13–16 favors different proposals depending on strip and rank layout. The report gives the peak distances, losses, commands and the scope of this first-step attribution. Review these results before changing any strict trajectory reference.

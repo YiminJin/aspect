@@ -5,10 +5,12 @@
 
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/postprocess/interface.h>
+#include <aspect/prescribed_solution/interface.h>
 #include <aspect/simulator_signals.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator/solver/dg_transport.h>
 #include <deal.II/base/function.h>
+#include <deal.II/base/parsed_function.h>
 
 #include <fstream>
 #include <iomanip>
@@ -302,4 +304,68 @@ namespace aspect
 
     ASPECT_REGISTER_POSTPROCESSOR(TransportProbe,"DG stress transport check","Check transported stress through ordinary assembly and publication.")
   }
+}
+
+namespace aspect::PrescribedSolution
+{
+  /** Prescribe one scalar at the ordinary or explicit stage clock in these SI fixtures. */
+  template <int dim>
+  class TransportPrescription : public StageTimeInterface<dim>, public SimulatorAccess<dim>
+  {
+    public:
+      static void declare_parameters(ParameterHandler &prm)
+      {
+        prm.enter_subsection("Prescribed solution");
+        prm.enter_subsection("Transport test field");
+        prm.declare_entry("Field", "stress_xx", Patterns::Anything(),
+                          "Name of the prescribed composition or temperature.");
+        Functions::ParsedFunction<dim>::declare_parameters(prm,2);
+        prm.leave_subsection();
+        prm.leave_subsection();
+      }
+
+      void parse_parameters(ParameterHandler &prm) override
+      {
+        prm.enter_subsection("Prescribed solution");
+        prm.enter_subsection("Transport test field");
+        name = prm.get("Field");
+        indicator_and_value.parse_parameters(prm);
+        prm.leave_subsection();
+        prm.leave_subsection();
+      }
+
+      void constrain_solution(const typename DoFHandler<dim>::active_cell_iterator &cell,
+                              const std::vector<Point<dim>>                        &points,
+                              const std::vector<unsigned int>                      &components,
+                              std::vector<bool>                                    &selected,
+                              std::vector<double>                                  &values) override
+      {
+        constrain_solution_at_time(cell,points,components,selected,values,this->get_time());
+      }
+
+      void constrain_solution_at_time(const typename DoFHandler<dim>::active_cell_iterator &,
+                                      const std::vector<Point<dim>>                        &points,
+                                      const std::vector<unsigned int>                      &components,
+                                      std::vector<bool>                                    &selected,
+                                      std::vector<double>                                  &values,
+                                      const double                                          time) override
+      {
+        const auto &intro = this->introspection();
+        const auto component = name == "temperature" ? intro.component_indices.temperature :
+                               intro.component_indices.compositional_fields[intro.compositional_index_for_name(name)];
+        indicator_and_value.set_time(time);
+        for (unsigned int i=0; i<points.size(); ++i)
+          if (components[i]==component && indicator_and_value.value(points[i],0)>.5)
+            {
+              selected[i] = true;
+              values[i] = indicator_and_value.value(points[i],1);
+            }
+      }
+
+    private:
+      std::string name;
+      Functions::ParsedFunction<dim> indicator_and_value{2};
+  };
+
+  ASPECT_REGISTER_PRESCRIBED_SOLUTION(TransportPrescription,"transport test field","Prescribe the named field at its requested stage.")
 }

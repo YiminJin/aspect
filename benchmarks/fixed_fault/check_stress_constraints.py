@@ -18,6 +18,11 @@ def prescription(plugin, indicator, value=None):
                       f'set List of model names = {plugin}\n' + subsection(plugin.capitalize(), functions))
 
 
+def stage_prescription(field, indicator, value):
+    return subsection('Prescribed solution', 'set List of model names = transport test field\n'
+                      + subsection('Transport test field', f'set Field = {field}\nset Function expression = {indicator}; {value}'))
+
+
 def check_accepted_frames(output, expected_clocks, check_temperature):
     labels = sorted(output.glob('fault-labels-*.txt'))
     if len(labels) != len(expected_clocks):
@@ -46,6 +51,8 @@ def run(args, name, settings, expected_clocks, diagnostic=None):
                   subsection('Postprocess',
                              'set List of postprocessors = mature fault statistics, temperature statistics'),
                   settings]
+    if args.plugin:
+        parameters.append(f'set Additional shared libraries = {args.plugin}')
     (folder / 'case.prm').write_text('\n'.join(parameters) + '\n')
     cmd = [str(args.install / 'bin/aspect-release'), 'case.prm']
     if args.ranks > 1:
@@ -57,7 +64,10 @@ def run(args, name, settings, expected_clocks, diagnostic=None):
         result = subprocess.run(cmd, cwd=folder, env=env, stdout=output,
                                 stderr=subprocess.STDOUT, timeout=120)
     if diagnostic:
-        if result.returncode == 0 or diagnostic not in ' '.join(log.read_text().split()):
+        log_text = ' '.join(log.read_text().split())
+        if result.returncode == 0 or diagnostic not in log_text:
+            if not args.plugin and 'Explicit stage-time constraints require support' in log_text:
+                raise ValueError(f'{log}: supply --plugin libdg_stress_transport.release.so for this explicit-stage solver')
             raise ValueError(f'{log}: expected rejection with {diagnostic}')
     else:
         result.check_returncode()
@@ -70,16 +80,29 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('install', type=lambda path: Path(path).resolve())
     parser.add_argument('destination', type=Path)
+    parser.add_argument('--plugin', type=lambda p: Path(p).resolve(),
+                        help='override the DG stress transport test DSO under the install prefix or in its sibling test-plugins directory')
     parser.add_argument('--ranks', type=int, choices=[1, 2], default=1)
     parser.add_argument('--mpiexec', default='mpiexec')
     args = parser.parse_args()
+    if args.plugin is None:
+        for directory in (args.install / 'test-plugins', args.install / 'lib', args.install.parent / 'test-plugins'):
+            candidate = directory / 'libdg_stress_transport.release.so'
+            if candidate.is_file():
+                args.plugin = candidate
+                break
     args.destination.mkdir(parents=True, exist_ok=False)
 
     # Only bottom-left corner nodes are prescribed on the 8 by 8 grid.
     corner = 'if(x<0.01 & y<0.01,1,0)'
     error = 'Fault stress transport cannot advance prescribed DoFs on field stress_xx'
     run(args, 'initial-constraint', prescription('initial composition', corner), [], error)
+    late = f'if(t>0,{corner},0)'
+    prescribed_corner = (stage_prescription('stress_xx', late, 0) if args.plugin
+                         else prescription('initial composition', late))
+    prescribed_temperature = (stage_prescription('temperature', 'if(x<.51,1,0)', 301) if args.plugin
+                              else prescription('temperature function', 'if(x<.51,1,0)', '301'))
     run(args, 'late-constraint', 'set Nonlinear solver scheme = single Advection, iterated Newton Stokes\n'
-        + prescription('initial composition', f'if(t>0,{corner},0)'), [0.], error)
+        + prescribed_corner, [0.], error)
     run(args, 'temperature-only', subsection('Temperature field', 'set Temperature method = field') + '\n'
-        + prescription('temperature function', 'if(x<.51,1,0)', '301'), [0., .0125])
+        + prescribed_temperature, [0., .0125])
