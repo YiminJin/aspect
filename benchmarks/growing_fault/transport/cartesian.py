@@ -19,7 +19,7 @@ def basis(x, y):
             product(shape(x), gradient(y)))
 
 
-def advance(parents, velocities, exterior, dx, start, duration):
+def advance(parents, velocities, exterior, dx, start, duration, *, observe_stage=None):
     """Transport each array column with the same old Q2 velocity. Keys are logical cell coordinates."""
     z, w = np.polynomial.legendre.leggauss(8)
     z, w = (1+z)/2, w/2
@@ -62,10 +62,12 @@ def advance(parents, velocities, exterior, dx, start, duration):
     for k in range(count):
         h = duration/count
         time = start+k*h
-        def euler(state, t):
+        def euler(state, t, weight):
+            if observe_stage is not None:
+                observe_stage(state, t, h*weight)
             rhs = action(state, t)
             return {key: state[key]+h*rhs[key] for key in state}
-        first = euler(fields, time)
-        second = {key: .75*fields[key]+.25*v for key,v in euler(first,time+h).items()}
-        fields = {key: (fields[key]+2*v)/3 for key,v in euler(second,time+h/2).items()}
+        first = euler(fields, time, 1/6)
+        second = {key: .75*fields[key]+.25*v for key,v in euler(first,time+h, 1/6).items()}
+        fields = {key: (fields[key]+2*v)/3 for key,v in euler(second,time+h/2, 2/3).items()}
     return fields

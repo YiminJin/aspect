@@ -203,6 +203,11 @@ def main(root,dest):
                 pairs.append(dict(suite=suite,coarse_ms=float(d0)*1000,fine_ms=float(d1)*1000,time_ms=ms,
                                   max_coefficient=max(abs(delta)),max_field=maximum(delta),area_RMS=rms,
                                   cell=cells[j//9].name,local=j%9))
+    for pair in pairs:
+        if 'resume' in pair['suite']:
+            # maximum() returns the lower end of a 1e-7 enclosure.
+            assert pair['max_field'] + 1e-7 <= .01, pair
+            assert pair['area_RMS'] <= .005, pair
     for dt in DTS[1:]:
         for a,b in [('CZM','k2'),('CZM','d2'),('CZM','k1'),('prepared-hold','k2-prepared'),('resume','k2-resume'),('late-resume','k2-late-resume')]:
             for ms in ((15,20,25) if 'late' in a else (5,10,15)):
