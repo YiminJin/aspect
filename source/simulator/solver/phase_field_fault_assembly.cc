@@ -784,9 +784,8 @@ namespace aspect::GrowingFault
                       // df=eta (M+eta K)^(-1) integral N dr|f dA, including the
                       // variation of native mobility in dr|f. The border diagonal is I.
                       const unsigned int l=foot.first_vertex;
-                      const auto N = foot.shape_values();
-                      evaluation.jacobian[ {row,n+l}]+=N[0]*force_column;
-                      evaluation.jacobian[ {row,n+l+1}]+=N[1]*force_column;
+                      evaluation.jacobian[ {row,n+l}]+=(1.-foot.xi)*force_column;
+                      evaluation.jacobian[ {row,n+l+1}]+=foot.xi*force_column;
                       for (unsigned int a=0; a<node_rate.size(); ++a)
                         evaluation.jacobian[ {n+a,row}]-=foot.interpolate(force_derivative(a,l),force_derivative(a,l+1))*point.area*field_derivative.rate;
                     }
