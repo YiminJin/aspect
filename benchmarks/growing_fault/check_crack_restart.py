@@ -1,5 +1,6 @@
 """Check the native crack-law identity by resuming a 5 ms growing checkpoint."""
 import argparse
+import csv
 import math
 import os
 from pathlib import Path
@@ -10,12 +11,41 @@ from compare import continuation
 from parameter_file import subsection
 
 
+def frame_files(step, ranks):
+    tag = f"{step:04}"
+    files = {f"{name}-{tag}-r{rank}.csv" for name in ("fields", "points") for rank in range(ranks)}
+    files.add(f"sections-{tag}.csv")
+    if step:
+        files.update((f"balance-{tag}.csv", f"friction-pressure-{tag}.csv"))
+    return files
+
+
+def check_publication(output, steps, ranks):
+    expected = {name for step in steps for name in frame_files(step, ranks)}
+    found = {f.name for pattern in ("fields-*", "points-*", "sections-*", "balance-*", "friction-pressure-*")
+             for f in output.glob(pattern + ".csv")}
+    if found != expected:
+        raise ValueError(f"{output}: missing {expected - found}, unexpected {found - expected}")
+    for name in expected:
+        with (output / name).open() as stream:
+            first = next(csv.DictReader(stream), None)
+        if first is None:
+            raise ValueError(f"{output / name}: no physical rows")
+        if name.startswith("balance-"):
+            step = int(name.split("-")[1].split(".")[0])
+            if int(first["step"]) != step or float(first["time"]) != step * .005:
+                raise ValueError(f"{output / name}: wrong accepted clock {first['step']}, {first['time']}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("aspect", "legacy_aspect", "destination"):
         parser.add_argument(name, type=lambda p: Path(p).resolve())
+    parser.add_argument("--ranks", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--mpiexec", default="mpiexec")
     args = parser.parse_args()
     args.destination.mkdir(parents=True)
+    launcher = [args.mpiexec, "-np", str(args.ranks)] if args.ranks > 1 else []
     seed = Path(__file__).with_name("growing_seed.prm").resolve()
     env = dict(os.environ, OMP_NUM_THREADS="1", DEAL_II_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
 
@@ -35,16 +65,16 @@ def main():
         prm = case / "input.prm"
         prm.write_text(settings)
         with (case / "log").open("w") as log:
-            result = subprocess.run([executable, prm], cwd=case, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=120)
+            result = subprocess.run([*launcher, executable, prm], cwd=case, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=120)
         if saved_law:
             diagnostic = f"Growing fault crack geometry changed from {saved_law} in the checkpoint to {law} in the input."
             if not result.returncode or diagnostic not in " ".join((case / "log").read_text().split()):
                 raise ValueError(f"{name}: missing diagnostic {diagnostic!r}")
-            if list(output.glob("balance-*.csv")):
-                raise ValueError(f"{name}: published a step with an incompatible checkpoint")
+            check_publication(output, [], args.ranks)
             print(f"{name}: {diagnostic}")
         else:
             result.check_returncode()
+            check_publication(output, [2] if checkpoint else range(3), args.ranks)
         return output
 
     # Hold Gc, ell, G, eta and all other numerical signature entries fixed.
@@ -64,6 +94,11 @@ def main():
                                         ("CZM", czm, "CZM", c_czm)):
         resumed = run(f"resume-{name}", args.aspect, law, strength, parent)
         continuation(parent, resumed, [2])
+        files = frame_files(2, args.ranks)
+        for filename in sorted(files):
+            if (parent / filename).read_bytes() != (resumed / filename).read_bytes():
+                raise ValueError(f"{name}: different 10 ms publication in {filename}")
+        print(f"{name}: {len(files)} same-layout publications byte-identical at 10 ms on {args.ranks} rank(s)")
     run("legacy-to-CZM", args.aspect, "CZM", c_czm, legacy, "AT1")
     run("AT1-to-CZM", args.aspect, "CZM", c_czm, modern, "AT1")
     run("CZM-to-AT1", args.aspect, "AT1", 1000., czm, "CZM")

@@ -64,6 +64,7 @@ def check(args):
     previous = None
     first = None
     summary = []
+    released = 0
     for step in range(1, intervals+1):
         rows = records([out/f'phase-rows-{step:04}-r{r}.csv' for r in range(args.ranks)])
         assert len(rows) == 8*4*9
@@ -94,6 +95,17 @@ def check(args):
         uncertain = np.minimum(abs(pred-d0),abs(pred-hi))<=1e-14
         assert (reconstructed[~uncertain]==status[~uncertain]).all()
         assert np.max(abs(projected))<=1e-7
+        # Divide by Kf times the *positive* test mass to express the reaction
+        # in the same units as the projected phase test. Coincident bounds
+        # impose equality and permit either sign.
+        g = residual/(kf*mass)
+        lower_only = (status == -1) & (hi > d0)
+        upper_only = (status == 1) & (hi > d0)
+        assert np.all(g[lower_only]>=-1e-7) and np.all(g[upper_only]<=1e-7)
+        assert np.all(abs(g[status==0])<=1e-7)
+        assert (np.all(abs(stage[lower_only]-d0[lower_only])<=1e-7)
+                and np.all(abs(stage[upper_only]-hi[upper_only])<=1e-7))
+        released += np.count_nonzero((status==0) & (d1-d0>1e-7))
         with (out/f'balance-{step:04}.csv').open() as stream:
             ledger = {k:float(v) for k,v in next(csv.DictReader(stream)).items()}
         np.testing.assert_allclose(ledger['time'],args.dt*step,atol=5e-16,rtol=0)
@@ -105,7 +117,7 @@ def check(args):
                                    [e1,work,(d1-d0)@residual],rtol=1e-11,atol=2e-11)
         summary.append((step, ledger['time'], np.max(d1-first), np.count_nonzero(status==0),
                         e1,work,ledger['phase_KKT'],ledger['iterations']))
-    if not (max(x[2] for x in summary)>1e-6 and any(x[3] for x in summary)):
+    if not (max(x[2] for x in summary)>1e-6 and released > 0):
         raise ValueError('The fixture did not release an irreversible phase coefficient')
     with (folder/'surface-evolution.csv').open('w') as stream:
         writer = csv.writer(stream)

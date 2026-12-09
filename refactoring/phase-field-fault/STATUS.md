@@ -1,5 +1,25 @@
 # Phase-field fault working record
 
+## Crack-surface equations and CZM growth
+
+Starting from `bd37324db`, the archive comparison now rejects matching incomplete trajectories (`6fa4f53bb`). The complete archived data recovered 54 mature, six constraint and 58 scalar publications. Deleting both timestep logs or both spatial families failed on the first affected case.
+
+The common DGQ2 operator (`39775e132`) supplies the first variation, stage tangent and full SIPG endpoint energy for AT1, CZM and AT2. The CZM fault (`98efe49bf`) uses the intact calibration $m=2G K_f\alpha'(0)/c^2$. At 990, 1000 and 1010 Pa its intact signed reaction was respectively +1.216198413 Pa, within 4.58e−14 Pa of zero, and −1.228421513 Pa. The one- and two-rank independent verification included eight hanging face pieces, four crossing the partition. Both omitted and lumped CZM curvature failed at row zero. AT2 retains its separate fault-law and finite-width diagnostics. Legacy AT1 and current AT1/CZM continuations reproduced every 10 ms table on one and two ranks. All three changed-law restarts rejected on both layouts with an otherwise identical numerical signature.
+
+The 5 ms and 2.5 ms CZM trajectories through 15 ms accepted every attempt on both backends and rank layouts. At the first step 42 of 288 coefficients released to the interior. Across all CZM runs the maximum physical endpoint energy error was 1.04e−13 J/m. The same-rank AT1 controls reproduced all 106 physical tables and the Newton decisions exactly. Halving the step changed the CZM phase coefficients by up to 0.10707 at 5 ms and 0.03963 at 15 ms. The independent initial surface residual and the AT1 timestep control localize the early sensitivity to relaxation of the nonequilibrated seed. These checks qualify onset and the discrete short-step response. They leave timestep-converged propagation and macroscopic softening open.
+
+All 24 manufactured prescribed-row CZM corrections and both tangent checks passed. An extra artificial-load test forced a full physical correction. Clamping 13 coefficients raised its maximum projected residual from 0.023733 to 0.082100. Global row 357 was the first to exceed the initial maximum. The original Jacobian applied to the clamped increment predicts the worst row (362) within 6.3e−12. A quarter step satisfies the production line search and reduces the residual to 0.017868.
+
+The separate ownership change `a11ce68b6` places the native section free-rate and mobility reduction with the stage assembly. The unit signed-work check passed on one and two ranks. Forward and reversed loading reproduced 88 physical tables and 12 Newton work summaries. Independent section rate and friction-work errors stayed below 3.48e−18 m/s and 1.05e−17 J/m. The ordinary full unit suite passed (3,525 assertions, 86 cases). The installed header check at `b708a2665` called the public geometry validator through both includes and reproduced all 18 ordinary CZM output tables. The existing mature state-free assertion still tests endpoint time against a midpoint rate and fails identically on the baseline. Its first row, private stage-time control and reproducer are in the report.
+
+Review the law qualification and the independent source-ownership commit before extending the crack law or claiming propagation convergence. The report gives exact run commands, the signed reaction and timestep comparisons, and the remesh, restart and frozen-phase controls.
+
+```text
+refactoring/phase-field-fault/results/crack-surface/README.md
+refactoring/phase-field-fault/results/crack-surface/czm-evolution.png
+benchmarks/growing_fault/growing_seed_czm.prm
+```
+
 ## Fault solver regrouping and material-owned stress history
 
 Applied the supplied two-message mailbox to the actual pre-patch commit `42fc81296`. Commit `3db08e6d9` groups the direct and distributed Krylov corrections with their dispatch. Commit `3d3a8e41f` puts the complete section linearization in its owning coupling header and is the numerical baseline for the transport move. Both SDK header paths compiled. On one and two ranks, all 24 growing correction cases and four prescribed-trace Picard/Newton cases passed. The physical rows, accepted DG coefficients, signed reactions, iteration decisions and solve counts matched the respective pre-patch runs exactly.
