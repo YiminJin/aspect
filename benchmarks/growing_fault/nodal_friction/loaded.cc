@@ -14,6 +14,8 @@ namespace aspect::MaterialModel
       static void declare_parameters(ParameterHandler &prm)
       {
         prm.enter_subsection("Nodal pilot");
+        prm.declare_entry("Smooth profile","false",Patterns::Bool(),
+                          "Use compact C3 bumps for the midpoint timing check.");
         prm.declare_entry("Translation velocity","0",Patterns::Double(),"Horizontal velocity in m/s.");
         prm.declare_entry("Start from recovered midpoint","false",Patterns::Bool(),
                           "Initialize the independent outgoing transport control with exact recovered histories.");
@@ -29,6 +31,7 @@ namespace aspect::MaterialModel
         AssertThrow(law.name()=="linear dashpot",ExcMessage("The nodal pilot requires a signed linear dashpot."));
         impedance=law.parameters().at(0);
         prm.enter_subsection("Nodal pilot");
+        smooth=prm.get_bool("Smooth profile");
         velocity=prm.get_double("Translation velocity");
         recovered_source=prm.get_bool("Start from recovered midpoint");
         amplitude=prm.get_double("Slip amplitude");
@@ -83,7 +86,7 @@ namespace aspect::MaterialModel
                   plane[1][1]=.5;
                   const std::array<double,4> knots= {{0.,.20,.50,.80}};
                   const double h=.5*this->get_parameters().maximum_first_time_step;
-                  const double B=1./(1.+h*1.e6/1.e8);
+                  const double B=1./(1.+h*1.e6/(smooth ? 1.e28 : 1.e8));
                   for (const auto &cell:this->get_dof_handler().active_cell_iterators())
                     if (cell->is_locally_owned())
                       {
@@ -102,6 +105,11 @@ namespace aspect::MaterialModel
                             if (recovered_source) x[0]-=h*velocity;
                             const auto hat=[&](const double cx,const double cy)
                             {
+                              if (smooth)
+                                {
+                                  const double dx=16.*(x[0]-cx), dy=16.*(x[1]-cy);
+                                  return std::pow(std::max(0.,1.-dx*dx)*std::max(0.,1.-dy*dy),4);
+                                }
                               return std::max(0.,1.-16.*std::abs(x[0]-cx))*std::max(0.,1.-16.*std::abs(x[1]-cy));
                             };
                             const double r=amplitude*(hat(.8125,.375)-.65*hat(1.0625,.625));
@@ -110,7 +118,8 @@ namespace aspect::MaterialModel
                             const double xi=std::clamp((s-knots[j])/(knots[j+1]-knots[j]),0.,1.);
                             const double f=initial_force[j]+xi*(initial_force[j+1]-initial_force[j]);
                             const double C=PhaseField::excess_compliance(GrowingFault::physical_phase(phi[q]),material.maxwell().m);
-                            const double a=C*(2500.-f)/(1.e6*B)-h*r;
+                            const double stage_stress=2500.+(smooth ? 1200.*(x[0]+x[1]-1.5) : 0.);
+                            const double a=C*(stage_stress-f)/(1.e6*B)-h*r;
                             history.cells.at(cell->id())[q].cohesive_strain=(recovered_source ? (2.*B-1.)*a+2.*B*h*r : a)*plane;
                           }
                       }
@@ -241,7 +250,7 @@ namespace aspect::MaterialModel
           AssertThrow(relative<1.e-7,ExcMessage("Condensed nodal momentum tangent mismatch."));
         }
       }
-      bool recovered_source=false;
+      bool recovered_source=false, smooth=false;
       double velocity=0.,amplitude=0.,impedance=0.;
       std::vector<double> initial_force;
       mutable std::vector<Point<2>> midpoint;

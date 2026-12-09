@@ -1,5 +1,12 @@
 # Phase-field fault working record
 
+## Damage ordering and a separate midpoint clock test
+
+Base `44275bc0e`, production fix `8d00cbed9`, experimental nodal branch. The outgoing half-step now advances inherited damage and its full-duration nonnegative production together. At the formerly failing coefficient in cell `122_0:`, the grown value rises from 0.00225568 to 0.00821639 versus the same frozen value 0.00516703. All 480 endpoint ordering violations disappear. Both independently predicted nonzero boundary fluxes agree within 1e−16 m² on one and two ranks. Growing retry and checkpoint continuation and the full unit suite pass.
+
+The smooth 45° timing check passes at 10 ms on one and two ranks. Its uniform DGQ2 representation bound is below 0.20 Pa, its recovered and published errors are 0.4463 and 0.2059 Pa, and the wrong clock misses by over 37 Pa. The original sharp-tent refinement from 16×8 to 80×40 reduces published stress error from 10405 to 709 Pa, with a reversal in the rate and work errors between 48×24 and 64×32. Stage B remains open. The next review concerns sharp-profile transport accuracy and the prescribed correction’s convergence limit at finer resolution. The [report and reproducer](results/ordered-damage-and-spatial-accuracy/README.md) give all mesh results, matched pure-transfer and representation errors, budgets, timings and exact commands.
+
+
 ## Shared midpoint transport on the experimental nodal branch
 
 From `f5de7fe04`, candidate `e550dbace` carries histories half a step to mechanics, recovers a full-duration update at the midpoint, then carries the result half a step to its endpoint. Mature Picard and Newton both reproduce −0.303006743226 Pa m² on one and two ranks. Ordinary aligned strips reproduce the free bubble load −5.434027777778 Pa m, +0.2 m/s rate and 0.8 J/m work. Frozen flux, changing-duration retry, checkpoint continuation and all 3,525 unit assertions pass. Growth-enabled midpoint coefficients obey the transported bound. Independent outgoing transports of frozen and grown fields give a worst endpoint ordering defect of −0.00291135.

@@ -24,12 +24,15 @@ def shape(s):
     return np.stack([np.interp(s,KNOT,e,left=0.,right=0.) for e in np.eye(4)],axis=-1)
 
 
-def fields(x,y,amplitude):
+def fields(x,y,amplitude,smooth=False):
+    if smooth:
+        bumps=[(np.maximum(0.,1-((x-i)/WIDTH)**2)*np.maximum(0.,1-((y-j)/WIDTH)**2))**4 for i,j in CENTERS]
+        return .000004*(bumps[0]+bumps[1]),amplitude*(bumps[0]-.65*bumps[1])
     hats=[np.maximum(0.,1-abs(x-i)/WIDTH)*np.maximum(0.,1-abs(y-j)/WIDTH) for i,j in CENTERS]
     return .04*(hats[0]+hats[1]),amplitude*(hats[0]-.65*hats[1])
 
 
-def reference(amplitude,order=6):
+def reference(amplitude,order=6,smooth=False):
     # Integrate whole signed tents; divide each Cartesian row at every
     # support boundary and projected knot before Gaussian integration.
     z,w=np.polynomial.legendre.leggauss(order)
@@ -48,7 +51,7 @@ def reference(amplitude,order=6):
                     if cy-WIDTH<y<cy+WIDTH: ys.append(y)
                 for yl,yr in zip(sorted(ys),sorted(ys)[1:]):
                     yy=(yl+yr+(yr-yl)*z)/2
-                    _,r=fields(xx,yy,amplitude)
+                    _,r=fields(xx,yy,amplitude,smooth)
                     result+=ww*(w*r*(yr-yl)/2)@shape((xx+yy-sum(START))/np.sqrt(2))
     return result,np.linalg.solve(M,result)
 
@@ -60,24 +63,38 @@ def run(a):
         deck=(HERE/'operator.prm').read_text()
     else:
         amp=0. if a.mode=='rigid' else 4.
+        smooth=a.mode=='smooth'
+        if smooth:
+            amp=.0004
         v=0. if a.mode=='static' else a.speed
         h=a.duration/2.
-        relaxation=1/(1+h*G/1.e8)
+        relaxation=1/(1+h*G/(1.e28 if smooth else 1.e8))
         outgoing=a.mode=="outgoing"
         shift=h*v if outgoing else 0.
-        b,rate=reference(amp)
-        np.testing.assert_allclose(reference(amp,4)[0],b,rtol=1e-13,atol=1e-17)
+        b,rate=reference(amp,16 if smooth else 6,smooth)
+        np.testing.assert_allclose(reference(amp,12 if smooth else 4,smooth)[0],b,rtol=1e-13,atol=1e-17)
         hats=[f'(max(0,1-16*abs(x-{i+shift}))*max(0,1-16*abs(y-{j})))' for i,j in CENTERS]
+        if smooth:
+            hats=[f'((max(0,1-(16*(x-{i}))^2)*max(0,1-(16*(y-{j}))^2))^4)' for i,j in CENTERS]
         q=f'(2500/{relaxation:.17g}+{G*h*amp}*({hats[0]}-.65*{hats[1]}))'
         if outgoing: q=f'(5000-{q})'
         exterior=5000.-2500./relaxation if outgoing else 2500./relaxation
+        initial_xy='0'
+        boundary=f'{-exterior:.17g};{exterior:.17g};0;0'
+        if smooth:
+            # A translating, divergence-free affine stress with a resolved
+            # slope along the fault. The compact C3 loading adds signed slip.
+            q=f'({q}+1200*(x+y-1.5))'
+            initial_xy='1200*(y-x)'
+            inlet=f'(2500+1200*(x-{v}*t+y-1.5))'
+            boundary=f'-{inlet};{inlet};1200*(y-x+{v}*t);0'
         deck=(HERE.parent/'growing_seed.prm').read_text()+f'''
 set End time = {a.duration}
 set Maximum time step = {a.duration}
 set Maximum first time step = {a.duration}
 set Nonlinear solver tolerance = 1.e-11
 subsection Solver parameters
- set Growing fault linear solver = distributed Krylov
+ set Growing fault linear solver = {a.solver}
 end
 subsection Nodal pilot
  set Translation velocity = {v}
@@ -106,7 +123,7 @@ subsection Material model
 end
 subsection Initial composition model
  subsection Function
-  set Function expression = -{q};{q};0;.04*({hats[0]}+{hats[1]})
+  set Function expression = -{q};{q};{initial_xy};{.000004 if smooth else .04}*({hats[0]}+{hats[1]})
  end
 end
 subsection Boundary velocity model
@@ -116,7 +133,18 @@ subsection Boundary velocity model
 end
 subsection Boundary composition model
  subsection Function
-  set Function expression = {-exterior:.17g};{exterior:.17g};0;0
+  set Function expression = {boundary}
+ end
+end
+'''
+        if smooth:
+            deck+='''
+subsection Nodal pilot
+ set Smooth profile = true
+end
+subsection Material model
+ subsection Phase field fault
+  set Viscosity = 1e28
  end
 end
 '''
@@ -135,11 +163,12 @@ end
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('exe','plugin','directory'): p.add_argument(name,type=Path)
-    p.add_argument('--mode',choices=['operator','static','moving','rigid','outgoing'],required=True)
+    p.add_argument('--mode',choices=['operator','static','moving','rigid','outgoing','smooth'],required=True)
     p.add_argument('--ranks',type=int,default=1)
     p.add_argument('--cells',type=int,default=32)
     p.add_argument('--align-source',action='store_true',help='Align the outgoing-only source tents with cell edges')
     p.add_argument('--duration',type=float,default=.01)
+    p.add_argument('--solver',choices=['direct','distributed Krylov'],default='distributed Krylov')
     p.add_argument('--order',type=int,default=6)
     p.add_argument('--speed',type=float,default=6.)
     p.add_argument('--mpi',default='mpiexec')

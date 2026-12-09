@@ -1,0 +1,55 @@
+Baseline 44275bc0e (expected ordering failure)
+endpoint production range 1 -0.0029113544561164234 0.02423040804945241
+endpoint production range 2 -0.0029113544561164234 0.02423040804945241
+Endpoint damage ordering failed:
+1 ranks, cell 100_0:, local 0: growing 0.17112042957, frozen 0.171120443341, worst -0.00291135445612 in cell 122_0:, local 5
+2 ranks, cell 100_0:, local 0: growing 0.17112042957, frozen 0.171120443341, worst -0.00291135445612 in cell 122_0:, local 5
+
+Ordered outgoing damage 8d00cbed9
+flux 1 0.03 errors phi,a,Pa 0.00013088911853272392 0.0001953745736349155 3.637978807091713e-12 stored gain/ref J/m 3.022038081835497 3.02205 native marker max error 2.220446049250313e-16
+flux 1 0.06 errors phi,a,Pa 8.08044551801404e-05 0.00011997740967724033 1.3642420526593924e-10 stored gain/ref J/m 6.086380552810802 6.0864 native marker max error 0.0001836310218174403
+frozen-band 1 stage increase 0.0 0.0 recovered increase at midpoint coordinates 0.0 0.0
+growing-band 1 stage increase 0.0 0.012798521835658109 recovered increase at midpoint coordinates 0.0 0.025597043671316218
+endpoint production range 1 0.0 0.021597265980169714
+flux 2 0.03 errors phi,a,Pa 0.00013088911853272392 0.0001953745736349155 3.637978807091713e-12 stored gain/ref J/m 3.022038081835092 3.02205 native marker max error 2.220446049250313e-16
+flux 2 0.06 errors phi,a,Pa 8.08044551801404e-05 0.00011997740967724033 1.3642420526593924e-10 stored gain/ref J/m 6.086380552810546 6.0864 native marker max error 0.0001836310218174403
+frozen-band 2 stage increase 0.0 0.0 recovered increase at midpoint coordinates 0.0 0.0
+growing-band 2 stage increase 0.0 0.012798521835658112 recovered increase at midpoint coordinates 0.0 0.025597043671316225
+endpoint production range 2 0.0 0.02159726598016972
+1 Ordered damage flux: inherited -0.009000000000000074, production -0.005427, expected -0.008999999999999999 -0.005427 m^2; minimum production 0, maximum total 1
+1 formerly failing coefficient 0.005167032067936568 0.00821638535298566 integrated production (m^2) 0.0012970035104702046
+2 Ordered damage flux: inherited -0.009000000000000091, production -0.005426999999999998, expected -0.008999999999999999 -0.005427 m^2; minimum production 0, maximum total 1
+2 formerly failing coefficient 0.005167032067936568 0.00821638535298566 integrated production (m^2) 0.0012970035104702046
+
+Growing lifecycle
+clean: 6 physical transport calls with 0 repeats
+retry: 10 physical transport calls with 2 repeats
+Continuation matched at step 1
+Continuation matched at step 2
+Continuation matched at step 3
+restart: 4 physical transport calls with 0 repeats
+Continuation matched at step 2
+Continuation matched at step 3
+
+Mature midpoint
+retry max differences (x,y,age,slip,rate) [0.0, 0.0, 0.0, 0.0, 0.0] stress [0.0]
+Stokes action, analytic, full-step prediction (Pa m²) (-0.30300674322580157, -0.30300674322580134, -0.2954521768379962)
+accepted max stress error (Pa) 6.106226635438361e-15
+
+Ordinary compositions
+mixed serial/MPI max defect 1.3877787807814457e-16
+
+Unit suite
+All tests passed (3525 assertions in 86 test cases)
+
+Finer sharp-tent runs without an accepted endpoint
+tents96
+Growing Krylov failed on prescribed solve 1, true relative residual 2.0922e-08, required 8e-13
+tents128
+Growing Krylov failed on prescribed solve 1, true relative residual 7.89356e-05, required 8e-13
+tents-96-r4
+Growing Krylov failed on prescribed solve 1, true relative residual 1.66317e-11, required 8e-13
+tents-128-r4
+Growing Krylov failed on prescribed solve 1, true relative residual 1.08648e-06, required 8e-13
+tents128direct
+Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.32826e-09 (border force scaled by G), final condensed free residual 8.7247e-10, residual polishes 3, setup 4.64672 s, solve 2.85927 s
