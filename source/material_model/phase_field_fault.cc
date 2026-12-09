@@ -42,7 +42,7 @@ namespace aspect
     template <int dim>
     void PhaseFieldFault<dim>::create_additional_named_outputs(MaterialModelOutputs<dim> &out) const
     {
-      if (!uses_growing_strips() && !out.template has_additional_output_object<FaultPhysicalStress<dim>>())
+      if (!uses_coupled_phase_mechanics() && !out.template has_additional_output_object<FaultPhysicalStress<dim>>())
         out.additional_outputs.push_back(std::make_unique<FaultPhysicalStress<dim>>(out.n_evaluation_points()));
     }
 
@@ -55,14 +55,14 @@ namespace aspect
     template <int dim>
     const GrowingFault::StripMaterialHistory<dim> &PhaseFieldFault<dim>::strip_history() const
     {
-      AssertThrow(strips, ExcMessage("This operation requires growing strip mechanics."));
+      AssertThrow(strips, ExcMessage("This operation requires coupled phase mechanics and native cohesive history."));
       return *strips;
     }
 
     template <int dim>
     void PhaseFieldFault<dim>::stage_strip_endpoint(GrowingFault::History &&endpoint, const GrowingFault::Balance &balance)
     {
-      AssertThrow(strips, ExcMessage("This operation requires growing strip mechanics."));
+      AssertThrow(strips, ExcMessage("This operation requires coupled phase mechanics and native cohesive history."));
       strips->stage_candidate(std::move(endpoint), balance);
     }
 
@@ -333,7 +333,7 @@ namespace aspect
                                                     const double      pressure,
                                                     const double      normal_deviatoric_stress) const
     {
-      require_mature_trace();
+      require_accepted_trace();
       if (normal_stress.uses_adiabat())
         return stage_pressure(trace_position);
       return background_compression + pressure - normal_deviatoric_stress;
@@ -364,7 +364,7 @@ namespace aspect
                                        const double phase,
                                        const Stress &strain_rate) const
     {
-      require_mature_trace();
+      require_accepted_trace();
       return viscous_stress(strain_rate, position) + coupling->stress_offset(cell, position, phase);
     }
 
@@ -375,7 +375,7 @@ namespace aspect
                                           const double phase,
                                           const Stress &strain_rate) const
     {
-      require_mature_trace();
+      require_accepted_trace();
       const auto unit = this->get_mapping().transform_real_to_unit_cell(cell,position);
       const auto parent = coupling->parent_stress(cell,unit);
       if (this->get_timestep() == 0.)
@@ -406,7 +406,7 @@ namespace aspect
     template <int dim>
     bool PhaseFieldFault<dim>::is_compressible() const
     {
-      return !uses_growing_strips() && eos.is_compressible();
+      return !uses_coupled_phase_mechanics() && eos.is_compressible();
     }
 
     template <int dim>
@@ -457,14 +457,14 @@ namespace aspect
     template <int dim>
     const std::vector<typename MaterialFaultTrace<dim>::Label> &PhaseFieldFault<dim>::labels() const
     {
-      require_mature_trace();
+      require_accepted_trace();
       return accepted->trace.labels();
     }
 
     template <int dim>
     const std::vector<double> &PhaseFieldFault<dim>::label_ages() const
     {
-      require_mature_trace();
+      require_accepted_trace();
       return friction->ages_in_seconds();
     }
 

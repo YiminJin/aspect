@@ -448,7 +448,7 @@ namespace aspect::GrowingFault
     if (selected == methods.end())
       return;
     const auto *provider = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(&model);
-    AssertThrow(provider && provider->uses_growing_strips(), ExcMessage("Midpoint fault phase requires a material providing the cohesive Maxwell midpoint response."));
+    AssertThrow(provider && provider->uses_coupled_phase_mechanics(), ExcMessage("Midpoint fault phase requires a material providing the cohesive Maxwell midpoint response."));
     const auto field = provider->strip_history().phase_field();
     p.surface_energy_model.validate();
     AssertThrow(p.names_of_compositional_fields[selected - methods.begin()] == p.surface_energy_model.composition,
@@ -483,7 +483,7 @@ namespace aspect::GrowingFault
                              LinearAlgebra::BlockVector        &solution,
                              PhaseWorkingSet                   &working_set)
   {
-    AssertThrow(fault.uses_growing_strips(),
+    AssertThrow(fault.uses_coupled_phase_mechanics(),
                 ExcMessage("Midpoint fault phase requires a material providing the cohesive Maxwell midpoint response."));
     const auto &material = fault.strip_history();
     SolverControl control(sim.get_parameters().max_nonlinear_iterations, sim.get_parameters().nonlinear_tolerance);

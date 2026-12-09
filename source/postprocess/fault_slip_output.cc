@@ -73,7 +73,7 @@ namespace aspect::Postprocess
     prm.leave_subsection();
     AssertThrow(std::isfinite(slip_interval) && slip_interval > 0., ExcMessage("Fault slip interval must be finite and positive."));
     const auto &fault = Plugins::get_plugin_as_type<const MaterialModel::PhaseFieldFault<dim>>(this->get_material_model());
-    AssertThrow(!fault.uses_growing_strips(), ExcMessage("Fault slip output requires persistent mature trace vertices."));
+    AssertThrow(!fault.uses_coupled_phase_mechanics(), ExcMessage("Fault slip output requires persistent mature trace vertices."));
   }
 
   ASPECT_REGISTER_POSTPROCESSOR(FaultSlipOutput, "fault slip output",

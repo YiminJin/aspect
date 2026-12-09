@@ -500,7 +500,7 @@ namespace aspect::MaterialModel
         prm.leave_subsection();
         using StripInputs = typename PhaseFieldFault<dim>::StripInputs;
         this->parse_fault_parameters(prm, growing ? StripInputs::historical : StripInputs::trace_only);
-        AssertThrow(this->uses_growing_strips() == growing,
+        AssertThrow(this->uses_coupled_phase_mechanics() == growing,
                     ExcMessage(growing ? "The linear strip resistance selector requires midpoint strip mechanics."
                                : "The linear trace resistance selector requires mature trace mechanics."));
       }
@@ -535,7 +535,7 @@ namespace aspect::Postprocess
           std::map<std::string,std::string> status;
           this->get_material_model().save(status);
           const auto &fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(this->get_material_model());
-          if (fault.uses_growing_strips())
+          if (fault.uses_coupled_phase_mechanics())
             {
               if (Utilities::MPI::this_mpi_process(this->get_mpi_communicator()) != 0)
                 return;

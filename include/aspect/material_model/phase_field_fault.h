@@ -72,10 +72,18 @@ namespace aspect
          * midpoint locations to the endpoint before the repeat decision. */
         void stage_transported_endpoint(const LinearAlgebra::BlockVector &fields);
 
-        /** Whether the phase method selects signed strip rates with midpoint phase evolution. */
-        bool uses_growing_strips() const
+        /** Whether the midpoint phase method selects coupled bulk mechanics and
+         * native cohesive history. This includes frozen damage on a prescribed
+         * cohesive curve, whose free rates are nodal rather than per strip. */
+        bool uses_coupled_phase_mechanics() const
         {
           return strips != nullptr;
+        }
+
+        /** Compatibility query for plugins written against the original strip solver. */
+        bool uses_growing_strips() const
+        {
+          return uses_coupled_phase_mechanics();
         }
 
         /**
@@ -107,7 +115,7 @@ namespace aspect
          * can be read locally after parameter setup. */
         const std::vector<std::optional<double>> &prescribed_slip_speeds() const
         {
-          require_mature_trace();
+          require_accepted_trace();
           return station_speed_targets;
         }
 
@@ -129,21 +137,21 @@ namespace aspect
          * (including radiation damping). Read-only and noncollective. */
         const std::array<std::vector<double>,3> &section_tractions() const
         {
-          require_mature_trace();
+          require_accepted_trace();
           return coupling->accepted_tractions();
         }
 
         /** Return the accepted surface Maxwell memory (Pa m) in material ID order. */
         const std::vector<double> &label_memory() const
         {
-          require_mature_trace();
+          require_accepted_trace();
           return maxwell_memory;
         }
 
         /** Return the normalized slip distribution associated with the accepted trace. */
         const FaultPhaseProfile<dim> &phase_profile() const
         {
-          require_mature_trace();
+          require_accepted_trace();
           return accepted->profile;
         }
 
@@ -151,7 +159,7 @@ namespace aspect
          * their material stations and projected normal integrals. */
         const FaultPhaseProfile<dim> &mechanical_phase_profile() const
         {
-          require_mature_trace();
+          require_accepted_trace();
           return candidate ? candidate->profile : accepted->profile;
         }
 
@@ -186,7 +194,7 @@ namespace aspect
          */
         virtual double bulk_viscosity(const Point<dim> &) const
         {
-          require_mature_trace();
+          require_accepted_trace();
           return viscosity;
         }
 
@@ -233,7 +241,7 @@ namespace aspect
         /** Configure the trace, its Maxwell response and RSF inputs after field selection. */
         void parse_trace_parameters(ParameterHandler &prm);
 
-        void require_mature_trace() const
+        void require_accepted_trace() const
         {
           AssertThrow(accepted, ExcMessage("This operation requires mature trace mechanics."));
         }

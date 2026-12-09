@@ -205,7 +205,7 @@ namespace aspect::Postprocess
             {
               const Quadrature<dim> *rule_ptr = &mature_rule;
               if constexpr (dim == 2)
-                if (fault.uses_growing_strips())
+                if (fault.uses_coupled_phase_mechanics())
                   rule_ptr = &fault.strip_history().sections().cells.at(cell->id()).quadrature;
               const auto &rule = *rule_ptr;
               FEValues<dim> fe(this->get_mapping(),this->get_fe(),rule,

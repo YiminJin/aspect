@@ -59,7 +59,7 @@ namespace aspect::Postprocess
       void initialize() override
       {
         const auto &model = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(this->get_material_model());
-        if (model.uses_growing_strips())
+        if (model.uses_coupled_phase_mechanics())
           {
             // This observer starts before either the fresh native rules or
             // a restored mesh is available. Exercise the public SDK call here.

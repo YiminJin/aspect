@@ -20,7 +20,7 @@ namespace aspect
         std::pair<std::string,std::string> execute(TableHandler &statistics) override
         {
           const auto *model = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(&this->get_material_model());
-          AssertThrow(model && !model->uses_growing_strips(),
+          AssertThrow(model && !model->uses_coupled_phase_mechanics(),
                       ExcMessage("Mature fault statistics require a mature material trace."));
           const auto &labels = model->labels();
           const auto &ages = model->label_ages();

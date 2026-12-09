@@ -305,7 +305,7 @@ namespace aspect
       std::vector<bool> use_discontinuous_composition_discretization;
       ia >> use_discontinuous_composition_discretization;
       const auto *fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(&material);
-      if (fault && fault->uses_growing_strips())
+      if (fault && fault->uses_coupled_phase_mechanics())
         AssertThrow(use_discontinuous_composition_discretization.size() == parameters.n_compositional_fields,
                     ExcMessage("Growing fault field count differs from the checkpoint. Start native-only "
                                "growing cases fresh with the three transported DG stress fields."));
@@ -366,7 +366,7 @@ namespace aspect
       ia >> names_of_compositional_fields;
       bool names_match = names_of_compositional_fields == parameters.names_of_compositional_fields;
       if (!names_match)
-        if (fault && !fault->uses_growing_strips())
+        if (fault && !fault->uses_coupled_phase_mechanics())
           {
             // The preceding mature format named all three DG stress components
             // fault_stress_*. Their physical meaning, bases and positions must
@@ -377,7 +377,7 @@ namespace aspect
                 previous_names[c] = "fault_" + previous_names[c];
             names_match = names_of_compositional_fields == previous_names;
           }
-      if (fault && fault->uses_growing_strips())
+      if (fault && fault->uses_coupled_phase_mechanics())
         AssertThrow(names_match, ExcMessage("Growing fault field names or order differ from the checkpoint. "
                                             "Native-only growing checkpoints require a fresh start."));
       AssertThrow (names_match,

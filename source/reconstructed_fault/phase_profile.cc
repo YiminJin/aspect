@@ -340,8 +340,9 @@ namespace aspect
   void FaultPhaseProfile<dim>::Sample::add_load(const double integrated_traction,std::vector<double> &rows) const
   {
     const double load=chi*integrated_traction;
-    rows[foot.first_vertex]+=(1.-foot.xi)*load;
-    rows[foot.first_vertex+1]+=foot.xi*load;
+    const auto N = foot.shape_values();
+    rows[foot.first_vertex]+=N[0]*load;
+    rows[foot.first_vertex+1]+=N[1]*load;
   }
 
   template <int dim>

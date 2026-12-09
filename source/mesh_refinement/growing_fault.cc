@@ -102,7 +102,7 @@ namespace aspect::MeshRefinement
     const aspect::GrowingFault::StripMaterialHistory<dim> &material(const SimulatorAccess<dim> &sim)
     {
       const auto *fault=dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(&sim.get_material_model());
-      AssertThrow(dim==2 && fault && fault->uses_growing_strips(),
+      AssertThrow(dim==2 && fault && fault->uses_coupled_phase_mechanics(),
                   ExcMessage("Growing fault refinement requires the two-dimensional midpoint strip material."));
       return fault->strip_history();
     }

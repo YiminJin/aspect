@@ -345,7 +345,7 @@ namespace aspect
                 continue;
               if (center.distance(x) > initial_half_width+cell->diameter())
                 continue;
-              const double N[2] = {1.-foot.xi,foot.xi};
+              const auto N = foot.shape_values();
               total_weight += weight;
               for (unsigned int i=0; i<2; ++i)
                 {
@@ -593,7 +593,8 @@ namespace aspect
   template <int dim>
   double MaterialFaultTrace<dim>::Projection::interpolate(const double a, const double b) const
   {
-    return (1.-xi)*a + xi*b;
+    const auto N = shape_values();
+    return N[0]*a + N[1]*b;
   }
 
   template <int dim>

@@ -25,7 +25,7 @@ namespace aspect
       const auto &foot = point.transfer.foot;
       const unsigned int j = foot.first_vertex;
       const double w = point.volume*point.transfer.chi;
-      const double N[2] = {1.-foot.xi,foot.xi};
+      const auto N = foot.shape_values();
       for (unsigned int i=0; i<2; ++i)
         diagonal[j+i] += w*N[i]*N[i];
       upper[j] += w*N[0]*N[1];
@@ -103,8 +103,9 @@ namespace aspect
         const auto &foot = point.transfer.foot;
         const double w = point.volume*point.transfer.chi;
         const double f = value(point);
-        rhs[foot.first_vertex] += w*(1.-foot.xi)*f;
-        rhs[foot.first_vertex+1] += w*foot.xi*f;
+        const auto N = foot.shape_values();
+        rhs[foot.first_vertex] += w*N[0]*f;
+        rhs[foot.first_vertex+1] += w*N[1]*f;
       }
     for (auto *row :
          {
@@ -125,7 +126,7 @@ namespace aspect
                                                         std::vector<double> &scale) const
   {
     const auto j=transfer.foot.first_vertex;
-    const double N[2]= {1.-transfer.foot.xi,transfer.foot.xi};
+    const auto N = transfer.foot.shape_values();
     // One chi enters local slip stress, another enters the virtual-work measure.
     const double slip_stiffness=stiffness*transfer.chi;
     transfer.add_load(volume*(driving_shear-slip_stiffness*(speed-transfer.reference_speed)-resistance.traction),rhs);
@@ -236,7 +237,7 @@ namespace aspect
 
             const double w = point.volume*point.transfer.chi;
             const double mu = resistance.compression_derivative;
-            const double N[] = {1.-foot.xi,foot.xi};
+            const auto N = foot.shape_values();
             if (filtered)
               {
                 add_filter_matrix(point,trace,material.normal_filter_length,system.filter_diagonal,system.filter_upper);

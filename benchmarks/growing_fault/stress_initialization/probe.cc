@@ -69,7 +69,7 @@ namespace aspect::Postprocess
           {
             const auto &fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(this->get_material_model());
             const auto step = this->get_timestep_number();
-            if (step > (fault.uses_growing_strips() ? 1u : 0u))
+            if (step > (fault.uses_coupled_phase_mechanics() ? 1u : 0u))
               return;
             const auto &mesh = this->get_triangulation();
             const auto rank = Utilities::MPI::this_mpi_process(this->get_mpi_communicator());
@@ -80,13 +80,13 @@ namespace aspect::Postprocess
               if (cell->is_locally_owned())
                 {
                   const QGauss<dim> stokes_rule(3);
-                  const auto &rule = fault.uses_growing_strips() ?
+                  const auto &rule = fault.uses_coupled_phase_mechanics() ?
                                      fault.strip_history().sections().cells.at(cell->id()).quadrature : stokes_rule;
                   for (unsigned int q=0; q<rule.size(); ++q)
                     {
                       const auto x = this->get_mapping().transform_unit_to_real_cell(cell,rule.point(q));
                       out << cell->id() << ',' << q << ',' << x[0] << ',' << x[1];
-                      if (fault.uses_growing_strips())
+                      if (fault.uses_coupled_phase_mechanics())
                         {
                           const auto &material = fault.strip_history();
                           // At initialization read native state. At the first physical step

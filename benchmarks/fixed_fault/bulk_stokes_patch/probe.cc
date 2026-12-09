@@ -523,7 +523,7 @@ namespace aspect::MaterialModel
                     cons.set_inhomogeneity(gauge,.5);
                   }
             });
-            if (!this->uses_growing_strips())
+            if (!this->uses_coupled_phase_mechanics())
               {
                 this->get_signals().set_assemblers.connect([this](const SimulatorAccess<2> &, Assemblers::Manager<2> &manager)
                 {
@@ -541,7 +541,7 @@ namespace aspect::MaterialModel
             this->get_signals().post_nonlinear_solver.connect([this](const SolverControl &)
             {
               if (this->get_timestep_number()!=1) return;
-              if (this->uses_growing_strips())
+              if (this->uses_coupled_phase_mechanics())
                 growing_rows(*this,this->strip_history(),varying);
               else
                 mature_rows(*this,*snapshot,loads,this->initial_rate());
@@ -622,7 +622,7 @@ namespace aspect::MaterialModel
             // this mutable fixture; accepted slip and rates belong to the trace.
             const double target = this->get_time()-.5*this->get_timestep() > .05 ? .02 : .04;
             PrescribedRate::trial = target;
-            if (!this->uses_growing_strips())
+            if (!this->uses_coupled_phase_mechanics())
               {
                 auto &targets = const_cast<std::vector<std::optional<double>>&>(this->prescribed_slip_speeds());
                 std::fill(targets.begin(),targets.end(),target);

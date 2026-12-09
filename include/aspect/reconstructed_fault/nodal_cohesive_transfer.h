@@ -25,7 +25,7 @@ namespace aspect::GrowingFault
     {
       if (!p.active)
         return;
-      const double shape[] = {1.-p.xi,p.xi};
+      const auto shape = p.shape_values();
       for (unsigned int a=0; a<2; ++a)
         {
           const unsigned int i=p.first_vertex+a;

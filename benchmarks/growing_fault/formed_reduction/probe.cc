@@ -188,7 +188,7 @@ namespace aspect::Postprocess
               // second run before either route's first tensor transport.
               const auto name = this->get_output_directory()+"initial-velocity.txt";
               const auto &fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(this->get_material_model());
-              if (fault.uses_growing_strips())
+              if (fault.uses_coupled_phase_mechanics())
                 {
                   std::ifstream in(name);
                   LinearAlgebra::Vector owned(this->introspection().index_sets.system_partitioning[0],
@@ -216,7 +216,7 @@ namespace aspect::Postprocess
               if (this->get_timestep_number()==0)
                 return;
               const auto &fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(this->get_material_model());
-              const double work = fault.uses_growing_strips() ? growing_work(*this,fault.strip_history(),record_band) : mature_work(*this);
+              const double work = fault.uses_coupled_phase_mechanics() ? growing_work(*this,fault.strip_history(),record_band) : mature_work(*this);
               std::ofstream out(this->get_output_directory()+"work-"+Utilities::int_to_string(this->get_timestep_number(),4)+".txt");
               out << std::setprecision(17) << work << '\n';
             });
@@ -229,7 +229,7 @@ namespace aspect::Postprocess
           {
             const auto &intro = this->introspection();
             const auto &fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> &>(this->get_material_model());
-            if (!fault.uses_growing_strips() && !fault.section_tractions()[2].empty())
+            if (!fault.uses_coupled_phase_mechanics() && !fault.section_tractions()[2].empty())
               {
                 std::ofstream tractions(this->get_output_directory()+"section-shear-"+
                                         Utilities::int_to_string(this->get_timestep_number(),4)+".txt");

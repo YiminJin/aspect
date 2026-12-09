@@ -19,7 +19,7 @@ namespace aspect::MaterialModel
     const auto prefix = material.get_output_directory()+"trial-"+Utilities::int_to_string(material.get_timestep_number(),4);
     std::ofstream out(prefix+"-r"+std::to_string(rank)+".csv");
     out << std::setprecision(17) << "cell,q,area,phi,rate,stage_xy,end_xy,parent_xy,a0,a1,f,pressure,bulk_shear,x,y,cleared_excess\n";
-    if (!material.uses_growing_strips())
+    if (!material.uses_coupled_phase_mechanics())
       {
         auto &fault = *material.coupled_newton_operator();
         const auto rates = *fault.converged_rates();

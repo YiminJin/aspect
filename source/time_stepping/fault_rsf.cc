@@ -117,7 +117,7 @@ namespace aspect::TimeStepping
         std::ostringstream row;
         row << std::setprecision(17) << "Fault timestep at " << this->get_time() << " s: dt=" << dt
             << " raw_limit=" << raw_limit << " proposal=" << next << " criterion=" << criterion << " id=" << limiting;
-        if (!material.uses_growing_strips())
+        if (!material.uses_coupled_phase_mechanics())
           {
             const auto &labels=material.labels();
             const auto station = [&](const unsigned int id)

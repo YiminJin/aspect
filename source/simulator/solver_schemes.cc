@@ -859,7 +859,7 @@ namespace aspect
   void Simulator<2>::solve_coupled_fault_newton (MaterialModel::PhaseFieldFault<2> &fault)
   {
     SolverControl control;
-    if (fault.uses_growing_strips())
+    if (fault.uses_coupled_phase_mechanics())
       {
         // The deferred phase method returns all mechanical and phase fields.
         control = GrowingFault::advance_step(SimulatorAccess<2>(*this), fault, solution, growing_phase_working_set);
@@ -1104,7 +1104,7 @@ namespace aspect
 
     // The coupled Picard solve sees the candidate compositions from this attempt.
     if (const auto *fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(material_model.get()))
-      if (!fault->uses_growing_strips())
+      if (!fault->uses_coupled_phase_mechanics())
         prepare_mature_stokes_stage();
     solve_stokes_by_picard_iteration();
   }

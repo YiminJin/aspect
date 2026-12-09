@@ -335,7 +335,7 @@ namespace aspect
       if (fault && parameters.nonlinear_solver == Parameters<dim>::NonlinearSolver::single_Advection_iterated_Newton_Stokes)
         {
           coupled_newton_material = fault;
-          if (!fault->uses_growing_strips())
+          if (!fault->uses_coupled_phase_mechanics())
             assemble_newton_stokes_system = false;
         }
     if (assemble_newton_stokes_system)

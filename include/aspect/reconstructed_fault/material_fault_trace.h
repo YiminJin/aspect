@@ -6,6 +6,7 @@
 #define _aspect_reconstructed_fault_material_fault_trace_h
 
 #include <aspect/simulator_access.h>
+#include <array>
 #include <deal.II/base/symmetric_tensor.h>
 
 namespace aspect
@@ -53,6 +54,12 @@ namespace aspect
         unsigned int first_vertex;
         double xi;   ///< Q1 coordinate, zero at the first vertex and one at the next.
         bool active; ///< The point falls within the segment's admitted normal support.
+
+        /** Q1 weights of first_vertex and its successor at the projected coordinate. */
+        std::array<double,2> shape_values() const
+        {
+          return {{1.-xi, xi}};
+        }
 
         /** Interpolate the two vertex values at xi. Local, read-only. */
         double interpolate(double a, double b) const;

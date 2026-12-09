@@ -45,7 +45,7 @@ namespace aspect::Postprocess
   void GrowingFaultHistory<dim>::initialize()
   {
     const auto *fault = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(&this->get_material_model());
-    AssertThrow(dim == 2 && fault && fault->uses_growing_strips(),
+    AssertThrow(dim == 2 && fault && fault->uses_coupled_phase_mechanics(),
                 ExcMessage("The growing fault history exporter requires the two-dimensional phase field fault "
                            "material with the midpoint fault phase composition method."));
   }

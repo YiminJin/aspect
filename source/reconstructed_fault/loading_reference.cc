@@ -28,7 +28,7 @@ namespace aspect
         // validate_trace() checked the stationary, straight, contact-completed
         // trace against this provider's sense of slip and reference velocity.
         const auto *material = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(&sim.get_material_model());
-        AssertThrow(material && !material->uses_growing_strips(),
+        AssertThrow(material && !material->uses_coupled_phase_mechanics(),
                     ExcMessage("Physical strain-rate output with balanced loading requires the boundary "
                                "velocity provider to implement FaultLoadingVelocityGradient::velocity_gradient "
                                "when there is no prescribed mature trace to orient its shear."));

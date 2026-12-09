@@ -376,7 +376,7 @@ namespace aspect
           junction[1]=surface_height-40000.*sine;
           patch=bottom_patch(*this);
           AssertThrow(Plugins::plugin_type_matches<const MaterialModel::PhaseFieldFault<dim>>(this->get_material_model()) &&
-                      !Plugins::get_plugin_as_type<const MaterialModel::PhaseFieldFault<dim>>(this->get_material_model()).uses_growing_strips(),
+                      !Plugins::get_plugin_as_type<const MaterialModel::PhaseFieldFault<dim>>(this->get_material_model()).uses_coupled_phase_mechanics(),
                       ExcMessage("Balanced BP3 loading requires the mature phase field fault material."));
         }
         std::string accepted_compression() const override {return last_record;}
