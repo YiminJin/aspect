@@ -3,6 +3,7 @@
 #include <deal.II/base/utilities.h>
 #include <boost/algorithm/string/join.hpp>
 #include <boost/property_tree/xml_parser.hpp>
+#include <optional>
 
 namespace aspect::MaterialModel::FaultInputCompatibility
 {
@@ -17,8 +18,9 @@ namespace aspect::MaterialModel::FaultInputCompatibility
     {
       bool mature = false;
       bool growing = false;
-      std::set<std::string> declared_in;
       std::map<std::string,std::string> supplied;
+      // One key per declared subsection. Raw SDK declarations initially have
+      // no cloned pattern; their XML descriptions are available after discovery.
       std::map<std::string,std::unique_ptr<const Patterns::PatternBase>> patterns;
       std::map<std::string,std::string> descriptions;
       std::string documentation;
@@ -76,7 +78,7 @@ namespace aspect::MaterialModel::FaultInputCompatibility
         entry.mature = true;
       if (use != Use::mature)
         entry.growing = true;
-      if (entry.declared_in.insert(section).second)
+      if (entry.patterns.try_emplace(section).second)
         prm.add_action(path.back(),[state,path,section](const std::string &value)
         {
           state->entries.at(path).supplied[section]=value;
@@ -101,11 +103,11 @@ namespace aspect::MaterialModel::FaultInputCompatibility
           if (const auto description=node.get_optional<std::string>("pattern_description"))
             {
               const auto known = state.entries.find(path);
-              auto &entry = (known == state.entries.end() || !known->second.declared_in.count(section)) ?
+              auto &entry = (known == state.entries.end() || !known->second.patterns.count(section)) ?
                             observe(prm, section, path, section == strips ? Use::growing : Use::mature) :
                             known->second;
               entry.descriptions[section] = *description;
-              if (section == canonical || !entry.declared_in.count(canonical))
+              if (section == canonical || !entry.patterns.count(canonical))
                 entry.documentation = node.get<std::string>("documentation", "");
             }
           else if (!node.get_optional<std::string>("alias"))
@@ -216,25 +218,38 @@ namespace aspect::MaterialModel::FaultInputCompatibility
       // set() also ran the observation action. This copy was not supplied.
       entry.supplied.erase(destination);
     }
+
+    // Opaque law callbacks declare each native route separately. Infer the
+    // route from their subsection unless the declaring owner supplied one.
+    void observe_current_entry(ParameterHandler            &prm,
+                               const std::string           &name,
+                               const Patterns::PatternBase &pattern,
+                               const std::optional<Use>     declared_use)
+    {
+      const auto components = Utilities::split_string_list(prm.get_current_path(), ".");
+      if (components.empty() || decode_name(components.front()) != "Material model")
+        return;
+      const std::string section = components.size()>1 ? decode_name(components[1]) : "";
+      if (!section.empty() && section!=canonical && section!=strips && section!=simple)
+        return;
+      Path path;
+      for (unsigned int i=2; i<components.size(); ++i)
+        path.push_back(decode_name(components[i]));
+      path.push_back(name);
+
+      const Use use = declared_use.value_or(section==strips ? Use::growing :
+                                            section==canonical ? Use::mature : Use::both);
+      auto &validator = observe(prm, section, path, use).patterns.at(section);
+      if (!validator)
+        validator = pattern.clone();
+    }
   }
 
   void observe_entry(ParameterHandler            &prm,
                      const std::string           &name,
                      const Patterns::PatternBase &pattern)
   {
-    // A pre-existing SDK callback declared each native route separately.
-    // Union those declarations before installing compatibility spellings.
-    const auto components = Utilities::split_string_list(prm.get_current_path(), ".");
-    Use use = Use::both;
-    if (components.size() >= 2 && decode_name(components[0]) == "Material model")
-      {
-        const auto section = decode_name(components[1]);
-        if (section == strips)
-          use = Use::growing;
-        else if (section == canonical)
-          use = Use::mature;
-      }
-    observe_entry(prm, use, name, pattern);
+    observe_current_entry(prm, name, pattern, std::nullopt);
   }
 
   void observe_entry(ParameterHandler            &prm,
@@ -242,21 +257,7 @@ namespace aspect::MaterialModel::FaultInputCompatibility
                      const std::string           &name,
                      const Patterns::PatternBase &pattern)
   {
-    const auto components=Utilities::split_string_list(prm.get_current_path(),".");
-    // A law can also be declared on its own. Only the fault material scopes,
-    // historical normal-stress selector and Simple viscosity have aliases.
-    if (components.empty() || decode_name(components[0])!="Material model")
-      return;
-    const std::string section=components.size()>1 ? decode_name(components[1]) : "";
-    if (!section.empty() && section!=canonical && section!=strips && section!=simple)
-      return;
-    Path path;
-    for (unsigned int i=2; i<components.size(); ++i)
-      path.push_back(decode_name(components[i]));
-    path.push_back(name);
-    auto &entry=observe(prm,section,path,use);
-    if (!entry.patterns[section])
-      entry.patterns[section] = pattern.clone();
+    observe_current_entry(prm, name, pattern, use);
   }
 
   void observe_simple_viscosity(ParameterHandler &prm)
@@ -321,18 +322,18 @@ namespace aspect::MaterialModel::FaultInputCompatibility
 
     for (auto &[path, entry] : state->entries)
       {
-        if (!entry.growing || !entry.declared_in.count(strips))
+        if (!entry.growing || !entry.patterns.count(strips))
           continue;
-        const bool strip_only = !entry.declared_in.count(canonical);
+        const bool strip_only = !entry.patterns.count(canonical);
         const bool different_patterns = !strip_only &&
                                         entry.descriptions.at(canonical) != entry.descriptions.at(strips);
         if (!strip_only && !different_patterns)
           {
             // A custom validator's text need not encode its limits. Preserve
             // the native SDK value even if two raw descriptions are identical.
-            if (!entry.patterns[canonical])
-              entry.patterns[canonical] = standard_pattern(entry.descriptions.at(canonical));
-            entry.keep_native_growing_value = !entry.patterns[canonical];
+            if (!entry.patterns.at(canonical))
+              entry.patterns.at(canonical) = standard_pattern(entry.descriptions.at(canonical));
+            entry.keep_native_growing_value = !entry.patterns.at(canonical);
             continue;
           }
 
@@ -341,7 +342,7 @@ namespace aspect::MaterialModel::FaultInputCompatibility
             // A shared law coefficient can have disjoint valid ranges on the
             // two formulations. Keep the mature validator for use after the
             // phase method is known. Growing still has its native declaration.
-            auto &mature = entry.patterns[canonical];
+            auto &mature = entry.patterns.at(canonical);
             if (!mature)
               mature = standard_pattern(entry.descriptions.at(canonical));
             if (!mature)
@@ -364,7 +365,7 @@ namespace aspect::MaterialModel::FaultInputCompatibility
         // With two different ranges, syntax alone cannot decide which range
         // applies. The active-route validation in resolve() is authoritative.
         // A growing-only input can expose its native range immediately.
-        auto &strip_pattern = entry.patterns[strips];
+        auto &strip_pattern = entry.patterns.at(strips);
         if (!strip_pattern)
           strip_pattern = standard_pattern(entry.descriptions.at(strips));
         const Patterns::Anything any;
@@ -403,7 +404,7 @@ namespace aspect::MaterialModel::FaultInputCompatibility
           {
             // Only the active phase method is known at read time. In particular
             // the two Maxwell coefficients and RSF laws have different defaults.
-            if (growing && entry.growing && entry.declared_in.count(strips) && !entry.keep_native_growing_value)
+            if (growing && entry.growing && entry.patterns.count(strips) && !entry.keep_native_growing_value)
               copy_value(prm, path, entry, canonical,
                          prm.get(parameter_group(strips, path), path.back()));
             continue;
@@ -423,11 +424,12 @@ namespace aspect::MaterialModel::FaultInputCompatibility
               // Single-spelling inputs (including custom SDK patterns) go
               // directly to their registered reader. Only a duplicate with
               // different text needs a typed comparison.
-              const auto &scope = growing && entry.declared_in.count(strips) ? strips : canonical;
-              auto &pattern = entry.patterns[scope];
-              if (!pattern)
-                pattern = external_numeric_pattern(entry.descriptions[scope]);
-              AssertThrow(pattern && equal_values(*pattern,value,first->second),
+              const auto &scope = growing && entry.patterns.count(strips) ? strips : canonical;
+              const auto slot = entry.patterns.find(scope);
+              if (slot != entry.patterns.end() && !slot->second)
+                slot->second = external_numeric_pattern(entry.descriptions[scope]);
+              AssertThrow(slot != entry.patterns.end() && slot->second &&
+                          equal_values(*slot->second,value,first->second),
                           ExcMessage("Conflicting "+parameter_name(first->first, path)+
                                      " and "+parameter_name(section, path)+"."));
             }
@@ -445,7 +447,7 @@ namespace aspect::MaterialModel::FaultInputCompatibility
           copy_value(prm, path, entry, canonical, first->second);
         // Apply external validation and preserve the resolved legacy values
         // in ASPECT's parameter output for consumers of the older spellings.
-        if (growing && entry.declared_in.count(strips) && !values.count(strips))
+        if (growing && entry.patterns.count(strips) && !values.count(strips))
           copy_value(prm, path, entry, strips, first->second);
         if (!growing && path==Path {"Viscosity"} && !values.count(simple))
           copy_value(prm, path, entry, simple, first->second);
