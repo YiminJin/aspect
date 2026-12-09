@@ -56,6 +56,8 @@ subsection Postprocess
 end
 '''
     (folder/'case.prm').write_text(deck)
+    if getattr(args,'input_only',False):
+        return
     with (folder/'run.log').open('w') as log:
         subprocess.run([args.aspect.resolve(),'case.prm'],cwd=folder,stdout=log,stderr=subprocess.STDOUT,check=True)
     out=folder/'output'
@@ -94,6 +96,7 @@ end
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--input-only',action='store_true',help='Write the parameter file for a separate receiver check.')
     for name in ('aspect','checks','probe','work'):
         parser.add_argument(name,type=Path)
     parser.add_argument('--cells',type=int,default=16)

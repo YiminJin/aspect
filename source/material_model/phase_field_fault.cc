@@ -91,62 +91,110 @@ namespace aspect
     }
 
     template <int dim>
+    Transport::StressInflow PhaseFieldFault<dim>::stress_inflow() const
+    {
+      const auto boundary = this->get_boundary_composition_manager().stage_time_boundary_composition();
+      return [this,boundary](const types::boundary_id id, const Point<2> &point,
+                             const double time, Vector<double> &values)
+      {
+        if constexpr (dim == 2)
+          for (unsigned int c=0; c<stress_fields.size(); ++c)
+            {
+              const auto value = boundary(id,point,stress_fields[c],time);
+              if (!value)
+                return false;
+              values[c] = *value;
+            }
+        return true;
+      };
+    }
+
+    template <int dim>
     void PhaseFieldFault<dim>::prepare_stress_history_for_attempt()
     {
       if constexpr (dim == 2)
         {
           Transport::require_unconstrained_fields(*this, stress_fields, "Fault stress transport");
-
-          Transport::CellStress arriving_stress;
-          Transport::CellStress cohesive_strain;
           const TimeStepping::StepInterval step(*this);
-          if (step.duration > 0.)
+          const auto &old = this->get_old_solution();
+          const double h = .5*step.duration;
+          if (strips)
             {
-              TimerOutput::Scope timer(this->get_computing_timer(), "Transport DG stress");
-              if (strips)
-                {
-                  strips->prepare_incoming_phase();
-                  cohesive_strain = strips->project_mobile_strain(stress_fields[0]);
-                }
-              const auto boundary = this->get_boundary_composition_manager().stage_time_boundary_composition();
-              const Transport::StressInflow inflow = [&](const types::boundary_id id,
-                                                         const Point<2>          &point,
-                                                         const double             time,
-                                                         Vector<double>          &values)
-              {
-                for (unsigned int c=0; c<stress_fields.size(); ++c)
-                  {
-                    const auto value = boundary(id, point, stress_fields[c], time);
-                    if (!value)
-                      return false;
-                    values[c] = *value;
-                  }
-                return true;
-              };
-              if (strips)
-                {
-                  const Transport::StressInflow strain_inflow = [&](const auto id, const auto &point, const double time,
-                                                                    Vector<double> &values)
-                  {
-                    const auto phase = boundary(id,point,strips->phase_field(),time);
-                    if (!phase)
-                      return false;
-                    strips->inflow_mobile_strain(point,time,*phase,values);
-                    return true;
-                  };
-                  arriving_stress = Transport::advect_stress(*this, stress_fields, this->get_old_solution(),
-                                                             inflow, step.start(), step.duration, &cohesive_strain, strain_inflow);
-                }
-              else
-                arriving_stress = Transport::advect_stress(*this, stress_fields, this->get_old_solution(),
-                                                           inflow, step.start(), step.duration);
+              strips->begin_attempt();
+              if (h > 0.)
+                strips->transport_history_leg(stress_fields,old,stress_inflow(),step.start(),h,false,endpoint_fields);
+              return;
             }
-          if (!strips)
-            coupling->prepare_parent(arriving_stress);
-          else if (step.duration > 0.)
-            // The companion now holds the DG increment of strain per mobile fraction.
-            // Add its admissible part to the native accepted strain once.
-            strips->prepare_transported_parent(arriving_stress, cohesive_strain, stress_fields[0]);
+
+          if (interior_seed && h>0.)
+            {
+              midpoint_phase_fields.reinit(old);
+              midpoint_phase_fields = old;
+              if (this->get_parameters().compositional_field_methods[phase_field] ==
+                  Parameters<dim>::AdvectionFieldMethod::explicit_dg_ssprk3)
+                {
+                  const auto boundary = this->get_boundary_composition_manager().stage_time_boundary_composition();
+                  const Transport::ScalarInflow<dim> inflow = [&](const auto id, const auto &point, const double time)
+                  { return boundary(id,point,phase_field,time); };
+                  Transport::advect_scalar_into(*this,phase_field,inflow,true,old,step.start(),h,midpoint_phase_fields);
+                }
+              prepare_trial_section(midpoint_phase_fields);
+            }
+          Transport::CellStress arriving;
+          if (h > 0.)
+            arriving = Transport::advect_stress(*this,stress_fields,old,stress_inflow(),step.start(),h);
+          coupling->prepare_parent(arriving);
+        }
+    }
+
+    template <int dim>
+    void PhaseFieldFault<dim>::use_midpoint_phase(LinearAlgebra::BlockVector &fields)
+    {
+      if (!strips && interior_seed && this->get_timestep()>0.)
+        {
+          const auto block = this->introspection().block_indices.compositional_fields[phase_field];
+          advected_endpoint_phase.reinit(fields.block(block));
+          advected_endpoint_phase = fields.block(block);
+          fields.block(block) = midpoint_phase_fields.block(block);
+        }
+    }
+
+    template <int dim>
+    void PhaseFieldFault<dim>::stage_transported_endpoint(const LinearAlgebra::BlockVector &fields)
+    {
+      if constexpr (dim==2)
+        {
+          const TimeStepping::StepInterval step(*this);
+          if (step.duration==0.)
+            return;
+          const double h = .5*step.duration;
+          if (strips)
+            {
+              strips->transport_history_leg(stress_fields,fields,stress_inflow(),step.midpoint(),h,true,endpoint_fields);
+              return;
+            }
+
+          const auto recovered = coupling->recover_endpoint(fields);
+          const auto arriving = Transport::advect_stress(*this,stress_fields,this->get_old_solution(),stress_inflow(),
+                                                         step.midpoint(),h,nullptr,{},&recovered);
+          endpoint_fields.reinit(fields);
+          endpoint_fields = fields;
+          write_fault_stress_fields(*this,stress_fields,endpoint_fields,
+                                    [&](const auto &cell) -> const auto & {return arriving.at(cell->id());});
+          if (candidate)
+            {
+              endpoint_fields.block(this->introspection().block_indices.compositional_fields[phase_field]) = advected_endpoint_phase;
+              candidate->endpoint_memory = maxwell_memory;
+              for (unsigned int i=0; i<maxwell_memory.size(); ++i)
+                {
+                  const auto midpoint = maxwell_stage_coefficients(candidate->trace.labels()[i].position);
+                  const double stage = midpoint.parent_weight()*maxwell_memory[i] + midpoint.stage_viscosity()*coupling->trial_rates[i];
+                  candidate->endpoint_memory[i] = Rheology::MaxwellStageCoefficients::endpoint(maxwell_memory[i],stage);
+                }
+              if (advect_vertices)
+                candidate->trace.advect_with_accepted_velocity(*this,h);
+              candidate->profile.initialize(*this,phase_field,endpoint_fields,degradation_magnitude,normal_integral_subdivisions);
+            }
         }
     }
 
@@ -155,12 +203,19 @@ namespace aspect
     {
       this->get_signals().post_accept_timestep.connect([this](LinearAlgebra::BlockVector &solution)
       {
-        if (strips)
+        const double dt = this->get_timestep();
+        if (dt > 0.)
           {
-            strips->accept_endpoint(this->get_timestep());
-            if constexpr (dim == 2)
-              strips->publish_stress_fields(solution, stress_fields);
+            for (const auto field : stress_fields)
+              {
+                const auto block = this->introspection().block_indices.compositional_fields[field];
+                solution.block(block) = endpoint_fields.block(block);
+              }
+            const auto block = this->introspection().block_indices.compositional_fields[phase_field];
+            solution.block(block) = endpoint_fields.block(block);
           }
+        if (strips)
+          strips->accept_endpoint(dt);
         else
           coupling->accept_step(solution);
       });
@@ -233,7 +288,7 @@ namespace aspect
       candidate = std::make_unique<Section>(accepted->profile.slip_sense);
       candidate->trace = accepted->trace;
       if (advect_vertices && this->get_timestep() > 0.)
-        candidate->trace.advect_with_accepted_velocity(*this, this->get_timestep());
+        candidate->trace.advect_with_accepted_velocity(*this, .5*this->get_timestep());
       candidate->profile.initialize(*this, phase_field, fields, degradation_magnitude, normal_integral_subdivisions);
     }
 
@@ -881,18 +936,13 @@ namespace aspect
     {
       active_section().trace.accept_section_rates(rates, dt);
       for (unsigned int i = 0; i < rates.size(); ++i)
-        {
-          friction->accept_rate(i, rates[i], dt);
-          if (candidate && dt > 0.)
-            {
-              const auto &position = candidate->trace.labels()[i].position;
-              const auto midpoint = maxwell_stage_coefficients(position);
-              const double stage = midpoint.parent_weight() * maxwell_memory[i] + midpoint.stage_viscosity() * rates[i];
-              maxwell_memory[i] = Rheology::MaxwellStageCoefficients::endpoint(maxwell_memory[i], stage);
-            }
-        }
+        friction->accept_rate(i, rates[i], dt);
       if (candidate)
-        accepted = std::move(candidate);
+        {
+          if (dt>0.)
+            maxwell_memory = std::move(candidate->endpoint_memory);
+          accepted = std::move(candidate);
+        }
     }
 
     template <int dim>

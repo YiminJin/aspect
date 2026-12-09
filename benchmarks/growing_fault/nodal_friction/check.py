@@ -118,7 +118,8 @@ def bulk(case,mode,cells,amp,speed,dest):
     t=shards(folder,'trial-*.csv',['x','y'])
     end=shards(folder,'points-0001-r*.csv',['cell','q'])
     raw=shards(folder,'returned-1-*.csv',['cell','q'])
-    for key in ('cell','q'): np.testing.assert_array_equal(raw[key],end[key])
+    stage=np.sort(t,order=['cell','q'])
+    for key in ('cell','q'): np.testing.assert_array_equal(raw[key],stage[key])
     d=records(folder/'nodes-1.csv')
     np.testing.assert_array_equal(d['id'],np.arange(4))
     for tag,time in [('m',H),('1',2*H)]:
@@ -148,15 +149,19 @@ def bulk(case,mode,cells,amp,speed,dest):
     published_tau=.5*(end['tauyy']-end['tauxx'])
     rate=raw['signed_shear']/(2*H)
     a_end=end['Ayy']-end['Axx']
-    np.testing.assert_allclose(a_end,raw['returned_a'],rtol=0.,atol=1e-14)
-    # The signed shear inventories are attached to receivers at end time. At
-    # fixed bulk quadrature these are the increments used in the stage rows.
-    s=((end['x']-H*speed-START[0])+(end['y']-START[1]))/np.sqrt(2)
-    n=((end['y']-START[1])-(end['x']-H*speed-START[0]))/np.sqrt(2)
+    # Raw full-duration recovery lives at the stage coordinates. The two
+    # arrays use a fixed native rule but the rock at that index has moved.
+    _,r_mid,c_mid,parent_mid,a_mid=material(stage['x']-H*speed,stage['y'],amp,force)
+    raw_tau_ref=5000.-parent_mid
+    raw_a_ref=(2*B-1)*a_mid+2*B*H*r_mid
+    endpoint_centroid=np.average(end['x'],weights=end['weight']*end['phi'])
+    # Raw increments for the first physical step (zero initial inventory).
+    s=((stage['x']-H*speed-START[0])+(stage['y']-START[1]))/np.sqrt(2)
+    n=((stage['y']-START[1])-(stage['x']-H*speed-START[0]))/np.sqrt(2)
     inside=(abs(n)<=.105)&(s>=0)&(s<=.8)
     N=shape(s)*inside[:,None]
-    np.testing.assert_allclose(N.T@(end['weight']*rate),lhs,atol=2e-13,rtol=1e-12)
-    unassigned=sum(end['weight']*abs(rate)*~inside)
+    np.testing.assert_allclose(N.T@(stage['area']*rate),lhs,atol=2e-13,rtol=1e-12)
+    unassigned=sum(stage['area']*abs(rate)*~inside)
     width=2./cells
     knot=records(folder/'knot-momentum.csv')[0]
     x0,y0=knot['x0'],knot['y0']
@@ -220,10 +225,12 @@ def bulk(case,mode,cells,amp,speed,dest):
     normal=((end['y']-START[1])-(end['x']-2*H*speed-START[0]))/np.sqrt(2)
     for j,(lo,hi) in enumerate(zip(KNOT,KNOT[1:])):
         band=(s1>=lo)&(s1<hi)&(abs(normal)<.105)
-        for key,err in [('rate_per_s',rate-r1),('strain',a_end-analytic_a),('returned_Pa',raw['returned_tau']-analytic_tau),
-                        ('published_Pa',published_tau-analytic_tau)]:
-            profiles.append(dict(case=case.name,element=j,s0_m=lo,s1_m=hi,quantity=key,max_abs=max(abs(err[band])),
-                                 rms=np.sqrt(np.average(err[band]**2,weights=end['weight'][band]))))
+        at_mid=(s>=lo)&(s<hi)&inside
+        for key,err,mask,weights in [('rate_per_s',rate-r_mid,at_mid,stage['area']),('returned_strain',raw['returned_a']-raw_a_ref,at_mid,stage['area']),
+                             ('strain',a_end-analytic_a,band,end['weight']),('returned_Pa',raw['returned_tau']-raw_tau_ref,at_mid,stage['area']),
+                             ('published_Pa',published_tau-analytic_tau,band,end['weight'])]:
+            profiles.append(dict(case=case.name,element=j,s0_m=lo,s1_m=hi,quantity=key,max_abs=max(abs(err[mask])),
+                                 rms=np.sqrt(np.average(err[mask]**2,weights=weights[mask]))))
     work0=2*H*ETA*(v@M@v)
     report=dict(case=case.name,mid_centroid_m=trial_centroid,expected_mid_m=.9375+H*speed,
                 max_V_error=max(abs(V-v)),fixed_trial_V_error=max(abs(trial_V-v)),exact_midpoint_V_error=max(abs(exact_trial_V-v)),
@@ -235,8 +242,11 @@ def bulk(case,mode,cells,amp,speed,dest):
                 max_reaction_Pa_m=max(abs(reaction)),unassigned_abs_rate_m2_s=unassigned,
                 ref_timing_only_unassigned_m2_s=lost,knot_cell=knot['cell'],knot_dof=knot['row'],
                 momentum_Pa_m=knot['residual_Pa_m'],slip_load_Pa_m=slip_row,ref_slip_load_Pa_m=slip_ref,
-                max_rate_error=max(abs(rate-r1)),max_strain_error=max(abs(a_end-analytic_a)),
-                max_returned_stress_error_Pa=max(abs(raw['returned_tau']-analytic_tau)),max_published_stress_error_Pa=max(abs(published_tau-analytic_tau)),
+                end_centroid_m=endpoint_centroid,expected_end_m=.9375+2*H*speed,
+                incoming_transport_J_m=ledger['transport_energy']-ledger['outgoing_transport_energy'],
+                projection_J_m=ledger['projection_energy'],outgoing_transport_J_m=ledger['outgoing_transport_energy'],
+                max_rate_error=max(abs(rate-r_mid)),max_strain_error=max(abs(a_end-analytic_a)),
+                max_returned_stress_error_Pa=max(abs(raw['returned_tau']-raw_tau_ref)),max_published_stress_error_Pa=max(abs(published_tau-analytic_tau)),
                 max_tangent_error=max(map(float,re.findall(r'Nodal momentum tangent, epsilon [^,]+, relative error (\S+)',log))),
                 solves=sum(map(int,re.findall(r'prescribed solves (\d+)',log))),repeats=log.count('Repeating the current time step'),
                 phase_work_J_m=ledger['phase_work'],
@@ -286,6 +296,7 @@ def main(args):
     for r in out:
         for quantity,value,limit in [
                 ('midpoint damage centroid (m)',r['mid_centroid_m']-r['expected_mid_m'],1e-3),
+                ('endpoint damage centroid (m)',r['end_centroid_m']-r['expected_end_m'],1e-3),
                 ('knot momentum (Pa m)',r['momentum_Pa_m'],.01),
                 ('free rate (m/s)',r['max_V_error'],1e-5),
                 ('returned stress (Pa)',r['max_returned_stress_error_Pa'],1.),

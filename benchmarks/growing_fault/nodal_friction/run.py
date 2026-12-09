@@ -61,25 +61,33 @@ def run(a):
     else:
         amp=0. if a.mode=='rigid' else 4.
         v=0. if a.mode=='static' else a.speed
+        h=a.duration/2.
+        relaxation=1/(1+h*G/1.e8)
+        outgoing=a.mode=="outgoing"
+        shift=h*v if outgoing else 0.
         b,rate=reference(amp)
         np.testing.assert_allclose(reference(amp,4)[0],b,rtol=1e-13,atol=1e-17)
-        hats=[f'(max(0,1-16*abs(x-{i}))*max(0,1-16*abs(y-{j})))' for i,j in CENTERS]
-        q=f'(2500/{B:.17g}+{G*H*amp}*({hats[0]}-.65*{hats[1]}))'
+        hats=[f'(max(0,1-16*abs(x-{i+shift}))*max(0,1-16*abs(y-{j})))' for i,j in CENTERS]
+        q=f'(2500/{relaxation:.17g}+{G*h*amp}*({hats[0]}-.65*{hats[1]}))'
+        if outgoing: q=f'(5000-{q})'
+        exterior=5000.-2500./relaxation if outgoing else 2500./relaxation
         deck=(HERE.parent/'growing_seed.prm').read_text()+f'''
-set End time = .01
-set Maximum time step = .01
-set Maximum first time step = .01
+set End time = {a.duration}
+set Maximum time step = {a.duration}
+set Maximum first time step = {a.duration}
 set Nonlinear solver tolerance = 1.e-11
 subsection Solver parameters
  set Growing fault linear solver = distributed Krylov
 end
 subsection Nodal pilot
  set Translation velocity = {v}
+ set Start from recovered midpoint = {str(outgoing).lower()}
  set Slip amplitude = {amp}
  set Initial conjugate = {','.join(format(f,'.17g') for f in ETA*rate)}
 end
 subsection Geometry model
  subsection Box
+  set Box origin X coordinate = {shift if a.align_source else 0.}
   set X repetitions = {a.cells}
   set Y repetitions = {a.cells//2}
  end
@@ -108,7 +116,7 @@ subsection Boundary velocity model
 end
 subsection Boundary composition model
  subsection Function
-  set Function expression = {-2500/B:.17g};{2500/B:.17g};0;0
+  set Function expression = {-exterior:.17g};{exterior:.17g};0;0
  end
 end
 '''
@@ -127,9 +135,11 @@ end
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('exe','plugin','directory'): p.add_argument(name,type=Path)
-    p.add_argument('--mode',choices=['operator','static','moving','rigid'],required=True)
+    p.add_argument('--mode',choices=['operator','static','moving','rigid','outgoing'],required=True)
     p.add_argument('--ranks',type=int,default=1)
     p.add_argument('--cells',type=int,default=32)
+    p.add_argument('--align-source',action='store_true',help='Align the outgoing-only source tents with cell edges')
+    p.add_argument('--duration',type=float,default=.01)
     p.add_argument('--order',type=int,default=6)
     p.add_argument('--speed',type=float,default=6.)
     p.add_argument('--mpi',default='mpiexec')

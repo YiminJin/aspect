@@ -4,6 +4,7 @@
 */
 #include <aspect/reconstructed_fault/material_fault_trace.h>
 #include <aspect/reconstructed_fault/planar_fault_frame.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/geometry_model/box.h>
 #include <deal.II/numerics/vector_tools_evaluate.h>
 
@@ -101,8 +102,17 @@ namespace aspect
     lookup.reinit(cache,vertices);
     AssertThrow(lookup.all_points_found(),ExcMessage("A material fault vertex left the mesh."));
     const unsigned int first_velocity_component=sim.introspection().component_indices.velocities[0];
-    const auto velocity=VectorTools::point_values<dim>(lookup,sim.get_dof_handler(),sim.get_old_solution(),VectorTools::EvaluationFlags::avg,first_velocity_component);
-    const auto velocity_gradient=VectorTools::point_gradients<dim>(lookup,sim.get_dof_handler(),sim.get_old_solution(),VectorTools::EvaluationFlags::avg,first_velocity_component);
+    auto velocity=VectorTools::point_values<dim>(lookup,sim.get_dof_handler(),sim.get_old_solution(),VectorTools::EvaluationFlags::avg,first_velocity_component);
+    auto velocity_gradient=VectorTools::point_gradients<dim>(lookup,sim.get_dof_handler(),sim.get_old_solution(),VectorTools::EvaluationFlags::avg,first_velocity_component);
+    if (const auto *reference = FaultLoadingReference<dim>::get(sim.get_boundary_velocity_manager()))
+      {
+        const typename FaultLoadingReference<dim>::PhysicalVelocityGradient physical_gradient(sim);
+        for (unsigned int i=0; i<vertices.size(); ++i)
+          {
+            velocity[i] += reference->velocity(vertices[i]);
+            velocity_gradient[i] = physical_gradient(velocity_gradient[i],vertices[i]);
+          }
+      }
     for (unsigned int i=0; i<vertices.size(); ++i)
       {
         const auto edge=vertices[std::min<unsigned int>(i+1,vertices.size()-1)]-vertices[i==0 ? 0 : i-1];

@@ -60,9 +60,17 @@ namespace aspect
 
         /** Collectively prepare the incoming stress for one plane-strain mechanics
          * attempt. Use the accepted velocity and DG stresses (xx, yy, xy in Pa)
-         * over the full physical step. Cohesive strips also carry recoverable
+         * to the midpoint receivers. Cohesive strips also carry recoverable
          * strain. Preparation rebuilds trial data from the accepted parent. */
         void prepare_stress_history_for_attempt();
+
+        /** Give the Stokes iterate its midpoint phase after the ordinary
+         * composition sweep has supplied the mature endpoint phase. */
+        void use_midpoint_phase(LinearAlgebra::BlockVector &fields);
+
+        /** Transport the recovered full-duration histories from their
+         * midpoint locations to the endpoint before the repeat decision. */
+        void stage_transported_endpoint(const LinearAlgebra::BlockVector &fields);
 
         /** Whether the phase method selects signed strip rates with midpoint phase evolution. */
         bool uses_growing_strips() const
@@ -137,6 +145,14 @@ namespace aspect
         {
           require_mature_trace();
           return accepted->profile;
+        }
+
+        /** Profile currently used by the mature mechanics rows, including
+         * their material stations and projected normal integrals. */
+        const FaultPhaseProfile<dim> &mechanical_phase_profile() const
+        {
+          require_mature_trace();
+          return candidate ? candidate->profile : accepted->profile;
         }
 
         /** Check pressure anchoring against the number of independent prescribed
@@ -273,6 +289,7 @@ namespace aspect
 
           MaterialFaultTrace<dim> trace;
           FaultPhaseProfile<dim> profile;
+          std::vector<double> endpoint_memory; //!< Maxwell memory recovered at midpoint stations (Pa m).
         };
 
         /** Use the trial section when present, otherwise the accepted section. */
@@ -286,6 +303,9 @@ namespace aspect
         /** Persistent background shear traction (Pa) in material ID order. */
         std::vector<double> label_background_shear;
         std::vector<double> maxwell_memory;
+        Transport::StressInflow stress_inflow() const;
+        LinearAlgebra::BlockVector midpoint_phase_fields, endpoint_fields;
+        LinearAlgebra::Vector advected_endpoint_phase;
         std::unique_ptr<Section> accepted, candidate;
 
         /** Both fixed and advected interior seeds use the projected Maxwell response. */

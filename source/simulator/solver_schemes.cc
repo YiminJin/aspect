@@ -460,6 +460,9 @@ namespace aspect
       }
 
 
+    if (fault_stress_prepared)
+      fault->use_midpoint_phase(solution);
+
     // for consistency we update the current linearization point only after we have solved
     // all fields, so that we use the same point in time for every field when solving
     for (unsigned int c=0; c<introspection.n_compositional_fields; ++c)

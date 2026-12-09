@@ -34,7 +34,9 @@ namespace aspect
                              CellStress *companion = nullptr);
 
     /** Advance stress and a dimensionless Cartesian companion on the same DG
-     * stages with separately prescribed inflow. Return the companion increment. */
+     * stages with separately prescribed inflow. The accepted FE vector supplies
+     * velocity throughout the leg. When supplied, source_stress replaces its
+     * three stress components at the start of the leg. Return the companion increment. */
     CellStress advect_stress(const SimulatorAccess<2> &sim,
                              const std::array<unsigned int,3> &fields,
                              const LinearAlgebra::BlockVector &accepted,
@@ -42,7 +44,8 @@ namespace aspect
                              double start_time,
                              double duration,
                              CellStress *companion,
-                             const StressInflow &companion_exterior);
+                             const StressInflow &companion_exterior,
+                             const CellStress *source_stress = nullptr);
 
     /** Scalar coefficients on owned cells in base-element order. The bounded
      * route uses native quadratic Bernstein coefficients and mapped means. */
@@ -62,6 +65,18 @@ namespace aspect
                              unsigned int                field,
                              const ScalarInflow<dim>    &inflow,
                              bool                        bounded_bernstein);
+
+    /** Transport a source phase over one explicit leg, with the accepted
+     * velocity held fixed. Source and destination may alias. */
+    template <int dim>
+    void advect_scalar_into(const SimulatorAccess<dim> &sim,
+                            unsigned int field,
+                            const ScalarInflow<dim> &inflow,
+                            bool bounded_bernstein,
+                            const LinearAlgebra::BlockVector &source,
+                            double start_time,
+                            double duration,
+                            LinearAlgebra::BlockVector &trial);
 
     /** Import the advected coefficients into the selected block of a trial FE
      * solution, including its ghost values. Collective. */

@@ -73,7 +73,8 @@ namespace aspect::GrowingFault
     double prescribed_velocity_work = 0.;
     double bulk_loss = 0., cohesive_loss = 0., friction_work = 0.;
     double compliance_remainder = 0., phase_work = 0., storage_change = 0.;
-    double transport_energy = 0.; //!< Change in stored energy from the incoming parcel (J/m).
+    double transport_energy = 0.; //!< Sum of the stored-energy changes on both transport legs (J/m).
+    double outgoing_transport_energy = 0.; //!< Endpoint leg of transport_energy (J/m).
     double projection_energy = 0.; //!< Stored-energy change in the endpoint DG projection (J/m).
     double adjoint_defect = 0.;   //!< Native friction work minus signed strip work (J/m).
     double mechanical = 0., kkt = 0.; //!< Scaled mechanical and phase convergence measures.
@@ -165,30 +166,26 @@ namespace aspect::GrowingFault
       /** Publish the staged endpoint and advance law-owned state by the accepted duration (s). */
       void accept_endpoint(double duration);
 
-      /** Discard the preceding trial and build the phase obstacle by bounded
-       * parcel transport from the accepted FE solution. Collective. */
-      void prepare_incoming_phase();
+      /** Discard the preceding trial and prepare the pressure for this midpoint solve. */
+      void begin_attempt();
 
-      /** Project recoverable strain divided by F=C/(1+C) to the stress element,
-       * retaining its native remainder and the signed shear inventories. Local. */
-      Transport::CellStress project_mobile_strain(unsigned int stress_field);
-
-      /** Evaluate the transported DG stress (Pa) and resolved strain increment
-       * at native points. Freeze both for the entire midpoint solve. Collective. */
-      void prepare_transported_parent(const Transport::CellStress &stress,
-                                      const Transport::CellStress &strain_increment,
-                                      unsigned int                 stress_field);
+      /** Advance damage, both tensors and native inventories together from the
+       * specified source. The first leg supplies the immutable midpoint parent,
+       * the second leg completes the trial for publication on acceptance. */
+      void transport_history_leg(const std::array<unsigned int,3> &stress_fields,
+                                 const LinearAlgebra::BlockVector &source_fields,
+                                 const Transport::StressInflow    &inflow,
+                                 double                           start,
+                                 double                           duration,
+                                 bool                             outgoing,
+                                 LinearAlgebra::BlockVector       &destination);
 
       /** Full FE parent for geometry queries. The phase block has been advected
-       * from the accepted parent using its velocity over this attempt. */
+       * from the accepted parent to the midpoint with its velocity. */
       const LinearAlgebra::BlockVector &incoming_phase_field() const
       {
         return parcel_fields;
       }
-
-      /** Cartesian recoverable strain per mobile fraction on an incoming
-       * physical face, evaluated with its prescribed damage at stage time (s). */
-      void inflow_mobile_strain(const Point<dim> &point, double time, double phase, Vector<double> &values);
 
       /** Read the incoming material tensors at native points in quadrature order.
        * Valid from the field stage until acceptance or mesh replacement. Local. */
@@ -196,11 +193,6 @@ namespace aspect::GrowingFault
       {
         return parcel_parent.at(cell);
       }
-
-      /** Project accepted stress to xx, yy, xy DG fields (Pa), and bind native
-       * output to those same coefficients after the repeat decision. Collective. */
-      void publish_stress_fields(LinearAlgebra::BlockVector        &solution,
-                                 const std::array<unsigned int,3> &stress_fields);
 
       /** Keep a converged endpoint and its full-interval work (J/m) until the repeat decision. */
       void stage_candidate(History &&candidate, const Balance &ledger);
@@ -309,6 +301,27 @@ namespace aspect::GrowingFault
       // Range of signed elastic shear traction/G among accepted and inflowing
       // damaged parcels. This passive scalar is invariant during transport.
       double minimum_conjugate, maximum_conjugate;
+      Transport::CellStress project_mobile_strain(unsigned int                     stress_field,
+                                                  const History                   &source,
+                                                  const LinearAlgebra::BlockVector &fields,
+                                                  double                           time);
+      std::map<CellId,std::vector<IncomingPoint>>
+      transported_native_history(const Transport::CellStress      &stress,
+                                 const Transport::CellStress      &strain_increment,
+                                 unsigned int                     stress_field,
+                                 const History                    &source,
+                                 const LinearAlgebra::BlockVector &fields,
+                                 const LinearAlgebra::BlockVector &arriving,
+                                 double                           end_time,
+                                 double                           duration);
+      /** Cartesian recoverable strain per mobile fraction on an incoming
+       * physical face, evaluated with its prescribed damage at stage time (s). */
+      void inflow_mobile_strain(const History    &source,
+                               const Point<dim> &point,
+                               double            time,
+                               double            phase,
+                               Vector<double>   &values);
+
       void include_parcel_traction(double phase, const Stress &strain, const Stress &plane);
       LinearAlgebra::BlockVector parcel_fields; //!< Scratch for this attempt, never checkpointed.
       std::vector<double> checkpoint_parameters() const;

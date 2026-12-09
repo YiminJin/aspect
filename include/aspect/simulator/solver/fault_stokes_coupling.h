@@ -124,6 +124,9 @@ namespace aspect
       std::vector<double> solve_rates(const LinearAlgebra::BlockVector &iterate) const;
       void prepare_iteration(const LinearAlgebra::BlockVector &iterate, bool &rebuild);
       void check_convergence(const LinearAlgebra::BlockVector &solution, bool &converged);
+      Transport::CellStress recover_endpoint(const LinearAlgebra::BlockVector &solution);
+      std::array<std::vector<double>,3> trial_tractions;
+      void measure_section_tractions(const LinearAlgebra::BlockVector &solution);
       void accept_step(LinearAlgebra::BlockVector &solution);
       // The material owns both the physical parameters and the accepted curve.
       MaterialModel::PhaseFieldFault<dim> &material;

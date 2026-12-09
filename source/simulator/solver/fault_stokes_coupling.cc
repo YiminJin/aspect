@@ -188,7 +188,7 @@ namespace aspect
         {
           fe.reinit(cell);
           fe[extract.velocities].get_function_gradients(fields,gradients);
-          fe[extract.compositional_fields[material.phase_field]].get_function_values(fields,phase);
+          fe[extract.compositional_fields[material.phase_field]].get_function_values(material.interior_seed && physical_dt>0. ? material.midpoint_phase_fields : fields,phase);
           if (physical_dt == 0.)
             for (unsigned int c=0; c<3; ++c)
               fe[extract.compositional_fields[material.stress_fields[c]]].get_function_values(fields,components[c]);
@@ -211,10 +211,10 @@ namespace aspect
               Tensor<2,dim> slip;
               if (physical_dt>0.)
                 {
-                  const auto transfer = material.accepted->profile.sample(fe.quadrature_point(q),phase[q]);
-                  slip = material.accepted->profile.slip_gradient(transfer, transfer.rate(trial_rates)-transfer.reference_speed);
+                  const auto transfer = material.mechanical_phase_profile().sample(fe.quadrature_point(q),phase[q]);
+                  slip = material.mechanical_phase_profile().slip_gradient(transfer, transfer.rate(trial_rates)-transfer.reference_speed);
                 }
-              rotated[q] = material.rotate_parent_stress(parent,gradients[q],slip,physical_dt);
+              rotated[q] = material.rotate_parent_stress(parent,gradients[q],slip,.5*physical_dt);
             }
           auto &coefficients = rotated_parent_stress[cell->id()];
           coefficients.resize(dg.n_dofs_per_cell());
@@ -281,7 +281,7 @@ namespace aspect
       if (!observer || !observer->needs_record(publishing))
         return;
       const auto points=observer->probe_positions();
-      const auto &profile=material.active_section().profile;
+      const auto &profile=material.mechanical_phase_profile();
       for (const auto &cell : this->get_dof_handler().active_cell_iterators())
         if (cell->is_locally_owned())
           for (unsigned int i=0; i<points.size(); ++i)
@@ -354,7 +354,7 @@ namespace aspect
           for (unsigned int q=0; q<rule.size(); ++q)
             {
               const auto &x = fe.quadrature_point(q);
-              const auto transfer = material.active_section().profile.sample(x,phase[q]);
+              const auto transfer = material.mechanical_phase_profile().sample(x,phase[q]);
               if (transfer.chi == 0.)
                 continue;
               if (sampled_cells != nullptr)
@@ -363,7 +363,7 @@ namespace aspect
                     sampled_cells->push_back({cell,{}});
                   sampled_cells->back().quadrature_indices.push_back(q);
                 }
-              const auto &profile = material.active_section().profile;
+              const auto &profile = material.mechanical_phase_profile();
               const auto slip_plane = profile.slip_plane(transfer.foot.first_vertex);
               const auto &frame = material.active_section().trace.segment(transfer.foot.first_vertex);
               const MaterialModel::Rheology::FaultMaxwellStress maxwell
@@ -497,7 +497,7 @@ namespace aspect
   typename FaultStokesCoupling<dim>::Stress
   FaultStokesCoupling<dim>::slip_stress(const Point<dim> &position, const double phase) const
   {
-    const auto &profile = material.active_section().profile;
+    const auto &profile = material.mechanical_phase_profile();
     const auto transfer = profile.sample(position,phase);
     return projected_slip_stress(transfer,profile.slip_plane(transfer.foot.first_vertex),
                                  material.maxwell_stage_coefficients(position).stage_viscosity(),trial_rates);
@@ -634,8 +634,8 @@ namespace aspect
           for (unsigned int q=0; q<rule.size(); ++q)
             {
               const auto &x = fe.quadrature_point(q);
-              const auto transfer=material.active_section().profile.sample(x,phase[q]);
-              const auto plane = material.active_section().profile.slip_plane(transfer.foot.first_vertex);
+              const auto transfer=material.mechanical_phase_profile().sample(x,phase[q]);
+              const auto plane = material.mechanical_phase_profile().slip_plane(transfer.foot.first_vertex);
               const MaterialModel::Rheology::FaultMaxwellStress maxwell
               {
                 material.maxwell_stage_coefficients(x).stage_viscosity()
@@ -668,26 +668,33 @@ namespace aspect
   }
 
   template <int dim>
-  void FaultStokesCoupling<dim>::accept_step(LinearAlgebra::BlockVector &solution)
+  void FaultStokesCoupling<dim>::measure_section_tractions(const LinearAlgebra::BlockVector &solution)
   {
-    const double dt = this->get_timestep();
     if (material.record_section_tractions)
       {
         const auto points = sample_bulk(solution,nullptr,true);
-        section_tractions[0] = project_traction(points,0.,[](const BulkPoint &p)
+        trial_tractions[0] = project_traction(points,0.,[](const BulkPoint &p)
         {
           return p.raw_compression;
         });
-        section_tractions[1] = project_traction(points,0.,[](const BulkPoint &p)
+        trial_tractions[1] = project_traction(points,0.,[](const BulkPoint &p)
         {
           return p.compression;
         });
-        section_tractions[2] = project_traction(points,0.,[&](const BulkPoint &p)
+        trial_tractions[2] = project_traction(points,0.,[&](const BulkPoint &p)
         {
           return p.driving_shear-p.stiffness*p.transfer.chi*(p.transfer.rate(trial_rates)-p.transfer.reference_speed);
         });
       }
-    if (dt > 0.)
+  }
+
+  template <int dim>
+  Transport::CellStress FaultStokesCoupling<dim>::recover_endpoint(const LinearAlgebra::BlockVector &solution)
+  {
+    Transport::CellStress recovered;
+    const double dt = this->get_timestep();
+    measure_section_tractions(solution);
+    if constexpr (dim==2)
       {
         // Project the complete physical response: localized slip and cut Q1
         // knots generally lie outside DGQ2. The Cartesian cell Jacobian is constant.
@@ -699,46 +706,76 @@ namespace aspect
         FEValues<dim> fe(this->get_mapping(),system,rule,update_values | update_gradients | update_quadrature_points);
         std::vector<Stress> strain_rate(rule.size()), physical(rule.size()), coefficients(stress_element().n_dofs_per_cell());
         std::vector<double> phase(rule.size());
-        MaterialModel::write_fault_stress_fields(*this, material.stress_fields, solution,
-                                                [&](const auto &cell) -> const std::vector<Stress> &
-        {
-          const auto cut = material.interior_seed ?
-                           Quadrature<dim>() :
-                           material.active_section().trace.cut_quadrature(cell->vertex(0),
-                                                                          cell->vertex(GeometryInfo<dim>::vertices_per_cell-1));
-          const auto project_endpoint_stress = [&](FEValues<dim> &values, const FullMatrix<double> &projection)
-          {
-            values.reinit(cell);
-            strain_rate.resize(values.n_quadrature_points);
-            phase.resize(values.n_quadrature_points);
-            physical.resize(values.n_quadrature_points);
-            values[intro.extractors.velocities].get_function_symmetric_gradients(solution,strain_rate);
-            values[intro.extractors.compositional_fields[material.phase_field]].get_function_values(solution,phase);
-            for (unsigned int q=0; q<values.n_quadrature_points; ++q)
-              physical[q]=material.endpoint_stress(cell,values.quadrature_point(q),phase[q],strain_rate[q]);
-            FETools::compute_projection_from_quadrature_points(projection,physical,coefficients);
-          };
-          if (material.interior_seed)
+        const auto parent_rates = initial_rates();
+        for (const auto &cell : this->get_dof_handler().active_cell_iterators())
+          if (cell->is_locally_owned())
             {
-              // Projection is linear. Recover endpoint DG moments from
-              // the converged Q8 stage moments and the same DG parent.
-              const auto &parent = rotated_parent_stress.at(cell->id());
-              const auto &stage = projected_response.at(cell->id()).stress;
-              for (unsigned int i=0; i<coefficients.size(); ++i)
-                coefficients[i] = MaterialModel::Rheology::MaxwellStageCoefficients::endpoint(parent[i], stage[i]);
+              const auto cut = material.interior_seed ?
+                               Quadrature<dim>() :
+                               material.active_section().trace.cut_quadrature(cell->vertex(0),
+                                                                              cell->vertex(GeometryInfo<dim>::vertices_per_cell-1));
+              const auto project_endpoint_stress = [&](FEValues<dim> &values, const FullMatrix<double> &projection)
+              {
+                values.reinit(cell);
+                strain_rate.resize(values.n_quadrature_points);
+                phase.resize(values.n_quadrature_points);
+                physical.resize(values.n_quadrature_points);
+                values[intro.extractors.velocities].get_function_symmetric_gradients(solution,strain_rate);
+                values[intro.extractors.compositional_fields[material.phase_field]].get_function_values(solution,phase);
+                for (unsigned int q=0; q<values.n_quadrature_points; ++q)
+                  physical[q]=material.endpoint_stress(cell,values.quadrature_point(q),phase[q],strain_rate[q]);
+                FETools::compute_projection_from_quadrature_points(projection,physical,coefficients);
+              };
+              if (material.interior_seed)
+                {
+                  // Projection is linear. Recover endpoint DG moments from
+                  // the converged Q8 stage moments and the same DG parent.
+                  const auto &parent = rotated_parent_stress.at(cell->id());
+                  const auto &stage = projected_response.at(cell->id()).stress;
+                  for (unsigned int i=0; i<coefficients.size(); ++i)
+                    coefficients[i] = MaterialModel::Rheology::MaxwellStageCoefficients::endpoint(parent[i], stage[i]);
+                }
+              else if (cut.size())
+                {
+                  FEValues<dim> cut_fe(this->get_mapping(),system,cut,fe.get_update_flags());
+                  FullMatrix<double> cut_projector(coefficients.size(),cut.size());
+                  FETools::compute_projection_from_quadrature_points_matrix(stress_element(),rule,cut,cut_projector);
+                  project_endpoint_stress(cut_fe,cut_projector);
+                }
+              else
+                project_endpoint_stress(fe,projector);
+              // Recover in the midpoint frame, then advance the Cartesian
+              // orientation by the remaining half of the accepted relative spin.
+              fe.reinit(cell);
+              std::vector<Tensor<2,dim>> gradients(rule.size());
+              fe[intro.extractors.velocities].get_function_gradients(this->get_old_solution(),gradients);
+              phase.resize(rule.size());
+              fe[intro.extractors.compositional_fields[material.phase_field]].get_function_values(solution,phase);
+              physical.resize(rule.size());
+              const auto &profile = material.mechanical_phase_profile();
+              for (unsigned int q=0; q<rule.size(); ++q)
+                {
+                  Stress tensor;
+                  for (unsigned int i=0; i<coefficients.size(); ++i)
+                    tensor += stress_element().shape_value(i,rule.point(q))*coefficients[i];
+                  const auto foot = profile.sample(fe.quadrature_point(q),phase[q]);
+                  const auto slip = profile.slip_gradient(foot,foot.rate(parent_rates)-foot.reference_speed);
+                  physical[q] = material.rotate_parent_stress(tensor,gradients[q],slip,.5*dt);
+                }
+              FETools::compute_projection_from_quadrature_points(projector,physical,coefficients);
+              recovered.emplace(cell->id(),coefficients);
             }
-          else if (cut.size())
-            {
-              FEValues<dim> cut_fe(this->get_mapping(),system,cut,fe.get_update_flags());
-              FullMatrix<double> cut_projector(coefficients.size(),cut.size());
-              FETools::compute_projection_from_quadrature_points_matrix(stress_element(),rule,cut,cut_projector);
-              project_endpoint_stress(cut_fe,cut_projector);
-            }
-          else
-            project_endpoint_stress(fe,projector);
-          return coefficients;
-        });
       }
+    return recovered;
+  }
+
+  template <int dim>
+  void FaultStokesCoupling<dim>::accept_step(LinearAlgebra::BlockVector &solution)
+  {
+    const double dt = this->get_timestep();
+    if (dt==0.)
+      measure_section_tractions(solution);
+    section_tractions = trial_tractions;
     material.accept_section_rates(trial_rates,dt);
   }
 

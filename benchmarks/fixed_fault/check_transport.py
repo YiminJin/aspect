@@ -201,13 +201,13 @@ def check_invalid_stage(args, ranks, overflow=False):
     # Only the owner of the left cell sees the invalid input. The finite
     # overflow case first injects a large flux at the last RK evaluation.
     if overflow:
-        yy = "if(x<0.1,if(t>0.002,if(t<0.0021,1e308,0),0),0)"
-        stage, time = 3, .0125/6
+        yy = "if(x<0.1,if(t>0.00155,if(t<0.00157,1e308,0),0),0)"
+        stage, time = 3, .0125/8
         origin = "owned DG stage coefficient"
         name = "stage-overflow"
     else:
         yy = "if(x<0.1,if(t>0,sqrt(x-1),0),0)"
-        stage, time = 2, .0125/3
+        stage, time = 2, .0125/4
         origin = "exterior parent stress"
         name = "nonfinite-inflow"
     expected = f"Nonfinite {origin} yy on 1 of {ranks} ranks at SSPRK stage {stage}, time"
@@ -242,14 +242,16 @@ def main():
     # open the resolved-traction fault. Initialize Stokes pressure in the
     # closed domain of the law. The free normal traction sets the solved
     # pressure, and the independent load, rates and stress checks are unchanged.
-    newton,_ = run(args,"newton",extra="""set Nonlinear solver scheme = single Advection, iterated Newton Stokes
+    newton_settings="""set Nonlinear solver scheme = single Advection, iterated Newton Stokes
 subsection Adiabatic conditions model
   set Model name = function
   subsection Function
     set Function expression = 293;100;3300
   end
 end
-""")
+"""
+    newton,_ = run(args,"newton",extra=newton_settings)
+    newton2,_ = run(args,"newton-mpi",2,extra=newton_settings)
     retry,log = run(args,"retry",extra="""
 subsection Time stepping
   set List of model names = function, reject long first fault step
@@ -260,10 +262,10 @@ end
 """)
     require(log.count("Repeating the current time step") == 1, "expected one rejected long attempt")
     require((retry/"load-0.025000").exists(), "long attempt did not reach Stokes assembly")
-    for solution in (clean, newton):
+    for solution in (clean, parallel, newton, newton2):
         measured, expected, stale = finite_record((solution/"load-0.012500").read_text().split(), "load")
-        require(abs(measured-expected) < 2.e-11 and abs(measured-stale) > .014,
-                "Stokes did not distinguish the translated stress from the receiving-cell parent")
+        require(abs(measured-expected) < 2.e-11 and abs(measured-stale) > .007,
+                "Stokes did not distinguish the midpoint departure from the full-step departure")
     for ranks in (1,2):
         check_invalid_stage(args, ranks)
         check_invalid_stage(args, ranks, overflow=True)
@@ -276,12 +278,12 @@ end
     spatial_errors(serial_data)
     print("max |serial - MPI| by node (x,y,stress)",compare(serial_data, mpi_data))
     labels,stress = accepted(clean,1)
-    for path,ranks in ((parallel,2),(newton,1),(retry,1)):
+    for path,ranks in ((parallel,2),(newton,1),(newton2,2),(retry,1)):
         their_labels,their_stress = accepted(path,ranks)
         tolerance = 0. if path == retry else 2.e-10
         print(path.parent.name, "max differences (x,y,age,slip,rate)", compare(labels,their_labels,tolerance),
               "stress", compare(stress,their_stress,tolerance))
-    print("Stokes action, analytic, old-cell prediction (Pa m²)", finite_record((clean/"load-0.012500").read_text().split(), "load"))
+    print("Stokes action, analytic, full-step prediction (Pa m²)", finite_record((clean/"load-0.012500").read_text().split(), "load"))
     error, = finite_record((clean/"endpoint-error").read_text().split(), "endpoint error")
     print("accepted max stress error (Pa)", error)
 

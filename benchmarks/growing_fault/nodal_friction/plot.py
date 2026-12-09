@@ -29,7 +29,7 @@ def main(root,figure):
         t=np.concatenate([records(f) for f in (root/name/'output').glob('trial-*.csv')])
         # Tensor Gauss native rule: every column has the same x weight in
         # every y cell, which cancels from this vertical integral (box height 1 m).
-        x,inv=np.unique(t['x'],return_inverse=True)
+        x,inv=np.unique(np.round(t['x'],12),return_inverse=True)
         line=np.bincount(inv,weights=t['area']*t['phi'])/np.bincount(inv,weights=t['area'])
         i=(x>.7)&(x<1.25)
         ax.plot(x[i],line[i],'.',ms=3,color=col,label='Prepared, '+('32' if name=='moving-1' else '64')+' cells')

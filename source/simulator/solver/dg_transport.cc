@@ -491,7 +491,8 @@ namespace aspect
                              const double                      start_time,
                              const double                      duration,
                              CellStress                      *companion,
-                             const StressInflow               &companion_exterior)
+                             const StressInflow               &companion_exterior,
+                             const CellStress                 *source_stress)
     {
       AssertThrow(std::isfinite(start_time) && std::isfinite(duration) && duration>=0.,
                   ExcMessage("DG stress transport requires a finite clock and nonnegative duration."));
@@ -501,7 +502,7 @@ namespace aspect
       const Exterior<2> boundary {exterior, sim.introspection().name_for_compositional_index(fields[0]),
                                   "Nonfinite exterior parent stress "};
       const auto steps = number_of_substeps(duration,op.maximum_inverse_substep,false);
-      auto result = read_owned_coefficients<SymmetricTensor<2,2>>(sim,fields,accepted,dg.n_dofs_per_cell());
+      auto result = source_stress ? *source_stress : read_owned_coefficients<SymmetricTensor<2,2>>(sim,fields,accepted,dg.n_dofs_per_cell());
       if (companion == nullptr)
         result = advance(sim,op,std::move(result),boundary,std::array<std::string,3> {{"xx","yy","xy"}},
                          start_time,duration,false,steps);
@@ -554,10 +555,13 @@ namespace aspect
     }
 
     template <int dim>
-    CellScalar advect_scalar(const SimulatorAccess<dim> &sim,
-                             const unsigned int          field,
-                             const ScalarInflow<dim>    &inflow,
-                             const bool                  bounded)
+    CellScalar transport_scalar_leg(const SimulatorAccess<dim>       &sim,
+                                    const unsigned int                field,
+                                    const ScalarInflow<dim>          &inflow,
+                                    const bool                        bounded,
+                                    const LinearAlgebra::BlockVector &source,
+                                    const double                      start_time,
+                                    const double                      duration)
     {
       const auto &accepted = sim.get_old_solution();
       const auto &dg = sim.get_fe().base_element(sim.introspection().base_elements.compositional_fields[field]);
@@ -575,19 +579,30 @@ namespace aspect
       };
       const Exterior<dim> boundary {exterior_at_stage, sim.introspection().name_for_compositional_index(field), "Invalid exterior composition "};
       return advance(sim, op,
-      read_owned_coefficients<double>(sim, std::array<unsigned int,1> {{field}}, accepted, dg.n_dofs_per_cell()),
+      read_owned_coefficients<double>(sim, std::array<unsigned int,1> {{field}}, source, dg.n_dofs_per_cell()),
       boundary, std::array<std::string,1> {{sim.introspection().name_for_compositional_index(field)}},
-      sim.get_time()-sim.get_timestep(), sim.get_timestep(), bounded,
-      number_of_substeps(sim.get_timestep(),op.maximum_inverse_substep,bounded));
+      start_time, duration, bounded,
+      number_of_substeps(duration,op.maximum_inverse_substep,bounded));
     }
+
+    template <int dim>
+    CellScalar advect_scalar(const SimulatorAccess<dim> &sim, const unsigned int field,
+                             const ScalarInflow<dim> &inflow, const bool bounded)
+    {
+      return transport_scalar_leg(sim,field,inflow,bounded,sim.get_old_solution(),
+                                  sim.get_time()-sim.get_timestep(),sim.get_timestep());
+    }
+
     template <int dim>
     void advect_scalar_into(const SimulatorAccess<dim> &sim,
                             const unsigned int          field,
                             const ScalarInflow<dim>    &inflow,
                             const bool                  bounded,
+                            const LinearAlgebra::BlockVector &source,
+                            const double start_time, const double duration,
                             LinearAlgebra::BlockVector &trial)
     {
-      const auto incoming = advect_scalar(sim,field,inflow,bounded);
+      const auto incoming = transport_scalar_leg(sim,field,inflow,bounded,source,start_time,duration);
       const auto &intro = sim.introspection();
       const auto &system = sim.get_fe();
       const auto component = intro.component_indices.compositional_fields[field];
@@ -606,6 +621,16 @@ namespace aspect
       trial.block(block) = owned;
     }
 
+    template <int dim>
+    void advect_scalar_into(const SimulatorAccess<dim> &sim, const unsigned int field,
+                            const ScalarInflow<dim> &inflow, const bool bounded, LinearAlgebra::BlockVector &trial)
+    {
+      advect_scalar_into(sim,field,inflow,bounded,sim.get_old_solution(),
+                         sim.get_time()-sim.get_timestep(),sim.get_timestep(),trial);
+    }
+
+    template void advect_scalar_into(const SimulatorAccess<2> &, unsigned int, const ScalarInflow<2> &, bool, const LinearAlgebra::BlockVector &, double, double, LinearAlgebra::BlockVector &);
+    template void advect_scalar_into(const SimulatorAccess<3> &, unsigned int, const ScalarInflow<3> &, bool, const LinearAlgebra::BlockVector &, double, double, LinearAlgebra::BlockVector &);
     template void advect_scalar_into(const SimulatorAccess<2> &, unsigned int, const ScalarInflow<2> &, bool, LinearAlgebra::BlockVector &);
     template void advect_scalar_into(const SimulatorAccess<3> &, unsigned int, const ScalarInflow<3> &, bool, LinearAlgebra::BlockVector &);
 

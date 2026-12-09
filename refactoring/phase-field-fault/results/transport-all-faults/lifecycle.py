@@ -92,13 +92,13 @@ end
         log = (work/'log').read_text()
         repeats = 2 if name=='retry' else 0
         advances = 2 if args.switch or name=='restart' else 3+repeats
-        if log.count('Repeating the current time step') != repeats or log.count('DG physical stress transport:') != advances:
+        if log.count('Repeating the current time step') != repeats or log.count('DG physical stress transport:') != args.legs*advances:
             raise ValueError(f'Unexpected repeat or transport count in {work}')
         if args.switch:
             solver = [line for line in log.splitlines() if 'Growing fault midpoint linear solver:' in line]
             if len(solver) != 2 or 'UMFPACK' not in solver[0] or 'distributed Krylov' not in solver[1]:
                 raise ValueError(f'Automatic backend selection changed: {solver}')
-        print(f'{name}: {advances} physical transport calls with {repeats} repeats',flush=True)
+        print(f'{name}: {args.legs*advances} physical transport calls with {repeats} repeats',flush=True)
         if name != 'clean':
             continuation(root/'clean/output',output,range(2 if name=='restart' else 1,4))
 
@@ -112,5 +112,6 @@ if __name__ == '__main__':
     p.add_argument('--remesh',action='store_true')
     p.add_argument('--switch',action='store_true')
     p.add_argument('--positive',action='store_true')
+    p.add_argument('--legs',type=int,choices=(1,2),default=2,help='Transport legs per completed attempt (one for historical builds)')
     p.add_argument('--clean-only',action='store_true')
     main(p.parse_args())

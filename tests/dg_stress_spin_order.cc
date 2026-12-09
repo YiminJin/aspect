@@ -53,7 +53,7 @@ namespace aspect
         double value(const Point<2> &p,const unsigned int c) const override
         {
           const double departure = p[0]-8.*get_time();
-          const double twice_angle = interval*(2.*departure+rate);
+          const double twice_angle = .5*interval*(2.*departure+rate);
           const double shear = .3*std::sin(twice_angle)+.05*std::cos(twice_angle);
           const double diagonal = .3*std::cos(twice_angle)-.05*std::sin(twice_angle);
           if (c==2)
@@ -107,7 +107,7 @@ namespace aspect
         exterior.vector_value(point,stress);
         return true;
       };
-      const auto transported=Transport::advect_stress(sim,fields,ghost,inflow,0.,interval);
+      const auto transported=Transport::advect_stress(sim,fields,ghost,inflow,0.,.5*interval);
       double center_xy=0.;
       for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
         if (cell->is_locally_owned() && cell->center()[0]>.5)
@@ -162,24 +162,16 @@ namespace aspect
           else
             {
               AssertThrow(this->get_time()==interval && this->get_timestep()==interval,ExcMessage("Unexpected spin-test clock."));
-              FEValues<dim> fe(this->get_mapping(),this->get_fe(),QMidpoint<dim>(),update_values|update_gradients);
-              std::vector<double> xy(1);
-              std::vector<Tensor<2,dim>> gradient(1);
               double observed=0.;
               for (const auto &cell : this->get_dof_handler().active_cell_iterators())
                 if (cell->is_locally_owned() && cell->center()[0]>.5)
                   {
-                    fe.reinit(cell);
-                    const auto xy_field = intro.compositional_index_for_name("stress_xy");
-                    fe[intro.extractors.compositional_fields[xy_field]].get_function_values(this->get_solution(),xy);
-                    fe[velocity].get_function_gradients(this->get_solution(),gradient);
-                    // Remove the exactly DGQ2-representable endpoint strain and
-                    // Q1 slip terms, and undo Maxwell relaxation, in Pa.
-                    // Here t=e_y and n=-e_x, so subtracting slip adds V to 2D_xy.
-                    const double slip_rate = .5*(labels.front().rate+labels.back().rate);
-                    const double kappa=10.*interval/(1.+.5*interval);
-                    observed=(1.+.5*interval)/(1.-.5*interval)*
-                             (xy[0]-kappa*(gradient[0][0][1]+gradient[0][1][0]+slip_rate));
+                    // The stage and provisional endpoint use the same midpoint
+                    // frame. Extract the actual rotated DG parent at the receiver.
+                    const auto x=cell->center();
+                    const SymmetricTensor<2,dim> strain;
+                    observed=(2.*material.stage_stress(cell,x,.35,strain)-
+                              material.endpoint_stress(cell,x,.35,strain))[0][1];
                   }
               observed=Utilities::MPI::sum(observed,comm);
               RotatedParent analytic(rate);
@@ -192,14 +184,14 @@ namespace aspect
                   const double s=2.*rule.point(q)[0]-1.;
                   expected+=rule.weight(q)*(1.-1.25*(3.*s*s-1.))*analytic.value(Point<2>(.75+.25*s,.5),2);
                 }
-              analytic.set_time(interval);
+              analytic.set_time(.5*interval);
               if (Utilities::MPI::this_mpi_process(comm)==0)
                 std::ofstream(this->get_output_directory()+"spin-values") << std::setprecision(17)
                                                                           << observed << ' ' << expected << ' ' << upstream_rotated_shear << ' ' << rate << '\n';
               AssertThrow(std::abs(upstream_rotated_shear-analytic.value(Point<2>(.75,.5),2))<1.e-7,
                           ExcMessage("Reversed control missed the upstream shear."));
-              AssertThrow(std::abs(upstream_rotated_shear-expected)>7.e-4 && std::abs(observed-expected)<5.e-10,
-                          ExcMessage("The accepted shear requires rotation at the receiving point after transport."));
+              AssertThrow(std::abs(upstream_rotated_shear-expected)>1.7e-4 && std::abs(observed-expected)<5.e-10,
+                          ExcMessage("The stage shear requires half-interval rotation at the midpoint receiver."));
               if (Utilities::MPI::this_mpi_process(comm)==0)
                 std::ofstream(this->get_output_directory()+"spin-check") << "Transported parent rotated at the receiving cell.\n";
             }

@@ -15,6 +15,8 @@ namespace aspect::MaterialModel
       {
         prm.enter_subsection("Nodal pilot");
         prm.declare_entry("Translation velocity","0",Patterns::Double(),"Horizontal velocity in m/s.");
+        prm.declare_entry("Start from recovered midpoint","false",Patterns::Bool(),
+                          "Initialize the independent outgoing transport control with exact recovered histories.");
         prm.declare_entry("Slip amplitude","4",Patterns::Double(),"Initial signed loading amplitude in inverse seconds.");
         prm.declare_entry("Initial conjugate","0,0,0,0",Patterns::List(Patterns::Double(),4,4),
                           "Four independent material-frame tractions in Pa used only to manufacture initial strain.");
@@ -28,6 +30,7 @@ namespace aspect::MaterialModel
         impedance=law.parameters().at(0);
         prm.enter_subsection("Nodal pilot");
         velocity=prm.get_double("Translation velocity");
+        recovered_source=prm.get_bool("Start from recovered midpoint");
         amplitude=prm.get_double("Slip amplitude");
         initial_force=Utilities::string_to_double(Utilities::split_string_list(prm.get("Initial conjugate")));
         prm.leave_subsection();
@@ -40,7 +43,7 @@ namespace aspect::MaterialModel
         {
           0.,.20,.50,.80
         })
-        vertices.emplace_back(.613+time*velocity+c*s,.197+c*s);
+        vertices.emplace_back(.613+(time+(recovered_source ? .5*this->get_parameters().maximum_first_time_step : 0.))*velocity+c*s,.197+c*s);
         MaterialFaultTrace<2> curve;
         curve.initialize(Point<2>(),Point<2>(2.,1.),vertices,0.,.105,true);
         return curve;
@@ -79,7 +82,8 @@ namespace aspect::MaterialModel
                   plane[0][0]=-.5;
                   plane[1][1]=.5;
                   const std::array<double,4> knots= {{0.,.20,.50,.80}};
-                  const double B=1./(1.+.005*1.e6/1.e8);
+                  const double h=.5*this->get_parameters().maximum_first_time_step;
+                  const double B=1./(1.+h*1.e6/1.e8);
                   for (const auto &cell:this->get_dof_handler().active_cell_iterators())
                     if (cell->is_locally_owned())
                       {
@@ -94,7 +98,8 @@ namespace aspect::MaterialModel
                         fe[intro.extractors.compositional_fields[material.phase_field()]].get_function_values(solution,phi);
                         for (unsigned int q=0; q<rule.size(); ++q)
                           {
-                            const auto &x=fe.quadrature_point(q);
+                            auto x=fe.quadrature_point(q);
+                            if (recovered_source) x[0]-=h*velocity;
                             const auto hat=[&](const double cx,const double cy)
                             {
                               return std::max(0.,1.-16.*std::abs(x[0]-cx))*std::max(0.,1.-16.*std::abs(x[1]-cy));
@@ -105,7 +110,8 @@ namespace aspect::MaterialModel
                             const double xi=std::clamp((s-knots[j])/(knots[j+1]-knots[j]),0.,1.);
                             const double f=initial_force[j]+xi*(initial_force[j+1]-initial_force[j]);
                             const double C=PhaseField::excess_compliance(GrowingFault::physical_phase(phi[q]),material.maxwell().m);
-                            history.cells.at(cell->id())[q].cohesive_strain=(C*(2500.-f)/(1.e6*B)-.005*r)*plane;
+                            const double a=C*(2500.-f)/(1.e6*B)-h*r;
+                            history.cells.at(cell->id())[q].cohesive_strain=(recovered_source ? (2.*B-1.)*a+2.*B*h*r : a)*plane;
                           }
                       }
                   u.compress(VectorOperation::insert);
@@ -159,7 +165,7 @@ namespace aspect::MaterialModel
         const auto candidate=op.assemble_stage(x,System::EvaluationMode::candidate_recovery);
         const unsigned int rank=Utilities::MPI::this_mpi_process(op.comm);
         std::ofstream out(sim.get_output_directory()+"trial-"+std::to_string(rank)+".csv");
-        out<<"x,y,area,phi,parent_tau,parent_a,rate,returned_tau,returned_a\n"<<std::setprecision(17);
+        out<<"cell,q,x,y,area,phi,parent_tau,parent_a,rate,returned_tau,returned_a\n"<<std::setprecision(17);
         const auto plane=this->plane(curve_at(sim.get_time()-op.h));
         for (const auto &[id,cell]:op.cells)
           for (unsigned int q=0; q<cell.points.size(); ++q)
@@ -167,7 +173,7 @@ namespace aspect::MaterialModel
               const auto &p=cell.points[q];
               const auto &old=this->strip_history().transported_parent(id)[q];
               const auto &end=candidate.candidate.cells.at(id)[q];
-              out << p.position[0]<<','<<p.position[1]<<','<<p.area<<','<<p.incoming_phase<<','<<old.stress *plane<<','
+              out << id<<','<<q<<','<<p.position[0]<<','<<p.position[1]<<','<<p.area<<','<<p.incoming_phase<<','<<old.stress *plane<<','
                   <<2.*(old.cohesive_strain*plane)<<','<<(end.signed_shear-old.signed_shear)/(2.*op.h)<<','
                   <<end.stress *plane<<','<<2.*(end.cohesive_strain*plane)<<'\n';
             }
@@ -235,6 +241,7 @@ namespace aspect::MaterialModel
           AssertThrow(relative<1.e-7,ExcMessage("Condensed nodal momentum tangent mismatch."));
         }
       }
+      bool recovered_source=false;
       double velocity=0.,amplitude=0.,impedance=0.;
       std::vector<double> initial_force;
       mutable std::vector<Point<2>> midpoint;

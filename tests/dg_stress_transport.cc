@@ -12,6 +12,7 @@
 #include <deal.II/base/function.h>
 #include <deal.II/base/parsed_function.h>
 
+#include "dg_stress_patch_reference.h"
 #include <fstream>
 #include <iomanip>
 
@@ -43,10 +44,11 @@ namespace aspect
 
     // Incoming stress after the first physical translation and accepted-spin
     // rotation, before multiplication by beta. Both diagonal slopes are 0.3.
-    SymmetricTensor<2,2> first_parent(const double x, const double dt)
+    SymmetricTensor<2,2> first_parent(const double x, const double dt, const bool old_full_step=false)
     {
-      const double angle = .5*dt*(shear_rate+section_rate(.6,.05,.1));
-      const double mean = .1+.3*(x-8.*dt);
+      const double leg = old_full_step ? dt : .5*dt;
+      const double angle = .5*leg*(shear_rate+section_rate(.6,.05,.1));
+      const double mean = .1+.3*(x-8.*leg);
       const double half_difference = .3*std::cos(2.*angle)-.05*std::sin(2.*angle);
       SymmetricTensor<2,2> result;
       result[0][0] = mean+half_difference;
@@ -90,7 +92,7 @@ namespace aspect
           const double stage_weight = 1./(1.+.5*dt);
           const double exact = -.5*stage_weight*first_parent(.75,dt)[0][0];
           std::ofstream out(this->get_output_directory()+"load-"+std::to_string(dt));
-          out << std::setprecision(17) << work << ' ' << exact << ' ' << exact-.5*stage_weight*.3*8.*dt << '\n';
+          out << std::setprecision(17) << work << ' ' << exact << ' ' << -.5*stage_weight*first_parent(.75,dt,true)[0][0] << '\n';
           AssertThrow(std::abs(work-exact)<2.e-11,ExcMessage("Actual Stokes stress load missed the transported receiving-cell parent."));
         }
     };
@@ -246,12 +248,24 @@ namespace aspect
             snapshot << labels[i].position << ' ' << material.label_ages().at(i) << ' ' << labels[i].slip << ' ' << labels[i].rate << '\n';
           const double dt=this->get_timestep();
           SymmetricTensor<2,2> endpoint_at_origin;
+          std::array<stress_patch::Modes,3> outgoing;
           if (step==1)
             {
               const auto parent=first_parent(0.,dt);
               const double rate=section_rate(parent[0][0]-parent[1][1],parent[0][1],dt);
               endpoint_at_origin = ((1.-.5*dt)/(1.+.5*dt))*parent;
               endpoint_at_origin[0][1] += 10.*dt/(1.+.5*dt)*(shear_rate+rate);
+              // Rotate the recovered midpoint-frame endpoint through the
+              // remaining accepted bulk-minus-slip spin before transport.
+              const double twice_angle=.5*dt*(shear_rate+section_rate(.6,.05,.1));
+              const double mean=.5*trace(endpoint_at_origin);
+              const double difference=endpoint_at_origin[0][0]-mean;
+              const double shear=endpoint_at_origin[0][1];
+              endpoint_at_origin[0][0]=mean+difference*std::cos(twice_angle)-shear*std::sin(twice_angle);
+              endpoint_at_origin[1][1]=2.*mean-endpoint_at_origin[0][0];
+              endpoint_at_origin[0][1]=difference*std::sin(twice_angle)+shear*std::cos(twice_angle);
+              for (unsigned int c=0; c<3; ++c)
+                outgoing[c]=stress_patch::endpoint(c,dt,endpoint_at_origin.access_raw_entry(c));
               const double decay=std::exp(-rate*dt/.008);
               for (unsigned int i=0; i<labels.size(); ++i)
                 {
@@ -280,7 +294,8 @@ namespace aspect
                       snapshot << cell->id() << ' ' << c << ' ' << i << ' ' << actual << '\n';
                       if (step==1)
                         {
-                          const double expected=endpoint_at_origin.access_raw_entry(c)+(c<2 ? .3*x[0]*(1.-.5*dt)/(1.+.5*dt) : 0.);
+                          const unsigned int k=cell->center()[0]>.5;
+                          const double expected=stress_patch::value(outgoing[c],k,4.*x[0]-2.*k-1.,2.*x[1]-1.);
                           error=std::max(error,std::abs(actual-expected));
                           AssertThrow(std::abs(actual-expected)<2.e-10,
                                       ExcMessage("Accepted DG stress differs from translated, rotated and reacted parent."));

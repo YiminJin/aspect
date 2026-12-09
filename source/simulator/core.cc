@@ -2302,6 +2302,8 @@ namespace aspect
             default:
               Assert (false, ExcNotImplemented());
           }
+        if (auto *fault = dynamic_cast<MaterialModel::PhaseFieldFault<dim> *>(material_model.get()))
+          fault->stage_transported_endpoint(solution);
         pcout << std::endl;
       }
     catch (ExcNonlinearSolverNoConvergence &)
