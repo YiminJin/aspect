@@ -1,5 +1,11 @@
 # Phase-field fault working record
 
+## Retired seed-partition fault mechanics
+
+From `9299265e07d9fa5aa887342dbc34794657e27db2`, `15011e70e` separated the prescribed-curve fixture, `318a04561` removed the partition solver and its public and installed callers, and `3a006f864` completed the installed controls. The [retirement report](results/retire-fault-strips/README.md) records commands, artifact hashes, capability diagnostics, the source and binary audit, and first failing samples. The [implementation guide](IMPLEMENTATION.md) describes the two current fault paths.
+
+The clean unit suite passed 3,233 assertions in 79 cases. On matched one- and two-rank layouts the stationary signed cases, dashpot, small direct/Krylov controls and translating outputs matched their pre-deletion physical CSVs byte for byte. Same-layout old and new checkpoints, rejected trials, post-acceptance refinement and the RSF timestep controller matched. Signed translation retained 680.831 / 752.692 Pa peak stress errors against 600 Pa, both knot-force failures and the earlier MPI component differences. Eight of twelve scoped CTests passed. Four pre-existing mature CTest failures and the installed layered-veto failure were reproduced with the pre-deletion executable. The mature bulk patch's separate outgoing-stress discrepancy is also recorded. Review these gates before physical qualification. Autonomous tip growth requires a new curve formulation.
+
 ## Pre-Stage C source cleanup on the experimental branch
 
 The [stationary 45° source map](IMPLEMENTATION.md#read-the-stationary-45-finite-slip-case) starts at Simulator dispatch and ends where the material commits the accepted endpoint. From parent `5a2064188`, the map landed first in `20c343508`, the dispatch and projection cleanup in `19d1e39d5`, and the separate parameter-registration simplification in `9068da985`. A fixed-layout replay isolated a roundoff change to the four nodal-force tangent columns. Preserving their original accumulation in `8bd477b0b` restored the complete rigid-trial matrix, residual and accepted solution. Test-only commit `ea9453383` checks the mature input against midpoint loading and the equivalent scalar-shear history.

@@ -9,7 +9,7 @@
 :name: parameters:Postprocess/List_20of_20postprocessors
 **Default value:**
 
-**Pattern:** [MultipleSelection ODE statistics|Stokes residual|basic statistics|boundary densities|boundary pressures|boundary strain rate residual statistics|boundary velocity residual statistics|command|composition statistics|composition velocity statistics|core statistics|crystal preferred orientation|current surface|depth average|domain volume statistics|dynamic topography|entropy statistics|entropy viscosity statistics|finite element information|fixed fault statistics|fluid velocity statistics|geoid|global statistics|gravity calculation|growing fault history|heat flux densities|heat flux map|heat flux statistics|heating statistics|load balance statistics|mass flux statistics|material statistics|matrix statistics|mature fault statistics|maximum depth of field|melt statistics|memory statistics|mobility statistics|particle count statistics|particle distribution score|particle distribution statistics|particle information|particles|phase field fault history|phase field surface energy|point values|pressure statistics|rotation statistics|sea level|spherical velocity statistics|temperature statistics|timing statistics|topography|velocity boundary statistics|velocity statistics|viscous dissipation statistics|visualization|volume of fluid statistics ]
+**Pattern:** [MultipleSelection ODE statistics|Stokes residual|basic statistics|boundary densities|boundary pressures|boundary strain rate residual statistics|boundary velocity residual statistics|command|composition statistics|composition velocity statistics|core statistics|crystal preferred orientation|current surface|depth average|domain volume statistics|dynamic topography|entropy statistics|entropy viscosity statistics|fault slip output|finite element information|fixed fault statistics|fluid velocity statistics|geoid|global statistics|gravity calculation|growing fault history|heat flux densities|heat flux map|heat flux statistics|heating statistics|load balance statistics|mass flux statistics|material statistics|matrix statistics|mature fault statistics|maximum depth of field|melt statistics|memory statistics|mobility statistics|particle count statistics|particle distribution score|particle distribution statistics|particle information|particles|phase field fault history|phase field surface energy|point values|pressure statistics|rotation statistics|sea level|spherical velocity statistics|temperature statistics|timing statistics|topography|velocity boundary statistics|velocity statistics|viscous dissipation statistics|visualization|volume of fluid statistics ]
 
 **Documentation:** A comma separated list of postprocessor objects that should be run at the end of each time step. Some of these postprocessors will declare their own parameters which may, for example, include that they will actually do something only every so many time steps or years. Alternatively, the text &lsquo;all&rsquo; indicates that all available postprocessors should be run after each time step.
 
@@ -56,6 +56,8 @@ The file format then consists of lines with Euclidean coordinates followed by th
 
 &lsquo;entropy viscosity statistics&rsquo;: A postprocessor that computes the maximum and volume averagedentropy viscosity stabilization for the temperature field.
 
+&lsquo;fault slip output&rsquo;: Schedule native visualization at accepted mature fault slip intervals.
+
 &lsquo;finite element information&rsquo;: A postprocessor that prints the names and finite element spaces of all solution variables at time zero. For compositional fields, it also prints the compositional field type.
 
 &lsquo;fixed fault statistics&rsquo;: Compatibility name for mature fault statistics.
@@ -68,9 +70,7 @@ The file format then consists of lines with Euclidean coordinates followed by th
 
 &lsquo;gravity calculation&rsquo;: A postprocessor that computes gravity, gravity anomalies, gravity potential and gravity gradients for a set of points (e.g. satellites) in or above the model surface for either a user-defined range of latitudes, longitudes and radius or a list of point coordinates.Spherical coordinates in the output file are radius, colatitude and colongitude. Gravity is here based on the density distribution from the material model (and non adiabatic). This means that the density may come directly from an ascii file. This postprocessor also computes theoretical gravity and its derivatives, which corresponds to the analytical solution of gravity in the same geometry but filled with a reference density. The reference density is also used to determine density anomalies for computing gravity anomalies. Thus one must carefully evaluate the meaning of the gravity anomaly output, because the solution may not reflect the actual gravity anomaly (due to differences in the assumed reference density). On way to guarantee correct gravity anomalies is to subtract gravity of a certain point from the average gravity on the map. Another way is to directly use density anomalies for this postprocessor.The average- minimum- and maximum gravity acceleration and potential are written into the statistics file.
 
-&lsquo;growing fault history&rsquo;: Write accepted strip records, native point history and the physical work ledger. The native stress columns tauxx, tauyy, tauzz and tauxy are tension-positive deviatoric components in Pa at the accepted endpoint.
-
-&lsquo;phase field fault history&rsquo;: Write accepted strip records, native point history and the physical work ledger. The native stress columns tauxx, tauyy, tauzz and tauxy are tension-positive deviatoric components in Pa at the accepted endpoint.
+&lsquo;growing fault history&rsquo;: Compatibility name for phase field fault history.
 
 &lsquo;heat flux densities&rsquo;: A postprocessor that computes some statistics about the heat flux density for each boundary id. The heat flux density across each boundary is computed in outward direction, i.e., from the domain to the outside. The heat flux is computed as sum of advective heat flux and conductive heat flux through Neumann boundaries, both computed as integral over the boundary area, and conductive heat flux through Dirichlet boundaries, which is computed using the consistent boundary flux method as described in &ldquo;Gresho, Lee, Sani, Maslanik, Eaton (1987). The consistent Galerkin FEM for computing derived boundary quantities in thermal and or fluids problems. International Journal for Numerical Methods in Fluids, 7(4), 371-394.&rdquo;
 
@@ -123,6 +123,8 @@ In geodynamics, the term &ldquo;mass flux&rdquo; is often understood to be the q
 &lsquo;particle information&rsquo;: A postprocessor that prints the particle properties in every particle manager at time zero.
 
 &lsquo;particles&rsquo;: A Postprocessor that creates particles that follow the velocity field of the simulation. The particles can be generated and propagated in various ways and they can carry a number of constant or time-varying properties. The postprocessor can write output positions and properties of all particles at chosen intervals, although this is not mandatory. It also allows other parts of the code to query the particles for information.
+
+&lsquo;phase field fault history&rsquo;: Write accepted native point history and the physical work ledger. The native stress columns tauxx, tauyy, tauzz and tauxy are tension-positive deviatoric components in Pa at the accepted endpoint.
 
 &lsquo;phase field surface energy&rsquo;: Measure the local and gradient parts of the crack-surface functional $G_c/c_0 \int_\Omega (\alpha(\phi)/\ell + \ell |\nabla\phi|^2)\,dx$ and their sum. The units are J/m of out-of-plane thickness in 2D and J in 3D. Sampled phase must be finite and in [0,1], allowing 64 double-precision machine epsilons for roundoff at either endpoint. Admitted values are used as sampled. For DG fields the gradient is elementwise (broken). The functional omits face jumps and fluxes.
 
@@ -1120,6 +1122,15 @@ Units: \si{\year} if the &rsquo;Use years instead of seconds&rsquo; parameter is
 
 (parameters:Postprocess/Visualization)=
 ## **Subsection:** Postprocess / Visualization
+::::{dropdown} __Parameter:__ {ref}`Fault slip interval<parameters:Postprocess/Visualization/Fault_20slip_20interval>`
+:name: parameters:Postprocess/Visualization/Fault_20slip_20interval
+**Default value:** 0.1
+
+**Pattern:** [Double 0...MAX_DOUBLE (inclusive)]
+
+**Documentation:** Cumulative slip difference (m) at any mature material ID that requests a native frame when the fault slip output postprocessor is selected.
+::::
+
 ::::{dropdown} __Parameter:__ {ref}`Filter output<parameters:Postprocess/Visualization/Filter_20output>`
 :name: parameters:Postprocess/Visualization/Filter_20output
 **Default value:** false

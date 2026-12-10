@@ -9,7 +9,7 @@
 :name: parameters:Time_20stepping/List_20of_20model_20names
 **Default value:**
 
-**Pattern:** [MultipleSelection conduction time step|convection time step|function|repeat on cutback|repeat on nonlinear solver failure ]
+**Pattern:** [MultipleSelection conduction time step|convection time step|fault RSF|function|repeat on cutback|repeat on nonlinear solver failure ]
 
 **Documentation:** A comma separated list of time stepping plugins that will be used to calculate the time step size. The minimum of the  result of each plugin will be used.
 
@@ -18,6 +18,8 @@ The following plugins are available:
 &lsquo;conduction time step&rsquo;: This model computes the conduction time step as the minimum over all cells of $ CFL h^2 \cdot \rho C_p / k$, where k is the thermal conductivity. This plugin will always request advancing to the next time step.
 
 &lsquo;convection time step&rsquo;: This model computes the convection time step as $ CFL / \max \| u \| / h$ over all cells, where $u$ is the velocity and $h$ is the product of mesh size and temperature polynomial degree.
+
+&lsquo;fault RSF&rsquo;: Predict and enforce independent slip and age resolution on material fault IDs.
 
 &lsquo;function&rsquo;: This model uses a time step specified in the parameter file specified as a function of time. This plugin will always request advancing to the next time step.
 
@@ -34,6 +36,53 @@ A large reduction in time step size typically happens when velocities change abr
 **Pattern:** [Double 0...MAX_DOUBLE (inclusive)]
 
 **Documentation:** Specify a minimum time step size (or 0 to disable).
+::::
+
+(parameters:Time_20stepping/Fault_20RSF)=
+## **Subsection:** Time stepping / Fault RSF
+::::{dropdown} __Parameter:__ {ref}`Maximum logarithmic state change<parameters:Time_20stepping/Fault_20RSF/Maximum_20logarithmic_20state_20change>`
+:name: parameters:Time_20stepping/Fault_20RSF/Maximum_20logarithmic_20state_20change
+**Default value:** 0.1
+
+**Pattern:** [Double 0...MAX_DOUBLE (inclusive)]
+
+**Documentation:** Maximum absolute change in the natural logarithm of age. Zero disables this limit.
+::::
+
+::::{dropdown} __Parameter:__ {ref}`Maximum slip fraction<parameters:Time_20stepping/Fault_20RSF/Maximum_20slip_20fraction>`
+:name: parameters:Time_20stepping/Fault_20RSF/Maximum_20slip_20fraction
+**Default value:** 0.1
+
+**Pattern:** [Double 0...MAX_DOUBLE (inclusive)]
+
+**Documentation:** Maximum absolute slip increment in units of the law&rsquo;s slip distance. Zero disables this limit.
+::::
+
+::::{dropdown} __Parameter:__ {ref}`Proposal safety factor<parameters:Time_20stepping/Fault_20RSF/Proposal_20safety_20factor>`
+:name: parameters:Time_20stepping/Fault_20RSF/Proposal_20safety_20factor
+**Default value:** 1
+
+**Pattern:** [Double 0...1 (inclusive)]
+
+**Documentation:** Multiply the next finite fault timestep estimate by this positive factor. Completed trials are checked against the original slip and age budgets.
+::::
+
+::::{dropdown} __Parameter:__ {ref}`Report timestep limits<parameters:Time_20stepping/Fault_20RSF/Report_20timestep_20limits>`
+:name: parameters:Time_20stepping/Fault_20RSF/Report_20timestep_20limits
+**Default value:** false
+
+**Pattern:** [Bool]
+
+**Documentation:** Print the limiting material station and slip and age increments for each attempt.
+::::
+
+::::{dropdown} __Parameter:__ {ref}`Slip resolution policy<parameters:Time_20stepping/Fault_20RSF/Slip_20resolution_20policy>`
+:name: parameters:Time_20stepping/Fault_20RSF/Slip_20resolution_20policy
+**Default value:** uniform
+
+**Pattern:** [Selection uniform|weakening dependent ]
+
+**Documentation:** Uniform applies the slip fraction to every material identity. Weakening dependent multiplies it by a/b where b is positive and a is at most b. Other IDs have no slip limit.
 ::::
 
 (parameters:Time_20stepping/Function)=

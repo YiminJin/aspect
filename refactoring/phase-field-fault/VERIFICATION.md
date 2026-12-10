@@ -1,5 +1,7 @@
 # Scientific references and verification
 
+For the experimental prescribed-curve branch, use the [current implementation guide](IMPLEMENTATION.md). The seed-partition calculations and their original fixtures in this historical record can be reproduced at `9299265e07d9fa5aa887342dbc34794657e27db2`.
+
 For the BP3 bottom-patch server trial, use the [package identities, commands, matched-clock measurements and injected single-owner tests](example1/bottom-patch/README.md). The original level-9 package below supplies the reference.
 
 For the original level-9 BP3 deployment, use the [prescribed-slip qualification](example1/prescribed-slip/README.md). Its frozen reference contains both frictional and prescribed deep-junction crops. The [mixed operator tests](example1/prescribed-slip/MIXED.md) cover both mature solvers, and the [deployment comparison](example1/prescribed-slip/DEPLOYMENT.md) identifies the old server input.

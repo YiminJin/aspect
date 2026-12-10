@@ -1,5 +1,7 @@
 # Phase-field fault migration to ASPECT 3.1.0
 
+For the experimental prescribed-curve branch, use the [current implementation guide](IMPLEMENTATION.md). The seed-partition calculations and their original fixtures in this historical record can be reproduced at `9299265e07d9fa5aa887342dbc34794657e27db2`.
+
 **Shared Maxwell stress update.** Use the growing implicit-midpoint formula for both growing and mature faults. The midpoint stress enters force balance and the extrapolated endpoint stress is published once on physical acceptance. Keep the present stress integrators in the growing combined-Newton comparison. A subsequent increment will verify the shared constitutive tangent, stage work, endpoint stress, timestep range and BP3 stage/endpoint accuracy. The evaluation time for mature frictional age remains open.
 
 **BP3 bottom contact.** The [local qualification and deployable archive](example1/bottom-patch/README.md) provide the fresh-start mesh for a bounded Stampede3 trial. The post-filter closure requirement applies everywhere. The raw exception covers the prescribed 1.953125 m basal rectangle. The previous level-9 input remains the control for the matched full-grid comparison through 86.53 years.

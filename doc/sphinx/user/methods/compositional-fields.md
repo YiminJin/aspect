@@ -103,26 +103,19 @@ used an empty name list to clear an inherited selection, set
 `Compositional field methods = field` there to select implicit advection for every
 field.
 
-Both mature and growing faults use `Material model / Model name = phase field fault`.
-Put the Maxwell parameters, resistance law and its coefficients under
-`Material model / Phase field fault`. For a mature calculation specify the
-trace geometry there. For a growing calculation specify the seed tip in metres,
-tangent in degrees, and cohesion in Pa in the same subsection, then select
-`midpoint fault phase` on one discontinuous quadratic field of type `phase field`.
-The coupled mechanics and irreversible phase solve advances this field in the
-single-advection, iterated Newton Stokes scheme.
-Configure `Crack geometry = AT1` or `Crack geometry = CZM` on the same named composition under
-the {ref}`Phase field <parameters:Phase_20field>` subsection. Older inputs may use
-`Postprocess / Phase field surface energy` for the same four settings. Settings
-provided in both locations must agree.
-Both growing laws use the configured cohesion as the effective shear for homogeneous
-intact onset. CZM selects the crack density $2d-d^2$ with the current cohesive
-degradation and strip resistance. The crack law is part of each growing checkpoint.
-The refinement marker uses the stationary profile half-width ($2\ell$ for AT1,
-$\pi\ell/2$ for CZM), while the mechanical direction search samples a disk of
-radius $2\ell$ for either law. AT2 has zero intact slope and cannot supply the
-positive homogeneous onset specified by the growing fault material.
+The stock `phase field fault` material implements a mature frictional trace.
+Configure its geometry, Maxwell parameters and resistance law under
+`Material model / Phase field fault`. The experimental coupled cohesive
+calculation requires a material plugin that supplies the ordered curve and
+selects `Fix cohesive phase = true`. Use `midpoint fault phase` on one
+discontinuous quadratic phase composition in the single-advection, iterated
+Newton Stokes scheme. Damage travels with the rock and has zero production.
+The prescribed-curve example is in `benchmarks/growing_fault/nodal_friction`.
+Autonomous tip growth and the old granite seed inputs are historical at
+`9299265e07d9fa5aa887342dbc34794657e27db2`.
 
+Configure the fracture law and its named composition under the
+{ref}`Phase field <parameters:Phase_20field>` subsection.
 These parameters also select the functional for the optional energy postprocessor.
 With an ordinary composition and no fault material, the postprocessor can measure
 AT1, AT2 or CZM surface energy in two or three dimensions.
@@ -202,8 +195,8 @@ Use the new names in any named field selections or composition-output readers.
 When resuming a mature checkpoint with the former component names, keep each
 physical component in its original slot.
 
-Growing faults use the same three stress fields. Select the coupled phase
-formulation with the fourth composition in the granite example.
+The supplied cohesive curve uses the same three stress fields. Select
+coupled mechanics with the method of the fourth composition.
 
 ```text
 subsection Compositional fields
@@ -214,22 +207,15 @@ subsection Compositional fields
 end
 ```
 
-For a prestressed granite seed, set the first three entries of the **initial
-composition** expression to `0; 0; 52500004.2031734` (Pa) and keep the seed
-profile in the fourth slot. At startup the midpoint solver samples these DG
-polynomials at its native integration points and sets zz to −(xx + yy).
-Recoverable cohesive strain starts at zero. To keep supplying the initial shear
-on incoming rock, set the **boundary composition** function to
-`0; 0; 52500004.2031734; 0` on `left, right`. Initial and incoming stresses
-can be different. At each physical attempt the midpoint solve uses the
-transported Cartesian history. The three DG fields add
-storage while the correction still acts on velocity, pressure, phase and strip
-resistance. Growth uses a small-deformation Cartesian Maxwell law without an
-objective spin correction. Start a fresh calculation when migrating an older
-native-only growing input and checkpoint. For a checkpoint already containing
-the three transported stress fields, keep their slots and migrate the input.
-Continuation uses the saved accepted stress. The retired material entries
-`Initial deviatoric stress` and `Exterior parent stress` produce migration errors.
+Specify Cartesian xx, yy and xy stresses in Pa in the first three initial
+composition slots. The fourth slot holds damage. The material samples the DG
+stress at the native quadrature points, with zz = −(xx + yy) in plane strain.
+On inflow, supply the upstream stress and damage through the boundary
+composition model and the upstream recoverable strain through the fault
+material. The incoming half-step supplies the midpoint state. After mechanics
+the outgoing half-step carries the recovered state to the accepted time. The
+curve checkpoint includes native strain and stress, vertex slip, frictional
+age and the work ledger.
 
 To migrate a no-advection mature input,
 select one of the single-advection schemes above, set all three stress methods

@@ -14,22 +14,31 @@
 **Documentation:** The relative tolerance up to which the linear system for the composition system gets solved. See &lsquo;Stokes solver parameters/Linear solver tolerance&rsquo; for more details.
 ::::
 
-::::{dropdown} __Parameter:__ {ref}`Growing fault friction solver<parameters:Solver_20parameters/Growing_20fault_20friction_20solver>`
-:name: parameters:Solver_20parameters/Growing_20fault_20friction_20solver
-**Default value:** safeguarded Newton
-
-**Pattern:** [Selection safeguarded Newton|lagged state ]
-
-**Documentation:** Local nonlinear solver for the signed slip speed on a growing fault strip. Safeguarded Newton updates the speed using the exact midpoint age and its derivative. Lagged state holds the age fixed for one scalar solve, then refreshes it from the same accepted parent and checks the full midpoint residual. Both use the active strip slip budget, return the stage-aged tangent to the coupled mechanics solver and can be interchanged on restart. Other growing resistance laws supply their own algorithm under the default selection. The growing fault linear solver controls the spatial correction independently.
-::::
-
 ::::{dropdown} __Parameter:__ {ref}`Growing fault linear solver<parameters:Solver_20parameters/Growing_20fault_20linear_20solver>`
 :name: parameters:Solver_20parameters/Growing_20fault_20linear_20solver
 **Default value:** auto
 
 **Pattern:** [Selection auto|direct|distributed Krylov ]
 
-**Documentation:** Linear solver for the growing fault midpoint correction. The direct solver factors the bordered matrix on rank zero. The distributed Krylov solver applies the strip response to distributed bulk fields. With auto, use the direct solver for at most 4000 displacement, pressure, phase and strip-force unknowns in total. The choice is reevaluated on the current mesh for each attempt.
+**Documentation:** Linear solver for the growing fault midpoint correction. The direct solver factors the bordered matrix on rank zero. The distributed Krylov solver applies the curve response to distributed bulk fields. With auto, use the direct solver for at most 4000 displacement, pressure, phase and curve-force unknowns in total. The choice is reevaluated on the current mesh for each attempt.
+::::
+
+::::{dropdown} __Parameter:__ {ref}`Growing fault working set strategy<parameters:Solver_20parameters/Growing_20fault_20working_20set_20strategy>`
+:name: parameters:Solver_20parameters/Growing_20fault_20working_20set_20strategy
+**Default value:** one step
+
+**Pattern:** [Selection one step|adaptive ]
+
+**Documentation:** When reuse of growing fault free phase coefficients is enabled, initialize the first midpoint correction from the preceding accepted set (one step), or use recent accepted first corrections to choose between the preceding set, the set two steps back and a cold start (adaptive).
+::::
+
+::::{dropdown} __Parameter:__ {ref}`Reuse growing fault free phase coefficients<parameters:Solver_20parameters/Reuse_20growing_20fault_20free_20phase_20coefficients>`
+:name: parameters:Solver_20parameters/Reuse_20growing_20fault_20free_20phase_20coefficients
+**Default value:** false
+
+**Pattern:** [Bool]
+
+**Documentation:** Use the free phase coefficients after a preceding accepted step&rsquo;s first correction on the same mesh to initialize a positive phase search direction. When no accepted set is available, predict a feasible phase correction with the bounded fracture-plus-mass model. The trial must reduce the physical midpoint residual.
 ::::
 
 ::::{dropdown} __Parameter:__ {ref}`Temperature solver tolerance<parameters:Solver_20parameters/Temperature_20solver_20tolerance>`
