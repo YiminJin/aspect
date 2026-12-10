@@ -148,9 +148,85 @@ def from_point(c, x, y):
     return c, i, j
 
 
-def measurements(directory, ranks, profile, route, ridge_speed=1e-30):
-    rows, assembled, endpoints = {}, {}, set()
-    dg_error = 0.
+def stress_stages(profile, speed, pulse):
+    """Independent Cartesian strong DGQ2 advection with the accepted u=(speed*y,0)."""
+    nodes = np.array([0., .5, 1.])
+    y = (np.arange(N)[:,None] + nodes)/N
+    normal = (2*B-1)*(1+.3*y)
+    shear = 2*K*(.6-speed*shear_density(y, "mature", profile, 32))
+    # (cell y, cell x, local y, local x, Cartesian component). Ridge slip
+    # at the ordinary floor is below 4e-21 Pa, including its Q2 projection.
+    recovered = np.broadcast_to(np.stack([normal, normal, shear], axis=-1)[:,None,:,None,:],
+                                (N,N,3,3,3)).copy()
+
+    def inlet_stress(yq, time):
+        inlet = 1+.3*yq
+        return np.stack([inlet + (pulse if time>DT/2 else 0.), inlet, 0*yq], axis=-1)
+
+    return recovered, advect_shear(recovered, speed, DT/2, DT/2, inlet_stress)
+
+
+def advect_shear(source, speed, start, duration, inlet_stress):
+    """One SSPRK3 half-step on a square grid, with speed times transverse position."""
+    n = source.shape[0]
+    nodes = np.array([0., .5, 1.])
+    # Exact transverse L2 projection of the product y*Q2. In the flow
+    # direction, integration by parts gives -u*d_x plus the left-face lift.
+    g, w = gauss(4)
+    legendre = np.polynomial.legendre.legvander
+    modes = legendre(2*nodes-1, 2)
+    quadrature = legendre(2*g-1, 2)
+    interpolate = quadrature @ np.linalg.inv(modes)
+    project = modes @ np.diag([1,3,5]) @ (quadrature.T*w)
+    lift = modes @ [1,-3,5]
+    derivative = np.array([[-3,4,-1],[-1,0,1],[1,-4,3]])
+    yq = (np.arange(n)[:,None]+g)/n
+
+    def rhs(field, time):
+        q = np.einsum("ij,abjkc->abikc", interpolate, field)
+        upstream = np.roll(q[:,:,:,-1,:], 1, axis=1)
+        upstream[:,0] = inlet_stress(yq, time)
+        jump = upstream-q[:,:,:,0,:]
+        action = (jump[:,:,:,None,:]*lift[None,None,None,:,None]
+                  - np.einsum("ij,abkjc->abkic", derivative, q))
+        return n*speed*np.einsum("ij,aj,abjkc->abikc", project,yq,action)
+
+    first = source + duration*rhs(source, start)
+    second = .75*source + .25*(first + duration*rhs(first, start+duration))
+    return (source + 2*(second + duration*rhs(second, start+.5*duration)))/3
+
+
+def dg_field(directory, stem, ranks):
+    """Preserve each side of a DG face, including at MPI partition boundaries."""
+    data = np.full((N,N,3,3,3), np.nan)
+    for rank in range(ranks):
+        points = read(directory,stem,rank)
+        if not points:
+            raise ValueError(f"No owned {stem} coefficients on rank {rank}")
+        for p in points:
+            cx, cy, x, y = (float(p[k]) for k in ("cell_x","cell_y","x","y"))
+            indices = (N*cy,N*cx,2*N*(y-cy),2*N*(x-cx))
+            key = tuple(round(v) for v in indices)
+            if any(abs(i-v)>1e-10 or not 0<=i<size for i,v,size in zip(key,indices,data.shape[:4])):
+                raise ValueError(f"Unexpected DG support point {(cx,cy,x,y)}")
+            if np.isfinite(data[key]).any():
+                raise ValueError(f"Duplicate {stem} coefficient at {key}")
+            data[key] = [float(p[k]) for k in ("xx","yy","xy")]
+            if not np.isfinite(data[key]).all():
+                raise ValueError(f"Nonfinite {stem} at {key}")
+    if not np.isfinite(data).all():
+        raise ValueError(f"Incomplete or nonfinite {stem} in {directory}")
+    return data
+
+
+def measurements(directory, ranks, profile, route, ridge_speed=1e-30, pulse=0.):
+    rows, assembled = {}, {}
+    ordinary = SPEED if profile=="uniform" else ridge_speed
+    recovery, publication = stress_stages(profile, ordinary, pulse)
+    actual_recovery = dg_field(directory, "recovered", ranks)
+    actual_publication = dg_field(directory, "endpoint", ranks)
+    rec_error = check(f"{directory} recovered DG", actual_recovery, recovery, END_ATOL, "Pa")
+    dg_error = check(f"{directory} published DG", actual_publication, publication, END_ATOL, "Pa")
     samples = []
     for rank in range(ranks):
         entries = read(directory, "rows", rank)
@@ -175,27 +251,17 @@ def measurements(directory, ranks, profile, route, ridge_speed=1e-30):
         if not any(float(p["rate"])>.001 for p in points):
             raise ValueError(f"No slip contribution on rank {rank}")
         samples.extend(points)
-        count = 0
         for p in read(directory, "endpoint", rank):
             key = tuple(float(p[k]) for k in ("cell_x","cell_y","x","y"))
-            if key in endpoints:
-                raise ValueError(f"Duplicate DG coefficient {key}")
-            endpoints.add(key)
-            count += 1
             x, y = key[-2:]
             check(f"{directory} fixed phase {key}", [float(p[k]) for k in ("phase_old","phase_new")], phase(y, profile))
             check(f"{directory} endpoint stage velocity {key}", [float(p["u"]), float(p["v"])], [.3*y, .3*x], units="m/s")
             check(f"{directory} equilibrium pressure {key}", float(p["p"]), .5 + .3*B*y, END_ATOL, "Pa")
-            ordinary = SPEED if profile=="uniform" else ridge_speed
-            # Uniform shear is exactly DGQ2. In the ridge floor run the
-            # entire slip stress is below 4e-21 Pa at either bootstrap speed.
-            expected = [(2*B-1)*(1+.3*y)]*2 + [2*K*(.6-ordinary*shear_density(y, route, profile, 32))]
-            err = check(f"{directory} accepted DG {key}", [float(p[k]) for k in ("xx","yy","xy")], expected, END_ATOL, 'Pa')
-            dg_error = max(dg_error, err)
-        if not count:
-            raise ValueError(f"No owned DG cells on rank {rank}")
-    if set(rows)!=set(KEYS) or len(endpoints)!=9*N*N:
-        raise ValueError("Incomplete physical row or DG coefficient inventory")
+        for p in read(directory, "recovered", rank):
+            check("Outgoing accepted velocity", [float(p["old_u"]),float(p["old_v"])],
+                  [ordinary*float(p["y"]),0.],units="m/s")
+    if set(rows)!=set(KEYS):
+        raise ValueError("Incomplete physical row inventory")
     if route == "mature":
         free = [key for key in KEYS if not fixed(key)]
         if set(assembled) != set(free):
@@ -203,7 +269,7 @@ def measurements(directory, ranks, profile, route, ridge_speed=1e-30):
         for key in free:
             check(f"{directory} assembled matrix and lifted load {describe(key)}",
                   assembled[key], rows[key][[3,2]], units="m²/s" if key[0]==2 else "Pa m")
-    return np.array([rows[k] for k in KEYS]), samples, dg_error
+    return np.array([rows[k] for k in KEYS]), samples, rec_error, dg_error
 
 
 def native_measure(samples, route, profile, order):
@@ -238,7 +304,7 @@ def verify(work: Path, ranks, ridge_speed=1e-30, inspect=False):
         for nr in ranks:
             route, order = "mature", 8
             directory = work/f"{profile}-{route}-{nr}"
-            data, samples, dg = measurements(directory, nr, profile, route, ridge_speed)
+            data, samples, rec, dg = measurements(directory, nr, profile, route, ridge_speed)
             ref = reference(route, profile, order, ridge_speed)
             error = np.abs(data-ref[:,:4])
             for k, key in enumerate(KEYS):
@@ -264,9 +330,24 @@ def verify(work: Path, ranks, ridge_speed=1e-30, inspect=False):
                   f"wall reaction {residual_error[~is_free & vel].max():.3g} Pa m, "
                   f"datum reaction {residual_error[~is_free & ~vel].max():.3g} m²/s, "
                   f"momentum Jd {error[vel,2].max():.3g}, "
-                  f"continuity Jd {error[~vel,2].max():.3g}, accepted DG {dg:.3g} Pa, "
+                  f"continuity Jd {error[~vel,2].max():.3g}, recovered DG {rec:.3g} Pa, published DG {dg:.3g} Pa, "
                   f"native endpoint {endpoint:.3g} Pa, cut area {cut:.12g} m², power {power:.12g} W/m, "
                   f"quadrature effect {quad:.5g} Pa m, Q24–32 {convergence:.3g}", flush=True)
+            if profile=="uniform":
+                perturbed = work/f"uniform-outgoing-pulse-{route}-{nr}"
+                _, _, pulse_rec, pulse_pub = measurements(perturbed,nr,profile,route,ridge_speed,pulse=1.)
+                dr = dg_field(perturbed,"recovered",nr)-dg_field(directory,"recovered",nr)
+                dp = dg_field(perturbed,"endpoint",nr)-dg_field(directory,"endpoint",nr)
+                baseline, published = stress_stages(profile,SPEED,0.)
+                _, expected = stress_stages(profile,SPEED,1.)
+                check("Recovery invariant under outgoing pulse", dr, 0., END_ATOL, "Pa")
+                response_error = check("Outgoing inlet response", dp, expected-published, END_ATOL, "Pa")
+                corner = (-1,0,2,0,0)
+                if dp[corner] < .02 or np.max(abs(published-baseline)) < .005:
+                    raise ValueError("Outgoing inlet control lacks a resolvable transport signal")
+                print(f"uniform outgoing +1 Pa xx np={nr}: recovered {pulse_rec:.4g} Pa, "
+                      f"published {pulse_pub:.4g} Pa, max recovered change {abs(dr).max():.4g} Pa, "
+                      f"upper-left published change {dp[corner]:.12g} Pa, response error {response_error:.4g} Pa")
             if route in reference_by_route:
                 check("Partition comparison", data, reference_by_route[route])
             reference_by_route[route] = data

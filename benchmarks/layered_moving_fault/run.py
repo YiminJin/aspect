@@ -86,8 +86,9 @@ end
                 settings += material_settings("    set Viscosity = 10")
                 settings += "\nset End time = .0125\n"
         elif case.startswith("homogeneous-"):
-            # Same inherited Maxwell update in the earlier stationary donor control.
-            settings = (here.parent/"fixed_fault/homogeneous_donor.prm").read_text()
+            # Check the inherited Maxwell update with the uniform exterior column.
+            settings = (here.parent/"fixed_fault/fixed_fault.prm").read_text()
+            settings += "\nsubsection Boundary composition model\n set List of model names = homogeneous fault inlet\nend\n"
             if case.endswith("wrapper"):
                 settings += "\nsubsection Material model\n  set Model name = layered mature fault\nend\n"
             settings += "\nsubsection Material model\n subsection Layered mature fault\n set Homogeneous = true\n end\nend\nsubsection Postprocess\n set List of postprocessors = fixed fault probe\nend\n"

@@ -766,6 +766,7 @@ namespace aspect
               recovered.emplace(cell->id(),coefficients);
             }
       }
+    post_stress_recovery(recovered);
     return recovered;
   }
 

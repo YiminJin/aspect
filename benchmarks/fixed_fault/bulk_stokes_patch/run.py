@@ -9,8 +9,9 @@ HERE = Path(__file__).resolve().parent
 BASE = HERE
 
 
-def run(args, profile, route, ranks, *, varying=False):
-    out = args.work / f"{profile}-{route}-{ranks}"
+def run(args, profile, route, ranks, *, varying=False, pulse=False):
+    name = f"{profile}-outgoing-pulse" if pulse else profile
+    out = args.work / f"{name}-{route}-{ranks}"
     out.mkdir(parents=True)
     phase = ".2" if profile == "uniform" else ".2*max(0,1-8*abs(y-.5))^2"
     speed = ".04" if profile == "uniform" else str(args.ridge_speed)
@@ -54,7 +55,7 @@ subsection Initial composition model
 end
 subsection Boundary composition model
   subsection Function
-    set Function expression = 1+.3*y;1+.3*y;0;{phase}
+    set Function expression = 1+.3*y{"+if(t>.0125,1,0)" if pulse else ""};1+.3*y;0;{phase}
   end
 end
 subsection Boundary velocity model
@@ -88,5 +89,6 @@ if __name__ == "__main__":
         for ranks in args.ranks:
             for profile in ("uniform", "ridge"):
                 run(args, profile, "mature", ranks)
+            run(args, "uniform", "mature", ranks, pulse=True)
     from check import verify
     verify(args.work, args.ranks, args.ridge_speed, args.inspect)

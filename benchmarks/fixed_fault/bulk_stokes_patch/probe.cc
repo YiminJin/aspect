@@ -362,6 +362,31 @@ namespace aspect::MaterialModel
               if (!temp && this->get_timestep_number()==1 && field==this->introspection().compositional_index_for_name("stress_xy"))
                 loads = prescribed_loads(*this,*this->coupled_newton_operator(),varying);
             });
+            this->coupling->post_stress_recovery.connect([this](const Transport::CellStress &recovered)
+            {
+              if (this->get_timestep_number()!=1) return;
+              auto out = file(*this,"recovered");
+              out << "cell_x,cell_y,x,y,xx,yy,xy,old_u,old_v\n";
+              const auto &intro = this->introspection();
+              const auto &dg = this->get_fe().base_element(intro.base_elements.compositional_fields[0]);
+              FEValues<2> fe(this->get_mapping(),this->get_fe(),Quadrature<2>(dg.get_unit_support_points()),
+                             update_values | update_quadrature_points);
+              std::vector<Tensor<1,2>> velocity(fe.n_quadrature_points);
+              for (const auto &cell : this->get_dof_handler().active_cell_iterators())
+                if (cell->is_locally_owned())
+                  {
+                    fe.reinit(cell);
+                    fe[intro.extractors.velocities].get_function_values(this->get_old_solution(),velocity);
+                    const auto &stress = recovered.at(cell->id());
+                    for (unsigned int q=0; q<fe.n_quadrature_points; ++q)
+                      {
+                        const auto &x = fe.quadrature_point(q);
+                        out << cell->vertex(0)[0] << ',' << cell->vertex(0)[1] << ',' << x[0] << ',' << x[1]
+                            << ',' << stress[q][0][0] << ',' << stress[q][1][1] << ',' << stress[q][0][1]
+                            << ',' << velocity[q][0] << ',' << velocity[q][1] << '\n';
+                      }
+                  }
+            });
             this->get_signals().post_nonlinear_solver.connect([this](const SolverControl &)
             {
               if (this->get_timestep_number()!=1) return;

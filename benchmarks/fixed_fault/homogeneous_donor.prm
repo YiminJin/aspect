@@ -1,8 +1,9 @@
 include $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/fixed_fault.prm
 
-# The analytic homogeneous reference has vertical flow. During the first
-# interval the top admits the zero initial parent. During the second the
-# bottom admits rock with the uniform 12.5 ms shear endpoint stress (2 × 0.02625 Pa).
+# Historical fixed-inlet control. The top supplies zero stress; the bottom
+# supplies 0.0525 Pa in xy at all stages. The first outgoing leg therefore
+# admits different stress from the recovered interior. The homogeneous test
+# uses its independently solved exterior column in tests/fixed_fault.prm.
 subsection Boundary composition model
   set Fixed composition boundary indicators = left, right, bottom, top
   set List of model names = function

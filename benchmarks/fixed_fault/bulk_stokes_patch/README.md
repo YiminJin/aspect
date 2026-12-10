@@ -8,4 +8,4 @@ python3 run.py "$aspect" "$plugin" "$work" --ranks 1 2
 
 Revision `9299265e07d9fa5aa887342dbc34794657e27db2` retains the original two-formulation experiment, input decks, cost comparison and plots. The historical measurements are recorded in `refactoring/phase-field-fault/results/bulk-stokes-patch/README.md`.
 
-The uniform patch’s accepted-stress check currently fails after the outgoing DG half-step. At 25 ms the lower-left xx coefficient differs from the untransported Maxwell prediction by −1.22e−9 Pa on both the reviewed build and the candidate. See the retirement report for the inlet control.
+The observer samples the actual recovered DG stress at the end of mechanics and the published coefficients after outgoing transport. The checker predicts the two stages separately. Its outgoing reference uses the accepted horizontal shear velocity, the prescribed inlet tensor and a Cartesian strong-form DGQ2 operator with SSPRK3. A second uniform run adds 1 Pa to inlet xx strictly after 12.5 ms. At 25 ms the upper-left published coefficient increases by 0.02988 Pa while recovery is invariant.

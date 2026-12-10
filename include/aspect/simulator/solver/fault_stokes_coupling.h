@@ -12,6 +12,8 @@
 
 #include <deal.II/lac/full_matrix.h>
 
+#include <boost/signals2/signal.hpp>
+
 namespace aspect
 {
   namespace MaterialModel
@@ -105,6 +107,11 @@ namespace aspect
        * relaxed parent. Every simulator rank participates in the closed-fault
        * check. The returned nonzero-support points are locally owned. */
       std::vector<BulkPoint> sample_bulk(const LinearAlgebra::BlockVector &iterate) const;
+
+      /** Observe the owned Cartesian DG stress coefficients (Pa) after mechanics
+       * and the final half spin, immediately before outgoing transport. The
+       * reference is valid only during the call, including on a retried attempt. */
+      boost::signals2::signal<void (const Transport::CellStress &)> post_stress_recovery;
     private:
       // Both directions of the boundary-spanning slip transfer use this measure.
       static constexpr unsigned int section_quadrature_order = 8;

@@ -2,6 +2,7 @@
   This file is part of ASPECT, distributed under the GNU General Public
   License version 2 or later. See the file LICENSE for details.
 */
+#include <aspect/boundary_composition/interface.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/postprocess/interface.h>
@@ -14,6 +15,98 @@
 
 namespace aspect
 {
+  namespace
+  {
+    struct HomogeneousStage
+    {
+      double rate=0., age=10., slip=0., shear_gradient=0., stress_xy=0., stress_yy=0., pressure=0.;
+    };
+
+    // Independent infinite homogeneous shear column. The vertical fault has
+    // resolved shear -tau_xy; the right wall prescribes tau_xy at the midpoint.
+    const std::array<HomogeneousStage,3> &homogeneous_stages()
+    {
+      static const auto stages = []()
+      {
+        std::array<HomogeneousStage,3> result;
+        HomogeneousStage s;
+        for (unsigned int n=0; n<result.size(); ++n)
+          {
+            const double dt=n ? .0125 : 0., h=n ? dt/2. : .05;
+            const double B=1./(1.+h), kappa=10.*h*B; // eta=10 Pa s, G=10 Pa
+            // A traceless Cartesian tensor rotates its (xy,yy) components
+            // through twice the material angle. Each leg uses accepted spin.
+            const double angle=.5*dt*(s.shear_gradient+s.rate);
+            const double c=std::cos(angle), d=std::sin(angle);
+            const double parent_xy=c*s.stress_xy-d*s.stress_yy;
+            const double parent_yy=d*s.stress_xy+c*s.stress_yy;
+            const double stage_xy=.02+n*.0125-.5*dt;
+            s.pressure=B*parent_yy;
+            const double compression=5.+2.*s.pressure;
+            const double scale=.002*std::exp(-(.6+.015*std::log(s.age*.001/.008))/.025);
+            double lo=0., hi=1.;
+            for (unsigned int k=0; k<64; ++k)
+              {
+                const double v=.5*(lo+hi);
+                if (compression*.025*std::asinh(v/scale)+v < 3.85-stage_xy)
+                  lo=v;
+                else
+                  hi=v;
+              }
+            s.rate=.5*(lo+hi);
+            s.shear_gradient=(stage_xy-B*parent_xy)/kappa-s.rate;
+            if (n)
+              {
+                const double xy=2.*stage_xy-parent_xy, yy=2.*s.pressure-parent_yy;
+                s.stress_xy=c*xy-d*yy;
+                s.stress_yy=d*xy+c*yy;
+                s.slip+=dt*s.rate;
+                s.age=s.age*std::exp(-dt*s.rate/.008)-.008/s.rate*std::expm1(-dt*s.rate/.008);
+              }
+            result[n]=s;
+          }
+        return result;
+      }();
+      return stages;
+    }
+  }
+
+  namespace BoundaryComposition
+  {
+    // The exterior solves the same homogeneous problem. At the common
+    // midpoint clock the incoming and outgoing legs carry different tensors.
+    template <int dim>
+    class HomogeneousFaultInlet : public StageTimeInterface<dim>, public SimulatorAccess<dim>
+    {
+      public:
+        void initialize() override
+        {
+          this->get_signals().pre_nonlinear_solver.connect([this](const SimulatorAccess<dim> &) {outgoing=false;});
+          this->get_signals().post_nonlinear_solver.connect([this](const SolverControl &) {outgoing=true;});
+        }
+
+        double boundary_composition_at_time(const types::boundary_id id, const Point<dim> &point,
+                                            const unsigned int field, const double) const override
+        {
+          return boundary_composition(id,point,field);
+        }
+
+        double boundary_composition(const types::boundary_id, const Point<dim> &, const unsigned int field) const override
+        {
+          const unsigned int step=this->get_timestep_number();
+          const auto &s=homogeneous_stages().at(step==0 || outgoing ? step : step-1);
+          const std::array<double,4> exterior = {{-s.stress_yy,s.stress_yy,s.stress_xy,.35}};
+          return exterior.at(field);
+        }
+
+      private:
+        bool outgoing=false;
+    };
+
+    ASPECT_REGISTER_BOUNDARY_COMPOSITION_MODEL(HomogeneousFaultInlet, "homogeneous fault inlet",
+                                               "Stress arriving from the independently solved uniform exterior column.")
+  }
+
   namespace Postprocess
   {
     /** Compare the whole native field with the homogeneous midpoint equations.
@@ -82,40 +175,7 @@ namespace aspect
             }
           snapshot << '\n';
 
-          // In the unit-width vertical band, -tau_xy is resolved shear and
-          // p=tau_yy. The right wall applies 0.02+t Pa at the stage time.
-          double rate=0., age=10., slip=0., shear_gradient=0., stress_xy=0., stress_yy=0., pressure=0.;
-          if (homogeneous)
-            for (unsigned int n=0; n<=step; ++n)
-              {
-                const double dt=n ? .0125 : 0., h=n ? dt/2. : .05;
-                const double B=1./(1.+h), kappa=10.*h*B; // eta=10 Pa s, G=10 Pa
-                const double angle=dt*(shear_gradient+rate);
-                const double parent_xy=std::cos(angle)*stress_xy-std::sin(angle)*stress_yy;
-                const double parent_yy=std::sin(angle)*stress_xy+std::cos(angle)*stress_yy;
-                const double stage_xy=.02+n*.0125-.5*dt;
-                pressure=B*parent_yy;
-                const double compression=5.+2.*pressure;
-                const double scale=.002*std::exp(-(.6+.015*std::log(age*.001/.008))/.025);
-                double lo=0., hi=1.;
-                for (unsigned int k=0; k<64; ++k)
-                  {
-                    const double v=.5*(lo+hi);
-                    if (compression*.025*std::asinh(v/scale)+v < 3.85-stage_xy)
-                      lo=v;
-                    else
-                      hi=v;
-                  }
-                rate=.5*(lo+hi);
-                shear_gradient=(stage_xy-B*parent_xy)/kappa-rate;
-                if (n)
-                  {
-                    stress_xy=2.*stage_xy-parent_xy;
-                    stress_yy=2.*pressure-parent_yy;
-                    slip+=dt*rate;
-                    age=age*std::exp(-dt*rate/.008)-.008/rate*std::expm1(-dt*rate/.008);
-                  }
-              }
+          const auto reference = homogeneous ? homogeneous_stages().at(step) : HomogeneousStage{};
           const auto check = [](const double actual, const double expected)
           {
             AssertThrow(std::abs(actual-expected) <= 1.e-10+1.e-8*std::abs(expected),
@@ -126,9 +186,9 @@ namespace aspect
             for (unsigned int i=0; i<labels.size(); ++i)
               {
                 const auto &section=labels[i];
-                check(section.rate,rate);
-                check(model.label_ages().at(i),age);
-                check(section.slip,slip);
+                check(section.rate,reference.rate);
+                check(model.label_ages().at(i),reference.age);
+                check(section.slip,reference.slip);
               }
 
           // Use the same QGauss(3) sample locations as the archived one-rank solver.
@@ -169,12 +229,12 @@ namespace aspect
                     if (homogeneous)
                       {
                         check(v[intro.velocities[0]],0.);
-                        check(v[intro.velocities[1]],shear_gradient*fe.quadrature_point(q)[0]);
-                        check(v[intro.pressure],pressure);
+                        check(v[intro.velocities[1]],reference.shear_gradient*fe.quadrature_point(q)[0]);
+                        check(v[intro.pressure],reference.pressure);
                         check(v[intro.temperature],293.);
-                        check(v[intro.compositional_fields[xx]],-stress_yy);
-                        check(v[intro.compositional_fields[yy]],stress_yy);
-                        check(v[intro.compositional_fields[xy]],stress_xy);
+                        check(v[intro.compositional_fields[xx]],-reference.stress_yy);
+                        check(v[intro.compositional_fields[yy]],reference.stress_yy);
+                        check(v[intro.compositional_fields[xy]],reference.stress_xy);
                         check(v[intro.compositional_fields[phase]],.35);
                       }
                   }
