@@ -1,11 +1,29 @@
 """Read fresh layered RSF and state-free checkpoints from a pre-boundary-restart branch installation."""
 import argparse
 from pathlib import Path
+import struct
 import zlib
 
 import numpy as np
 
 from check_restart import SAVE, check_clocks, compare, fault, run
+
+
+def check_dashpot_archive(output, generation, step):
+    """Compare the Boost string holding the two physical records with the accepted labels."""
+    blob = zlib.decompress((output/f"restart/{generation:02d}/resume.z").read_bytes()[16:])
+    key = b"Material fault labels linear dashpot"
+    offset = blob.index(key) + len(key)
+    # Boost writes each std::string as native size_t followed by that many bytes.
+    length, = struct.unpack_from("@N", blob, offset)
+    offset += struct.calcsize("@N")
+    count, *lines = blob[offset:offset+length].decode().splitlines()
+    records = np.array([list(map(float, line.split())) for line in lines])
+    labels = np.loadtxt(output/f"fault-labels-{step:05d}.txt", ndmin=2)
+    if int(count) != len(labels) or records.shape != (len(labels), 7):
+        raise ValueError("Unexpected state-free record length")
+    # Stored columns are x, y, width, background shear, rate, slip and Maxwell memory.
+    np.testing.assert_array_equal(records[:, [0, 1, 5, 4]], labels[:, 1:])
 
 
 def main():
@@ -27,7 +45,7 @@ set Fit trace to phase = false
 set Fault vertices = .5,.05; .5,.95
 set Resistance law = linear dashpot
 """) + """subsection Postprocess
-set List of postprocessors = mature fault statistics, stateless fault archive check
+set List of postprocessors = mature fault statistics
 end
 """
         writer = run(name+"-old", args.old_prefix/"benchmarks"/deck,
@@ -47,6 +65,8 @@ end
             check_clocks(resumed, [2])
             compare(clean, resumed, 2)
         else:
+            check_dashpot_archive(clean, 3, 2)
+            check_dashpot_archive(resumed, 3, 2)
             file = "fault-labels-00002.txt"
             reference = (clean/file).read_text()
             if (resumed/file).read_text() != reference:

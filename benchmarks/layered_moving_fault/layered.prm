@@ -79,6 +79,8 @@ subsection Material model
     set Profile half width = 4.8019603839902745
     set Fit trace to phase = false
     set Degradation magnitude = 50
+    # Homogeneous viscosity in Pa s. The layered plugin evaluates eta(y) at each point.
+    set Viscosity = 10
     set Shear modulus = 10
     set Initialization interval = 0.1
     set Background compression = 5

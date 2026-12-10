@@ -7,7 +7,6 @@ import subprocess
 
 root = Path(__file__).resolve().parents[3]
 bench = root / 'benchmarks'
-base = bench / 'growing_fault'
 
 
 def main():
