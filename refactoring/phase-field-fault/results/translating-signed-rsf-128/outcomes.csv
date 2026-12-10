@@ -1,0 +1,5 @@
+nx,ny,ranks,attempt_dt_s,accepted_end_s,solve_exit,full_check_exit,physical_outcome,mpi_outcome,prescribed_solves,completed_newton_corrections,fgmres_iterations,retries,true_relative_linear_residual,required_linear_residual,wall_log_interval_s,sampled_peak_summed_RSS_KiB
+64,32,1,0.010,0.010,0,1,4 failed,paired with 2 ranks,1,1,1400,0,6.49606e-14,8e-13,17.30,834604
+64,32,2,0.010,0.010,0,1,4 failed,34 published violations,1,1,1400,0,6.40059e-16,8e-13,13.09,1088528
+128,64,1,0.010,0,1,1,slip term failed and no accepted step,paired with 2 ranks,1,0,2100,0,3.26189e-05,8e-13,68.25,2633900
+128,64,2,0.010,0,1,1,slip term failed and no accepted step,0 violations on available inputs and rigid trial only,1,0,2100,0,5.8785e-05,8e-13,42.40,2914404

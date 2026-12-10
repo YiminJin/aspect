@@ -5,7 +5,7 @@ import re
 import numpy as np
 
 from check import MC, records, shards, write
-from finite_slip import CELL, bubble, bubble_gradient, fields, lobes, moments
+from finite_slip import bubble, bubble_gradient, fields, lobes, moments
 from run import B, ETA, G, H, KNOT, M, START, T, shape
 
 
@@ -46,8 +46,57 @@ def rigid_trial(phase, parent, strain, area, N, rsf=False):
     return free-mobility*(N@f)
 
 
+def stress_errors(clock, table, weights, shift_at_clock, values, exact):
+    err = values-exact
+    left,right = lobes(table['x']-shift_at_clock,table['y'])
+    for region,mask in [('domain',np.ones(len(err),bool)),('supports',(left+right)>0),
+                        ('positive',left>0),('negative',right>0),('tails',(left+right)==0)]:
+        i = np.flatnonzero(mask)[np.argmax(abs(err[mask]))]
+        rms = np.sqrt(np.average(err[mask]**2,weights=weights[mask]))
+        yield dict(clock=clock,region=region,max_Pa=abs(err[i]),rms_Pa=rms,cell=table['cell'][i],
+                             q=table['q'][i],x_m=table['x'][i],y_m=table['y'][i],actual_Pa=values[i],exact_Pa=exact[i])
+
+
+def mesh_dimensions(case):
+    deck = (case/'case.prm').read_text()
+    subdivisions = [int(re.findall(rf'^\s*set {axis} repetitions\s*=\s*(\d+)\s*$',deck,re.M)[-1])
+                    for axis in ('X','Y')]
+    return np.array([2.,1.])/subdivisions
+
+
+def check_native_grid(table, weights, dimensions):
+    """Check physical cell identity, the six-by-six Gauss rule and the area."""
+    dx, dy = dimensions
+    nx, ny = round(2/dx), round(1/dy)
+    z, w = np.polynomial.legendre.leggauss(6)
+    q = table['q'].reshape(-1,36)
+    np.testing.assert_array_equal(q,np.tile(np.arange(36),(nx*ny,1)))
+    cell = table['cell'].reshape(-1,36)
+    assert np.all(cell == cell[:,:1]) and len(np.unique(cell[:,0]))==nx*ny
+    x,y = (table[k].reshape(-1,36) for k in ('x','y'))
+    ix,iy = np.floor(x[:,:1]/dx).astype(int), np.floor(y[:,:1]/dy).astype(int)
+    assert np.all((ix>=0)&(ix<nx)) and np.all((iy>=0)&(iy<ny))
+    np.testing.assert_array_equal(np.sort((nx*iy+ix).ravel()),np.arange(nx*ny))
+    np.testing.assert_allclose(x,dx*(ix+(1+z[q//6])/2),rtol=0,atol=2e-14)
+    np.testing.assert_allclose(y,dy*(iy+(1+z[q%6])/2),rtol=0,atol=2e-14)
+    np.testing.assert_allclose(weights,np.outer(w,w).ravel()[table['q']]*dx*dy/4,atol=2e-17,rtol=1e-12)
+    np.testing.assert_allclose(weights.sum(),2.,atol=2e-13,rtol=0)
+
+
+def knot_test(knot, trial, shift, dimensions):
+    origin = np.floor((START+KNOT[1]*T+[shift,0])/dimensions)*dimensions
+    np.testing.assert_allclose([knot['x0'],knot['y0'],knot['dx'],knot['dy']],
+                               [*origin,*dimensions],atol=1e-14,rtol=0)
+    x,y = trial['x'],trial['y']
+    ix = (x>origin[0])&(x<origin[0]+dimensions[0])&(y>origin[1])&(y<origin[1]+dimensions[1])
+    assert ix.sum()==36 and np.all(trial['cell'][ix]==knot['cell'])
+    return ix,trial['area'][ix]*bubble_gradient(x[ix],y[ix],*origin,*dimensions)
+
+
 def measure(case, speed, dest, rsf=False, sense=1):
     folder = case/'output'
+    if not (folder/'balance-0001.csv').is_file():
+        raise SystemExit(f"{case}: missing accepted step 1 balance. Inspect the solver log before measuring publication.")
     keys = ['cell','q']
     source = shards(folder,'points-0000-r*.csv',keys)
     t = shards(folder,'trial-*.csv',keys)
@@ -82,18 +131,12 @@ def measure(case, speed, dest, rsf=False, sense=1):
             fails.append(name)
 
     def stress(clock, table, weights, shift_at_clock, values, exact, gated=True):
-        err = values-exact
-        left,right = lobes(table['x']-shift_at_clock,table['y'])
-        for region,mask in [('domain',np.ones(len(err),bool)),('supports',(left+right)>0),
-                            ('positive',left>0),('negative',right>0),('tails',(left+right)==0)]:
-            i = np.flatnonzero(mask)[np.argmax(abs(err[mask]))]
-            rms = np.sqrt(np.average(err[mask]**2,weights=weights[mask]))
-            stresses.append(dict(clock=clock,region=region,max_Pa=abs(err[i]),rms_Pa=rms,cell=table['cell'][i],
-                                 q=table['q'][i],x_m=table['x'][i],y_m=table['y'][i],actual_Pa=values[i],exact_Pa=exact[i]))
-            if gated and region=='domain':
-                metric(clock+' maximum Pa',abs(err[i]),0.,600.)
-            if gated and region=='supports':
-                metric(clock+' support RMS Pa',rms,0.,200.)
+        for row in stress_errors(clock,table,weights,shift_at_clock,values,exact):
+            stresses.append(row)
+            if gated and row['region']=='domain':
+                metric(clock+' maximum Pa',row['max_Pa'],0.,600.)
+            if gated and row['region']=='supports':
+                metric(clock+' support RMS Pa',row['rms_Pa'],0.,200.)
 
     _,_,p0,_ = reference(source['x'],source['y'],0.,force,sense)
     stress('source',source,source['weight'],0.,.5*(source['tauyy']-source['tauxx']),p0,False)
@@ -120,14 +163,14 @@ def measure(case, speed, dest, rsf=False, sense=1):
     np.testing.assert_allclose(t['rate'],rigid_rate,rtol=1e-8,atol=2e-10)
     np.testing.assert_allclose(t['returned_tau'],(2*B-1)*t['parent_tau']-2*G*B*H*rigid_rate,rtol=1e-11,atol=1e-7)
     np.testing.assert_allclose(t['returned_a'],(2*B-1)*t['parent_a']+2*B*H*rigid_rate,rtol=1e-11,atol=2e-13)
-    x0,y0 = knot['x0'],knot['y0']
-    np.testing.assert_allclose([x0,y0],np.floor((START+KNOT[1]*T+[shift,0])/CELL)*CELL,atol=1e-14,rtol=0)
-    ix = (x>x0)&(x<x0+CELL)&(y>y0)&(y<y0+CELL)
-    grad = area[ix]*bubble_gradient(x[ix],y[ix],x0,y0)
+    dimensions = mesh_dimensions(case)
+    for table,col in [(source,'weight'),(t,'area'),(end,'weight')]:
+        check_native_grid(table,table[col],dimensions)
+    ix,grad = knot_test(knot,t,shift,dimensions)
     slip = G*B*H*(grad@t['rate'][ix])
     maxwell = -B*(grad@t['parent_tau'][ix])
     np.testing.assert_allclose(maxwell+slip,knot['residual_Pa_m'],atol=2e-8,rtol=1e-8)
-    ref_slip = sense*bubble(shift)
+    ref_slip = sense*bubble(shift,dimensions)
     metric('rigid knot momentum Pa m',knot['residual_Pa_m'],0.,.02*abs(ref_slip))
     metric('rigid knot slip term Pa m',slip,ref_slip,.02*abs(ref_slip))
 
@@ -141,12 +184,6 @@ def measure(case, speed, dest, rsf=False, sense=1):
         np.testing.assert_array_equal(table['node_left'],np.where(inside,label,-1))
         j = label[inside]
         np.testing.assert_allclose(table['xi'][inside],(station[inside]-KNOT[j])/(KNOT[j+1]-KNOT[j]),rtol=0,atol=3e-14)
-    # Each physical cell owns one tensor product rule of area CELL squared.
-    _,weights = np.polynomial.legendre.leggauss(6)
-    mapped = np.outer(weights,weights).ravel()*CELL**2/4
-    for table,w in [(t,area),(end,end['weight'])]:
-        np.testing.assert_allclose(w,mapped[table['q']],atol=2e-17,rtol=1e-12)
-        np.testing.assert_allclose(w.sum(),2.,atol=2e-13,rtol=0)
     for tag,delta in [('m',shift),('1',2*shift)]:
         np.testing.assert_allclose(d['x'+tag],START[0]+KNOT*T[0]+delta,atol=2e-14,rtol=0.)
         np.testing.assert_allclose(d['y'+tag],START[1]+KNOT*T[1],atol=2e-14,rtol=0.)
@@ -253,12 +290,14 @@ def check_station_histories(folder,nodes,sense,dest,name):
     write(dest/(name+'-curve-tangent.csv'),[dict(zip(curve.dtype.names,row)) for row in curve])
 
 
-def compare_ranks(one,two,dest):
+def compare_ranks(one,two,dest, *, trial_only=False):
     """Report every column at the frozen MPI tolerances, even after a physical failure."""
     report, failed = [], []
     tables=[('points-0000-r*.csv',['cell','q']),('trial-*.csv',['cell','q']),('nodes-1.csv',['id']),
             ('returned-1-*.csv',['cell','q']),('points-0001-r*.csv',['cell','q'])]
-    if (one/'output/ages-1.csv').exists():
+    if trial_only:
+        tables = tables[:2]
+    elif (one/'output/ages-1.csv').exists():
         tables.append(('ages-1.csv',['element','xi']))
     for pattern,keys in tables:
         a,b = (shards(c/'output',pattern,keys) for c in [one,two])
@@ -270,9 +309,11 @@ def compare_ranks(one,two,dest):
             diff = abs(a[field]-b[field])
             outside = ~np.isclose(a[field],b[field],rtol=3e-11,atol=atol)
             i = np.argmax(diff)
+            first = np.flatnonzero(outside)[:1]
             report.append(dict(records=pattern,column=field,max_abs_difference=diff[i],
                                identity='/'.join(str(a[k][i]) for k in keys),one=a[field][i],two=b[field][i],
-                               abs_tolerance=atol,rel_tolerance=3e-11,violations=sum(outside)))
+                               abs_tolerance=atol,rel_tolerance=3e-11,violations=np.count_nonzero(outside),
+                               first_violation="/".join(str(a[k][first[0]]) for k in keys) if len(first) else ""))
             if np.any(outside):
                 failed.append(pattern+' '+field+' rank comparison')
     write(dest/'rank-comparison.csv',report)

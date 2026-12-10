@@ -70,22 +70,23 @@ def axis_error(center, spacing):
     return worst
 
 
-def bubble_gradient(x, y, x0, y0):
-    u, v = (x-x0)/CELL, (y-y0)/CELL
-    return 16*(1-2*u)*v*(1-v)/CELL
+def bubble_gradient(x, y, x0, y0, dx=CELL, dy=CELL):
+    u, v = (x-x0)/dx, (y-y0)/dy
+    return 16*(1-2*u)*v*(1-v)/dx
 
 
-def bubble(shift):
-    x0, y0 = np.floor((START+KNOT[1]/np.sqrt(2)+[shift, 0])/CELL)*CELL
+def bubble(shift, dimensions=(CELL, CELL)):
+    x0, y0 = np.floor((START+KNOT[1]/np.sqrt(2)+[shift, 0])/dimensions)*dimensions
     cuts = []
     for axis, origin in enumerate([x0, y0]):
         breaks = (CENTERS[:, axis, None]+(shift if axis==0 else 0)+SPACING[axis]*BREAKS).ravel()
-        cuts.append(sorted({origin, origin+CELL, *[v for v in breaks if origin<v<origin+CELL]}))
+        end = origin+dimensions[axis]
+        cuts.append(sorted({origin, end, *[v for v in breaks if origin<v<end]}))
     z, w = leggauss(8)
     total = 0.
     for (l,r),(b,t) in product(zip(cuts[0],cuts[0][1:]),zip(cuts[1],cuts[1][1:])):
         x,y = np.meshgrid((l+r+(r-l)*z)/2, (b+t+(t-b)*z)/2)
-        total += (r-l)*(t-b)/4*np.sum(np.outer(w,w)*fields(x-shift,y)[1]*bubble_gradient(x,y,x0,y0))
+        total += (r-l)*(t-b)/4*np.sum(np.outer(w,w)*fields(x-shift,y)[1]*bubble_gradient(x,y,x0,y0,*dimensions))
     return G*B*H*total
 
 
