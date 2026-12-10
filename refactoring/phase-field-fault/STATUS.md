@@ -1,5 +1,15 @@
 # Phase-field fault working record
 
+## Independent mature memory, stress recovery and publication
+
+From `499efc58b`, commit `20530577f` verifies moving labels and `27ee12cbe` checks recovery and publication separately. The focused cases passed on one and two ranks. The first physical crossing was label 15 at 16.509844 ms. Midpoint viscosity predicts its measured memory to roundoff. Endpoint viscosity misses by 1.909e−8 Pa m. Independent recovery and outgoing DG references put the maximum bulk errors at 5.0171e−12 and 5.0182e−12 Pa respectively. A +1 Pa outgoing inlet pulse preserved every recovered coefficient and raised the upper-left published xx by 0.02988 Pa. The original fixed-fault first failed sample agrees with split spin and its original inlet to 2.52e−18 Pa. The homogeneous test now supplies the corresponding exterior history on both legs. The unit suite passed all 3,233 assertions. The stationary snapshot and the Picard stopping test still fail independently and remain open for diagnosis.
+
+The full equations, original failures, commands and plot are in
+
+```text
+refactoring/phase-field-fault/results/mature-midpoint-verification/README.md
+```
+
 ## Retired seed-partition fault mechanics
 
 From `9299265e07d9fa5aa887342dbc34794657e27db2`, `15011e70e` separated the prescribed-curve fixture, `318a04561` removed the partition solver and its public and installed callers, and `3a006f864` completed the installed controls. The [retirement report](results/retire-fault-strips/README.md) records commands, artifact hashes, capability diagnostics, the source and binary audit, and first failing samples. The [implementation guide](IMPLEMENTATION.md) describes the two current fault paths.
