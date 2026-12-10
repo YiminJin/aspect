@@ -14,6 +14,8 @@ namespace aspect
 {
   namespace Postprocess
   {
+    template <int dim> class MovingFaultSamples;
+
     template<int dim> class LayeredBackground : public Interface<dim>, public SimulatorAccess<dim>
     {
         LayeredReference::Background reference;
@@ -229,6 +231,20 @@ namespace aspect
         void initialize() override
         {
           PhaseFieldFault<dim>::initialize();
+          this->get_signals().post_nonlinear_solver.connect([this](const SolverControl &)
+          {
+            if (!this->get_timestep_number() ||
+                !this->get_postprocess_manager().template has_matching_active_plugin<Postprocess::MovingFaultSamples<dim>>())
+              return;
+            const auto rank = Utilities::MPI::this_mpi_process(this->get_mpi_communicator());
+            std::ofstream out(this->get_output_directory()+"section-"+std::to_string(this->get_timestep_number())
+                              +"-rank"+std::to_string(rank)+".csv");
+            out << "vertex,xi,area,chi,drive,compression,stiffness,reference_speed\n" << std::setprecision(17);
+            for (const auto &point : this->coupling->sample_bulk(this->get_solution()))
+              out << point.transfer.foot.first_vertex << ',' << point.transfer.foot.xi << ',' << point.volume << ','
+                  << point.transfer.chi << ',' << point.driving_shear << ',' << point.compression << ','
+                  << point.stiffness << ',' << point.transfer.reference_speed << '\n';
+          });
           this->get_signals().set_assemblers.connect([](const SimulatorAccess<dim> &,Assemblers::Manager<dim> &assemblers)
           {
             for (auto &assembler:assemblers.stokes_system)

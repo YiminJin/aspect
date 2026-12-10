@@ -193,8 +193,9 @@ class Frame:
                     work=work, adjoint=adjoint, stored_energy=energy, maxwell_dissipation=viscous)
 
     def label_step(self, old, dt):
-        a = old.at(old.X)
-        same(self.X, old.X+dt*a[:,1:3], 3e-13, "material mapping")
+        midpoint = old.X + .5*dt*old.at(old.X)[:,1:3]
+        endpoint = midpoint + .5*dt*old.at(midpoint)[:,1:3]
+        same(self.X, endpoint, 3e-13, "two half-steps with accepted Q2 velocity")
         eta = 5.5+4.5*np.tanh(self.X[:,1]/.35)
         same(self.surface["eta"], eta, 1e-14, "layer at arrival")
         # The midpoint derivative is the secant to O(dy²). A bound on the
@@ -207,10 +208,15 @@ class Frame:
         v = self.surface["V_m_s"]
         same(self.surface["Theta_s"], old.surface["Theta_s"]*np.exp(-dt*v/.008)-.008/v*np.expm1(-dt*v/.008),
              3e-14,"material age")
-        stage = (old.surface["Z_Pa_m"] + 5*dt*v) / (1+5*dt/eta)
-        same(self.surface["Z_Pa_m"], 2*stage-old.surface["Z_Pa_m"],
-             3e-15,"material memory")
+        # (Z1-Z0)/dt = G [V - (Z0+Z1)/(2 eta_mid)], G = 10 Pa.
+        z0 = old.surface["Z_Pa_m"]
+        def endpoint_memory(viscosity):
+            return z0 + dt*10*(v-z0/viscosity)/(1+.5*dt*10/viscosity)
+        eta_mid = 5.5+4.5*np.tanh(midpoint[:,1]/.35)
+        expected = endpoint_memory(eta_mid)
+        same(self.surface["Z_Pa_m"], expected, 3e-15, "midpoint material memory")
         same(self.surface["slip"],old.surface["slip"]+dt*v,2e-15,"material accumulated slip")
+        return midpoint, endpoint, eta_mid, expected, endpoint_memory(eta)
 
     def weak(self, old, donor, directory, step):
         """Q3 RHS from installed assembler; Q8 independent complete-stress virtual work."""
