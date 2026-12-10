@@ -5596,3 +5596,29 @@ python3 benchmarks/growing_fault/nodal_friction/signed_reference.py
 python3 refactoring/phase-field-fault/results/pre-stage-c-cleanup/verify_removal.py /tmp/pre-c-cleanup/final /tmp/pre-c-removal/base /tmp/pre-c-removal/matched refactoring/phase-field-fault/results/pre-stage-c-cleanup
 python3 refactoring/phase-field-fault/results/signed-rsf-45/diagnose.py /tmp/pre-c-removal/c1/moving refactoring/phase-field-fault/results/signed-rsf-45
 ~~~
+
+## BP3 server cumulative slip after 96 wall hours
+
+The December 9 archive contains 348 accepted profiles of 5,776 stations through step 10801. The plot uses the axes and five-year interseismic and one-second coseismic cadence of [Erickson et al., Fig. 8b](https://dspace.library.uu.nl/bitstream/handle/1874/428827/bssa_2022066.1.pdf?sequence=1#page=14). Distance increases downward from the surface contact to the 40 km creep junction. Cumulative slip comes directly from the station history. Classify saved profiles by peak speed ≥1 mm/s and interpolate slip only between same-class profiles. The clock table records all 44 interseismic and 84 coseismic targets. The revised figure shows all five-year interseismic contours in solid blue and the coseismic targets bracketed by accepted profiles at most one second apart in solid red. The first event added 2.04577 m at the surface between its first and last archived above-threshold profiles. The second first appears above threshold 76.03485 years later and remains active at 215.954678 years, with peak speed 1.54980 m/s. Its termination is beyond this archive. The 40 km prescribed station independently matches plate rate times elapsed time at every clock.
+
+```text
+refactoring/phase-field-fault/example1/server-event-slip/96h/cumulative-slip-fig8b.png
+refactoring/phase-field-fault/example1/server-event-slip/96h/contour-clocks.csv
+```
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 refactoring/phase-field-fault/example1/server-event-slip/96h/plot.py
+```
+
+The corresponding server log covers three 160-rank launches. The single-panel chart plots accepted timestep size (s) against simulated time (yr), using the high-precision fault diagnostic confirmed by accepted postprocessing. Each restart supersedes its replayed suffix. The retained path has 10,826 accepted physical steps, a maximum of 40,000,000 s, a minimum of 0.000221760311 s at step 5062 and a last interval of 0.00100386753 s. Step 10827 is incomplete. E1 and E2 mark the first accepted peak speed ≥1 mm/s in each episode.
+
+The wall-time pie uses the last cumulative timing table from each launch, at steps 3000, 7000 and 10800. The three rounded totals cover 143.06 h including retries and replayed work. Coupled mature fault Newton accounts for about 94.76%, DG stress transport 0.84%, Stokes preconditioner construction 0.76%, checkpoint writes 0.55% and other work 3.09%. Newton includes its internal Stokes reassemblies; the initial assembly outside Newton falls in Other. Other includes non-overlapping operations below 0.5%, remaining wall time and timer rounding. Work after each launch's last table is outside the pie.
+
+```text
+refactoring/phase-field-fault/example1/server-event-slip/96h/timestep-history.png
+refactoring/phase-field-fault/example1/server-event-slip/96h/wall-time-shares.png
+```
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 refactoring/phase-field-fault/example1/server-event-slip/96h/plot_log.py
+```
