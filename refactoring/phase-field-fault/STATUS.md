@@ -1,5 +1,23 @@
 # Phase-field fault working record
 
+## Translating signed RSF fine-grid correction
+
+Checker `6bee928a9` replays production `47b6a8eee` from a clean tree. On the frozen 128 × 64 correction, the distributed operator accepted the direct solution to 5.94e−16 / 5.51e−16 on one / two ranks, including exact prescribed increments and gauge. Increasing the fine one-rank basis from 27 to 225 directions still missed 8e−13 after 2,100 iterations. Solver `35485d77c` uses ASPECT’s inexact velocity solve with the original 64 MiB Arnoldi budget. Both meshes accepted a single 10 ms step on both layouts. Outer iterations were 59/60 coarse and 137/110 fine. All 24 supplied-row comparisons and all 3,233 unit assertions passed.
+
+On the fine grid the recovered and published peak stress errors are 92.715 and 78.593 Pa. The pre-correction slip force still misses the 2% allowance. Measured stress alone accounts for a +0.109958 Pa m change when replaced, and paired damage/strain for +0.158245 Pa m, with +0.000119 Pa m interaction. The coarse published MPI violations persist and the fine accepted endpoint also has zz and xy violations. Keep the translating case open for independent checks of incoming spatial accuracy and the first discrepant published stress. The linked report records commands, pass residuals, cost, signed forces, and MPI identities.
+
+```text
+refactoring/phase-field-fault/results/translating-rsf-fine-grid/README.md
+```
+
+## Translating signed RSF at 128 × 64
+
+From `47b6a8eee`, both rank layouts reproduced the 64 × 32 physical and MPI gate results. On the 128 × 64 grid the available arriving and rigid peaks fell to 58.506 and 81.294 Pa. The knot slip error of 0.268325 Pa m exceeded 0.251994 Pa m. With all three exact incoming histories substituted, that error fell to 0.000003728 Pa m. Both fine layouts exhausted 2100 FGMRES iterations on the first correction and aborted before acceptance. True relative residuals were 3.26e−5 and 5.88e−5 against 8e−13. The solver, tolerances and physical method were held fixed. Any further solver or mesh experiment awaits review. The report contains the commands, comparison tables and spatial figure.
+
+```text
+refactoring/phase-field-fault/results/translating-signed-rsf-128/README.md
+```
+
 ## Independent mature memory, stress recovery and publication
 
 From `499efc58b`, commit `20530577f` verifies moving labels and `27ee12cbe` checks recovery and publication separately. The focused cases passed on one and two ranks. The first physical crossing was label 15 at 16.509844 ms. Midpoint viscosity predicts its measured memory to roundoff. Endpoint viscosity misses by 1.909e−8 Pa m. Independent recovery and outgoing DG references put the maximum bulk errors at 5.0171e−12 and 5.0182e−12 Pa respectively. A +1 Pa outgoing inlet pulse preserved every recovered coefficient and raised the upper-left published xx by 0.02988 Pa. The original fixed-fault first failed sample agrees with split spin and its original inlet to 2.52e−18 Pa. The homogeneous test now supplies the corresponding exterior history on both legs. The unit suite passed all 3,233 assertions. The stationary snapshot and the Picard stopping test still fail independently and remain open for diagnosis.

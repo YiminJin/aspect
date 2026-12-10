@@ -1,0 +1,5 @@
+case,accepted_s,solver_exit,physical_exit,mpi_exit,true_relative,iterations,corrections,retries,wall_s,summed_RSS_KiB,work_J_m
+moving-64-r1,0.01,0,1,,1.15939e-13,59,1,0,9.73,834908,0.36044336672307126
+moving-64-r2,0.01,0,1,1,9.41255e-14,60,1,0,6.91,1069648,0.3604433667230713
+moving-128-r1,0.01,0,1,,1.49326e-13,137,1,0,47.35,2632936,0.3615962148480935
+moving-128-r2,0.01,0,1,1,1.31601e-13,110,1,0,30.78,2913168,0.36159621484809484

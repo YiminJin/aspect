@@ -1,0 +1,68 @@
+--- a/source/simulator/solver/fault_stage_linear_solver.cc
++++ b/source/simulator/solver/fault_stage_linear_solver.cc
+@@ -20,12 +20,12 @@
+     {
+       public:
+         DirectStageCorrection(const FaultStageSystem                      &system,
+-                              const FaultStageSystem::Evaluation          &evaluation,
++                              const FaultStageSystem::Values              &full_residual,
+                               const std::vector<FaultStageSystem::Matrix> &parts)
+           : n(system.n),
+             rows(n + system.friction_dofs),
+             G(system.G),
+-            residual(evaluation.residual),
++            residual(full_residual),
+             result(rows),
+             rhs(rows),
+             linear_residual(rows)
+@@ -176,7 +176,7 @@
+
+         const Index n, rows;
+         const double G;
+-        const FaultStageSystem::StageVector &residual;
++        const FaultStageSystem::Values &residual;
+         dealii::Vector<double> result;
+         unsigned int factorizations = 0;
+         double max_relative_residual = 0.;
+@@ -199,11 +199,15 @@
+       const auto parts = Utilities::MPI::gather(system.comm, evaluation.jacobian);
+       const auto increments = Utilities::MPI::gather(system.comm, owned_increments);
+       FaultStageSystem::Values update(system.n), gradient;
++      FaultStageSystem::Values full_residual(system.n);
++      for (const auto i : system.owned)
++        full_residual[i] = evaluation.residual[i];
++      Utilities::MPI::sum(full_residual,system.comm,full_residual);
+       std::pair<std::string,bool> failure;
+       if (Utilities::MPI::this_mpi_process(system.comm) == 0)
+         try
+           {
+-            DirectStageCorrection direct(system, evaluation, parts);
++            DirectStageCorrection direct(system, full_residual, parts);
+             const double solve_start = MPI_Wtime();
+             PrescribedRows prescribed;
+             for (const auto &part : increments)
+@@ -678,7 +682,6 @@
+     physical_scale = std::max({scale,lift_norm,residual_norm});
+     if (std::getenv("FAULT_TEST_DIRECT") && solves == 1)
+       {
+-        AssertThrow(Utilities::MPI::n_mpi_processes(s.comm) == 1, ExcInternalError());
+         const auto d = op.owned_copy(solve_direct_correction(s,op.evaluation,fixed,nullptr));
+         result = d;
+         result -= lift;
+@@ -687,9 +690,13 @@
+         double prescribed_error = 0.;
+         for (const auto &[i, value] : fixed)
+           prescribed_error = std::max(prescribed_error,std::abs(d[i] - value));
+-        s.sim.get_pcout() << std::setprecision(14) << "TEST direct " << product.l2_norm()/scale
+-                          << " prescribed " << prescribed_error << " datum " << s.nv + op.datum
+-                          << " pressure error " << d[s.nv+op.datum]-lift[s.nv+op.datum] << std::endl;
++        const auto row = s.nv + op.datum;
++        const double gauge_error = Utilities::MPI::sum(s.owned.is_element(row) ? d[row]-lift[row] : 0.,s.comm);
++        const double all_fixed_error = Utilities::MPI::max(prescribed_error,s.comm);
++        const double free_relative = product.l2_norm()/scale;
++        s.sim.get_pcout() << std::setprecision(14) << "TEST direct " << free_relative
++                          << " prescribed " << all_fixed_error << " datum " << s.nv + op.datum
++                          << " pressure error " << gauge_error << std::endl;
+       }
+     result = 0.;
+     if (scale > 0.)

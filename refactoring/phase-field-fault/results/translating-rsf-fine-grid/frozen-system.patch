@@ -1,0 +1,81 @@
+diff --git a/source/simulator/solver/fault_stage_linear_solver.cc b/source/simulator/solver/fault_stage_linear_solver.cc
+index 1430d72db..807ecae5e 100644
+--- a/source/simulator/solver/fault_stage_linear_solver.cc
++++ b/source/simulator/solver/fault_stage_linear_solver.cc
+@@ -1,5 +1,6 @@
+ /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
+ #include <aspect/simulator.h>
++#include <sys/resource.h>
+ #include <aspect/simulator/solver/block_stokes_preconditioner.h>
+ #include <aspect/simulator/solver/fault_stage_krylov.h>
+
+@@ -523,7 +524,7 @@ namespace aspect::GrowingFault
+       // polishing. Target 64 MiB of entries on the largest rank, allowing
+       // the three vectors needed for one direction on very large partitions.
+       const auto largest_partition = Utilities::MPI::max(s.owned.n_elements(),s.comm);
+-      constexpr std::size_t basis_bytes = 64u * 1024u * 1024u;
++      const std::size_t basis_bytes = (std::getenv("FAULT_TEST_WIDE") ? 512u : 64u) * 1024u * 1024u;
+       const std::size_t slots = basis_bytes / (sizeof(double) * largest_partition);
+       const std::size_t affordable_directions = slots >= 3 ? (slots-1)/2 : 1;
+       max_basis = static_cast<unsigned int>(std::min<std::size_t>({s.n, 700u, affordable_directions}));
+@@ -588,7 +589,14 @@ namespace aspect::GrowingFault
+       masked.block(0).compress(VectorOperation::insert);
+       apply_local_inverse_collectively(s, [&]()
+       {
+-        op.velocity_inverse.vmult(dst,masked.block(0));
++        if (std::getenv("FAULT_TEST_INNER"))
++          {
++            aspect::internal::InverseVelocityBlock<LinearAlgebra::PreconditionILU, Vector, LinearAlgebra::SparseMatrix>
++              inverse(op.velocity_metric, op.velocity_inverse, true, false, 0.05);
++            inverse.vmult(dst,masked.block(0));
++          }
++        else
++          op.velocity_inverse.vmult(dst,masked.block(0));
+       });
+     };
+     bool has_free_phase = false;
+@@ -668,6 +676,21 @@ namespace aspect::GrowingFault
+     AssertThrow(std::isfinite(scale) && std::isfinite(lift_norm) && std::isfinite(residual_norm),
+                 ExcNonlinearSolverNoConvergence());
+     physical_scale = std::max({scale,lift_norm,residual_norm});
++    if (std::getenv("FAULT_TEST_DIRECT") && solves == 1)
++      {
++        AssertThrow(Utilities::MPI::n_mpi_processes(s.comm) == 1, ExcInternalError());
++        const auto d = op.owned_copy(solve_direct_correction(s,op.evaluation,fixed,nullptr));
++        result = d;
++        result -= lift;
++        constrained_tangent.vmult(product,result);
++        product -= load;
++        double prescribed_error = 0.;
++        for (const auto &[i, value] : fixed)
++          prescribed_error = std::max(prescribed_error,std::abs(d[i] - value));
++        s.sim.get_pcout() << std::setprecision(14) << "TEST direct " << product.l2_norm()/scale
++                          << " prescribed " << prescribed_error << " datum " << s.nv + op.datum
++                          << " pressure error " << d[s.nv+op.datum]-lift[s.nv+op.datum] << std::endl;
++      }
+     result = 0.;
+     if (scale > 0.)
+       {
+@@ -683,6 +706,7 @@ namespace aspect::GrowingFault
+             polishes += (refinement > 0);
+             BlockVector correction(partition,s.comm);
+             product *= 1./true_norm;
++            const double pass_start = MPI_Wtime(), previous_norm = true_norm;
+             SolverControl control(700,relative_tolerance * .2);
+             const SolverFGMRES<BlockVector>::AdditionalData arnoldi(
+               std::min(restart[refinement],max_basis),
+@@ -701,6 +725,14 @@ namespace aspect::GrowingFault
+             constrained_tangent.vmult(product,result);
+             product.sadd(-1.,1.,load);
+             true_norm = product.l2_norm();
++            const double u = product.block(0).l2_norm(), p = product.block(1).l2_norm(), phi = product.block(2).l2_norm();
++            struct rusage usage;
++            getrusage(RUSAGE_SELF,&usage);
++            const auto rss = Utilities::MPI::max(static_cast<unsigned long>(usage.ru_maxrss),s.comm);
++            s.sim.get_pcout() << std::setprecision(14) << "TEST pass " << solves << " " << refinement+1 << " "
++                              << std::min(restart[refinement],max_basis) << " " << control.last_step() << " "
++                              << control.last_value()*previous_norm << " " << true_norm << " " << u << " "
++                              << p << " " << phi << " " << MPI_Wtime()-pass_start << " " << rss << std::endl;
+             if (!std::isfinite(true_norm))
+               break;
+           }
