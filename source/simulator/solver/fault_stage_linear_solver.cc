@@ -515,8 +515,7 @@ namespace aspect::GrowingFault
   {
     explicit CorrectionSolver(const CondensedFaultStageOperator &linearization)
       : op(linearization),
-        schur_inverse {op.pressure_mass_inverse, op.datum},
-        stokes_inverse(constrained_velocity_inverse, schur_inverse, op.bulk.block(0,1))
+        schur_inverse {op.pressure_mass_inverse, op.datum}
     {
       // FGMRES retains both an orthogonal vector and its preconditioned
       // image for each basis slot. Permit a wider restart only on residual
@@ -535,12 +534,9 @@ namespace aspect::GrowingFault
     BlockVector result {partition,s.comm}, masked {partition,s.comm}, load {partition,s.comm};
     BlockVector product {partition,s.comm}, lift {partition,s.comm};
     const BlockVector residual = op.owned_copy(op.evaluation.residual);
-    // Reuse the Schur preconditioner and its distributed temporary throughout Arnoldi.
-    Action<Vector> constrained_velocity_inverse;
     const PressureMassInverse schur_inverse;
     using StokesInverse = aspect::internal::BlockSchurPreconditioner<Action<Vector>, PressureMassInverse,
           LinearAlgebra::SparseMatrix, BlockVector>;
-    const StokesInverse stokes_inverse;
     LinearAlgebra::SparseMatrix free_phase_metric;
     LinearAlgebra::PreconditionILU phase_inverse;
     unsigned int max_basis, iterations = 0, solves = 0, polishes = 0;
@@ -577,20 +573,42 @@ namespace aspect::GrowingFault
       }
     };
 
+    // With one local ILU sweep the velocity residual can stall under mesh
+    // refinement. Use ASPECT's inexact A-block solve inside flexible
+    // GMRES. Check the full correction with the outer true residual.
+    const Action<Vector> ilu_sweep
+    {
+      [&](Vector &dst, const Vector &src)
+      {
+        apply_local_inverse_collectively(s, [&]()
+        {
+          op.velocity_inverse.vmult(dst,src);
+        });
+      }
+    };
+    // Prescribed rows in the velocity metric are identities. Their columns
+    // can still enter free rows, so use the nonsymmetric inner solver.
+    const aspect::internal::InverseVelocityBlock<Action<Vector>, Vector, LinearAlgebra::SparseMatrix>
+    velocity_solve(op.velocity_metric, ilu_sweep, true, false, 0.05);
+
     // A pressure test can have a nonzero gradient on a prescribed wall.
     // Zero its contribution in the velocity inverse's Dirichlet rows.
-    constrained_velocity_inverse.vmult = [this,&fixed](Vector &dst, const Vector &src)
+    const Action<Vector> constrained_velocity_inverse
     {
-      masked.block(0) = src;
-      for (const auto &[i, bound] : fixed)
-        if (i < s.nv)
-          masked.block(0)[i] = 0.;
-      masked.block(0).compress(VectorOperation::insert);
-      apply_local_inverse_collectively(s, [&]()
+      [&](Vector &dst, const Vector &src)
       {
-        op.velocity_inverse.vmult(dst,masked.block(0));
-      });
+        masked.block(0) = src;
+        for (const auto &[i, bound] : fixed)
+          if (i < s.nv)
+            masked.block(0)[i] = 0.;
+        masked.block(0).compress(VectorOperation::insert);
+        apply_local_inverse_collectively(s, [&]()
+        {
+          velocity_solve.vmult(dst,masked.block(0));
+        });
+      }
     };
+    const StokesInverse stokes_inverse(constrained_velocity_inverse, schur_inverse, op.bulk.block(0,1));
     bool has_free_phase = false;
     const Action<BlockVector> preconditioner
     {

@@ -17,10 +17,13 @@ python3 "$p/check_finite_slip.py" "$run/plus" 0 "$run/check" --rsf
 3. The Newton fields are displacement $hu$ in metres, normalized pressure $p/G$, and bounded damage coefficients. Frozen production fixes both phase bounds to incoming transported damage. Mechanics still evolves slip, stress and cohesive strain. The return check verifies the physical mechanical and projected phase residuals and compares recovered native slip moments to the nodal moment solution. Native friction work equals $2h f^T M V$ in J/m.
 4. The material stages the outgoing histories and advances the law once on acceptance. It reconstructs native histories on Cartesian quadrature and fits a phase-weighted affine field on each parent cell during ordinary refinement. A repeat starts from the accepted state. The v1 curve checkpoint binds vertex identity, station ages, native tensors, time and work. The check rejects retired partition-based fault archives on both supported routes.
 
-The stage, native history, and signed law integration are implemented in these files.
+The distributed correction solves the condensed, lifted system with flexible GMRES. Its block Schur preconditioner uses ASPECT’s inexact BiCGStab velocity solve with a local ILU preconditioner and a 5% inner relative residual target. The full free-row residual is recomputed after Arnoldi and again after restoring the prescribed increments, with an acceptance tolerance of $8\times10^{-13}$ in scaled stage units.
+
+The stage, linear correction, native history and signed law integration are implemented in these files.
 
 ```text
 source/simulator/solver/phase_field_fault_assembly.cc
+source/simulator/solver/fault_stage_linear_solver.cc
 source/material_model/phase_field_fault/cohesive_curve_history.cc
 source/material_model/rheology/rate_and_state_friction.cc
 include/aspect/reconstructed_fault/nodal_cohesive_transfer.h
