@@ -32,7 +32,7 @@ def phase(y, profile):
 def weight(y, route, profile):
     d = phase(y, profile)
     excess = 4*d*(1+d)/(1-d)**2
-    return excess if route == "mature" else excess/(1+excess)
+    return excess
 
 
 @lru_cache(None)
@@ -49,8 +49,8 @@ def interval(left, right, order):
 @lru_cache(None)
 def normalization(route, profile, order):
     # Mature rays use adaptive Q12 panels over cells. Independent Q32
-    # converges to roundoff. Growing normalizes its discrete area/length sum.
-    n = 32 if route == "mature" else order
+    # converges to roundoff.
+    n = 32
     return sum(w @ weight(y, route, profile) for y, w in
                (interval(j/N, (j+1)/N, n) for j in range(N)))
 
@@ -93,16 +93,13 @@ def describe(key):
 @lru_cache(None)
 def reference(route, profile, order, ridge_speed=1e-30):
     # Columns are R(0), R(V), J*d, R at the ordinarily imposed V, and
-    # an offline wrong-time-level R(0), J*d without the 1/3 correction,
-    # and J applied to the independent nonuniform shear direction.
-    rows = {k: np.zeros(7) for k in KEYS}
+    # an offline wrong-time-level R(0) and J*d without the 1/3 correction.
+    rows = {k: np.zeros(6) for k in KEYS}
     ordinary = SPEED if profile == "uniform" else ridge_speed
     for iy in range(N):
         for ix in range(N):
             left, right = ix/N, (ix+1)/N
             edges = [left, right]
-            if route == "growing":
-                edges = [left] + [v for v in (1/3, 2/3) if left<v<right] + [right]
             for a, b in zip(edges, edges[1:]):
                 xp, wx = interval(a, b, order)
                 yp, wy = interval(iy/N, (iy+1)/N, order)
@@ -113,9 +110,6 @@ def reference(route, profile, order, ridge_speed=1e-30):
                 p = .5+.16*x-.1*y+.08*x*y
                 dp = .2*x+.1*y
                 div = .16*x-.24*y
-                # Fixed strip speed gives delta(f)=K/2 because F is symmetric
-                # in y. The resulting local delta(gamma) has zero strip mean.
-                mixed_rate = weight(y, "growing", profile)*(y-.5)
                 for c in range(3):
                     degree = 1 if c == 2 else 2
                     vx, dx = basis(xp, ix, degree)
@@ -136,9 +130,7 @@ def reference(route, profile, order, ridge_speed=1e-30):
                             tangent = (2*K*(ddiag-div/3)-dp)*diag + (2*K*.07)*shear
                             endpoint = ((2*B-1)*parent-p)*diag + 2*K*.6*shear
                             no_trace = (2*K*ddiag-dp)*diag + (2*K*.07)*shear
-                            mixed = K*(y-mixed_rate)*shear
-                            for k, term in enumerate((bulk, bulk-slip, tangent, bulk-(ordinary/SPEED)*slip, endpoint,
-                                                      no_trace, mixed)):
+                            for k, term in enumerate((bulk, bulk-slip, tangent, bulk-(ordinary/SPEED)*slip, endpoint, no_trace)):
                                 row[k] += np.sum(area*term)
     return np.array([rows[k] for k in KEYS])
 
@@ -172,14 +164,6 @@ def measurements(directory, ranks, profile, route, ridge_speed=1e-30):
             if fixed(key):
                 prescribed = (.3*y, .3*x, .5)[c]
                 check(f"{directory} physical lift {describe(key)}", float(r["lift"]), prescribed)
-            if route == "growing":
-                if key in rows:
-                    raise ValueError(f"Duplicate owned growing row {key}")
-                check(f"{directory} intact tangent {describe(key)}", float(r["bulk_tangent"]), float(r["tangent"]),
-                      units="m²/s" if c==2 else "Pa m")
-                check(f"{directory} centered derivatives {describe(key)}",
-                      [float(r["fd_1e3"]), float(r["fd_1e4"])], float(r["tangent"]),
-                      units="m²/s" if c==2 else "Pa m")
             rows.setdefault(key, np.zeros(4))[:] += [float(r[k]) for k in ("bulk","formed","tangent","ordinary")]
         if route == "mature":
             for r in read(directory, "assembled", rank):
@@ -225,7 +209,7 @@ def measurements(directory, ranks, profile, route, ridge_speed=1e-30):
 def native_measure(samples, route, profile, order):
     def column(key):
         return np.array([float(r[key]) for r in samples])
-    x, y, strip, area = map(column, ("x","y","strip","area"))
+    x, y, segment, area = map(column, ("x","y","segment","area"))
     rho = shear_density(y, route, profile, order)
     rate = SPEED*rho
     check("Native phase", column("phase"), phase(y, profile))
@@ -238,130 +222,68 @@ def native_measure(samples, route, profile, order):
                            stress, END_ATOL, "Pa")
     inside = (x>.25) & (x<.375) & (y>.375) & (y<.5)
     active = inside & (column("phase")>0)
-    check("Cut cell strip ID", strip[active], np.floor(3*x[active]), atol=0)
-    in_first = inside & (strip==0)
+    check("Cut cell segment ID", segment[active], np.floor(3*x[active]), atol=0)
+    in_first = inside & (segment==0)
     measure = area[in_first].sum()
     xi,w = interval(.25,.375,order)
-    expected = (1/3-.25)/N if route=="growing" else w[xi<1/3].sum()/N
-    check("First strip's cut area", measure, expected, units="m²")
+    expected = w[xi<1/3].sum()/N
+    check("First segment's cut area", measure, expected, units="m²")
     check("Owned area", area.sum(), 1., units="m²")
     return endpoint_error, measure, np.sum(area*rate)
-
-
-def mixed_shear_check(directory, ranks, profile, reference_rows):
-    mechanical = {k: row[6] for k, row in zip(KEYS, reference_rows)}
-    max_phase, max_rate, max_fd = 0., 0., 0.
-    max_fd_continuity, phase_signal = 0., 0.
-    phase_seen = set()
-    for rank in range(ranks):
-        for r in read(directory, "rows", rank):
-            key = from_point(int(r["c"]), float(r["x"]), float(r["y"]))
-            units = "m²/s" if key[0] == 2 else "Pa m"
-            action = float(r["mixed_tangent"])
-            check(f"Mixed shear action {describe(key)}", action, mechanical[key], units=units)
-            err = check(f"Mixed shear centered difference {describe(key)}", [float(r["mixed_fd_1e3"]), float(r["mixed_fd_1e4"])], action, units=units)
-            if key[0] == 2:
-                max_fd_continuity = max(max_fd_continuity, err)
-            else:
-                max_fd = max(max_fd, err)
-        for r in read(directory, "mixed-phase", rank):
-            i = int(r["id"])
-            if i in phase_seen:
-                raise ValueError(f"Duplicate owned phase row {i}")
-            phase_seen.add(i)
-            phase_signal = max(phase_signal, abs(float(r["tangent"])))
-            err = check(f"Mixed shear centered phase direction row {i}",
-                        [float(r["fd_1e3"]), float(r["fd_1e4"])], float(r["tangent"]), units="m²")
-            max_phase = max(max_phase, err)
-        for r in read(directory, "native", rank):
-            x, y, measured = (float(r[k]) for k in ("x", "y", "mixed_rate"))
-            expected = weight(y, "growing", profile)*(y-.5)
-            check(f"Mixed native shear-rate derivative at ({x:g},{y:g})", measured, expected, units="1/s")
-            if .25 < x < .375 and .375 < y < .5:
-                max_rate = max(max_rate, abs(measured))
-    if len(phase_seen) != 9*N*N or phase_signal < 1e-10 or max_rate < .001:
-        raise ValueError("Missing phase rows or nonzero slip-rate derivative on the section-split cell")
-    print(f"  Mixed shear in [1/4,3/8]x[3/8,1/2]: max |delta rate| {max_rate:.9g} 1/s; "
-          f"max centered defects {max_fd:.3g} Pa m, {max_fd_continuity:.3g} m²/s, {max_phase:.3g} m².")
 
 
 def verify(work: Path, ranks, ridge_speed=1e-30, inspect=False):
     for profile in ("uniform", "ridge"):
         reference_by_route = {}
         for nr in ranks:
-            measured = {}
-            for route, order in (("mature",8), ("growing",6)):
-                directory = work/f"{profile}-{route}-{nr}"
-                data, samples, dg = measurements(directory, nr, profile, route, ridge_speed)
-                ref = reference(route, profile, order, ridge_speed)
-                # Old archived row exports predate the mixed shear probe. Fresh
-                # runs always require its observations on every rank.
-                if route == "growing" and (not inspect or (directory/"mixed-phase-0.csv").exists()):
-                    mixed_shear_check(directory, nr, profile, ref)
-                error = np.abs(data-ref[:,:4])
-                for k, key in enumerate(KEYS):
-                    check(f"{profile} {route} {describe(key)} [R0,RV,Jd,Rordinary]",
-                          data[k], ref[k,:4], units="m²/s" if key[0]==2 else "Pa m")
-                # Power of the slip load applied to the positive stage velocity.
-                u = np.array([(.3*position(key)[1], .3*position(key)[0], 0)[key[0]] for key in KEYS])
-                power = u @ (data[:,0]-data[:,1])
-                endpoint, cut, v = native_measure(samples, route, profile, order)
-                check("Mechanical power from nodal load", power, K*.6*v, units="W/m")
-                check("Integrated prescribed rate", v, SPEED, units="m²/s")
-                check("Prescribed slip power", power, K*.6*SPEED, units="W/m")
-                is_free = np.array([not fixed(k) for k in KEYS])
-                vel = np.array([k[0]<2 for k in KEYS])
-                residual_error = error[:,[0,1,3]]
-                if np.max(abs(data[~vel,2])) < 1e-5 or np.max(abs(data[vel,2])) < 1e-4:
-                    raise ValueError("Insufficient directional continuity or momentum signal")
-                quad = np.max(np.abs(ref[:,1]-reference(route,profile,24)[:,1]))
-                convergence = np.max(np.abs(reference(route,profile,24)[:,1]-reference(route,profile,32)[:,1]))
-                check("Refined quadrature convergence", convergence, 0.)
-                print(f"{profile} {route} np={nr}: free momentum R {residual_error[is_free & vel].max():.3g} Pa m, "
-                      f"free continuity R {residual_error[is_free & ~vel].max():.3g} m²/s, "
-                      f"wall reaction {residual_error[~is_free & vel].max():.3g} Pa m, "
-                      f"datum reaction {residual_error[~is_free & ~vel].max():.3g} m²/s, "
-                      f"momentum Jd {error[vel,2].max():.3g}, "
-                      f"continuity Jd {error[~vel,2].max():.3g}, accepted DG {dg:.3g} Pa, "
-                      f"native endpoint {endpoint:.3g} Pa, cut area {cut:.12g} m², power {power:.12g} W/m, "
-                      f"quadrature effect {quad:.5g} Pa m, Q24–32 {convergence:.3g}", flush=True)
-                measured[route] = data
-                if route in reference_by_route:
-                    check("Partition comparison", data, reference_by_route[route])
-                reference_by_route[route] = data
-                if profile=="uniform" and route=="mature" and nr==ranks[0]:
-                    bad = np.flatnonzero(is_free & vel & (np.abs(data[:,0]-ref[:,4])>ROW_ATOL+RTOL*abs(data[:,0])))
-                    if not len(bad):
-                        raise ValueError("Wrong endpoint stress passed the stage equation")
-                    j = bad[0]
-                    row_id = next(r["id"] for rank in range(nr) for r in read(directory, "rows", rank)
-                                  if from_point(int(r["c"]), float(r["x"]), float(r["y"])) == KEYS[j])
-                    print(f"Endpoint-in-momentum negative control: row {row_id}, {describe(KEYS[j])}, "
-                          f"expected {ref[j,0]:.16g}, variant {ref[j,4]:.16g}, defect {ref[j,4]-ref[j,0]:+.9g} Pa m")
-                    bad = np.flatnonzero(is_free & vel & (np.abs(data[:,2]-ref[:,5])>ROW_ATOL+RTOL*abs(data[:,2])))
-                    if not len(bad):
-                        raise ValueError("Omitting the plane-strain one-third correction passed the directional check")
-                    j = bad[0]
-                    row_id = next(r["id"] for rank in range(nr) for r in read(directory, "rows", rank)
-                                  if from_point(int(r["c"]), float(r["x"]), float(r["y"])) == KEYS[j])
-                    print(f"Omitted one-third correction: row {row_id}, {describe(KEYS[j])}, "
-                          f"expected {ref[j,2]:.16g}, variant {ref[j,5]:.16g}, defect {ref[j,5]-ref[j,2]:+.9g} Pa m")
-            # First remove each numerical quadrature error, then compare
-            # continuum weights. No difference between transfer models is
-            # absorbed into either row tolerance.
-            diff = measured["mature"]-measured["growing"]
-            check("Common bulk and fixed-rate tangent", diff[:,[0,2]], 0.)
-            cm, cg = (reference(r,profile,32)[:,1] for r in ("mature","growing"))
-            qm = reference("mature",profile,8)[:,1]-cm
-            qg = reference("growing",profile,6)[:,1]-cg
-            check("Transfer and quadrature account for every formed row", diff[:,1], cm-cg+qm-qg)
-            if profile=="ridge" and np.max(abs(cm-cg)) < 1e-4:
-                raise ValueError("Graded transfer did not distinguish the two densities")
-            if profile == "ridge":
-                station = KEYS.index((0, 3, 7))  # x-momentum at (3/16, 7/16) m
-                check("Preserved finite-slip ridge row", diff[station,1], 0.00567625787210, units="Pa m")
-                print(f"  ridge row at {describe(KEYS[station])}: {diff[station,1]:+.12g} Pa m")
-            j = np.argmax(abs(diff[:,1]))
-            print(f"  {profile} cross-route, max formed difference at {describe(KEYS[j])}: "
-                  f"observed {diff[j,1]:+.9g}, continuum transfer {cm[j]-cg[j]:+.9g}, "
-                  f"mature quadrature {qm[j]:+.9g}, growing quadrature {qg[j]:+.9g} Pa m")
+            route, order = "mature", 8
+            directory = work/f"{profile}-{route}-{nr}"
+            data, samples, dg = measurements(directory, nr, profile, route, ridge_speed)
+            ref = reference(route, profile, order, ridge_speed)
+            error = np.abs(data-ref[:,:4])
+            for k, key in enumerate(KEYS):
+                check(f"{profile} {route} {describe(key)} [R0,RV,Jd,Rordinary]",
+                      data[k], ref[k,:4], units="m²/s" if key[0]==2 else "Pa m")
+            # Power of the slip load applied to the positive stage velocity.
+            u = np.array([(.3*position(key)[1], .3*position(key)[0], 0)[key[0]] for key in KEYS])
+            power = u @ (data[:,0]-data[:,1])
+            endpoint, cut, v = native_measure(samples, route, profile, order)
+            check("Mechanical power from nodal load", power, K*.6*v, units="W/m")
+            check("Integrated prescribed rate", v, SPEED, units="m²/s")
+            check("Prescribed slip power", power, K*.6*SPEED, units="W/m")
+            is_free = np.array([not fixed(k) for k in KEYS])
+            vel = np.array([k[0]<2 for k in KEYS])
+            residual_error = error[:,[0,1,3]]
+            if np.max(abs(data[~vel,2])) < 1e-5 or np.max(abs(data[vel,2])) < 1e-4:
+                raise ValueError("Insufficient directional continuity or momentum signal")
+            quad = np.max(np.abs(ref[:,1]-reference(route,profile,24)[:,1]))
+            convergence = np.max(np.abs(reference(route,profile,24)[:,1]-reference(route,profile,32)[:,1]))
+            check("Refined quadrature convergence", convergence, 0.)
+            print(f"{profile} {route} np={nr}: free momentum R {residual_error[is_free & vel].max():.3g} Pa m, "
+                  f"free continuity R {residual_error[is_free & ~vel].max():.3g} m²/s, "
+                  f"wall reaction {residual_error[~is_free & vel].max():.3g} Pa m, "
+                  f"datum reaction {residual_error[~is_free & ~vel].max():.3g} m²/s, "
+                  f"momentum Jd {error[vel,2].max():.3g}, "
+                  f"continuity Jd {error[~vel,2].max():.3g}, accepted DG {dg:.3g} Pa, "
+                  f"native endpoint {endpoint:.3g} Pa, cut area {cut:.12g} m², power {power:.12g} W/m, "
+                  f"quadrature effect {quad:.5g} Pa m, Q24–32 {convergence:.3g}", flush=True)
+            if route in reference_by_route:
+                check("Partition comparison", data, reference_by_route[route])
+            reference_by_route[route] = data
+            if profile=="uniform" and route=="mature" and nr==ranks[0]:
+                bad = np.flatnonzero(is_free & vel & (np.abs(data[:,0]-ref[:,4])>ROW_ATOL+RTOL*abs(data[:,0])))
+                if not len(bad):
+                    raise ValueError("Wrong endpoint stress passed the stage equation")
+                j = bad[0]
+                row_id = next(r["id"] for rank in range(nr) for r in read(directory, "rows", rank)
+                              if from_point(int(r["c"]), float(r["x"]), float(r["y"])) == KEYS[j])
+                print(f"Endpoint-in-momentum negative control: row {row_id}, {describe(KEYS[j])}, "
+                      f"expected {ref[j,0]:.16g}, variant {ref[j,4]:.16g}, defect {ref[j,4]-ref[j,0]:+.9g} Pa m")
+                bad = np.flatnonzero(is_free & vel & (np.abs(data[:,2]-ref[:,5])>ROW_ATOL+RTOL*abs(data[:,2])))
+                if not len(bad):
+                    raise ValueError("Omitting the plane-strain one-third correction passed the directional check")
+                j = bad[0]
+                row_id = next(r["id"] for rank in range(nr) for r in read(directory, "rows", rank)
+                              if from_point(int(r["c"]), float(r["x"]), float(r["y"])) == KEYS[j])
+                print(f"Omitted one-third correction: row {row_id}, {describe(KEYS[j])}, "
+                      f"expected {ref[j,2]:.16g}, variant {ref[j,5]:.16g}, defect {ref[j,5]-ref[j,2]:+.9g} Pa m")

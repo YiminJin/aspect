@@ -27,7 +27,6 @@ namespace aspect::GrowingFault
                                           const double       half_duration,
                                           const Stress       &slip_plane,
                                           const double       resistance,
-                                          const double       traction_remainder,
                                           const ResponseMode mode) const
   {
     const double B = relaxation(half_duration);
@@ -45,7 +44,7 @@ namespace aspect::GrowingFault
     const Stress predictor = B * maxwell.trial_stress(parent.stress, strain_increment);
     const double traction = maxwell.resolved_shear(predictor, slip_plane) - resistance;
     const double relaxed_shear = B * parent_shear;
-    stage.force = std::fma(G, relaxed_shear, traction) + traction_remainder;
+    stage.force = std::fma(G, relaxed_shear, traction);
     const double stage_shear = stage.fraction * stage.force / G;
 
     // Use the common denominator of F and 1-F. Rounding those ratios
@@ -62,12 +61,11 @@ namespace aspect::GrowingFault
                                  ? std::fma(stage.fraction, elastic_shear, -locked_fraction * relaxed_shear)
                                  : balance / (law.excess_numerator + law.intact_factor);
     // Restore the low parts of B*a and traction/G after the leading terms
-    // cancel. Apply the independently supplied traction remainder last.
+    // cancel.
     const double history_error = std::fma(B, parent_shear, -relaxed_shear);
     const double traction_error = std::fma(-G, elastic_shear, traction);
     const double slip = std::fma(-locked_fraction, history_error, shear_balance);
-    const double corrected_slip = std::fma(stage.fraction, traction_error / G, slip);
-    stage.slip_strain = std::fma(stage.fraction, traction_remainder / G, corrected_slip);
+    stage.slip_strain = std::fma(stage.fraction, traction_error / G, slip);
     stage.stress = maxwell.stress_after_slip(predictor, slip_plane, stage.slip_strain);
     stage.cohesive_strain = stage_shear * slip_plane;
     stage.rate = stage.slip_strain / (B * half_duration);

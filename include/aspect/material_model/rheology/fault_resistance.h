@@ -18,40 +18,12 @@ namespace aspect::MaterialModel::Rheology
     double compression_derivative = std::numeric_limits<double>::quiet_NaN();
   };
 
-  /** Signed rate (m/s), resistance (Pa) and condensed derivative df/dVfree
-   * (Pa s/m) at fixed strip mobility and accepted parent. */
-  struct SectionRoot
-  {
-    double rate, resistance, slope;
-  };
-
   /** Dimensionless direct and evolution effects and slip distance (m) used to
    * resolve slip at a rate-weakening or neutral material identity. */
   struct SlipResolutionParameters
   {
     double direct_effect, evolution_effect, slip_distance;
   };
-
-  /** Numerical methods for the growing, stage-aged rate-and-state root. */
-  enum class GrowingRSFSolver { safeguarded_newton, lagged_state };
-
-  /** Signed strip problem on the unchanged accepted material state. Compression
-   * is positive (Pa), half_duration is in seconds, and slip_fraction limits
-   * the full-step slip in units of the section's slip distance (infinity
-   * means no budget). */
-  struct StripAttempt
-  {
-    double half_duration, compression, slip_fraction;
-  };
-
-  /** Work on one replica, including trial and plane evaluations. A refresh is
-   * a frozen-state root solve, a fallback switches to the fully coupled root. */
-  struct StripSolveWork
-  {
-    unsigned long long evaluations = 0, refreshes = 0, fallbacks = 0;
-  };
-
-  DeclException1 (ExcInadmissibleStrip, std::string, << arg1);
 
   /** Material-owned surface law. Index i follows the material, independent of
    * mesh ownership. Evaluations are local and read only throughout an attempt.
@@ -89,46 +61,6 @@ namespace aspect::MaterialModel::Rheology
                                      double       xi,
                                      double       speed,
                                      double       compression) const = 0;
-      /** Eliminate V = Vfree - M f on one entire strip at half-duration h.
-       * sign(V) sets the shear sense. This is distinct from the mature
-       * positive-speed response evaluated at fixed incoming state. */
-      virtual SectionRoot solve_strip(unsigned int i,
-                                      double       free_rate,
-                                      double       mobility,
-                                      double       h,
-                                      double       compression) const = 0;
-      /** Validate the material's signed midpoint law and its attempt duration. */
-      virtual void validate_strip_resistance() const {}
-      virtual bool admits_duration(double /*half_duration*/, double /*compression*/) const
-      {
-        return true;
-      }
-      /** Select the signed root algorithm during setup. A custom five-argument
-       * strip solver remains the default for an externally supplied law. */
-      virtual void configure_strip_solver(GrowingRSFSolver solver)
-      {
-        AssertThrow(solver == GrowingRSFSolver::safeguarded_newton,
-                    ExcMessage("Growing fault friction solver = lagged state is unsupported by resistance law '" +
-                               name() + "'."));
-      }
-
-      /** Certify the attempted duration using the applicable full-step budget. */
-      virtual bool admits_strip_attempt(unsigned int /*id*/, const StripAttempt &attempt) const
-      {
-        return admits_duration(attempt.half_duration, attempt.compression);
-      }
-
-      /** Solve the signed stage equation for section i. An implementation may
-       * record its local work. The default dispatches to the law's existing
-       * virtual strip solution at the same incoming state and clock. */
-      virtual SectionRoot solve_strip_at_stage(unsigned int                  i,
-                                               double                        free_rate,
-                                               double                        mobility,
-                                               const StripAttempt           &attempt,
-                                               std::optional<StripSolveWork> & /*work*/) const
-      {
-        return solve_strip(i, free_rate, mobility, attempt.half_duration, attempt.compression);
-      }
       /** Characteristic slip distance (m), or infinity if the law has no slip scale. */
       virtual double characteristic_slip_distance() const
       {
@@ -155,7 +87,7 @@ namespace aspect::MaterialModel::Rheology
       }
       /** Physical parameters whose values must agree on checkpoint restore. */
       virtual std::vector<double> parameters() const = 0;
-      /** Seed optional history once for the ordered vertices or strips. */
+      /** Seed optional history once for the ordered material identities. */
       virtual void initialize(unsigned int /*number_of_material_ids*/) {}
       /** Publish one material identity at the accepted signed rate in m/s. */
       virtual void accept_rate(unsigned int /*material_id*/, double /*rate*/, double /*timestep*/) {}

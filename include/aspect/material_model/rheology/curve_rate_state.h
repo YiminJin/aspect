@@ -30,7 +30,6 @@ namespace aspect::MaterialModel::Rheology
       {
         return "signed curve rate and state";
       }
-      void validate_strip_resistance() const override;
       void initialize(unsigned int n_vertices) override;
       std::vector<double> station_rates(const std::vector<double> &vertex_rates) const;
       const std::vector<Station> &stations() const

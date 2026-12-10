@@ -1,38 +1,15 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #ifndef _aspect_simulator_solver_phase_field_fault_assembly_h
 #define _aspect_simulator_solver_phase_field_fault_assembly_h
-#include <aspect/material_model/phase_field_fault/strip_material_history.h>
+#include <aspect/material_model/phase_field_fault/cohesive_curve_history.h>
 #include <aspect/phase_field/fracture_rows.h>
 #include <aspect/simulator/solver/growing_fault_step.h>
 #include <deal.II/lac/full_matrix.h>
 #include <deal.II/lac/la_parallel_block_vector.h>
-#include <aspect/material_model/phase_field_fault/growth_criterion.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
 
 namespace aspect::GrowingFault
 {
-  /** Native quadrature integrals in the signed strip equation
-   * V = V_free - mobility * resistance. Each owned material point contributes
-   * its physical area divided by the current strip arclength. */
-  struct SectionTransfer
-  {
-    explicit SectionTransfer(unsigned int n) : free_rate(n), mobility(n) {}
-
-    /** Accumulate a free engineering shear rate (1/s) and its mobility
-     * (1/(Pa s)), weighted by area_over_length (m), in one local strip. */
-    void add(unsigned int strip,
-             double       area_over_length,
-             double       free_shear_rate,
-             double       point_mobility);
-
-    /** Collectively sum the owned contributions before solving the replicated
-     * strip resistance law at this stage. */
-    void sum(MPI_Comm comm);
-
-    std::vector<double> free_rate; ///< Signed free strip rates (m/s).
-    std::vector<double> mobility;  ///< Strip mobilities (m/(Pa s)).
-  };
-
   /** Data for one attempt only. Shape gradients and weights are evaluated
    * by ASPECT's mapping at the owned native material points, once per attempt.
    * The stage vector is ordered by displacement increment h*v (m),
@@ -51,12 +28,10 @@ namespace aspect::GrowingFault
       };
       struct Sample
       {
-        std::optional<unsigned int> strip;
         Point<2> position;
         double area;      //!< Mapped quadrature weight (m²).
         double incoming_phase; //!< Parcel phase used for irreversibility and local mechanics.
         double accepted_phase; //!< Eulerian parent phase for the transport energy difference.
-        double kernel=0.; //!< Compact direction-search weight frozen from the accepted front.
         std::vector<Shape> shapes;
       };
       struct Cell
@@ -72,16 +47,15 @@ namespace aspect::GrowingFault
       struct Evaluation
       {
         StageVector residual;
-        Matrix jacobian; // Local element blocks and borders for the exact strip derivative.
+        Matrix jacobian; // Local element blocks and borders for the exact curve derivative.
         Balance ledger;
-        std::vector<MaterialModel::Rheology::SectionRoot> roots;
         History candidate;
         std::vector<Point<2>> nodal_stations; //!< Coordinates used for midpoint projection (m).
         dealii::Vector<double> nodal_rates; //!< Eliminated free curve rates (m/s) for the prescribed-curve pilot.
       };
 
       FaultStageSystem(const SimulatorAccess<2>         &simulator,
-                       const StripMaterialHistory<2>    &material,
+                       const CohesiveCurveHistory<2>    &material,
                        const LinearAlgebra::BlockVector &solution);
       /** Allocate an initially zero vector with the three stage partitioners.
        * Ghost entries can receive contributions until finish_assembly(). */
@@ -114,7 +88,7 @@ namespace aspect::GrowingFault
        * independent rows satisfy (r + J d)_i = 0. The returned correction has
        * reconstructed hanging DoFs and updated ghosts. If requested, reaction
        * receives the unmasked r + J d on independent rows, including the
-       * condensed strip response. All ranks must agree on requesting reaction. */
+       * condensed curve response. All ranks must agree on requesting reaction. */
       StageVector solve_prescribed_rows(const Evaluation             &evaluation,
                                         const std::map<Index,double> &prescribed_increments,
                                         StageVector                 *reaction = nullptr) const;
@@ -135,7 +109,7 @@ namespace aspect::GrowingFault
       void write_candidate_fields(const StageVector          &stage_fields,
                                   LinearAlgebra::BlockVector &solution) const;
       const SimulatorAccess<2> &sim;
-      const StripMaterialHistory<2> &material;
+      const CohesiveCurveHistory<2> &material;
       MPI_Comm comm;
       const double h;  //!< Half the attempted timestep (s).
       const double G;  //!< Shear modulus (Pa).
@@ -145,40 +119,17 @@ namespace aspect::GrowingFault
       const Index solution_phase_begin; //!< Start of the selected phase block in the full ASPECT vector.
       const Index nv,phase_begin,n; //!< Start of pressure, start of phase, and end of physical rows.
       const unsigned int friction_dofs; //!< Number of eliminated resistance unknowns.
-      const bool distributed; //!< Selected using the physical rows plus the algebraic strip borders.
+      const bool distributed; //!< Selected using the physical rows plus the algebraic curve borders.
       IndexSet owned, relevant; //!< Compact stage indices on this rank; direct solves import all rows.
       std::vector<std::shared_ptr<const dealii::Utilities::MPI::Partitioner>> partitioners;
       PhaseField::FractureRows fracture;
-      const SectionPressures friction_pressures;
-      /** Solve on a replicated strip after the native moments have been reduced.
-       * Both the residual assembly and the prospective plane search use the
-       * same configuration, midpoint compression and incoming strip age. */
-      MaterialModel::Rheology::SectionRoot solve_strip(unsigned int id, double free_rate, double mobility) const;
-      /** Per-section constitutive requests, fixed throughout the attempted step. */
-      std::vector<MaterialModel::Rheology::StripAttempt> strip_attempts;
-      mutable std::optional<MaterialModel::Rheology::StripSolveWork> friction_work;
       std::map<CellId,Cell> cells;
       StageVector initial, lower, upper, mass;
-      Values angles;
       std::map<Index,double> fixed; //!< Physical prescriptions on independent DoFs, in stage units.
       /** Geometric Q2/Q1 interpolation for the locally relevant stage entries.
        * Each dependent DoF refers only to independent masters, including those
        * whose stage values are subsequently prescribed on the wall. */
       AffineConstraints<double> hanging_nodes;
-      std::vector<unsigned int> formed,eligible;
-      /** Collective, once per attempt. Track the connected accepted graph and
-       * freeze the material-point weights in the forward disk. */
-      void freeze_direction_neighborhood();
-      /** Local score and resistance at one prospective angle, using globally
-       * reduced moments and the section compression frozen for this attempt. */
-      OnsetScore score_plane(unsigned int section,
-                             const double *moments,
-                             const double *centered_moments,
-                             double       angle) const;
-      /** Collective, after a converged stage. Compare candidate planes at the
-       * returned fields and request a fresh assembly when a trial angle turns. */
-      bool select_prospective_planes(const StageVector &stage_fields);
-
     private:
       void initialize_stage_fields();
       void initialize_geometric_constraints();

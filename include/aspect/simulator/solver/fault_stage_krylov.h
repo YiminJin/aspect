@@ -13,8 +13,8 @@ namespace aspect::GrowingFault
 
   /**
    * Distributed linearization at one growing-fault midpoint iterate.
-   * Eliminate the increment of each converged strip resistance from the
-   * bordered tangent, retaining the two independent bulk/strip derivatives.
+   * Eliminate the increment of each converged border resistance from the
+   * bordered tangent, retaining the two independent bulk/border derivatives.
    * The physical rows use the stage units and numbering of FaultStageSystem.
    * All operations are collective on the simulator communicator.
    */

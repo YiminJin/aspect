@@ -32,7 +32,7 @@ namespace aspect::GrowingFault
     double rate;                      //!< Signed native engineering shear rate (1/s).
     double driving;                   //!< Local phase driving force (Pa).
     double fraction;                  //!< Mobile fraction of the cohesive response.
-    /** Predictor shear minus resistance, plus the traction remainder and
+    /** Predictor shear minus resistance, plus
      * G*B times the incoming engineering cohesive shear (Pa). */
     double force;
     double driving_factor;
@@ -55,16 +55,14 @@ namespace aspect::GrowingFault
     double eta; //!< Maxwell viscosity (Pa s).
     double m;   //!< Dimensionless cohesive degradation magnitude.
     double relaxation(double half_duration) const;
-    /** Energetic degradation used by the point update and prospective plane
-     * search at this native phase. Handles roundoff at the physical limits. */
+    /** Energetic degradation at this native phase, including its physical limits. */
     PhaseField::CohesiveDegradation degradation(double phase) const;
     /**
      * Return the native response at the midpoint, starting from the accepted
      * endpoint tensors. The strain increment is the 3-D deviator of the
      * symmetric gradient of the half-step displacement. The slip plane is sym(t ⊗ n),
      * so contracting stress with it gives signed shear traction in Pa.
-     * The resistance is the signed full-strip traction in Pa. At endpoint
-     * recovery, traction_remainder restores the low part of that difference.
+     * The resistance is the interpolated signed traction in Pa.
      */
     PointResponse response(const MaxwellState &parent,
                            const Stress       &strain_increment,
@@ -72,7 +70,6 @@ namespace aspect::GrowingFault
                            double             half_duration,
                            const Stress       &slip_plane,
                            double             resistance,
-                           double             traction_remainder = 0.,
                            ResponseMode       mode = ResponseMode::linearized) const;
     struct Variation
     {

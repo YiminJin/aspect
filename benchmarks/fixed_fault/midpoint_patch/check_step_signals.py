@@ -24,16 +24,15 @@ def main():
     newton = 'single Advection, iterated Newton Stokes'
     picard = 'single Advection, iterated Stokes'
 
-    def run(name, source, settings, expected, growing=False, fails=False, retry=False):
+    def run(name, source, settings, expected, fails=False, retry=False):
         case = args.destination / name
         case.mkdir()
-        post = 'phase field fault history, ' if growing else ''
         libraries = f'{args.plugin}, {args.retry_plugin}' if retry else str(args.plugin)
         (case / 'case.prm').write_text(f"""include {source}
 set Additional shared libraries = {libraries}
 set Output directory = {case}/output
 subsection Postprocess
-  set List of postprocessors = {post}fault step signals
+  set List of postprocessors = fault step signals
 end
 """+settings)
         cmd = ([args.mpiexec, '-np', str(args.ranks)] if args.ranks > 1 else []) + [args.aspect, 'case.prm']
@@ -48,7 +47,7 @@ end
             raise ValueError(f'{name} missed the nonlinear failure path, see {case}/log')
         if fails and list((case / 'output').glob('*-0001*.csv')):
             raise ValueError(f'{name} published a failed step')
-        if name in ('mature-one','growing-one') and rows[-1][1] != 1:
+        if name == 'mature-one' and rows[-1][1] != 1:
             raise ValueError(f'{name} missed the last permitted correction')
         accepted = [int(step) for step in re.findall(r'Step probe accepted (\d+)', log)]
         if accepted != list(dict.fromkeys(expected)):
@@ -60,33 +59,6 @@ end
     patch = Path(__file__).with_name('patch.prm')
     run('mature-one', patch, f'set Nonlinear solver scheme = {newton}\nset Max nonlinear iterations = 1\n', [0, 1])
     run('mature-picard', patch, f'set Nonlinear solver scheme = {picard}\n', [0, 1])
-    # Match the existing one- and two-correction manufactured cases.
-    for name, phase, fail in [('growing-one', 1e-7, False), ('growing-two', 1e-4, True)]:
-        settings = f"""
-subsection Material model
-  subsection Phase field fault
-    set Forward seed tip = 2,.5
-    set Seed tangent angle = 0
-  end
-end
-subsection Initial composition model
-  subsection Function
-    set Function expression = 0;0;100*x*y;{phase}
-  end
-end
-subsection Solver parameters
-  set Growing fault linear solver = direct
-end
-subsection Termination criteria
-  set Termination criteria = end step
-  set End step = 1
-end
-set Max nonlinear iterations = 1
-set Maximum first time step = .005
-set Nonlinear solver tolerance = 1e-9
-set Nonlinear solver failure strategy = abort program
-"""
-        run(name, base/'growing_seed.prm', settings, [0] if fail else [0, 1], growing=True, fails=fail)
     if args.retry_plugin:
         settings = f"""set Nonlinear solver scheme = {newton}
 set End time = .025

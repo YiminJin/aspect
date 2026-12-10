@@ -1,4 +1,4 @@
-"""Run the positive-interval bulk comparison from the shared formed-reduction inputs."""
+"""Run the positive-interval bulk comparison on the mature trace."""
 import argparse
 import os
 from pathlib import Path
@@ -6,7 +6,7 @@ import subprocess
 
 
 HERE = Path(__file__).resolve().parent
-BASE = HERE.parents[1] / "growing_fault/formed_reduction"
+BASE = HERE
 
 
 def run(args, profile, route, ranks, *, varying=False):
@@ -14,18 +14,11 @@ def run(args, profile, route, ranks, *, varying=False):
     out.mkdir(parents=True)
     phase = ".2" if profile == "uniform" else ".2*max(0,1-8*abs(y-.5))^2"
     speed = ".04" if profile == "uniform" else str(args.ridge_speed)
-    tolerance = (f"set Nonlinear solver tolerance = {args.growing_nonlinear_tolerance}"
-                 if route == "growing" and args.growing_nonlinear_tolerance is not None else "")
     # During the uniform mature initialization the wall and slip gradients
     # have the same spin. The graded bootstrap uses the positive rate floor.
     route_material = ("set Slip speed prescription = patch kinematics\n"
                       "set Fault vertices = 0,.5; .3333333333333333,.5; .6666666666666666,.5; 1,.5\n"
-                      "set Minimum speed = 1e-30\nset Background compression =\n"
-                      if route == "mature" else
-                      "set Forward seed tip = .84,.5\nset Target strip width = .34\nset Section quadrature order = 6\n"
-                      "set Cohesion = 273.8612787525831\n")
-    if route == "growing" and profile == "uniform" and getattr(args, "freeze_uniform", False):
-        route_material += "set Fix cohesive phase = true\n"
+                      "set Minimum speed = 1e-30\nset Background compression =\n")
     varying_setting = "set Vary patch speed = true" if varying else ""
     prm = out / "case.prm"
     prm.write_text(f"""include {BASE}/common.prm
@@ -34,7 +27,6 @@ set End time = .025
 set Maximum first time step = .025
 set Maximum time step = .025
 set Pressure normalization = no
-{tolerance}
 set Output directory = {out}
 set Additional shared libraries = {args.plugin}
 subsection Phase field
@@ -54,9 +46,6 @@ subsection Material model
     {varying_setting}
     {route_material}
   end
-end
-subsection Solver parameters
-  set Growing fault linear solver = {args.backend}
 end
 subsection Initial composition model
   subsection Function
@@ -90,19 +79,14 @@ if __name__ == "__main__":
     for name in ("aspect", "plugin", "work"):
         parser.add_argument(name, type=lambda s: Path(s).resolve())
     parser.add_argument("--mpiexec", default="mpiexec")
-    parser.add_argument("--backend", choices=("direct", "distributed Krylov"), default="direct")
-    parser.add_argument("--growing-nonlinear-tolerance", type=float,
-                        help="Override the ordinary growing convergence tolerance (default from common.prm)")
     parser.add_argument("--ranks", nargs="+", type=int, default=[1, 2])
     parser.add_argument("--ridge-speed", type=float, choices=(1e-30, 1e-22), default=1e-30,
                         help="Ordinary ridge speed in m/s; the 0 and 0.04 m/s operator probes are fixed")
-    parser.add_argument("--freeze-uniform", action="store_true", help="Prescribe all uniform cohesive phase coefficients")
     parser.add_argument("--inspect", action="store_true")
     args = parser.parse_args()
     if not args.inspect:
         for ranks in args.ranks:
             for profile in ("uniform", "ridge"):
-                for route in ("mature", "growing"):
-                    run(args, profile, route, ranks)
+                run(args, profile, "mature", ranks)
     from check import verify
     verify(args.work, args.ranks, args.ridge_speed, args.inspect)

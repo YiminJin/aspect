@@ -15,7 +15,7 @@ namespace aspect
 {
   namespace GrowingFault
   {
-    template <int dim> class StripMaterialHistory;
+    template <int dim> class CohesiveCurveHistory;
     struct History;
     struct Balance;
   }
@@ -27,7 +27,7 @@ namespace aspect
      * phase composition selects the mechanical formulation. A prescribed
      * trace stores positive slip speeds on ordered material vertices and
      * accepted spatial deviatoric stresses (xx, yy, xy in Pa) in DG fields.
-     * Midpoint evolution of an AT1 or CZM phase couples signed rates on strips to
+     * Midpoint evolution of an AT1 or CZM phase couples signed rates on a prescribed curve to
      * the same transported DG stress and a recoverable cohesive strain at
      * native integration points.
      * The selected resistance law owns its optional constitutive state.
@@ -60,7 +60,7 @@ namespace aspect
 
         /** Collectively prepare the incoming stress for one plane-strain mechanics
          * attempt. Use the accepted velocity and DG stresses (xx, yy, xy in Pa)
-         * to the midpoint receivers. Cohesive strips also carry recoverable
+         * to the midpoint receivers. Cohesive curves also carry recoverable
          * strain. Preparation rebuilds trial data from the accepted parent. */
         void prepare_stress_history_for_attempt();
 
@@ -74,28 +74,21 @@ namespace aspect
 
         /** Whether the midpoint phase method selects coupled bulk mechanics and
          * native cohesive history. This includes frozen damage on a prescribed
-         * cohesive curve, whose free rates are nodal rather than per strip. */
+         * cohesive curve, whose free rates are nodal on its material vertices. */
         bool uses_coupled_phase_mechanics() const
         {
-          return strips != nullptr;
+          return curve_history != nullptr;
         }
 
-        /** Compatibility query for plugins written against the original strip solver. */
-        bool uses_growing_strips() const
-        {
-          return uses_coupled_phase_mechanics();
-        }
-
-        /**
-         * Read the strip material after parameter parsing. Its mesh-dependent
+        /** Read the cohesive material after parameter parsing. Its mesh-dependent
          * rules and history are available after initial composition setup on
          * a fresh run, or after mesh restoration on a resumed run.
          */
-        const GrowingFault::StripMaterialHistory<dim> &strip_history() const;
+        const GrowingFault::CohesiveCurveHistory<dim> &cohesive_history() const;
 
-        /** Stage the jointly converged strip endpoint and work ledger.
+        /** Stage the jointly converged curve endpoint and work ledger.
          * The material publishes them only when ASPECT accepts the timestep. */
-        void stage_strip_endpoint(GrowingFault::History &&endpoint, const GrowingFault::Balance &balance);
+        void stage_cohesive_endpoint(GrowingFault::History &&endpoint, const GrowingFault::Balance &balance);
 
         static void declare_parameters(ParameterHandler &prm);
         void parse_parameters(ParameterHandler &prm) override;
@@ -222,8 +215,8 @@ namespace aspect
       private:
         friend class aspect::FaultStokesCoupling<dim>;
 
-        /** Accepted native strip history and the pending endpoint. */
-        std::unique_ptr<GrowingFault::StripMaterialHistory<dim>> strips;
+        /** Accepted native cohesive history and the pending endpoint. */
+        std::unique_ptr<GrowingFault::CohesiveCurveHistory<dim>> curve_history;
 
         /** Configure the trace, its Maxwell response and RSF inputs after field selection. */
         void parse_trace_parameters(ParameterHandler &prm);

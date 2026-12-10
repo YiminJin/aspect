@@ -30,7 +30,7 @@ namespace aspect::MaterialModel::Rheology
         law.first(prm);
       }
     prm.declare_entry("Resistance law", "rate and state", Patterns::Selection(names),
-                      "Surface resistance law evaluated on the active material trace or growing strips.");
+                      "Surface resistance law evaluated on the active material trace or cohesive curve.");
   }
 
   std::unique_ptr<FaultResistance> FaultResistance::create(const ParameterHandler &prm,

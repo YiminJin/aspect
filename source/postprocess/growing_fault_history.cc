@@ -2,7 +2,7 @@
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/postprocess/growing_fault_history.h>
 #include <aspect/material_model/phase_field_fault.h>
-#include <aspect/material_model/phase_field_fault/strip_material_history.h>
+#include <aspect/material_model/phase_field_fault/cohesive_curve_history.h>
 #include <aspect/geometry_model/interface.h>
 #include <deal.II/fe/fe_values.h>
 #include <filesystem>
@@ -18,7 +18,6 @@ namespace aspect::Postprocess
     void remove_obsolete_files(const std::string  &directory,
                                const std::string  &step,
                                const unsigned int n_ranks,
-                               const bool         has_pressures,
                                const bool         has_balance)
     {
       const std::regex shard("(points|fields|memory)-"+step+"-r([1-9][0-9]*)\\.(csv|txt)");
@@ -31,7 +30,7 @@ namespace aspect::Postprocess
                                        && ((match[1]=="memory") == (match[3]=="txt"))
                                        && (std::istringstream(match[2].str()) >> owner)
                                        && owner >= n_ranks);
-          if (obsolete_shard || (!has_pressures && name=="friction-pressure-"+step+".csv")
+          if (obsolete_shard
               || (!has_balance && name=="balance-"+step+".csv"))
             {
               AssertThrow(!entry.is_directory(), ExcMessage("Cannot remove directory "+entry.path().string()));
@@ -55,10 +54,10 @@ namespace aspect::Postprocess
   {
     if constexpr(dim==2)
       {
-        const auto &material = dynamic_cast<const MaterialModel::PhaseFieldFault<2> &>(this->get_material_model()).strip_history();
+        const auto &material = dynamic_cast<const MaterialModel::PhaseFieldFault<2> &>(this->get_material_model()).cohesive_history();
         const auto &history=material.history();
         const auto *nodal=GrowingFault::prescribed_cohesive_curve(*this);
-        const auto curve=nodal ? nodal->curve_at(history.time) : MaterialFaultTrace<2>();
+        const auto curve=nodal->curve_at(history.time);
         const auto comm=this->get_mpi_communicator();
         const auto rank=Utilities::MPI::this_mpi_process(comm);
         const auto path=this->get_output_directory();
@@ -70,7 +69,6 @@ namespace aspect::Postprocess
         const std::string suffix = tag+"-r"+std::to_string(rank);
         const std::string point_file = path+"points-"+suffix+".csv";
         const std::string field_file = path+"fields-"+suffix+".csv";
-        const std::string section_file = path+"sections-"+tag+".csv";
         std::string error;
         const auto finish_file = [&error](std::ofstream &out, const std::string &filename)
         {
@@ -81,7 +79,7 @@ namespace aspect::Postprocess
         };
         std::ofstream points(point_file);
         std::ofstream coefficients(field_file);
-        points<<std::setprecision(17)<<"cell,q,x,y,weight,"<<(nodal ? "node_left,xi" : "section")<<",phi,tauxx,tauyy,tauzz,tauxy,Axx,Ayy,Azz,Axy,signed_shear,absolute_shear\n";
+        points<<std::setprecision(17)<<"cell,q,x,y,weight,"<<"node_left,xi"<<",phi,tauxx,tauyy,tauzz,tauxy,Axx,Ayy,Azz,Axy,signed_shear,absolute_shear\n";
         coefficients<<std::setprecision(17)<<"cell,component,local,value\n";
         for (const auto &cell:this->get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
@@ -103,12 +101,8 @@ namespace aspect::Postprocess
                   const auto &point_history=history.cells.at(cell->id())[q];
                   const auto &p=values.quadrature_point(q);
                   points<<cell->id()<<','<<q<<','<<p[0]<<','<<p[1]<<','<<values.JxW(q)<<',';
-                  if (nodal)
-                    {
                       const auto foot=curve.project(p);
                       points<<(foot.active ? static_cast<int>(foot.first_vertex) : -1)<<','<<(foot.active ? foot.xi : 0.);
-                    }
-                  else points<<material.sections().cells.at(cell->id()).section[q];
                   points<<','<<phase[q];
                   for (const auto *tensor:
                   {
@@ -128,36 +122,6 @@ namespace aspect::Postprocess
         finish_file(usage, memory_file);
         if (rank==0)
           {
-            if (!nodal)
-              {
-                std::ofstream strips(section_file);
-                const auto &ages=material.friction().ages_in_seconds();
-                strips<<std::setprecision(17)<<"section,xi,ds,beta,formed,"<<(ages.empty()?"":"age,")<<"slip,V,force\n";
-                for (unsigned int k=0; k<history.sections.size(); ++k)
-                  {
-                    const auto &s=history.sections[k];
-                    strips<<k<<','<<.5*(material.sections().edges[k]+material.sections().edges[k+1])<<','<<material.sections().length(k,s.angle)<<','<<s.angle
-                          <<','<<s.formed<<',';
-                    if (!ages.empty())
-                      strips<<ages[k]<<',';
-                    strips<<s.slip<<','<<s.rate<<','<<s.resistance<<'\n';
-                  }
-                finish_file(strips, section_file);
-              }
-            if (!history.friction_pressures.stations.empty())
-              {
-                const std::string pressure_file = path+"friction-pressure-"+tag+".csv";
-                std::ofstream pressures(pressure_file);
-                pressures << std::setprecision(17) << "section,x,y,depth,compression,V\n";
-                for (unsigned int k=0; k<history.sections.size(); ++k)
-                  {
-                    const auto &point = history.friction_pressures.stations[k];
-                    pressures << k << ',' << point[0] << ',' << point[1] << ',' << this->get_geometry_model().depth(point)
-                              << ',' << history.friction_pressures.values[k] << ',' << history.sections[k].rate << '\n';
-                  }
-                finish_file(pressures, pressure_file);
-              }
-            // The seed and some older native checkpoints have no work ledger.
             if (material.has_accepted_balance())
               {
                 const std::string balance_file = path+"balance-"+tag+".csv";
@@ -186,7 +150,6 @@ namespace aspect::Postprocess
               remove_obsolete_files(path,
                                     tag,
                                     n_ranks,
-                                    !history.friction_pressures.stations.empty(),
                                     material.has_accepted_balance());
             }
           catch (const std::exception &exc)
@@ -196,10 +159,10 @@ namespace aspect::Postprocess
         error = Utilities::MPI::broadcast(comm, error, 0);
         AssertThrow(error.empty(), ExcMessage("Growing fault history cleanup on rank 0: "+error));
       }
-    return {"Growing fault","native section and point history"};
+    return {"Growing fault","native cohesive history"};
   }
   ASPECT_REGISTER_POSTPROCESSOR(GrowingFaultHistory,"phase field fault history",
-                                "Write accepted strip records, native point history and the physical work ledger. "
+                                "Write accepted native point history and the physical work ledger. "
                                 "The native stress columns tauxx, tauyy, tauzz and tauxy are tension-positive "
                                 "deviatoric components in Pa at the accepted endpoint.")
 

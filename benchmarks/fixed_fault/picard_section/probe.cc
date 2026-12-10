@@ -105,12 +105,6 @@ namespace aspect::MaterialModel
           return f;
         }
 
-        Rheology::SectionRoot solve_strip(unsigned int, double, double, double, double) const override
-        {
-          AssertThrow(false,ExcNotImplemented());
-          return {};
-        }
-
         mutable std::unique_ptr<ObservedBalance> observer;
     };
 

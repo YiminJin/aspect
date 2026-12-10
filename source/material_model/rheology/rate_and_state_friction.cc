@@ -18,7 +18,7 @@ namespace aspect
       {
         // For positive speed, z = V exp[(f0 + b log(theta V0 / Dc))/a] / (2 V0).
         // Keep the friction-only slope with respect to log(V): even when df/dV
-        // overflows at a creeping strip, the root and this slope can be finite.
+        // overflows at very low speed, the traction and this slope can be finite.
         template <typename Number>
         struct FixedAgeResponse
         {
@@ -92,209 +92,6 @@ namespace aspect
         AssertThrow(speed >= 0. && age > 0. && dt >= 0., ExcMessage("Invalid aging inputs."));
         const double x = speed * dt / slip_distance;
         return age * std::exp(-x) + dt * (x == 0. ? 1. : -std::expm1(-x) / x);
-      }
-
-      SectionRoot RateAndStateFriction::solve_strip(const double free_rate,
-                                                    const double mobility,
-                                                    const double age,
-                                                    const double h,
-                                                    const double pressure) const
-      {
-        return solve_strip(free_rate, mobility, age, h, pressure, GrowingRSFSolver::safeguarded_newton);
-      }
-
-      bool RateAndStateFriction::admits_duration(const double h, const double pressure, const double slip_fraction) const
-      {
-        // d log(theta_h)/dv >= -h/Dc. For v <= epsilon Dc/(2h),
-        // a + b v d log(theta_h)/dv >= a - b epsilon/2.
-        return (std::isfinite(slip_fraction) && evolution_effect >= 0. &&
-                direct_effect > .5 * evolution_effect * slip_fraction) ||
-               damping >= pressure * h * evolution_effect / slip_distance;
-      }
-
-      SectionRoot RateAndStateFriction::solve_strip(const double           free_rate,
-                                                    const double           mobility,
-                                                    const double           age,
-                                                    const double           h,
-                                                    const double           pressure,
-                                                    const GrowingRSFSolver solver,
-                                                    const double           slip_fraction,
-                                                    StripSolveWork        *work) const
-      {
-        const double Dc = slip_distance, a = direct_effect, b = evolution_effect;
-        AssertThrow(pressure > 0. && h > 0. && age > 0. && mobility >= 0. && slip_fraction > 0.,
-                    ExcMessage("Invalid inputs to the growing strip friction solve."));
-        AssertThrow(admits_duration(h, pressure, slip_fraction),
-                    ExcInadmissibleStrip("Neither the slip budget nor damping certifies monotonicity at this duration."));
-        const double scale = 2.*reference_speed * std::exp(-(reference_coefficient + b * std::log((age + h) * reference_speed / Dc)) / a);
-        AssertThrow(scale > 0. && std::isfinite(scale), ExcMessage("Section creep scale exceeds floating-point range."));
-        if (free_rate == 0.)
-          {
-            const long double compliance = scale / (static_cast<long double>(pressure) * a + damping * scale);
-            const long double condensed = 1.L / (mobility + compliance);
-            AssertThrow(condensed <= std::numeric_limits<double>::max(), ExcMessage("Locked section tangent exceeds floating-point range."));
-            return {0., 0., static_cast<double>(condensed)};
-          }
-
-        const double target = std::abs(free_rate), sign = std::copysign(1., free_rate);
-        const double upper_speed = std::min(target, slip_fraction * Dc / (2.*h));
-        const double tolerance = 32.*std::numeric_limits<double>::epsilon()*target;
-        // A fixed age is supplied only for the inner solve of lagged iteration.
-        // The caller always obtains the condensed slope from the full residual.
-        struct Evaluation
-        {
-          long double traction, condensed, residual, step_scale;
-        };
-        const auto evaluate = [&](const double speed, const std::optional<double> fixed_age) -> Evaluation
-        {
-          if (work != nullptr)
-            ++work->evaluations;
-          AssertThrow(speed > 0., ExcMessage("Section rate is below floating-point resolution."));
-          double theta;
-          double age_derivative = 0.;
-          if (fixed_age)
-            theta = *fixed_age;
-          else
-            {
-              theta = advance_age(speed, age, h);
-              age_derivative = aging_derivative(speed,age,h,Dc);
-            }
-          long double traction, condensed, step_scale;
-          // At extreme creep speed df/dV may exceed DBL_MAX. V df/dV is
-          // finite. Form both the Newton step and its Schur coefficient there.
-          if (static_cast<long double>(speed)*std::numeric_limits<double>::max() <= pressure * a * 2.)
-            {
-              const long double v = speed;
-              const auto r = evaluate_fixed_age(*this, v, std::log(v / (2.L * reference_speed)), theta, pressure);
-              traction = r.traction;
-              // At fixed accepted age the stage age still varies with |V|.
-              // Its chain-rule contribution is f_logV * b/(a theta) * dtheta/d|V|.
-              const long double log_slope = r.friction_log_slope
-                                            * (1.L + v * b * age_derivative / (a * theta)) + v * damping;
-              const long double denominator = v + mobility * log_slope;
-              condensed = log_slope / denominator;
-              step_scale = denominator * scale / v;
-            }
-          else
-            {
-              const auto r = resistance(speed, theta, pressure);
-              traction = r.traction;
-              const double slope = r.speed_derivative + (r.speed_derivative - damping) * speed * b / (a * theta) * age_derivative;
-              if (mobility > 1. && slope > std::numeric_limits<double>::max() / mobility)
-                {
-                  condensed = 1.L / (mobility + 1.L / slope);
-                  step_scale = (1.L + static_cast<long double>(mobility) * slope) * scale;
-                }
-              else
-                {
-                  condensed = slope / (1. + mobility * slope);
-                  step_scale = (1. + mobility * slope) * scale;
-                }
-            }
-          return {traction, condensed, static_cast<long double>(speed) + mobility * traction - target, step_scale};
-        };
-
-        const auto make_root = [&](const double speed, const Evaluation &response)
-        {
-          AssertThrow(std::abs(response.condensed) <= std::numeric_limits<double>::max(),
-                      ExcMessage("Section tangent exceeds floating-point range."));
-          return SectionRoot{sign * speed, static_cast<double>(sign * response.traction), static_cast<double>(response.condensed)};
-        };
-        if (upper_speed < target || mobility == 0.)
-          {
-            const auto endpoint = evaluate(upper_speed, std::nullopt);
-            if (std::abs(endpoint.residual) <= tolerance)
-              return make_root(upper_speed, endpoint);
-            AssertThrow(endpoint.residual > 0.,
-                        ExcInadmissibleStrip("The stage-aged residual is negative at the maximum admissible slip rate."));
-          }
-
-        // y=asinh(v/scale) resolves locked and sliding roots with the same
-        // bracket. Start a refreshed fixed-age solve at the preceding solution.
-        const long double ymax = std::asinh(static_cast<long double>(upper_speed) / scale);
-        const auto bracketed_solve = [&](long double &y, const std::optional<double> fixed_age) -> SectionRoot
-        {
-          long double lo = 0., hi = ymax;
-          for (unsigned int iteration = 0; iteration < 100; ++iteration)
-            {
-              const double speed = std::min(upper_speed, double(scale * std::sinh(y)));
-              const auto response = evaluate(speed, fixed_age);
-              if (std::abs(response.residual) <= tolerance)
-                return make_root(speed, response);
-              if (response.residual > 0.)
-                hi = y;
-              else
-                lo = y;
-              const long double trial = y - response.residual / (response.step_scale * std::cosh(y));
-              y = trial > lo && trial < hi ? trial : .5L * (lo + hi);
-            }
-          AssertThrow(false, ExcInadmissibleStrip("The bracketed section solve did not meet its roundoff certificate."));
-          return {};
-        };
-
-        long double y = .5L*ymax;
-        if (solver == GrowingRSFSolver::lagged_state)
-          {
-            // At v=0 the half-step age is maximal. Its fixed-age root lies
-            // below the stage-aged root for b>=0, so subsequent refreshes
-            // approach that root inside the same admissible interval.
-            double previous_speed = 0.;
-            for (unsigned int refresh = 0; refresh < 32; ++refresh)
-              {
-                if (work != nullptr)
-                  ++work->refreshes;
-                const auto frozen = bracketed_solve(y, advance_age(previous_speed, age, h));
-                const double speed = std::abs(frozen.rate);
-                const auto full = evaluate(speed, std::nullopt);
-                if (std::abs(full.residual) <= tolerance)
-                  return make_root(speed, full);
-                if (speed == previous_speed)
-                  break;
-                previous_speed = speed;
-              }
-            // The global damping certificate need not imply fast convergence
-            // of the age iteration. Finish on the certified stage-aged bracket.
-            if (work != nullptr)
-              ++work->fallbacks;
-          }
-        return bracketed_solve(y, std::nullopt);
-      }
-
-      SectionRoot RateStateHistory::solve_strip(const unsigned int i,
-                                                const double       free,
-                                                const double       mobility,
-                                                const double       h,
-                                                const double       pressure) const
-      {
-        return law.solve_strip(free, mobility, ages[i], h, pressure);
-      }
-
-      SectionRoot RateStateHistory::solve_strip(const unsigned int     i,
-                                                const double           free,
-                                                const double           mobility,
-                                                const double           h,
-                                                const double           pressure,
-                                                const GrowingRSFSolver solver,
-                                                const double           slip_fraction,
-                                                StripSolveWork        *work) const
-      {
-        return law.solve_strip(free, mobility, ages[i], h, pressure, solver, slip_fraction, work);
-      }
-
-      void RateStateHistory::validate_strip_resistance() const
-      {
-        AssertThrow(law.damping >= 0. && law.evolution_effect >= 0.,
-                    ExcMessage("Growing RSF requires nonnegative damping and evolution effect."));
-      }
-
-      bool RateStateHistory::admits_duration(const double h, const double pressure) const
-      {
-        return law.admits_duration(h, pressure, std::numeric_limits<double>::infinity());
-      }
-
-      bool RateStateHistory::admits_duration(const double h, const double pressure, const double slip_fraction) const
-      {
-        return law.admits_duration(h, pressure, slip_fraction);
       }
 
       std::vector<double> RateStateHistory::parameters() const
@@ -377,11 +174,6 @@ namespace aspect::MaterialModel::Rheology
     : RateStateHistory(parameters,age), initial_vertex_ages(std::move(vertex_ages))
   {}
 
-  void CurveRateState::validate_strip_resistance() const
-  {
-    AssertThrow(false, ExcMessage("Signed curve RSF requires a prescribed cohesive curve."));
-  }
-
   void CurveRateState::initialize(const unsigned int n_vertices)
   {
     AssertThrow(initial_vertex_ages.empty() || initial_vertex_ages.size()==n_vertices,
@@ -444,9 +236,9 @@ namespace aspect::MaterialModel::Rheology
   read_rate_state_parameters(const ParameterHandler &prm, const FaultResistance::Route route)
   {
     const bool growing = route == FaultResistance::Route::growing;
-    const auto coefficient = [&](const char *name, const double trace_default, const double strip_default)
+    const auto coefficient = [&](const char *name, const double trace_default, const double curve_default)
     {
-      return prm.get(name).empty() ? (growing ? strip_default : trace_default) : prm.get_double(name);
+      return prm.get(name).empty() ? (growing ? curve_default : trace_default) : prm.get_double(name);
     };
     const RateAndStateFriction law = {prm.get_double("Reference friction coefficient"), coefficient("Direct effect", .01, .015),
                                       coefficient("Evolution effect", .015, .02), coefficient("Reference speed", 1e-6, .001),
@@ -459,40 +251,6 @@ namespace aspect::MaterialModel::Rheology
 
   namespace
   {
-    /** The registered growing law owns its bounded root and numerical method.
-     * A separately registered subclass of RateStateHistory retains its virtual
-     * signed strip implementation unless it supplies its own stage contract. */
-    class GrowingRateStateHistory final : public RateStateHistory
-    {
-      public:
-        using RateStateHistory::RateStateHistory;
-
-        void configure_strip_solver(const GrowingRSFSolver selection) override
-        {
-          solver = selection;
-        }
-
-        bool admits_strip_attempt(unsigned int, const StripAttempt &attempt) const override
-        {
-          return admits_duration(attempt.half_duration, attempt.compression, attempt.slip_fraction);
-        }
-
-        SectionRoot solve_strip_at_stage(const unsigned int             i,
-                                         const double                   free_rate,
-                                         const double                   mobility,
-                                         const StripAttempt            &attempt,
-                                         std::optional<StripSolveWork> &work) const override
-        {
-          if (!work)
-            work.emplace();
-          return solve_strip(i, free_rate, mobility, attempt.half_duration, attempt.compression,
-                             solver, attempt.slip_fraction, &*work);
-        }
-
-      private:
-        GrowingRSFSolver solver = GrowingRSFSolver::safeguarded_newton;
-    };
-
     void declare_rsf(ParameterHandler &prm)
     {
       prm.declare_entry("Initial age", "", Patterns::List(Patterns::Double(0.), 0, 1),
@@ -514,8 +272,7 @@ namespace aspect::MaterialModel::Rheology
     std::unique_ptr<FaultResistance> read_rsf(const ParameterHandler &prm, const FaultResistance::Route route)
     {
       const auto [law, age] = read_rate_state_parameters(prm, route);
-      if (route == FaultResistance::Route::growing)
-        return std::make_unique<GrowingRateStateHistory>(law, age);
+      AssertThrow(route == FaultResistance::Route::mature, ExcMessage("Select signed curve rate and state for cohesive curve mechanics."));
       return std::make_unique<RateStateHistory>(law, age);
     }
     void declare_curve_rsf(ParameterHandler &prm)

@@ -8,7 +8,7 @@ namespace aspect::MaterialModel::Rheology
 {
   /** Choice of the positive normal compression (Pa) supplied to fault friction.
    * The mature law historically resolves the local normal traction; the growing
-   * strip law historically prescribes one constant. Both can instead use the
+   * cohesive curve law defaults to one constant. Both can instead use the
    * simulator's reference pressure at a physical position on the fault. */
   class FrictionNormalStress
   {

@@ -2,7 +2,6 @@
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
-#include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator/solver/fault_stokes_coupling.h>
 #include <aspect/simulator_signals.h>
 #include <deal.II/lac/affine_constraints.templates.h>
@@ -19,8 +18,6 @@ namespace aspect::MaterialModel
     using Index = types::global_dof_index;
     constexpr double probe_speed = .04; // mean speed, m/s
 
-    // The unit-square specimen has three equal strips. The affine profile
-    // is exact in mature Q1 and its strip average equals its midpoint value.
     double speed_factor(bool varying, double x)
     {
       return varying ? .5+x : 1.;
@@ -33,8 +30,6 @@ namespace aspect::MaterialModel
       return (1.+p[0])*(y+4.*y*std::abs(y));
     }
 
-    // V = Vfree - M f. Impose V kinematically, including its derivative at
-    // fixed V. This test does not invoke a friction root or carry an age.
     class PrescribedRate : public Rheology::FaultResistance
     {
       public:
@@ -42,10 +37,6 @@ namespace aspect::MaterialModel
         std::string name() const override
         {
           return "patch kinematics";
-        }
-        void initialize(unsigned int count) override
-        {
-          n_sections = count;
         }
         std::vector<double> parameters() const override
         {
@@ -56,19 +47,9 @@ namespace aspect::MaterialModel
         {
           return {0., 0., 0.}; // all mature vertices have prescribed rates
         }
-        Rheology::SectionRoot solve_strip(unsigned int strip, double free, double mobility, double, double) const override
-        {
-          AssertThrow(mobility > 0., ExcMessage("Missing formed-band mobility."));
-          AssertIndexRange(strip,n_sections);
-          const double target = trial.value_or(imposed)*speed_factor(varying,(strip+.5)/n_sections);
-          return {target, (free-target)/mobility, 1./mobility};
-        }
-        // Scoped to the private FaultStageSystem evaluation on this MPI process.
-        static inline thread_local std::optional<double> trial;
       private:
         double imposed;
         bool varying;
-        unsigned int n_sections = 0;
     };
 
     const bool registered = []()
@@ -185,7 +166,7 @@ namespace aspect::MaterialModel
         }
       const auto &material = dynamic_cast<const PhaseFieldFault<2> &>(sim.get_material_model());
       auto sample = file(sim,"native");
-      sample << "x,y,strip,area,phase,rate,xx,yy,xy,zz,parent_xx,parent_yy,parent_xy\n";
+      sample << "x,y,segment,area,phase,rate,xx,yy,xy,zz,parent_xx,parent_yy,parent_xy\n";
       FEValues<2> fv(sim.get_mapping(),fe,QGauss<2>(8),update_values|update_quadrature_points|update_JxW_values);
       SymmetricTensor<2,2> strain;
       strain[0][1] = .3;
@@ -334,160 +315,6 @@ namespace aspect::MaterialModel
           }
     }
 
-    void growing_rows(const SimulatorAccess<2> &sim, const GrowingFault::StripMaterialHistory<2> &material, bool varying)
-    {
-      using System = GrowingFault::FaultStageSystem;
-      auto timing = file(sim,"assembly");
-      timing << "operation,seconds\n";
-      const double start = MPI_Wtime();
-      System op(sim,material,sim.get_solution());
-      timing << "setup," << MPI_Wtime()-start << '\n';
-      op.freeze_direction_neighborhood();
-      const auto points = nodes(sim);
-      auto x = op.initial, dir = op.stage_vector(), shear = op.stage_vector();
-      for (const auto i : op.owned)
-        if (i<op.phase_begin)
-          {
-            const auto &p = points.at(i);
-            const double scale = p.c==2 ? 1./op.G : op.h;
-            x[i] = scale*value(p.c,p.x,false);
-            dir[i] = scale*value(p.c,p.x,true);
-            shear[i] = p.c==0 ? .5*op.h*p.x[1]*p.x[1] : 0.;
-          }
-      x.update_ghost_values();
-      dir.update_ghost_values();
-      shear.update_ghost_values();
-      // Time the existing operator calls without additional stage evaluations.
-      // Each rank records its local interval. The comparison uses their maximum.
-      const auto assemble = [&](const System::StageVector &fields, const System::EvaluationMode mode)
-      {
-        const double before = MPI_Wtime();
-        auto evaluation = op.assemble_stage(fields,mode);
-        const double seconds = MPI_Wtime()-before;
-        const char *name = mode==System::EvaluationMode::linearization ? "linearization" :
-                           mode==System::EvaluationMode::residual ? "residual" : "recovery";
-        timing << name << ',' << seconds << '\n';
-        return evaluation;
-      };
-      PrescribedRate::trial = 0.;
-      const auto bulk = assemble(x,System::EvaluationMode::linearization);
-      const auto unloaded_end = assemble(x,System::EvaluationMode::candidate_recovery);
-      PrescribedRate::trial = probe_speed;
-      const auto formed = assemble(x,System::EvaluationMode::linearization);
-      const auto end = assemble(x,System::EvaluationMode::candidate_recovery);
-      const auto perturbed = [&](const System::StageVector &direction, const double step)
-      {
-        auto perturbed_x = x;
-        for (const auto i : op.owned)
-          perturbed_x[i] += step*direction[i];
-        perturbed_x.update_ghost_values();
-        return perturbed_x;
-      };
-      if (varying)
-        {
-          auto velocity = op.stage_vector();
-          for (const auto i : op.owned)
-            if (i<op.nv && points.at(i).c==0)
-              velocity[i] = op.h*virtual_velocity(points.at(i).x);
-          velocity.update_ghost_values();
-          const auto loaded = assemble(perturbed(velocity,1.),System::EvaluationMode::residual);
-          auto reverse = file(sim,"reverse");
-          reverse << "section,power_W_m\n";
-          for (unsigned int k=0; k<op.angles.size(); ++k)
-            {
-              // At fixed V, the change in the condensed reaction is the
-              // section action of the virtual velocity, in Pa.
-              const double ds = material.sections().length(k,op.angles[k]);
-              reverse << k << ',' << ds *formed.roots[k].rate*(loaded.roots[k].resistance-formed.roots[k].resistance) << '\n';
-            }
-          auto energy = file(sim,"storage");
-          energy << "cohesive_J_m,adjoint_defect_J_m\n" << end.ledger.cohesive << ',' << end.ledger.adjoint_defect << '\n';
-        }
-      const auto centered = [&](const System::StageVector &direction, const double step, const auto &evaluate)
-      {
-        const auto forward = evaluate(perturbed(direction,step),System::EvaluationMode::residual);
-        const auto backward = evaluate(perturbed(direction,-step),System::EvaluationMode::residual);
-        auto result = op.stage_vector();
-        for (const auto i : op.owned)
-          result[i] = (forward.residual[i]-backward.residual[i])/(2.*step);
-        return result;
-      };
-      const auto fd1 = centered(dir,.001,assemble), fd2 = centered(dir,.0001,assemble);
-      const auto condensed_action = [&](const System::Evaluation &evaluation, const System::StageVector &direction)
-      {
-        auto result = op.stage_vector();
-        // Each border equation has unit traction diagonal. Eliminating it at
-        // fixed section speed gives df = -J_fx dx, including off-rank cells.
-        std::vector<double> df(op.angles.size());
-        for (const auto &[ij,a] : evaluation.jacobian)
-          if (ij.first>=op.n)
-            df[ij.first-op.n] -= a*direction[ij.second];
-        Utilities::MPI::sum(df,op.comm,df);
-        for (const auto &[ij,a] : evaluation.jacobian)
-          if (ij.first<op.n)
-            result[ij.first] += a*(ij.second>=op.n ? df[ij.second-op.n] : direction[ij.second]);
-        op.finish_assembly(result);
-        return result;
-      };
-      const auto bulk_action = condensed_action(bulk,dir), action = condensed_action(formed,dir);
-      // Fixed parent and strip speed. d(du_x/dy)=y redistributes the local
-      // shear rate even though its strip integral stays fixed. Use endpoint
-      // recovery to measure the actual native slip increments on both sides.
-      constexpr double shear_step = .001;
-      const auto shear_action = condensed_action(formed,shear);
-      const auto plus = op.assemble_stage(perturbed(shear,shear_step),System::EvaluationMode::candidate_recovery);
-      const auto minus = op.assemble_stage(perturbed(shear,-shear_step),System::EvaluationMode::candidate_recovery);
-      const double inverse_span = .5/shear_step;
-      const auto shear_fd = centered(shear,.0001,[&](const System::StageVector &fields, const System::EvaluationMode mode)
-      {
-        return op.assemble_stage(fields,mode);
-      });
-      // The mobility profile is symmetric about y=1/2. Each prescribed strip
-      // needs the same delta(f)=kappa/2 Pa to cancel its mean free-rate change.
-      for (unsigned int k=0; k<op.angles.size(); ++k)
-        AssertThrow(std::abs(inverse_span*(plus.roots[k].resistance-minus.roots[k].resistance)-10./17.) < 2e-11,
-                    ExcMessage("Wrong fixed-speed traction response to nonuniform shear."));
-      auto phase_check = file(sim,"mixed-phase");
-      phase_check << "id,tangent,fd_1e3,fd_1e4\n";
-      for (const auto i : op.owned)
-        if (i>=op.phase_begin)
-          phase_check << i << ',' << shear_action[i] << ','
-                      << inverse_span*(plus.residual[i]-minus.residual[i]) << ',' << shear_fd[i] << '\n';
-      PrescribedRate::trial.reset();
-      const auto ordinary = assemble(x,System::EvaluationMode::residual);
-      auto out = file(sim,"rows");
-      out << "id,c,x,y,constrained,lift,bulk,formed,tangent,ordinary,fd_1e3,fd_1e4,bulk_tangent,mixed_tangent,mixed_fd_1e3,mixed_fd_1e4\n";
-      for (const auto i : op.owned)
-        if (i<op.phase_begin)
-          {
-            const auto &p = points.at(i);
-            const auto it = op.fixed.find(i);
-            const bool fixed = it!=op.fixed.end();
-            const double scale = p.c==2 ? 1./op.h : op.G;
-            const double lift = fixed ? it->second*(p.c==2 ? op.G : 1./op.h) : 0.;
-            out << i << ',' << p.c << ',' << p.x[0] << ',' << p.x[1] << ',' << fixed << ',' << lift << ','
-                << scale *bulk.residual[i] << ',' << scale *formed.residual[i] << ','
-                << scale *action[i] << ',' << scale *ordinary.residual[i] << ',' << scale *fd1[i] << ',' << scale *fd2[i] << ',' << scale *bulk_action[i] << ','
-                << scale *shear_action[i] << ',' << scale *inverse_span*(plus.residual[i]-minus.residual[i]) << ',' << scale *shear_fd[i] << '\n';
-          }
-      auto samples = file(sim,"native");
-      samples << "x,y,strip,area,phase,rate,xx,yy,xy,zz,parent_xx,parent_yy,parent_xy,mixed_rate\n";
-      for (const auto &[id,cell] : op.cells)
-        for (unsigned int q=0; q<cell.points.size(); ++q)
-          {
-            const auto &p = cell.points[q];
-            const auto &ep = end.candidate.cells.at(id)[q];
-            const auto &old = material.history().cells.at(id)[q];
-            const auto &parent = material.transported_parent(id)[q].stress;
-            const double bulk_rate = (unloaded_end.candidate.cells.at(id)[q].signed_shear-old.signed_shear)/(2.*op.h);
-            AssertThrow(std::abs(bulk_rate)<2e-11,ExcMessage("Zero imposed slip produced local shear."));
-            samples << p.position[0] << ',' << p.position[1] << ',' << p.strip << ',' << p.area << ',' << p.incoming_phase << ','
-                    << (ep.signed_shear-old.signed_shear)/(2.*op.h) << ','
-                    << ep.stress[0][0] << ',' << ep.stress[1][1] << ',' << ep.stress[0][1] << ',' << ep.stress[2][2] << ','
-                    << parent[0][0] << ',' << parent[1][1] << ',' << parent[0][1] << ','
-                    << inverse_span*(plus.candidate.cells.at(id)[q].signed_shear-minus.candidate.cells.at(id)[q].signed_shear)/(2.*op.h) << '\n';
-          }
-    }
   }
 
   template <int dim>
@@ -496,7 +323,7 @@ namespace aspect::MaterialModel
     public:
       void parse_parameters(ParameterHandler &prm) override
       {
-        this->parse_fault_parameters(prm, true);
+        this->parse_fault_parameters(prm, false);
         prm.enter_subsection("Material model");
         prm.enter_subsection("Phase field fault");
         varying = prm.get_bool("Vary patch speed");
@@ -523,28 +350,22 @@ namespace aspect::MaterialModel
                     cons.set_inhomogeneity(gauge,.5);
                   }
             });
-            if (!this->uses_coupled_phase_mechanics())
-              {
-                this->get_signals().set_assemblers.connect([this](const SimulatorAccess<2> &, Assemblers::Manager<2> &manager)
-                {
-                  auto capture = std::make_unique<Capture>(*this);
-                  snapshot = capture.get();
-                  manager.stokes_system.push_back(std::move(capture));
-                });
-                this->get_signals().post_advection_solver.connect([this](const SimulatorAccess<2> &, bool temp,
-                                                                         unsigned int field, const SolverControl &)
-                {
-                  if (!temp && this->get_timestep_number()==1 && field==this->introspection().compositional_index_for_name("stress_xy"))
-                    loads = prescribed_loads(*this,*this->coupled_newton_operator(),varying);
-                });
-              }
+            this->get_signals().set_assemblers.connect([this](const SimulatorAccess<2> &, Assemblers::Manager<2> &manager)
+            {
+              auto capture = std::make_unique<Capture>(*this);
+              snapshot = capture.get();
+              manager.stokes_system.push_back(std::move(capture));
+            });
+            this->get_signals().post_advection_solver.connect([this](const SimulatorAccess<2> &, bool temp,
+                                                                     unsigned int field, const SolverControl &)
+            {
+              if (!temp && this->get_timestep_number()==1 && field==this->introspection().compositional_index_for_name("stress_xy"))
+                loads = prescribed_loads(*this,*this->coupled_newton_operator(),varying);
+            });
             this->get_signals().post_nonlinear_solver.connect([this](const SolverControl &)
             {
               if (this->get_timestep_number()!=1) return;
-              if (this->uses_coupled_phase_mechanics())
-                growing_rows(*this,this->strip_history(),varying);
-              else
-                mature_rows(*this,*snapshot,loads,this->initial_rate());
+              mature_rows(*this,*snapshot,loads,this->initial_rate());
             });
             this->get_signals().post_accept_timestep.connect([this](Fields &solution)
             {
@@ -594,58 +415,5 @@ namespace aspect::MaterialModel
       const Capture *snapshot = nullptr;
       Loads loads;
   };
-  // Measure the ordinary stage while its transported parent and physical
-  // section rows are live. Only the uniform-law experiment installs this hook.
-  void measure_uniform_stage(PhaseFieldFault<2> &material);
-
-  template <int dim>
-  class UniformFaultTrial : public PhaseFieldFault<dim>
-  {
-    public:
-      void parse_parameters(ParameterHandler &prm) override
-      {
-        this->parse_fault_parameters(prm, true);
-        prm.enter_subsection("Material model");
-        prm.enter_subsection("Phase field fault");
-        scheduled = prm.get("Resistance law") == "patch kinematics";
-        prm.leave_subsection();
-        prm.leave_subsection();
-      }
-
-      void update() override
-      {
-        PhaseFieldFault<dim>::update();
-        if (scheduled)
-          {
-            // Test-only two-level input. The current mature API samples its
-            // kinematic targets once at setup. Override only those targets in
-            // this mutable fixture; accepted slip and rates belong to the trace.
-            const double target = this->get_time()-.5*this->get_timestep() > .05 ? .02 : .04;
-            PrescribedRate::trial = target;
-            if (!this->uses_coupled_phase_mechanics())
-              {
-                auto &targets = const_cast<std::vector<std::optional<double>>&>(this->prescribed_slip_speeds());
-                std::fill(targets.begin(),targets.end(),target);
-              }
-          }
-      }
-
-      void initialize() override
-      {
-        PhaseFieldFault<dim>::initialize();
-        if constexpr (dim==2)
-          this->get_signals().post_nonlinear_solver.connect([this](const SolverControl &control)
-          {
-            if (this->get_timestep()>0. && control.last_check()==SolverControl::success)
-              measure_uniform_stage(*this);
-          });
-      }
-
-    private:
-      bool scheduled = false;
-  };
-
-  ASPECT_REGISTER_MATERIAL_MODEL(UniformFaultTrial,"uniform fault trial","Measure a homogeneous fault stage before publication.")
-
   ASPECT_REGISTER_MATERIAL_MODEL(BulkStokesPatch,"bulk Stokes patch","Observe the fixed-state physical bulk rows.")
 }

@@ -30,7 +30,7 @@ namespace aspect::MaterialModel
       void parse_parameters(ParameterHandler &prm) override
       {
         this->parse_fault_parameters(prm,true);
-        const auto &law=this->strip_history().friction();
+        const auto &law=this->cohesive_history().friction();
         rsf=dynamic_cast<const Rheology::CurveRateState *>(&law);
         AssertThrow(rsf || law.linear_impedance().has_value(), ExcMessage("Select a signed curve resistance law."));
         prm.enter_subsection("Nodal pilot");
@@ -74,7 +74,7 @@ namespace aspect::MaterialModel
             this->get_signals().post_accept_timestep.connect([this](LinearAlgebra::BlockVector &solution)
             {
               const auto step=this->get_timestep_number();
-              const auto &material=this->strip_history();
+              const auto &material=this->cohesive_history();
               const auto &intro=this->introspection();
               const auto &system=this->get_fe();
               if (step==0)
@@ -136,7 +136,6 @@ namespace aspect::MaterialModel
                       }
                   u.compress(VectorOperation::insert);
                   solution.block(0)=u;
-                  AssertThrow(!material.has_material_sections() && history.sections.empty(),ExcInternalError());
                 }
               else
                 {
@@ -192,12 +191,11 @@ namespace aspect::MaterialModel
       void audit(const SimulatorAccess<2> &sim) const
       {
         using System=GrowingFault::FaultStageSystem;
-        const auto &material=dynamic_cast<const PhaseFieldFault<2> &>(sim.get_material_model()).strip_history();
+        const auto &material=dynamic_cast<const PhaseFieldFault<2> &>(sim.get_material_model()).cohesive_history();
         System op(sim,material,sim.get_solution());
         auto x=op.initial;
         const auto base=op.assemble_stage(x,System::EvaluationMode::linearization);
         const auto candidate=op.assemble_stage(x,System::EvaluationMode::candidate_recovery);
-        AssertThrow(base.roots.empty() && candidate.roots.empty(),ExcInternalError());
         const unsigned int rank=Utilities::MPI::this_mpi_process(op.comm);
         std::ofstream out(sim.get_output_directory()+"trial-"+std::to_string(rank)+".csv");
         out<<"cell,q,x,y,area,phi,parent_tau,parent_a,rate,returned_tau,returned_a";
@@ -209,7 +207,7 @@ namespace aspect::MaterialModel
           for (unsigned int q=0; q<cell.points.size(); ++q)
             {
               const auto &p=cell.points[q];
-              const auto &old=this->strip_history().transported_parent(id)[q];
+              const auto &old=this->cohesive_history().transported_parent(id)[q];
               const auto &end=candidate.candidate.cells.at(id)[q];
               out << id<<','<<q<<','<<p.position[0]<<','<<p.position[1]<<','<<p.area<<','<<p.incoming_phase<<','<<old.stress *plane<<','
                   <<2.*(old.cohesive_strain*plane)<<','<<(end.signed_shear-old.signed_shear)/(2.*op.h)<<','

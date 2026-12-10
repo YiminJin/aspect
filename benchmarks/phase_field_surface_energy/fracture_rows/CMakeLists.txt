@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1 REQUIRED HINTS ${Aspect_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(fracture_rows)
+add_library(fracture_rows SHARED probe.cc)
+ASPECT_SETUP_PLUGIN(fracture_rows)

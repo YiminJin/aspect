@@ -30,44 +30,6 @@ namespace aspect::GrowingFault
     return increments;
   }
 
-  namespace
-  {
-    // Confirm the observable a consumer can reconstruct from stored native
-    // increments, including roundoff in adding an increment to old shear.
-    void check_published_section_rates(const FaultStageSystem &system, const History &candidate)
-    {
-      const unsigned int n = candidate.sections.size();
-      std::vector<long double> rates(n), inventory(n);
-      for (const auto &[id, cell] : system.cells)
-        for (unsigned int q = 0; q < cell.points.size(); ++q)
-          {
-            const auto &p = cell.points[q];
-            const unsigned int k = p.strip.value();
-            const long double old = system.material.transported_parent(id)[q].signed_shear;
-            const long double next = candidate.cells.at(id)[q].signed_shear;
-            const long double weight = p.area / (2.*system.h * system.material.sections().length(k, candidate.sections[k].angle));
-            rates[k] += weight * (next - old);
-            inventory[k] += weight * (std::abs(next) + std::abs(old));
-          }
-      Utilities::MPI::sum(rates, system.comm, rates);
-      Utilities::MPI::sum(inventory, system.comm, inventory);
-      for (unsigned int k = 0; k < n; ++k)
-        {
-          const double rate = candidate.sections[k].rate;
-          const long double error = std::abs(rates[k] - rate);
-          const long double budget = 32.*std::numeric_limits<double>::epsilon() * inventory[k];
-          if (!(std::isfinite(rate) && std::isfinite(rates[k]) && std::isfinite(budget)
-                && error <= budget && (rate == 0. || error < std::abs(rate))))
-            {
-              std::ostringstream message;
-              message << "Unresolved native slip rate on strip " << k << ": stored increments give " << rates[k]
-                      << " m/s, signed root " << rate << " m/s, transfer roundoff budget " << budget << " m/s.";
-              AssertThrow(false, ExcMessage(message.str()));
-            }
-        }
-    }
-  }
-
   // Solve the box-constrained phase model with H + diag(integral N_i).
   // This positive metric also applies when the physical CZM density is concave.
   static dealii::LinearAlgebra::distributed::Vector<double>
@@ -260,7 +222,7 @@ namespace aspect::GrowingFault
   }
 
   static void solve_stage(const SimulatorAccess<2>      &sim,
-                          const StripMaterialHistory<2> &material,
+                          const CohesiveCurveHistory<2> &material,
                           LinearAlgebra::BlockVector    &solution,
                           History                       &next,
                           Balance                       &balance,
@@ -271,22 +233,14 @@ namespace aspect::GrowingFault
   {
     TimerOutput::Scope timer(sim.get_computing_timer(), "Coupled midpoint fault");
     FaultStageSystem system(sim, material, solution);
-    ScopeExit report_friction_work([&]()
-    {
-      if (system.friction_work)
-        sim.get_pcout() << "   Growing RSF work: evaluations=" << system.friction_work->evaluations
-                        << " refreshes=" << system.friction_work->refreshes
-                        << " fallbacks=" << system.friction_work->fallbacks << std::endl;
-    });
     auto x = system.initial;
-    system.freeze_direction_neighborhood();
     system.restore_continuity(x);
-    unsigned int directions = 0, prescribed_solves = 0, positive_directions = 0, provisional_directions = 0, backtracks = 0, plane_changes = 0;
+    unsigned int directions = 0, prescribed_solves = 0, positive_directions = 0, provisional_directions = 0, backtracks = 0;
     ScopeExit report_newton_work([&]()
     {
       sim.get_pcout() << "   Growing Newton work: directions=" << directions << " prescribed_solves=" << prescribed_solves
                       << " positive_directions=" << positive_directions << " backtracks=" << backtracks
-                      << " plane_changes=" << plane_changes << " provisional_directions=" << provisional_directions << std::endl;
+                      << " provisional_directions=" << provisional_directions << std::endl;
     });
     const auto &settings = sim.get_parameters();
     const auto residual = [&](const Balance &ledger)
@@ -306,40 +260,30 @@ namespace aspect::GrowingFault
     const auto finish = [&](const unsigned int iteration)
     {
       stage.reset();
-      if (!material.phase_is_fixed() && system.select_prospective_planes(x))
-        {
-          if (++plane_changes > 12)
-            throw ExcNonlinearSolverNoConvergence();
-          return false;
-        }
       // Recover and check the endpoint on the final plane map at the same fields.
       auto returned = system.assemble_stage(x, Mode::candidate_recovery);
       if (!residual(returned.ledger).converged())
         throw ExcNonlinearSolverNoConvergence();
-      if (const auto *nodal=prescribed_cohesive_curve(sim))
-        {
-          const auto curve=nodal->curve_at(sim.get_time()-system.h);
-          NodalCohesiveTransfer published(curve);
-          for (const auto &[id,cell]:system.cells)
-            for (unsigned int q=0; q<cell.points.size(); ++q)
-              {
-                const auto &point=cell.points[q];
-                const auto old=material.transported_parent(id)[q].signed_shear;
-                const auto end=returned.candidate.cells.at(id)[q].signed_shear;
-                published.add(curve.project(point.position),point.area,(end-old)/(2.*system.h),0.);
-              }
-          published.sum(system.comm);
-          dealii::Vector<double> moments(returned.nodal_rates.size());
-          published.mass.vmult(moments,returned.nodal_rates);
-          const double scale=moments.linfty_norm();
-          moments-=published.load;
-          // The absolute budget resolves zero rate at cancellation of finite
-          // nodal tractions (m^2/s); the relative part scales with the load.
-          AssertThrow(moments.linfty_norm()<=1.e-13+1.e-11*scale,ExcMessage("Published nodal slip moments disagree with the native shear increments."));
-          nodal->stage_curve_endpoint(returned.nodal_rates,returned.nodal_stations,returned.candidate);
-        }
-      else
-        check_published_section_rates(system, returned.candidate);
+      const auto *nodal=prescribed_cohesive_curve(sim);
+      const auto curve=nodal->curve_at(sim.get_time()-system.h);
+      NodalCohesiveTransfer published(curve);
+      for (const auto &[id,cell]:system.cells)
+        for (unsigned int q=0; q<cell.points.size(); ++q)
+          {
+            const auto &point=cell.points[q];
+            const auto old=material.transported_parent(id)[q].signed_shear;
+            const auto end=returned.candidate.cells.at(id)[q].signed_shear;
+            published.add(curve.project(point.position),point.area,(end-old)/(2.*system.h),0.);
+          }
+      published.sum(system.comm);
+      dealii::Vector<double> moments(returned.nodal_rates.size());
+      published.mass.vmult(moments,returned.nodal_rates);
+      const double scale=moments.linfty_norm();
+      moments-=published.load;
+      // The absolute budget resolves zero rate at cancellation of finite
+      // nodal tractions (m^2/s); the relative part scales with the load.
+      AssertThrow(moments.linfty_norm()<=1.e-13+1.e-11*scale,ExcMessage("Published nodal slip moments disagree with the native shear increments."));
+      nodal->stage_curve_endpoint(returned.nodal_rates,returned.nodal_stations,returned.candidate);
       system.write_candidate_fields(x, solution);
       next = std::move(returned.candidate);
       balance = returned.ledger;
@@ -370,7 +314,7 @@ namespace aspect::GrowingFault
             return false;
           ++positive_directions;
           // Lift the feasible phase direction through the physical mechanical
-          // and strip equations in one prescribed-row solve.
+          // and curve equations in one prescribed-row solve.
           const auto phase_step = positive_phase_correction(system, x, stage->residual);
           for (const auto i : system.owned)
             if (i >= system.phase_begin)
@@ -392,7 +336,7 @@ namespace aspect::GrowingFault
     FaultStageSystem::StageVector trial_fields, trial_residual(x.n_blocks()), best(x.n_blocks());
     const auto trial = [&](const double fraction) -> std::optional<FaultNewton::Residual>
     {
-      // Hold the physical parent and prospective planes fixed; independent
+      // Hold the physical parent and curve geometry fixed; independent
       // Bernstein coefficients can meet or leave their obstacles together.
       trial_fields = x;
       for (const auto i : system.owned)
@@ -411,7 +355,7 @@ namespace aspect::GrowingFault
         }
       catch (const ExcNonlinearSolverNoConvergence &)
         {
-          // A shorter trial can still satisfy the strip slip budget.
+          // A shorter trial can still satisfy the residual tolerance.
           return std::nullopt;
         }
     };
@@ -437,7 +381,7 @@ namespace aspect::GrowingFault
     };
 
     FaultNewton::iterate(settings.max_nonlinear_iterations, FaultNewton::Search {12, 2, false},
-                         {current, finish, direction, trial, remember, accept}, backtracks);
+    {current, finish, direction, trial, remember, accept}, backtracks);
   }
   template <int dim>
   void validate_growing_fault_configuration(const Parameters<dim>               &p,
@@ -449,7 +393,7 @@ namespace aspect::GrowingFault
       return;
     const auto *provider = dynamic_cast<const MaterialModel::PhaseFieldFault<dim> *>(&model);
     AssertThrow(provider && provider->uses_coupled_phase_mechanics(), ExcMessage("Midpoint fault phase requires a material providing the cohesive Maxwell midpoint response."));
-    const auto field = provider->strip_history().phase_field();
+    const auto field = provider->cohesive_history().phase_field();
     p.surface_energy_model.validate();
     AssertThrow(p.names_of_compositional_fields[selected - methods.begin()] == p.surface_energy_model.composition,
                 ExcMessage("Midpoint fault phase requires the configured surface energy on the selected phase field."));
@@ -465,7 +409,7 @@ namespace aspect::GrowingFault
                 !p.use_locally_conservative_discretization && !p.include_melt_transport,
                 ExcMessage("Growing fault requires a stationary Q2/Q1 Cartesian mesh."));
     if (p.initial_adaptive_refinement || p.adaptive_refinement_interval || !p.additional_refinement_times.empty())
-      provider->strip_history().validate_refinement();
+      provider->cohesive_history().validate_refinement();
     AssertThrow(!p.use_direct_stokes_solver, ExcMessage("Midpoint fault mechanics requires separate velocity and pressure blocks."));
     AssertThrow(!p.run_postprocessors_on_nonlinear_iterations, ExcMessage("Midpoint fault output requires an accepted step; iteration postprocessing is unsupported."));
     AssertThrow(!p.enable_prescribed_dilation &&
@@ -474,9 +418,9 @@ namespace aspect::GrowingFault
                 ExcMessage("Midpoint fault mechanics requires incompressible continuity without prescribed dilation."));
   }
   template void validate_growing_fault_configuration(const Parameters<2> &,
-                                           const MaterialModel::Interface<2> &);
+                                                     const MaterialModel::Interface<2> &);
   template void validate_growing_fault_configuration(const Parameters<3> &,
-                                           const MaterialModel::Interface<3> &);
+                                                     const MaterialModel::Interface<3> &);
 
   SolverControl advance_step(const SimulatorAccess<2>          &sim,
                              MaterialModel::PhaseFieldFault<2> &fault,
@@ -485,7 +429,7 @@ namespace aspect::GrowingFault
   {
     AssertThrow(fault.uses_coupled_phase_mechanics(),
                 ExcMessage("Midpoint fault phase requires a material providing the cohesive Maxwell midpoint response."));
-    const auto &material = fault.strip_history();
+    const auto &material = fault.cohesive_history();
     SolverControl control(sim.get_parameters().max_nonlinear_iterations, sim.get_parameters().nonlinear_tolerance);
     const auto field = material.phase_field();
     if (sim.get_timestep_number() == 0)
@@ -534,7 +478,7 @@ namespace aspect::GrowingFault
         // solve converged. Retry from the parent with both guesses disabled.
         solve_stage(sim, material, solution, next, ledger, nullptr, working_set.candidate, /*allow_prediction=*/false, used_hint);
       }
-    fault.stage_strip_endpoint(std::move(next), ledger);
+    fault.stage_cohesive_endpoint(std::move(next), ledger);
     control.check(ledger.iterations, ledger.mechanical);
     return control;
   }

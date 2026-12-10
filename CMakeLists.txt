@@ -1248,7 +1248,7 @@ if(ASPECT_INSTALL_EXAMPLES)
   install(DIRECTORY benchmarks/
     DESTINATION benchmarks
     COMPONENT examples
-    FILES_MATCHING PATTERN "*")
+    FILES_MATCHING PATTERN "*" PATTERN "__pycache__" EXCLUDE)
 
   message(STATUS "")
 endif()

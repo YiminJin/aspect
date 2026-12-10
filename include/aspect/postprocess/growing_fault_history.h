@@ -7,7 +7,7 @@
 namespace aspect::Postprocess
 {
   /** Export accepted material-point stress (tension-positive deviator, Pa),
-   * strain and strip slip on their native fixed quadrature after acceptance. */
+   * strain and accumulated shear on their native fixed quadrature after acceptance. */
   template <int dim>
   class GrowingFaultHistory : public Interface<dim>, public SimulatorAccess<dim>
   {

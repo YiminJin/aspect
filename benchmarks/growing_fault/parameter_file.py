@@ -35,24 +35,6 @@ def composition_names(output):
     return names, phase
 
 
-def public_nine_strip_input():
-    """Use the frozen four-field specimen as the physical base for new parameter variants."""
-    return Path(__file__).with_name('onecut.prm').read_text()
-
-
-def strip_material(parameters):
-    """Read the resolved growing parameters in current and archived parameters.json files."""
-    material = parameters['Material model']
-    canonical = material.get('Phase field fault', {})
-    if 'Forward seed tip' in canonical:
-        return canonical
-    # Older writers kept strip geometry and resolved RSF coefficients here.
-    result = dict(material['Growing fault'])
-    if 'Friction normal stress' in material:
-        result['Friction normal stress'] = material['Friction normal stress']
-    return result
-
-
 def take_material_subsection(text, name):
     """Return the rest of the input and the contents of Material model / name."""
     lines = text.splitlines(keepends=True)

@@ -48,7 +48,7 @@ namespace aspect::GrowingFault
           matrix.reinit(sparsity);
         }
 
-        // Elimination includes the strip test rows, whose physical load is
+        // Elimination includes the border test rows, whose physical load is
         // zero. The prescribed lift therefore acts through both A and C.
         void solve_prescribed_rows(const PrescribedRows &prescribed)
         {
@@ -96,19 +96,19 @@ namespace aspect::GrowingFault
         }
 
         // Evaluate the unmasked r + (A-BC)d and the physical lift separately.
-        // Extra precision keeps cancellation in the strip reconstruction from
+        // Extra precision keeps cancellation in the border reconstruction from
         // dominating the check for a large resistance and a small free load.
         double check_condensed_residual(const PrescribedRows     &prescribed,
                                         FaultStageSystem::Values  *reaction,
                                         const ConditionalOStream &out)
         {
-          std::vector<long double> strip(rows - n), strip_lift(rows - n);
+          std::vector<long double> border(rows - n), border_lift(rows - n);
           for (const auto &[ij, value] : entries)
             if (ij.first >= n && ij.second < n)
               {
-                strip[ij.first-n] -= static_cast<long double>(value) * result[ij.second];
+                border[ij.first-n] -= static_cast<long double>(value) * result[ij.second];
                 if (const auto fixed = prescribed.find(ij.second); fixed != prescribed.end())
-                  strip_lift[ij.first-n] -= static_cast<long double>(value) * fixed->second;
+                  border_lift[ij.first-n] -= static_cast<long double>(value) * fixed->second;
               }
           std::vector<long double> physical(n), lift(n);
           for (Index i = 0; i < n; ++i)
@@ -124,8 +124,8 @@ namespace aspect::GrowingFault
                   }
                 else
                   {
-                    physical[ij.first] += value * strip[ij.second-n];
-                    lift[ij.first] += value * strip_lift[ij.second-n];
+                    physical[ij.first] += value * border[ij.second-n];
+                    lift[ij.first] += value * border_lift[ij.second-n];
                   }
               }
           // The same three load norms as the distributed backend account
@@ -279,12 +279,12 @@ namespace aspect::GrowingFault
     using Vector = LinearAlgebra::Vector;
     using BlockVector = LinearAlgebra::BlockVector;
 
-    // Store the two strip derivatives on the owners of the physical rows.
-    // In particular, the rank that owns one scalar strip resistance never
-    // receives a list of all bulk DoFs contributing to that strip.
+    // Store the two border derivatives on the owners of the physical rows.
+    // In particular, the rank that owns one scalar border resistance never
+    // receives a list of all bulk DoFs contributing to that border.
     Matrix collect_owned_rows(const FaultStageSystem &system, const Matrix &local)
     {
-      const Index n = system.n, strips = system.friction_dofs;
+      const Index n = system.n, n_friction_rows = system.friction_dofs;
       IndexSet remote(n);
       for (const auto &[ij, value] : local)
         if (value != 0.)
@@ -302,9 +302,9 @@ namespace aspect::GrowingFault
         if (value != 0.)
           {
             // [A B; C I]. Store C^T after the columns of B.
-            const bool strip_test = ij.first >= n;
-            const Index row = strip_test ? ij.second : ij.first;
-            const Index column = strip_test ? ij.first + strips : ij.second;
+            const bool border_test = ij.first >= n;
+            const Index row = border_test ? ij.second : ij.first;
+            const Index column = border_test ? ij.first + n_friction_rows : ij.second;
             Matrix &entries = system.owned.is_element(row)
                               ? owned : outgoing[owners[remote.index_within_set(row)]];
             entries[ {row,column}] += value;
@@ -399,7 +399,7 @@ namespace aspect::GrowingFault
     Index datum;
     struct BorderEntry
     {
-      Index row, strip;
+      Index row, border;
       double value;
     };
     std::vector<BorderEntry> force_to_bulk, bulk_to_force;
@@ -416,7 +416,7 @@ namespace aspect::GrowingFault
     pressure_mass_inverse(partition[1], s.comm)
     {
       const Matrix entries = collect_owned_rows(s, e.jacobian);
-      const Index strips = s.friction_dofs;
+      const Index n_friction_rows = s.friction_dofs;
       BlockDynamicSparsityPattern graph(3,3);
       for (unsigned int i = 0; i < 3; ++i)
         for (unsigned int j = 0; j < 3; ++j)
@@ -425,10 +425,10 @@ namespace aspect::GrowingFault
       for (const auto &[ij, value] : entries)
         if (ij.second < s.n)
           graph.add(ij.first, ij.second);
-        else if (ij.second < s.n + strips)
+        else if (ij.second < s.n + n_friction_rows)
           force_to_bulk.push_back({ij.first, ij.second - s.n, value});
         else
-          bulk_to_force.push_back({ij.first, ij.second - s.n - strips, value});
+          bulk_to_force.push_back({ij.first, ij.second - s.n - n_friction_rows, value});
       for (const Index i : s.owned)
         graph.add(i,i);
       bulk.reinit(partition, graph, s.comm);
@@ -500,10 +500,10 @@ namespace aspect::GrowingFault
       // C dx + df = 0 gives df = -C dx, so the tangent is A - B C.
       std::vector<double> moments(system.friction_dofs,0.);
       for (const auto &entry : bulk_to_force)
-        moments[entry.strip] += entry.value * src[entry.row];
+        moments[entry.border] += entry.value * src[entry.row];
       Utilities::MPI::sum(moments, system.comm, moments);
       for (const auto &entry : force_to_bulk)
-        dst[entry.row] = static_cast<double>(dst[entry.row]) - entry.value * moments[entry.strip];
+        dst[entry.row] = static_cast<double>(dst[entry.row]) - entry.value * moments[entry.border];
       dst.compress(VectorOperation::insert);
     }
 

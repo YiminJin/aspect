@@ -1,6 +1,0 @@
-cmake_minimum_required(VERSION 3.13.4)
-find_package(Aspect 3.1 REQUIRED HINTS ${Aspect_DIR} $ENV{ASPECT_DIR})
-DEAL_II_INITIALIZE_CACHED_VARIABLES()
-project(midpoint_fields)
-add_library(midpoint_fields SHARED mesh_field_output.cc wall_parent_stress.cc)
-ASPECT_SETUP_PLUGIN(midpoint_fields)

@@ -26,11 +26,6 @@ namespace aspect::MaterialModel
         {
           return {impedance*speed,impedance,0.};
         }
-        Rheology::SectionRoot solve_strip(unsigned int,double free,double mobility,double,double) const override
-        {
-          const double rate=free/(1.+mobility*impedance);
-          return {rate,impedance*rate,impedance/(1.+mobility*impedance)};
-        }
       private:
         const double impedance;
     };

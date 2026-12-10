@@ -1,6 +1,0 @@
-cmake_minimum_required(VERSION 3.13.4)
-find_package(Aspect 3.1 REQUIRED HINTS ${Aspect_DIR})
-DEAL_II_INITIALIZE_CACHED_VARIABLES()
-project(formed_reduction)
-add_library(formed_reduction SHARED probe.cc)
-ASPECT_SETUP_PLUGIN(formed_reduction)

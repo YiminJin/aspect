@@ -139,12 +139,12 @@ TEST_CASE("Mature fault resistance and aging")
   REQUIRE(law.advance_age(1.e-20,age,.0125) == Approx(age+.0125));
 }
 
-TEST_CASE("Mature and signed strip RSF use the same traction at the same age")
+TEST_CASE("Mature and signed curve RSF use the same traction at the same age")
 {
   using aspect::MaterialModel::Rheology::RateAndStateFriction;
   const RateAndStateFriction law = {.6,.015,.02,.001,.01,1000.};
   const double age = 10., pressure = 200., h = .01, speed = .025;
-  // Zero strip mobility makes Vfree equal to V. Re-evaluate the mature
+  // Re-evaluate the mature
   // law at the same stage age and differentiate with respect to trial speed
   // while the accepted age is fixed. Varying speed changes the stage age.
   const auto at_stage = [&](const double trial)
@@ -157,61 +157,10 @@ TEST_CASE("Mature and signed strip RSF use the same traction at the same age")
   REQUIRE(std::abs(slope - mature.speed_derivative) > 1.);
   for (const double sign : {-1., 1.})
     {
-      const auto strip = law.solve_strip(sign * speed, 0., age, h, pressure);
-      REQUIRE(strip.rate == sign * speed);
-      REQUIRE(strip.resistance == sign * mature.traction);
-      REQUIRE(strip.slope == Approx(slope).epsilon(1.e-8));
+      const auto response = law.signed_response(sign * speed, age, h, pressure);
+      REQUIRE(response.traction == Approx(sign * mature.traction));
+      REQUIRE(response.speed_derivative == Approx(slope).epsilon(1.e-8));
     }
-}
-
-TEST_CASE("Signed growing strip requests preserve external overrides and carry the configured RSF budget")
-{
-  using namespace aspect::MaterialModel::Rheology;
-  class ExternalLaw : public RateStateHistory
-  {
-    public:
-      using RateStateHistory::RateStateHistory;
-
-      bool admits_duration(const double h, const double compression) const override
-      {
-        return h * compression <= 10.;
-      }
-
-      SectionRoot solve_strip(const unsigned int i, const double free_rate, const double mobility,
-                              const double h, const double compression) const override
-      {
-        const double impedance = (i+1) * h * compression;
-        const double rate = free_rate / (1.+mobility*impedance);
-        return {rate, impedance*rate, impedance/(1.+mobility*impedance)};
-      }
-  };
-
-  const RateAndStateFriction rsf = {.6, .025, .015, .001, .008, 1.};
-  ExternalLaw external(rsf, 10.);
-  const FaultResistance &law = external;
-  std::optional<StripSolveWork> work;
-  const StripAttempt attempt = {.5, 20., .1};
-  REQUIRE(law.admits_strip_attempt(1, attempt));
-  REQUIRE_FALSE(law.admits_strip_attempt(1, {1., 20., .1}));
-  const auto root = law.solve_strip_at_stage(1, -.6, .1, attempt, work);
-  CHECK(root.rate == Approx(-.2));
-  CHECK(root.resistance == Approx(-4.));
-  CHECK(root.slope == Approx(20./3.));
-  CHECK_FALSE(work.has_value());
-  CHECK_THROWS(external.configure_strip_solver(GrowingRSFSolver::lagged_state));
-
-  dealii::ParameterHandler prm;
-  FaultResistance::declare_parameters(prm);
-  auto registered = FaultResistance::create(prm, FaultResistance::Route::growing);
-  registered->initialize(1);
-  registered->configure_strip_solver(GrowingRSFSolver::lagged_state);
-  const StripAttempt capped = {.01, 50.e6, .1};
-  REQUIRE(registered->admits_strip_attempt(0, capped));
-  CHECK_FALSE(registered->admits_strip_attempt(0, {.01, 50.e6, std::numeric_limits<double>::infinity()}));
-  const auto limited = registered->solve_strip_at_stage(0, -.001, 1.e-8, capped, work);
-  REQUIRE(work.has_value());
-  CHECK(work->refreshes > 0);
-  CHECK(limited.rate + 1.e-8*limited.resistance == Approx(-.001));
 }
 
 TEST_CASE("Fault RSF timestep inverts the constant-speed aging law")
@@ -313,7 +262,7 @@ TEST_CASE("Prescribed mature fault rejects invalid initial topology and coordina
   REQUIRE_THROWS(fault.initialize(origin, extent, {{0.,.2}, {0.,.6}, {1.,.8}}, .01));
 }
 
-TEST_CASE("Fault strip cuts a cell whose four corners name the same segment")
+TEST_CASE("Fault projection band cuts a cell whose four corners name the same segment")
 {
   using dealii::Point;
   aspect::MaterialFaultTrace<2> fault;

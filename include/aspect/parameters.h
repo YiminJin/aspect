@@ -636,7 +636,7 @@ namespace aspect
     double                         composition_solver_tolerance;
 
     /** Select the growing midpoint correction before allocating solver storage.
-     * The size includes displacement, pressure, phase and strip-force rows. */
+     * The size includes displacement, pressure, phase and curve-force rows. */
     bool use_distributed_growing_fault_solver(const types::global_dof_index bordered_size) const;
     std::string growing_fault_linear_solver;
     bool reuse_growing_fault_free_phase_coefficients;

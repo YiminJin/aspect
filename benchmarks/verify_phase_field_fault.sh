@@ -21,27 +21,8 @@ python3 "$energy/check.py" "$aspect" "$out/energy-mpi" --mpi "$mpi"
 python3 "$ridge/run.py" "$aspect" "$ridge/libphase_ridge.release.so" "$out/ridge/free-32" free 32
 PYTHONPATH="$ridge" python3 -c 'from pathlib import Path; from check import check_case; check_case(Path("ridge"), "free", 32)'
 python3 "$moving/check_review.py" "$aspect" "$moving/liblayered_moving_fault.release.so" "$out/moving"
-python3 "$growth/run.py" "$aspect" "$growth/libgrowing_fault_checks.release.so" "$out/growing" --mpiexec "$mpi"
-python3 "$growth/check_history.py" "$out/growing/principal/output"
+pilot="$growth/nodal_friction"
+python3 "$pilot/run.py" "$aspect" "$pilot/libnodal_pilot.release.so" "$out/curve" --mode signed-rsf --speed 0 --cells 64
+python3 "$pilot/check_finite_slip.py" "$out/curve" 0 "$out/curve-check" --rsf
 scalar="$examples/explicit_dg_transport"
 python3 "$scalar/check_3d.py" "$aspect" "$scalar" "$out/scalar" --slabs-only --mpiexec "$mpi"
-
-# The coarse continuation reads the checkpoint saved after the 5 ms solve.
-# The fine schedule starts afresh and must publish the same parent.
-schedule="$growth/timestep"
-mkdir strip18
-for case in parent coarse half; do
-  extra=()
-  if [[ "$case" == coarse ]]; then
-    extra=(--parent "$out/strip18/parent/output")
-  fi
-  python3 "$schedule/run.py" "$case" "$out/strip18/$case" "$schedule/libmidpoint_fields.release.so" \
-    --aspect "$aspect" --plugin "$growth/libgrowing_fault_checks.release.so" --launcher "$mpi" "${extra[@]}"
-done
-for step in 0000 0001; do
-  for table in strip18/parent/output/*-"$step"*.csv; do
-    cmp "$table" "strip18/half/output/$(basename "$table")"
-  done
-done
-echo '18-strip schedules completed with identical seed and 5 ms parent tables.'
-MPLBACKEND=Agg MPLCONFIGDIR="$out/mpl" python3 "$schedule/plot_phase.py" strip18 strip18/figures

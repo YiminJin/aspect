@@ -424,13 +424,6 @@ namespace aspect
 
     prm.enter_subsection ("Solver parameters");
     {
-      prm.declare_entry ("Growing fault friction solver", "safeguarded Newton",
-                         Patterns::Selection("safeguarded Newton|lagged state"),
-                         "Local nonlinear solver for one growing strip's signed rate-and-state friction. "
-                         "Both methods solve the same equation with the state age evaluated at the "
-                         "midpoint. Other growing resistance laws use their own algorithm with the "
-                         "default selection. This choice is independent of the spatial linear solver.");
-
       prm.declare_entry ("Reuse growing fault free phase coefficients", "false", Patterns::Bool(),
                          "Use the free phase coefficients after a preceding accepted step's first correction "
                          "on the same mesh to initialize a positive phase search direction. When no accepted "
@@ -448,9 +441,9 @@ namespace aspect
                          Patterns::Selection("auto|direct|distributed Krylov"),
                          "Linear solver for the growing fault midpoint correction. The direct solver "
                          "factors the bordered matrix on rank zero. The distributed Krylov solver "
-                         "applies the strip response to distributed bulk fields. With auto, use the "
+                         "applies the curve response to distributed bulk fields. With auto, use the "
                          "direct solver for at most " + std::to_string(growing_fault_direct_limit) +
-                         " displacement, pressure, phase and strip-force unknowns in total. "
+                         " displacement, pressure, phase and curve-force unknowns in total. "
                          "The choice is reevaluated on the current mesh for each attempt.");
 
       prm.declare_entry ("Temperature solver tolerance", "1e-12",

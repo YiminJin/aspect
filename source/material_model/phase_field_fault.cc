@@ -4,10 +4,11 @@
 */
 
 #include <aspect/material_model/rheology/curve_rate_state.h>
+#include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
 #include <aspect/material_model/phase_field_fault.h>
-#include <aspect/material_model/phase_field_fault/strip_material_history.h>
+#include <aspect/material_model/phase_field_fault/cohesive_curve_history.h>
 #include <aspect/reconstructed_fault/fault_vertex_table.h>
 #include <aspect/adiabatic_conditions/interface.h>
 #include <aspect/boundary_composition/interface.h>
@@ -53,44 +54,36 @@ namespace aspect
     PhaseFieldFault<dim>::~PhaseFieldFault() = default;
 
     template <int dim>
-    const GrowingFault::StripMaterialHistory<dim> &PhaseFieldFault<dim>::strip_history() const
+    const GrowingFault::CohesiveCurveHistory<dim> &PhaseFieldFault<dim>::cohesive_history() const
     {
-      AssertThrow(strips, ExcMessage("This operation requires coupled phase mechanics and native cohesive history."));
-      return *strips;
+      AssertThrow(curve_history, ExcMessage("This operation requires coupled phase mechanics and native cohesive history."));
+      return *curve_history;
     }
 
     template <int dim>
-    void PhaseFieldFault<dim>::stage_strip_endpoint(GrowingFault::History &&endpoint, const GrowingFault::Balance &balance)
+    void PhaseFieldFault<dim>::stage_cohesive_endpoint(GrowingFault::History &&endpoint, const GrowingFault::Balance &balance)
     {
-      AssertThrow(strips, ExcMessage("This operation requires coupled phase mechanics and native cohesive history."));
-      strips->stage_candidate(std::move(endpoint), balance);
+      AssertThrow(curve_history, ExcMessage("This operation requires coupled phase mechanics and native cohesive history."));
+      curve_history->stage_candidate(std::move(endpoint), balance);
     }
 
     template <int dim>
     typename PhaseFieldFault<dim>::RatePrediction PhaseFieldFault<dim>::timestep_rates() const
     {
-      RatePrediction rates {strips ? strips->friction() :*friction, {}, {}};
-      if (strips && !strips->history().vertex_rates.empty())
+      RatePrediction rates {curve_history ? curve_history->friction() :*friction, {}, {}};
+      if (curve_history)
         {
-          rates.parent = strips->history().vertex_rates;
-          if (const auto *endpoint = strips->staged_endpoint())
+          if (!curve_history->has_native_history())
+            return rates;
+          rates.parent = curve_history->history().vertex_rates;
+          if (const auto *endpoint = curve_history->staged_endpoint())
             rates.completed = endpoint->vertex_rates;
-          if (const auto *rsf=dynamic_cast<const Rheology::CurveRateState *>(&strips->friction()))
+          if (const auto *rsf=dynamic_cast<const Rheology::CurveRateState *>(&curve_history->friction()))
             {
               rates.parent=rsf->station_rates(rates.parent);
               if (!rates.completed.empty())
                 rates.completed=rsf->station_rates(rates.completed);
             }
-        }
-      else if (strips)
-        {
-          // All strips age for the full duration at their signed midpoint rate,
-          // including unformed strips and strips first admitted in this attempt.
-          for (const auto &strip : strips->history().sections)
-            rates.parent.push_back(strip.rate);
-          if (const auto *endpoint = strips->staged_sections())
-            for (const auto &strip : *endpoint)
-              rates.completed.push_back(strip.rate);
         }
       else
         {
@@ -130,11 +123,11 @@ namespace aspect
           const TimeStepping::StepInterval step(*this);
           const auto &old = this->get_old_solution();
           const double h = .5*step.duration;
-          if (strips)
+          if (curve_history)
             {
-              strips->begin_attempt();
+              curve_history->begin_attempt();
               if (h > 0.)
-                strips->transport_history_leg(stress_fields,old,stress_inflow(),step.start(),h,false,endpoint_fields);
+                curve_history->transport_history_leg(stress_fields,old,stress_inflow(),step.start(),h,false,endpoint_fields);
               return;
             }
 
@@ -162,7 +155,7 @@ namespace aspect
     template <int dim>
     void PhaseFieldFault<dim>::use_midpoint_phase(LinearAlgebra::BlockVector &fields)
     {
-      if (!strips && interior_seed && this->get_timestep()>0.)
+      if (!curve_history && interior_seed && this->get_timestep()>0.)
         {
           const auto block = this->introspection().block_indices.compositional_fields[phase_field];
           advected_endpoint_phase.reinit(fields.block(block));
@@ -180,9 +173,9 @@ namespace aspect
           if (step.duration==0.)
             return;
           const double h = .5*step.duration;
-          if (strips)
+          if (curve_history)
             {
-              strips->transport_history_leg(stress_fields,fields,stress_inflow(),step.midpoint(),h,true,endpoint_fields);
+              curve_history->transport_history_leg(stress_fields,fields,stress_inflow(),step.midpoint(),h,true,endpoint_fields);
               return;
             }
 
@@ -226,29 +219,29 @@ namespace aspect
             const auto block = this->introspection().block_indices.compositional_fields[phase_field];
             solution.block(block) = endpoint_fields.block(block);
           }
-        if (strips)
-          strips->accept_endpoint(dt);
+        if (curve_history)
+          curve_history->accept_endpoint(dt);
         else
           coupling->accept_step(solution);
       });
 
-      if (strips)
+      if (curve_history)
         {
-          this->get_pcout() << "   Fault Maxwell material (growing strips): shear modulus = " << strips->maxwell().G
-                            << " Pa, viscosity = " << strips->maxwell().eta << " Pa s." << std::endl;
-          const auto initialize_strips = [this](const auto &)
+          this->get_pcout() << "   Fault Maxwell material (cohesive curves): shear modulus = " << curve_history->maxwell().G
+                            << " Pa, viscosity = " << curve_history->maxwell().eta << " Pa s." << std::endl;
+          const auto initialize_curve_history = [this](const auto &)
           {
-            strips->initialize_native_history(stress_fields);
+            curve_history->initialize_native_history(stress_fields);
           };
-          this->get_signals().post_set_initial_state.connect(initialize_strips);
-          this->get_signals().post_resume_load_user_data.connect(initialize_strips);
+          this->get_signals().post_set_initial_state.connect(initialize_curve_history);
+          this->get_signals().post_resume_load_user_data.connect(initialize_curve_history);
           this->get_signals().pre_refinement_store_user_data.connect([this](parallel::distributed::Triangulation<dim> &mesh)
           {
-            strips->prepare_history_transfer(mesh);
+            curve_history->prepare_history_transfer(mesh);
           });
           this->get_signals().post_refinement_load_user_data.connect([this](parallel::distributed::Triangulation<dim> &mesh)
           {
-            strips->finish_history_transfer(mesh, stress_fields);
+            curve_history->finish_history_transfer(mesh, stress_fields);
           });
           return;
         }
@@ -276,7 +269,7 @@ namespace aspect
     template <int dim>
     void PhaseFieldFault<dim>::update()
     {
-      if (strips)
+      if (curve_history)
         return;
 
       interval = this->get_timestep_number() == 0 ? initial_interval : this->get_timestep();
@@ -425,14 +418,14 @@ namespace aspect
     void PhaseFieldFault<dim>::evaluate(const MaterialModelInputs<dim> &in,
                                         MaterialModelOutputs<dim>      &out) const
     {
-      if (strips)
+      if (curve_history)
         {
           // The midpoint solver assembles its native Maxwell response. Ordinary
           // material consumers see the bulk viscosity, unit density and heat
           // capacity, and zero thermal conductivity.
           for (unsigned int q = 0; q < in.n_evaluation_points(); ++q)
             {
-              out.viscosities[q] = strips->maxwell().eta;
+              out.viscosities[q] = curve_history->maxwell().eta;
               out.densities[q] = 1.;
               out.specific_heat[q] = 1.;
               out.thermal_conductivities[q] = 0.;
@@ -484,7 +477,7 @@ namespace aspect
     void PhaseFieldFault<dim>::declare_parameters(ParameterHandler &prm)
     {
       Rheology::FrictionNormalStress::declare_parameters(prm);
-      GrowingFault::StripMaterialHistory<dim>::declare_parameters(prm);
+      GrowingFault::CohesiveCurveHistory<dim>::declare_parameters(prm);
 
       prm.enter_subsection("Material model");
       {
@@ -537,7 +530,7 @@ namespace aspect
           prm.declare_entry("Shear modulus", "",
                             Patterns::List(Patterns::Double(0.), 0, 1),
                             "Elastic shear modulus in Pa. With no explicit setting, mature traces "
-                            "use 1e10 and growing strips use 1e6.");
+                            "use 1e10 and cohesive curves use 1e6.");
           prm.declare_entry("Initialization interval", "1",
                             Patterns::Double(0.),
                             "Maxwell interval in seconds for the initial Stokes solve.");
@@ -620,7 +613,7 @@ namespace aspect
       AssertThrow(!growing || supports_coupled_phase,
                   ExcMessage("The " + prm.get({"Material model"}, "Model name") +
                              " selector requires mature trace mechanics. Its material registration "
-                             "does not support midpoint strip mechanics."));
+                             "does not support midpoint cohesive mechanics."));
       // Viscosity used to have two possible owners with different defaults.
       // Require the physical Maxwell value in the fault subsection on both routes.
       const std::vector<std::string> fault_section = {"Material model", "Phase field fault"};
@@ -628,6 +621,10 @@ namespace aspect
                   ExcMessage("Specify Maxwell viscosity in Material model / Phase field fault / Viscosity (Pa s)."));
       if (growing)
         {
+          AssertThrow(GrowingFault::prescribed_cohesive_curve(*this),
+                      ExcMessage("Midpoint fault phase requires a material that supplies a prescribed cohesive curve. Autonomous growth is unavailable."));
+          AssertThrow(prm.get_bool(fault_section,"Fix cohesive phase"),
+                      ExcMessage("A prescribed cohesive curve requires Fix cohesive phase = true (zero damage production)."));
           AssertThrow(prm.get(fault_section,"Fault geometry") == "automatic" &&
                       prm.get(fault_section,"Fault vertices").empty() && prm.get(fault_section,"Fault vertex file").empty() &&
                       prm.get(fault_section,"Initial label ages").empty() && prm.get(fault_section,"Initial label shear tractions").empty() &&
@@ -636,10 +633,8 @@ namespace aspect
         }
       else
         AssertThrow(prm.get(fault_section,"Prescribed fault compression").empty() &&
-                    !prm.get_bool(fault_section,"Fix cohesive phase") && prm.get_double(fault_section,"Target strip width") == 0.,
-                    ExcMessage("Strip compression, spacing and frozen cohesive damage require coupled phase mechanics."));
-      // Trace normalization and the pressure stations on the growing graph
-      // both use the faces of the undeformed box.
+                    !prm.get_bool(fault_section,"Fix cohesive phase"),
+                    ExcMessage("Prescribed compression and frozen cohesive damage require coupled phase mechanics."));
       AssertThrow(Plugins::plugin_type_matches<InitialTopographyModel::ZeroTopography<dim>>(
                     this->get_initial_topography_model()),
                   ExcMessage("The fault material requires the zero initial topography model. "
@@ -679,7 +674,7 @@ namespace aspect
           AssertThrow(prm.get({"Material model", "Phase field fault"}, "Slip speed prescription") == "none",
                       ExcMessage("Slip speed prescription requires a boundary-spanning mature fault."));
           parameters.surface_energy_model.validate();
-          strips = std::make_unique<GrowingFault::StripMaterialHistory<dim>>(*this, prm, phase_field);
+          curve_history = std::make_unique<GrowingFault::CohesiveCurveHistory<dim>>(*this, prm, phase_field);
         }
       else
         {
@@ -951,9 +946,9 @@ namespace aspect
     template <int dim>
     void PhaseFieldFault<dim>::save(std::map<std::string,std::string> &status) const
     {
-      if (strips)
+      if (curve_history)
         {
-          strips->save(status);
+          curve_history->save(status);
           return;
         }
 
@@ -1012,15 +1007,16 @@ namespace aspect
     template <int dim>
     void PhaseFieldFault<dim>::load(const std::map<std::string,std::string> &status)
     {
-      if (strips)
+      AssertThrow(!status.count("Native growing fault v1") && !status.count("Native growing fault v2") &&
+                  !status.count("Transported growing fault v3") && !status.count("Transported growing fault v4"),
+                  ExcMessage("Retired partition-based fault checkpoints cannot be resumed."));
+      if (curve_history)
         {
-          strips->load(status);
+          curve_history->load(status);
           return;
         }
 
-      AssertThrow(!status.count("Native growing fault v1") && !status.count("Native growing fault v2") &&
-                  !status.count("Transported growing fault v3") && !status.count("Transported growing fault v4") &&
-                  !status.count("Prescribed cohesive curve v1"),
+      AssertThrow(!status.count("Prescribed cohesive curve v1"),
                   ExcMessage("Cannot resume a growing fault checkpoint with mature trace mechanics."));
       const auto saved_reference = status.find("Mature velocity correction reference");
       const auto *reference = FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager());
@@ -1129,7 +1125,7 @@ namespace aspect
     }
 
     ASPECT_REGISTER_MATERIAL_MODEL(PhaseFieldFault,"phase field fault",
-                                   "Plane-strain fault mechanics. The midpoint fault phase method selects irreversible AT1 or CZM growth on material strips. "
+                                   "Plane-strain fault mechanics. The midpoint fault phase method selects frozen damage on a prescribed cohesive curve. "
                                    "Other supported field methods use an existing ordered trace with Q1 material labels. "
                                    "Static or transported DG phase supplies the normalized slip distribution. "
                                    "Mature named outputs fault_tau_xx, fault_tau_yy and fault_tau_xy read accepted stress in Pa; growing fault history exports native tensors.")

@@ -1,0 +1,30 @@
+# Use the prescribed-curve base for its Bernstein phase and ordinary refinement hooks.
+include $ASPECT_SOURCE_DIR/benchmarks/growing_fault/nodal_friction/base.prm
+set End time = 0
+subsection Geometry model
+ subsection Box
+  set X extent = 2
+  set X repetitions = 4
+  set Y repetitions = 2
+ end
+end
+subsection Mesh refinement
+ set Initial global refinement = 0
+ set Strategy = minimum refinement function
+ set Initial adaptive refinement = 1
+ set Skip solvers on initial refinement = true
+ set Refinement fraction = 0.01
+ set Coarsening fraction = 0
+ subsection Minimum refinement function
+  set Coordinate system = cartesian
+  set Function expression = if(x<1.5 && y<0.5,1,0)
+ end
+end
+subsection Phase field
+ set Phase composition = phase_field
+ set Fracture energy = 2
+ set Length scale = .25
+end
+subsection Postprocess
+ set List of postprocessors = fracture row probe
+end

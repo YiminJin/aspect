@@ -33,7 +33,7 @@ namespace aspect::MaterialModel::Rheology
                       Patterns::Selection("model default|adiabatic pressure|resolved normal traction|prescribed constant"),
                       "Source of fault compression in Pa. Adiabatic pressure supplies the complete normal "
                       "stress from ASPECT's adiabatic conditions at the fault. Model default preserves "
-                      "resolved normal traction on mature faults and prescribed constant compression on growing strips.");
+                      "resolved normal traction on mature faults and prescribed constant compression on cohesive curves.");
     prm.leave_subsection();
     prm.leave_subsection();
   }

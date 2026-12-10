@@ -1,8 +1,0 @@
-# Enable if: QUICK_TEST
-# MPI: 2
-include @SOURCE_DIR@/growing_fault.prm
-set Additional shared libraries = ./libgrowing_fault.so
-subsection Solver parameters
-  set Growing fault linear solver = distributed Krylov
-  set Reuse growing fault free phase coefficients = true
-end
