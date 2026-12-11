@@ -7,6 +7,7 @@
 
 #include <aspect/simulator_access.h>
 #include <array>
+#include <deal.II/base/array_view.h>
 #include <deal.II/base/symmetric_tensor.h>
 
 namespace aspect
@@ -63,6 +64,20 @@ namespace aspect
 
         /** Interpolate the two vertex values at xi. Local, read-only. */
         double interpolate(double a, double b) const;
+
+        /**
+         * Add (weight * N_a) * value to each of the two vertex moments at
+         * this foot. The caller selects the contributing points and their
+         * integration measure. An already integrated load has unit weight.
+         * The signed moments have units of weight times value. Local addition
+         * precedes the caller's reduction across cell owners.
+         */
+        void add_to_vertex_moments(const ArrayView<double> moments, const double value, const double weight = 1.) const
+        {
+          const auto shape = shape_values();
+          for (unsigned int a=0; a<shape.size(); ++a)
+            moments[first_vertex+a] += (weight * shape[a]) * value;
+        }
       };
 
       /** Current oriented segment frame and arclength from the first material vertex. */

@@ -100,12 +100,8 @@ namespace aspect
     for (const auto &point : points)
       {
         add_filter_matrix(point,trace,length,diagonal,upper);
-        const auto &foot = point.transfer.foot;
         const double w = point.volume*point.transfer.chi;
-        const double f = value(point);
-        const auto N = foot.shape_values();
-        rhs[foot.first_vertex] += w*N[0]*f;
-        rhs[foot.first_vertex+1] += w*N[1]*f;
+        point.transfer.foot.add_to_vertex_moments(rhs, value(point), w);
       }
     for (auto *row :
          {

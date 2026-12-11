@@ -25,14 +25,11 @@ namespace aspect::GrowingFault
     {
       if (!p.active)
         return;
+      p.add_to_vertex_moments(load, free_rate, area);
       const auto shape = p.shape_values();
       for (unsigned int a=0; a<2; ++a)
-        {
-          const unsigned int i=p.first_vertex+a;
-          load[i] += area*shape[a]*free_rate;
-          for (unsigned int b=0; b<2; ++b)
-            mobility(i,p.first_vertex+b) += area*shape[a]*mu*shape[b];
-        }
+        for (unsigned int b=0; b<2; ++b)
+          mobility(p.first_vertex+a,p.first_vertex+b) += area*shape[a]*mu*shape[b];
     }
 
     void sum(const MPI_Comm comm)
