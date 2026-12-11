@@ -13,9 +13,9 @@ python3 "$p/check_finite_slip.py" "$run/plus" 0 "$run/check" --rsf
 ```
 
 1. The Simulator selects coupled mechanics after the incoming transport leg. For half-duration $h=\Delta t/2$, native Maxwell stress and recoverable cohesive strain enter the stage from the same accepted parcel as damage. The curve provider supplies the ordered material vertices at midpoint.
-2. `FaultStageSystem::assemble_stage` projects each owned Cartesian quadrature point onto the supplied curve. The two Q1 test weights at the foot distribute its free shear rate and mobility using its physical area. The consistent line mass matrix maps signed vertex speed in m/s to moments in m²/s. The nodal law uses impedance or integrates signed RSF at material stations, with prescribed positive compression in Pa. Its derivative supplies the force border for either linear backend.
+2. `FaultStageSystem::assemble_stage` projects each owned Cartesian quadrature point onto the supplied curve. The projection foot distributes the signed free shear rate to its two Q1 vertex moments with the physical cell quadrature weight. The mature section uses the same operation with its normalized fault weight and traction. The cohesive transfer assembles mobility separately and reuses the vertex operation to check recovered shear increments. The consistent line mass matrix maps signed vertex speed in m/s to moments in m²/s. The nodal law uses impedance or integrates signed RSF at material stations, with prescribed positive compression in Pa. Its derivative supplies the force border for either linear backend.
 3. The Newton fields are displacement $hu$ in metres, normalized pressure $p/G$, and bounded damage coefficients. Frozen production fixes both phase bounds to incoming transported damage. Mechanics still evolves slip, stress and cohesive strain. The return check verifies the physical mechanical and projected phase residuals and compares recovered native slip moments to the nodal moment solution. Native friction work equals $2h f^T M V$ in J/m.
-4. The material stages the outgoing histories and advances the law once on acceptance. It reconstructs native histories on Cartesian quadrature and fits a phase-weighted affine field on each parent cell during ordinary refinement. A repeat starts from the accepted state. The v1 curve checkpoint binds vertex identity, station ages, native tensors, time and work. The check rejects retired partition-based fault archives on both supported routes.
+4. The material stages the outgoing histories and advances the law once on acceptance. It reconstructs native histories on Cartesian quadrature and fits a phase-weighted affine field on each parent cell during ordinary refinement. A repeat starts from the accepted state. The v1 curve checkpoint binds vertex identity, station ages, native tensors and time. A separate accepted-balance record restores work when available. The check rejects retired partition-based fault archives on both supported routes.
 
 The distributed correction solves the condensed, lifted system with flexible GMRES. Its block Schur preconditioner uses ASPECT’s inexact BiCGStab velocity solve with a local ILU preconditioner and a 5% inner relative residual target. The full free-row residual is recomputed after Arnoldi and again after restoring the prescribed increments, with an acceptance tolerance of $8\times10^{-13}$ in scaled stage units.
 
@@ -26,6 +26,7 @@ source/simulator/solver/phase_field_fault_assembly.cc
 source/simulator/solver/fault_stage_linear_solver.cc
 source/material_model/phase_field_fault/cohesive_curve_history.cc
 source/material_model/rheology/rate_and_state_friction.cc
+include/aspect/reconstructed_fault/material_fault_trace.h
 include/aspect/reconstructed_fault/nodal_cohesive_transfer.h
 ```
 

@@ -1,5 +1,27 @@
 # Phase-field fault working record
 
+## Fault solver ownership and projected vertex moments
+
+Reviewed the mature Picard, mature boundary-spanning Newton and supplied-curve cohesive Newton paths from the Simulator through acceptance. Parent `62a365a3910bc02b527f05f92fbfbddc8f8e6284` had a clean tracked tree and the production sources of `35485d77c`. Commit `31f16de44` gives the local transpose of segment Q1 interpolation to the projection foot. Section balance and traction projection use their normalized profile measure. Cohesive free-rate assembly and the recovered-slip check use native area. Commit `401b50bf6` updates the standing review instructions.
+
+Parent and candidate agreed on every physical column in 282 matched CSVs, including restart and prescribed-rate reactions. Each passed 3,233 unit assertions and four CTest regressions. The independent tilted-curve moments were within $1.05\times10^{-17}$ m²/s of the analytic integral. Both builds preserved the moving fine-grid slip-force error of −0.268325 Pa m and all 19 zz and 63 xy MPI violations. The mature midpoint patch's first failed published xx coefficient is 0.1782665548290395 Pa on one-rank Newton. The patch expects 0.1 Pa. Its input's outgoing relative spin and DG inlet flux independently give 0.17826655482903414 Pa. See the two reports for the row tolerances, physics, run costs and exact build, execution and comparison commands.
+
+```text
+refactoring/phase-field-fault/results/solver-ownership/README.md
+refactoring/phase-field-fault/results/solver-ownership/verification.md
+```
+
+From the worktree root, verify the retained same-layout results with these commands.
+
+```sh
+r=refactoring/phase-field-fault/results/solver-ownership
+w=build-fault-ownership-review
+python3 -B "$r/compare.py" "$w/reference" "$w/candidate"
+python3 -B "$r/compare.py" "$w/parent-history-final" "$w/candidate-history-final"
+```
+
+The next ownership increment is common material-station interpolation, with the balanced mature reference-speed form and signed curve work as controls. A separate test correction can extend the mature patch oracle through the outgoing spin and DG flux. Any change to the physical age used by mature RSF requires the author's choice.
+
 ## Ten transport legs and the MPI displacement-gradient replay
 
 Diagnostics `e879ce51b` on solver `35485d77c` reproduce the 5 ms knot forces and ordinary native MPI differences. Over ten continuous frozen legs (0.30 m) both damage lobes broaden by 0.240%, and the largest nodal-rate drift is 0.297% of its continuum speed scale. Proceed for the tested profile and interval. Keep the local slip-force gate open. Its first error is −0.268325 Pa m against ±0.251994 Pa m, and the slip component exceeds its allowance on all ten legs.
