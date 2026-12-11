@@ -54,10 +54,9 @@ namespace aspect
                                                            double                                        coefficient,
                                                            const std::vector<double>                    &rates);
 
-      /** One bulk quadrature contribution to section balance. The tangent
-       * is minus the fixed-state derivative with respect to label rates.
-       * add_balance accumulates into the two residual rows, the two diagonal
-       * entries and their shared upper off-diagonal, and the row scales. */
+      /** One bulk quadrature contribution to section balance. The negative
+       * rate derivative holds accepted history fixed and differentiates both
+       * trial vertex ages. Fixed-age probes may omit the symmetric lower band. */
       struct BulkPoint
       {
         typename FaultPhaseProfile<dim>::Sample transfer;
@@ -76,7 +75,8 @@ namespace aspect
                          std::vector<double> &rhs,
                          std::vector<double> &diagonal,
                          std::vector<double> &upper,
-                         std::vector<double> &scale) const;
+                         std::vector<double> &scale,
+                         std::vector<double> *lower = nullptr) const;
       };
 
       /** Q1 rate balance and its two bulk couplings on a fixed trial. */
@@ -215,7 +215,18 @@ namespace aspect
         FullMatrix<double> shear, normal, load;
       };
       std::vector<CellBlock> cells;
-      std::vector<double> diagonal, upper, free_diagonal, free_upper;
+      // Unequal vertex ages or rates can give different off-diagonal entries.
+      struct RateMatrix
+      {
+          std::vector<double> diagonal, upper, lower;
+          void fix_correction(unsigned int vertex);
+          void factor();
+          void solve(std::vector<double> &rhs) const;
+        private:
+          std::vector<double> second_upper;
+          std::vector<int> pivots;
+      };
+      RateMatrix rates, free_rates;
       std::vector<double> filter_diagonal, filter_upper;
       std::vector<double> friction_mass_diagonal, friction_mass_upper;
   };

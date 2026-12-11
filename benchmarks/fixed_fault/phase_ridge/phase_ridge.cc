@@ -340,7 +340,7 @@ namespace aspect
           std::ofstream metrics(prefix+"checks-"+suffix);
           metrics<<std::setprecision(17);
           metrics<<"imposed_balance "<<(dynamic_cast<const MaterialModel::PrescribedRidge<dim>*>(&m)!=nullptr)<<'\n';
-          section_checks(m,points,rates,kappa,metrics);
+          section_checks(m,points,rates,metrics);
           // Three interior samples per coordinate determine every DGQ2 history
           // coefficient on its own cell, even where the adjacent DG trace differs.
           sample_fields(m,rates,kappa,points,metrics,prefix+"bulk-"+suffix);
@@ -382,7 +382,6 @@ namespace aspect
         void section_checks(const Material &m,
                             const std::vector<PointLoad> &points,
                             const std::vector<double> &rates,
-                            double kappa,
                             std::ostream &out) const
         {
           const auto &profile=m.phase_profile();
@@ -400,9 +399,10 @@ namespace aspect
           std::vector<double> residual(n),scale(n);
           // Assemble the production tridiagonal tangent at the test speeds,
           // then evaluate only residuals at the two perturbed speed vectors.
-          std::vector<double> diagonal(n), upper(n-1), test_residual(n);
+          std::vector<double> diagonal(n), upper(n-1), lower(n-1), test_residual(n);
           std::vector<double> residual_plus(n), residual_minus(n);
-          std::vector<double> scratch_scale(n), scratch_diagonal(n), scratch_upper(n-1);
+          std::vector<double> scratch_scale(n), scratch_diagonal(n), scratch_upper(n-1), scratch_lower(n-1);
+          const MaterialModel::Rheology::RateStateHistory friction(law,initial_age,parent_age);
           double work=0.;
           for (const auto &p:points)
             {
@@ -412,24 +412,20 @@ namespace aspect
               p.transfer.add_load(p.volume*profile.slip_sense*virtual_traction,load);
               const auto grad=profile.slip_gradient(p.transfer,p.transfer.rate(test));
               work+=p.volume*virtual_traction*(frame.tangent*(grad*frame.normal));
-              const double age=foot.interpolate(parent_age[foot.first_vertex],parent_age[foot.first_vertex+1]);
-              p.add_balance(p.transfer.rate(test),
-                            law.resistance(p.transfer.rate(test),age,p.compression),
-                            test_residual,diagonal,upper,scratch_scale);
-              p.add_balance(p.transfer.rate(plus),
-                            law.resistance(p.transfer.rate(plus),age,p.compression),
-                            residual_plus,scratch_diagonal,scratch_upper,scratch_scale);
-              p.add_balance(p.transfer.rate(minus),
-                            law.resistance(p.transfer.rate(minus),age,p.compression),
-                            residual_minus,scratch_diagonal,scratch_upper,scratch_scale);
-              p.add_balance(p.transfer.rate(rates),
-                            law.resistance(p.transfer.rate(rates),age,p.compression),
-                            residual,scratch_diagonal,scratch_upper,scale);
+              const auto strength = [&](const std::vector<double> &v)
+              {
+                const auto j=foot.first_vertex;
+                return friction.at_midpoint(foot,p.transfer.rate(v), {{v[j],v[j+1]}},.5*this->get_timestep(),p.compression);
+              };
+              p.add_balance(p.transfer.rate(test),strength(test),test_residual,diagonal,upper,scratch_scale,&lower);
+              p.add_balance(p.transfer.rate(plus),strength(plus),residual_plus,scratch_diagonal,scratch_upper,scratch_scale,&scratch_lower);
+              p.add_balance(p.transfer.rate(minus),strength(minus),residual_minus,scratch_diagonal,scratch_upper,scratch_scale,&scratch_lower);
+              p.add_balance(p.transfer.rate(rates),strength(rates),residual,scratch_diagonal,scratch_upper,scale,&scratch_lower);
             }
           const auto comm=this->get_mpi_communicator();
           for (auto *v:
                {
-                 &load,&diagonal,&upper,&residual_plus,&residual_minus,&residual,&scale
+                 &load,&diagonal,&upper,&lower,&residual_plus,&residual_minus,&residual,&scale
                }) Utilities::MPI::sum(*v,comm,*v);
           const double section_work=std::inner_product(load.begin(),load.end(),test.begin(),0.);
           out<<"work "<<Utilities::MPI::sum(work,comm)<<' '<<section_work<<'\n';
@@ -437,7 +433,7 @@ namespace aspect
           for (unsigned int j=0; j<n; ++j)
             {
               const double action=diagonal[j]*direction[j]
-                                  + (j ? upper[j-1]*direction[j-1] : 0.)
+                                  + (j ? lower[j-1]*direction[j-1] : 0.)
                                   + (j+1<n ? upper[j]*direction[j+1] : 0.);
               error=std::max(error,std::abs(action+(residual_plus[j]-residual_minus[j])/(2.*eps)));
               largest=std::max(largest,std::abs(action));
@@ -535,10 +531,15 @@ namespace aspect
                         {
                           const auto &point=points.at(count++);
                           // Build the two hat-function residuals directly from the
-                          // sampled tensor, mechanical pressure and incoming age.
+                          // sampled tensor, mechanical pressure and midpoint vertex ages.
                           const unsigned int left=s.foot.first_vertex;
                           const double xi=s.foot.xi;
-                          const double age=(1.-xi)*parent_age[left]+xi*parent_age[left+1];
+                          const auto midpoint_age = [&](const unsigned int j)
+                          {
+                            const double x=.5*this->get_timestep()*rates[j]/law.slip_distance;
+                            return parent_age[j]*std::exp(-x)-law.slip_distance/rates[j]*std::expm1(-x);
+                          };
+                          const double age=(1.-xi)*midpoint_age(left)+xi*midpoint_age(left+1);
                           const double speed=(1.-xi)*rates[left]+xi*rates[left+1];
                           const double psi=law.reference_coefficient+law.evolution_effect*std::log(age*law.reference_speed/law.slip_distance);
                           const double resistance=sigma*law.direct_effect*std::asinh(speed/(2.*law.reference_speed)*std::exp(psi/law.direct_effect))+law.damping*speed;

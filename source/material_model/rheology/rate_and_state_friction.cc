@@ -60,10 +60,13 @@ namespace aspect
       FaultTraction
       RateAndStateFriction::resistance(const double speed,
                                        const double age,
-                                       const double compression) const
+                                       const double compression,
+                                       double      *age_derivative) const
       {
         AssertThrow(speed > 0. && age > 0. && compression > 0., ExcMessage("Regularized mature friction requires positive speed, age and compression."));
         const auto result = evaluate_fixed_age(*this, speed, std::log(speed) - std::log(2.*reference_speed), age, compression);
+        if (age_derivative != nullptr)
+          *age_derivative = result.friction_log_slope * (evolution_effect/direct_effect) / age;
         return {result.traction, result.friction_log_slope / speed + damping, result.compression_derivative};
       }
 
@@ -124,7 +127,37 @@ namespace aspect
                                                const double       speed,
                                                const double       pressure) const
       {
-        return law.resistance(speed, FaultSegmentCoordinate{i,xi}.interpolate(ages), pressure);
+        return at_midpoint({i,xi},speed, {},0.,pressure);
+      }
+
+      double RateStateHistory::sample_age(const FaultSegmentCoordinate &point,
+                                          const std::array<double,2>   &vertex_ages,
+                                          std::array<double,2>         &derivatives) const
+      {
+        derivatives = point.shape_values();
+        return point.interpolate(vertex_ages[0],vertex_ages[1]);
+      }
+
+      FaultTraction RateStateHistory::at_midpoint(const FaultSegmentCoordinate &point,
+                                                  const double                  speed,
+                                                  const std::array<double,2>   &vertex_rates,
+                                                  const double                  h,
+                                                  const double                  pressure) const
+      {
+        const auto j = point.first_vertex;
+        const auto friction = coefficients_at(point);
+        std::array<double,2> stage_ages = {{ages[j],ages[j+1]}}, weights;
+        if (h > 0.)
+          for (unsigned int k=0; k<2; ++k)
+            stage_ages[k] = law.advance_age(vertex_rates[k],ages[j+k],h);
+        const double age = sample_age(point,stage_ages,weights);
+        double age_slope;
+        auto response = friction.resistance(speed,age,pressure,&age_slope);
+        if (h > 0.)
+          for (unsigned int k=0; k<2; ++k)
+            response.vertex_age_derivatives[k] = age_slope * weights[k] *
+                                                 aging_derivative(vertex_rates[k],ages[j+k],h,law.slip_distance);
+        return response;
       }
 
       double RateStateHistory::predict_age(const double rate, const double age, const double dt) const
@@ -185,7 +218,7 @@ namespace aspect::MaterialModel::Rheology
       for (unsigned int panel=0; panel<4; ++panel)
         for (unsigned int q=0; q<line.size(); ++q)
           {
-            rule.push_back({i,(panel+line.point(q)[0])/4.,line.weight(q)/4.});
+            rule.push_back({{i,(panel+line.point(q)[0])/4.},line.weight(q)/4.});
             if (!initial_vertex_ages.empty())
               ages.push_back(rule.back().interpolate(initial_vertex_ages));
           }

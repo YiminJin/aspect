@@ -1,0 +1,67 @@
+# Homogeneous, velocity-weakening shear patch using the shallow BP3 material.
+# At t=0 the age is three times Dc/V. Aging and elastic unloading drive a transient.
+include $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/fixed_fault.prm
+set Additional shared libraries = ./libmature_age_patch.release.so
+set Output directory = output-mature-age
+set End time = 60
+set Nonlinear solver scheme = single Advection, iterated Newton Stokes
+set Nonlinear solver tolerance = 1e-11
+set Pressure normalization = no
+subsection Geometry model
+  subsection Box
+    set X extent = 2000
+    set Y extent = 1000
+    set X repetitions = 2
+  end
+end
+subsection Mesh refinement
+  set Initial global refinement = 0
+end
+subsection Boundary velocity model
+  set Prescribed velocity boundary indicators = left:function, right:function, bottom:function, top x:function
+end
+subsection Boundary traction model
+  # Uniform pressure carries this top normal load. Its quadratic ramp gives the Picard
+  # bulk residual a resolved initial scale at each step. Friction uses the adiabat.
+  set Prescribed traction boundary indicators = top y:function
+  subsection Function
+    set Function expression = 0;-2e6-1000*t*t
+  end
+end
+subsection Time stepping
+  set List of model names = function
+  subsection Function
+    set Function expression = 5
+  end
+end
+subsection Adiabatic conditions model
+  set Model name = function
+  subsection Function
+    set Function expression = 293;5e7;2700
+  end
+end
+subsection Material model
+  set Model name = mature age patch
+  subsection Phase field fault
+    set Fault geometry = boundary spanning
+    set Fault vertices = 1000,0; 1000,350; 1000,1000
+    set Fit trace to phase = false
+    set Friction normal stress = adiabatic pressure
+    set Background compression =
+    set Background shear traction = 29673129.114004057
+    set Shear modulus = 32038120320
+    set Viscosity = 1e26
+    set Initialization interval = 0.001
+    set Initial slip rate = 1e-4
+    set Initial age = 240
+    set Reference speed = 1e-6
+    set Direct effect = 0.010
+    set Evolution effect = 0.015
+    set Slip distance = 0.008
+    set Radiation damping = 4624440
+    set Record section tractions = true
+  end
+end
+subsection Postprocess
+  set List of postprocessors = mature fault statistics
+end

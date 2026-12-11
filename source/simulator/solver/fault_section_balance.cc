@@ -8,6 +8,7 @@
 #include <aspect/simulator.h>
 #include <aspect/utilities.h>
 #include <deal.II/fe/fe_tools.h>
+#include <Teuchos_LAPACK.hpp>
 
 namespace aspect
 {
@@ -61,20 +62,6 @@ namespace aspect
         }
     }
 
-    // Both section solvers solve for an increment about a rate field that
-    // already contains its imposed values. A fixed increment is zero, so
-    // eliminating its column leaves the neighboring right hand sides intact.
-    void fix_rate_correction(const unsigned int   vertex,
-                             std::vector<double> &diagonal,
-                             std::vector<double> &upper)
-    {
-      diagonal[vertex] = 1.;
-      if (vertex>0)
-        upper[vertex-1] = 0.;
-      if (vertex<upper.size())
-        upper[vertex] = 0.;
-    }
-
     void solve_factored_section(const std::vector<double> &diagonal,
                                 const std::vector<double> &upper,
                                 std::vector<double>       &rhs)
@@ -85,6 +72,42 @@ namespace aspect
       for (unsigned int j=rhs.size()-1; j>0; --j)
         rhs[j-1]=(rhs[j-1]-upper[j-1]*rhs[j])/diagonal[j-1];
     }
+  }
+
+  // Age feedback can make the section nonsymmetric or locally weakening.
+  // Factor the three bands with adjacent-row pivoting in O(number of vertices).
+  template <int dim>
+  void FaultStokesCoupling<dim>::SectionLinearization::RateMatrix::factor()
+  {
+    const int n = diagonal.size();
+    second_upper.resize(n-2);
+    pivots.resize(n);
+    int info;
+    Teuchos::LAPACK<int,double>().GTTRF(n,lower.data(),diagonal.data(),upper.data(),
+                                        second_upper.data(),pivots.data(),&info);
+    AssertThrow(info == 0, ExcNonlinearSolverNoConvergence());
+  }
+
+  template <int dim>
+  void FaultStokesCoupling<dim>::SectionLinearization::RateMatrix::solve(std::vector<double> &rhs) const
+  {
+    const int n = diagonal.size();
+    int info;
+    Teuchos::LAPACK<int,double>().GTTRS('N',n,1,lower.data(),diagonal.data(),upper.data(),
+                                        second_upper.data(),pivots.data(),rhs.data(),n,&info);
+    AssertThrow(info == 0, ExcInternalError());
+  }
+
+  // Prescribed and active vertices have zero increments. Their elimination
+  // leaves the other right-hand sides intact.
+  template <int dim>
+  void FaultStokesCoupling<dim>::SectionLinearization::RateMatrix::fix_correction(const unsigned int vertex)
+  {
+    diagonal[vertex] = 1.;
+    if (vertex > 0)
+      lower[vertex-1] = upper[vertex-1] = 0.;
+    if (vertex < upper.size())
+      lower[vertex] = upper[vertex] = 0.;
   }
 
   // Solve (M + length² K) p = integral chi N value dA using the same bulk
@@ -119,7 +142,8 @@ namespace aspect
                                                         std::vector<double> &rhs,
                                                         std::vector<double> &diagonal,
                                                         std::vector<double> &upper,
-                                                        std::vector<double> &scale) const
+                                                        std::vector<double> &scale,
+                                                        std::vector<double> *lower) const
   {
     const auto j=transfer.foot.first_vertex;
     const auto N = transfer.foot.shape_values();
@@ -127,10 +151,16 @@ namespace aspect
     const double slip_stiffness=stiffness*transfer.chi;
     transfer.add_load(volume*(driving_shear-slip_stiffness*(speed-transfer.reference_speed)-resistance.traction),rhs);
     transfer.add_load(volume*std::max(std::abs(driving_shear),std::abs(resistance.traction)),scale);
-    const double tangent=volume*transfer.chi*(slip_stiffness+resistance.speed_derivative);
+    const double weight = volume*transfer.chi;
+    const double tangent = weight*(slip_stiffness+resistance.speed_derivative);
+    const auto &age = resistance.vertex_age_derivatives;
     for (unsigned int i=0; i<2; ++i)
-      diagonal[j+i]+=tangent*N[i]*N[i];
-    upper[j]+=tangent*N[0]*N[1];
+      diagonal[j+i] += N[i]*(tangent*N[i]+weight*age[i]);
+    upper[j] += N[0]*(tangent*N[1]+weight*age[1]);
+    if (lower != nullptr)
+      (*lower)[j] += N[1]*(tangent*N[0]+weight*age[0]);
+    else
+      AssertThrow(age[0] == 0. && age[1] == 0., ExcMessage("The vertex age tangent requires both off-diagonal bands."));
   }
 
   template <int dim>
@@ -149,8 +179,9 @@ namespace aspect
     SectionLinearization system(*this);
     system.residual.resize(n);
     system.scale.resize(n);
-    system.diagonal.resize(n);
-    system.upper.resize(n-1);
+    system.rates.diagonal.resize(n);
+    system.rates.upper.resize(n-1);
+    system.rates.lower.resize(n-1);
     const bool resolved_pressure = !material.normal_stress.uses_adiabat();
     const bool filtered = resolved_pressure && material.normal_filter_length>0.;
     if (filtered)
@@ -227,8 +258,9 @@ namespace aspect
               point.stiffness
             };
             const double speed = point.transfer.rate(rates);
-            const auto resistance = material.friction->at_speed(j,foot.xi,speed,point.compression);
-            point.add_balance(speed,resistance,system.residual,system.diagonal,system.upper,system.scale);
+            const auto resistance = material.friction->at_midpoint(foot,speed, {{rates[j],rates[j+1]}},
+            .5*this->get_timestep(),point.compression);
+            point.add_balance(speed,resistance,system.residual,system.rates.diagonal,system.rates.upper,system.scale,&system.rates.lower);
             has_compression_slope &= !resolved_pressure || std::isfinite(resistance.compression_derivative);
 
             const double w = point.volume*point.transfer.chi;
@@ -275,7 +307,7 @@ namespace aspect
                 ExcMessage("Resolved-pressure Newton requires the fault law's derivative with respect to compression."));
     for (auto *band :
          {
-           &system.residual,&system.scale,&system.diagonal,&system.upper
+           &system.residual,&system.scale,&system.rates.diagonal,&system.rates.upper,&system.rates.lower
          })
       Utilities::MPI::sum(*band,comm,*band);
     if (filtered)
@@ -292,21 +324,20 @@ namespace aspect
     // Negative driving is balanced by a bound reaction; positive driving
     // releases this vertex at the next Newton linearization.
     system.active.resize(n);
-    system.free_diagonal = system.diagonal;
-    system.free_upper = system.upper;
+    system.free_rates = system.rates;
     for (unsigned int j=0; j<n; ++j)
       {
         // The section arrays have been summed across ranks. Check before an
         // inactive/active mask or std::max can discard a nonfinite residual.
         AssertThrow(std::isfinite(system.residual[j]) && std::isfinite(system.scale[j]) &&
-                    std::isfinite(system.diagonal[j]) && (j+1==n || std::isfinite(system.upper[j])),
+                    std::isfinite(system.rates.diagonal[j]) && (j+1==n || (std::isfinite(system.rates.upper[j]) && std::isfinite(system.rates.lower[j]))),
                     ExcMessage("Nonfinite coupled fault force balance at material vertex "+std::to_string(j)+"."));
         AssertThrow(system.scale[j]>0.,ExcMessage("A material fault label has no resolved bulk support."));
         system.active[j] = rates[j]==material.minimum_speed && system.residual[j]<=0.;
         if (system.rate_correction_is_fixed(j))
-          fix_rate_correction(j,system.free_diagonal,system.free_upper);
+          system.free_rates.fix_correction(j);
       }
-    factor_section_matrix(system.free_diagonal,system.free_upper);
+    system.free_rates.factor();
     return system;
   }
 
@@ -330,15 +361,15 @@ namespace aspect
   std::vector<double>
   FaultStokesCoupling<dim>::SectionLinearization::rate_tangent(const std::vector<double> &direction) const
   {
-    AssertDimension(direction.size(),diagonal.size());
+    AssertDimension(direction.size(),rates.diagonal.size());
     std::vector<double> row(direction.size());
     for (unsigned int j=0; j<row.size(); ++j)
       {
-        row[j] += diagonal[j]*direction[j];
+        row[j] += rates.diagonal[j]*direction[j];
         if (j+1<row.size())
           {
-            row[j] += upper[j]*direction[j+1];
-            row[j+1] += upper[j]*direction[j];
+            row[j] += rates.upper[j]*direction[j+1];
+            row[j+1] += rates.lower[j]*direction[j];
           }
       }
     return row;
@@ -348,11 +379,11 @@ namespace aspect
   std::vector<double>
   FaultStokesCoupling<dim>::SectionLinearization::solve_rates(std::vector<double> rhs) const
   {
-    AssertDimension(rhs.size(),diagonal.size());
+    AssertDimension(rhs.size(),rates.diagonal.size());
     for (unsigned int j=0; j<rhs.size(); ++j)
       if (rate_correction_is_fixed(j))
         rhs[j]=0.;
-    solve_factored_section(free_diagonal,free_upper,rhs);
+    free_rates.solve(rhs);
     return rhs;
   }
 
@@ -360,7 +391,7 @@ namespace aspect
   std::vector<double>
   FaultStokesCoupling<dim>::SectionLinearization::bulk_to_fault(const LinearAlgebra::BlockVector &direction) const
   {
-    std::vector<double> row(diagonal.size()), normal(diagonal.size());
+    std::vector<double> row(rates.diagonal.size()), normal(rates.diagonal.size());
     for (const auto &block : cells)
       for (unsigned int i=0; i<block.dofs.size(); ++i)
         {
@@ -403,7 +434,7 @@ namespace aspect
   void FaultStokesCoupling<dim>::SectionLinearization::add_slip_rhs(const std::vector<double> &direction,
                                                                     LinearAlgebra::BlockVector &rhs) const
   {
-    AssertDimension(direction.size(),diagonal.size());
+    AssertDimension(direction.size(),rates.diagonal.size());
     for (const auto &block : cells)
       {
         Vector<double> load(block.dofs.size());
@@ -428,18 +459,24 @@ namespace aspect
 
     for (unsigned int iteration=0; iteration<100; ++iteration)
       {
-        std::vector<double> rhs(n), diagonal(n), upper(n-1), scale(n);
+        std::vector<double> rhs(n), scale(n);
+        typename SectionLinearization::RateMatrix matrix;
+        matrix.diagonal.resize(n);
+        matrix.upper.resize(n-1);
+        matrix.lower.resize(n-1);
         for (const auto &point : points)
           {
             const auto &foot=point.transfer.foot;
             const double speed=point.transfer.rate(rates);
-            const auto resistance=material.friction->at_speed(foot.first_vertex,foot.xi,speed,point.compression);
-            point.add_balance(speed,resistance,rhs,diagonal,upper,scale);
+            const auto j = foot.first_vertex;
+            const auto resistance = material.friction->at_midpoint(foot,speed, {{rates[j],rates[j+1]}},
+            .5*this->get_timestep(),point.compression);
+            point.add_balance(speed,resistance,rhs,matrix.diagonal,matrix.upper,scale,&matrix.lower);
           }
 
         for (auto *row :
              {
-               &rhs,&diagonal,&upper,&scale
+               &rhs,&matrix.diagonal,&matrix.upper,&matrix.lower,&scale
              })
           Utilities::MPI::sum(*row,this->get_mpi_communicator(),*row);
         double residual = 0.;
@@ -449,7 +486,7 @@ namespace aspect
             if (prescribed[j].has_value())
               {
                 // The assembled imbalance is the reaction of the imposed rate.
-                fix_rate_correction(j,diagonal,upper);
+                matrix.fix_correction(j);
                 rhs[j] = 0.;
               }
             else
@@ -458,8 +495,8 @@ namespace aspect
         if (residual <= 64.*std::numeric_limits<double>::epsilon())
           return rates;
 
-        factor_section_matrix(diagonal,upper);
-        solve_factored_section(diagonal,upper,rhs);
+        matrix.factor();
+        matrix.solve(rhs);
 
         double fraction = 1.;
         for (unsigned int j=0; j<n; ++j)
@@ -480,7 +517,7 @@ namespace aspect
 #define INSTANTIATE(dim) \
   template class FaultStokesCoupling<dim>::SectionLinearization; \
   template void FaultStokesCoupling<dim>::BulkPoint::add_balance(double, const MaterialModel::Rheology::FaultTraction &, \
-                                                                 std::vector<double> &, std::vector<double> &, std::vector<double> &, std::vector<double> &) const; \
+                                                                 std::vector<double> &, std::vector<double> &, std::vector<double> &, std::vector<double> &, std::vector<double> *) const; \
   template std::vector<double> FaultStokesCoupling<dim>::project_traction(const std::vector<BulkPoint> &, double, \
                                                                           const std::function<double(const BulkPoint &)> &) const; \
   template FaultStokesCoupling<dim>::SectionLinearization FaultStokesCoupling<dim>::linearize_section_balance( \

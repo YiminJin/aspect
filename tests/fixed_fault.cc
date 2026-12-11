@@ -43,11 +43,13 @@ namespace aspect
             const double stage_xy=.02+n*.0125-.5*dt;
             s.pressure=B*parent_yy;
             const double compression=5.+2.*s.pressure;
-            const double scale=.002*std::exp(-(.6+.015*std::log(s.age*.001/.008))/.025);
             double lo=0., hi=1.;
             for (unsigned int k=0; k<64; ++k)
               {
                 const double v=.5*(lo+hi);
+                const double x=.5*dt*v/.008;
+                const double age=s.age*std::exp(-x)-.008/v*std::expm1(-x);
+                const double scale=.002*std::exp(-(.6+.015*std::log(age*.001/.008))/.025);
                 if (compression*.025*std::asinh(v/scale)+v < 3.85-stage_xy)
                   lo=v;
                 else
@@ -95,8 +97,11 @@ namespace aspect
         {
           const unsigned int step=this->get_timestep_number();
           const auto &s=homogeneous_stages().at(step==0 || outgoing ? step : step-1);
-          const std::array<double,4> exterior = {{-s.stress_yy,s.stress_yy,s.stress_xy,.35}};
-          return exterior.at(field);
+          const auto &names=this->introspection();
+          if (field==names.compositional_index_for_name("stress_xx")) return -s.stress_yy;
+          if (field==names.compositional_index_for_name("stress_yy")) return s.stress_yy;
+          if (field==names.compositional_index_for_name("stress_xy")) return s.stress_xy;
+          return .35;
         }
 
       private:

@@ -25,15 +25,17 @@ namespace aspect
     // Unit-width vertical section in translation and simple shear. The free normal
     // traction on the horizontal walls sets p=tau_yy. The Q1 balance is
     // uniform, with t=e_y, n=-e_x and chi=1.
-    double section_rate(const double xx_minus_yy, const double xy, const double dt)
+    double section_rate(const double xx_minus_yy, const double xy, const double maxwell_dt, const double physical_dt)
     {
-      const double beta = 1./(1.+.5*dt);
+      const double beta = 1./(1.+.5*maxwell_dt);
       double lo = 0., hi = 2.;
       for (unsigned int k=0; k<60; ++k)
         {
           const double rate = .5*(lo+hi);
+          const double x = -.5*physical_dt*rate/.008;
+          const double age = 10.*std::exp(x)-.008/rate*std::expm1(x);
           const double strength = (5.-beta*xx_minus_yy)*.025*
-                                  std::asinh(rate/.002*std::exp((.6+.015*std::log(10.*.001/.008))/.025));
+                                  std::asinh(rate/.002*std::exp((.6+.015*std::log(age*.001/.008))/.025));
           if (3.85-beta*xy-strength-10.*(1.-beta)*shear_rate > (1.+10.*(1.-beta))*rate)
             lo = rate;
           else
@@ -47,7 +49,7 @@ namespace aspect
     SymmetricTensor<2,2> first_parent(const double x, const double dt, const bool old_full_step=false)
     {
       const double leg = old_full_step ? dt : .5*dt;
-      const double angle = .5*leg*(shear_rate+section_rate(.6,.05,.1));
+      const double angle = .5*leg*(shear_rate+section_rate(.6,.05,.1,0.));
       const double mean = .1+.3*(x-8.*leg);
       const double half_difference = .3*std::cos(2.*angle)-.05*std::sin(2.*angle);
       SymmetricTensor<2,2> result;
@@ -252,12 +254,12 @@ namespace aspect
           if (step==1)
             {
               const auto parent=first_parent(0.,dt);
-              const double rate=section_rate(parent[0][0]-parent[1][1],parent[0][1],dt);
+              const double rate=section_rate(parent[0][0]-parent[1][1],parent[0][1],dt,dt);
               endpoint_at_origin = ((1.-.5*dt)/(1.+.5*dt))*parent;
               endpoint_at_origin[0][1] += 10.*dt/(1.+.5*dt)*(shear_rate+rate);
               // Rotate the recovered midpoint-frame endpoint through the
               // remaining accepted bulk-minus-slip spin before transport.
-              const double twice_angle=.5*dt*(shear_rate+section_rate(.6,.05,.1));
+              const double twice_angle=.5*dt*(shear_rate+section_rate(.6,.05,.1,0.));
               const double mean=.5*trace(endpoint_at_origin);
               const double difference=endpoint_at_origin[0][0]-mean;
               const double shear=endpoint_at_origin[0][1];

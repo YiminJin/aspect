@@ -1,0 +1,39 @@
+# A freely sliding, steady BP3 patch. All velocities are at the reference lift.
+include $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/midpoint_age/accelerating.prm
+set End time = 1
+set Pressure normalization = no
+subsection Geometry model
+  subsection Box
+    set Box origin X coordinate = -62.5
+    set X extent = 250
+    set Y extent = 125
+    set X repetitions = 128
+    set Y repetitions = 4
+  end
+end
+subsection Boundary velocity model
+  set Prescribed velocity boundary indicators = left:BP3 balanced loading, right:BP3 balanced loading, bottom:BP3 balanced loading
+end
+subsection Boundary traction model
+  subsection Function
+    set Function expression = 0;-2e6
+  end
+end
+subsection Time stepping
+  subsection Function
+    set Function expression = 1
+  end
+end
+subsection Material model
+  subsection Phase field fault
+    set Fault vertices =
+    set Fault vertex file = $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/midpoint_age/balanced-vertices.txt
+    set Mature slip sense = opposite tangent
+    set Complete prescribed contact profiles = true
+    set Profile half width = 45
+    set Resistance law = BP3 depth dependent RSF
+    set Initial slip rate = 1e-9
+    set Initial age = 8000000
+    set Background shear traction = 31726938.824369974
+  end
+end

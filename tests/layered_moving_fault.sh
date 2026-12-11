@@ -10,9 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"benchmarks/layered_m
 from check import Frame, h, origin, read, require, same
 
 
-def section_rates(directory, step, parent):
+def section_rates(directory, step, parent, dt):
     # Solve the 20 Q1 virtual-work rows independently on the converged bulk
-    # quadrature data. Age is the accepted incoming state, in seconds.
+    # quadrature data, advancing each vertex age to the physical midpoint.
     points = np.concatenate([read(path) for path in sorted(directory.glob(f"section-{step}-rank*.csv"))])
     n = len(parent.surface)
     shape = np.zeros((len(points), n))
@@ -21,13 +21,15 @@ def section_rates(directory, step, parent):
     shape[np.arange(len(j)), j+1] = xi
     weight = points["area"]*points["chi"]
     stiffness = points["stiffness"]*points["chi"]
-    theta = shape @ parent.surface["Theta_s"]
-    scale = .002*np.exp(-(.6+.015*np.log(theta*.001/.008))/.025)
     rates = parent.surface["V_m_s"].copy()
-    for _ in range(20):
+    for _ in range(60):
+        x = -.5*dt*rates/.008
+        theta = shape @ (parent.surface["Theta_s"]*np.exp(x)-.008/rates*np.expm1(x))
+        scale = .002*np.exp(-(.6+.015*np.log(theta*.001/.008))/.025)
         speed = shape @ rates
         strength = points["compression"]*.025*np.arcsinh(speed/scale) + speed
         traction = points["drive"]-stiffness*(speed-points["reference_speed"])-strength
+        # A fixed-age approximate slope preconditions this independent iteration.
         slope = 1+stiffness+points["compression"]*.025/np.hypot(speed,scale)
         correction = np.linalg.solve(shape.T @ ((weight*slope)[:,None]*shape), shape.T @ (weight*traction))
         rates += correction
@@ -47,7 +49,7 @@ def verify(directory, verbose):
     for step in (1, 2):
         new = Frame(directory, step)
         mid, end, viscosity, expected, wrong = new.label_step(parent,dt)
-        rate_error = same(new.surface["V_m_s"], section_rates(directory,step,parent), 1e-8, "solved section rates")
+        rate_error = same(new.surface["V_m_s"], section_rates(directory,step,parent,dt), 1e-8, "solved section rates")
         for path in directory.glob(f"material-{step}-surface-*.csv"):
             replica = read(path)
             for key in new.surface.dtype.names:

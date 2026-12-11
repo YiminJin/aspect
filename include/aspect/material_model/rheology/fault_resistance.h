@@ -3,19 +3,23 @@
 #define _aspect_material_model_rheology_fault_resistance_h
 
 #include <aspect/global.h>
+#include <aspect/reconstructed_fault/segment_coordinate.h>
 #include <optional>
 #include <deal.II/base/parameter_handler.h>
 
 namespace aspect::MaterialModel::Rheology
 {
-  /** Traction in Pa and its derivative with respect to positive slip speed
-   * (Pa s/m), at fixed incoming constitutive state and compression. */
+  /** Traction in Pa and its local rate slope in Pa s/m. */
   struct FaultTraction
   {
     double traction, speed_derivative;
     /** Partial derivative of traction with respect to compression (Pa/Pa),
-     * at fixed speed and incoming state. Needed by resolved-pressure Newton. */
+     * at fixed speed and stage age. Needed by resolved-pressure Newton. */
     double compression_derivative = std::numeric_limits<double>::quiet_NaN();
+    /** Additional mature traction derivatives (Pa s/m) through the ages of
+     * the two segment vertices, at fixed interpolated speed and compression.
+     * The signed station response includes aging in speed_derivative directly. */
+    std::array<double,2> vertex_age_derivatives = {};
   };
 
   /** Dimensionless direct and evolution effects and slip distance (m) used to
@@ -56,11 +60,22 @@ namespace aspect::MaterialModel::Rheology
       }
       /** Stable checkpoint identifier of the law. */
       virtual std::string name() const = 0;
-      /** Evaluate at Q1 coordinate xi between vertices i and i+1. */
+      /** Evaluate at the accepted state and Q1 coordinate xi between vertices i and i+1. */
       virtual FaultTraction at_speed(unsigned int i,
                                      double       xi,
                                      double       speed,
                                      double       compression) const = 0;
+      /** Mature traction at the physical half-duration h (s) from the accepted
+       * parent. speed is the sampled slip speed, vertex_rates are the two trial
+       * rates in m/s. A memoryless law needs only the local speed. */
+      virtual FaultTraction at_midpoint(const FaultSegmentCoordinate &point,
+                                        double                        speed,
+                                        const std::array<double,2>   &/*vertex_rates*/,
+                                        double                        /*h*/,
+                                        double                        compression) const
+      {
+        return at_speed(point.first_vertex,point.xi,speed,compression);
+      }
       /** Characteristic slip distance (m), or infinity if the law has no slip scale. */
       virtual double characteristic_slip_distance() const
       {

@@ -50,22 +50,26 @@ namespace aspect::MaterialModel::Rheology
           return SlipResolutionParameters{law.direct_effect, law.evolution_effect, law.slip_distance};
         }
 
-        FaultTraction at_speed(const unsigned int segment,
-                               const double       xi,
-                               const double       speed,
-                               const double       compression) const override
+      private:
+        RateAndStateFriction coefficients_at(const FaultSegmentCoordinate &point) const override
         {
-          const FaultSegmentCoordinate point {segment,xi};
+          const auto segment = point.first_vertex;
           const double s = point.interpolate_from_first(stations[segment],stations[segment+1]);
-          const auto law = law_at_station(s);
-          const auto &ages = ages_in_seconds();
-          // BP3 prescribes a linear transition in log(initial age). Interpolate
-          // the logarithm only for quadrature; nodal history is aged in seconds.
-          const double age = std::exp(point.interpolate(std::log(ages[segment]),std::log(ages[segment+1])));
-          return law.resistance(speed, age, compression);
+          return law_at_station(s);
         }
 
-      private:
+        double sample_age(const FaultSegmentCoordinate &point,
+                          const std::array<double,2>   &vertex_ages,
+                          std::array<double,2>         &derivatives) const override
+        {
+          // BP3 interpolates log age along dip. Each vertex itself ages in seconds.
+          const double age = std::exp(point.interpolate(std::log(vertex_ages[0]),std::log(vertex_ages[1])));
+          derivatives = point.shape_values();
+          for (unsigned int k=0; k<2; ++k)
+            derivatives[k] *= age/vertex_ages[k];
+          return age;
+        }
+
         RateAndStateFriction law_at_station(const double s) const
         {
           auto law = shallow_law;

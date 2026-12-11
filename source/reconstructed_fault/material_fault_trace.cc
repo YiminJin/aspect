@@ -435,7 +435,7 @@ namespace aspect
   template <int dim>
   typename MaterialFaultTrace<dim>::Projection MaterialFaultTrace<dim>::project(const Point<dim> &point) const
   {
-    Projection closest {0,0.,false};
+    Projection closest {{0,0.},false};
     double best = std::numeric_limits<double>::infinity();
     const auto candidates=candidate_segments(point,point);
     for (unsigned int j=candidates.first; j<candidates.second; ++j)
@@ -455,7 +455,7 @@ namespace aspect
         const bool active = s >= -tol && s <= seg.length+tol && std::abs(offset*seg.normal) <= normal_support_radius(j,bounded/seg.length);
         if ((active && !closest.active) || (active == closest.active && distance < best))
           {
-            closest = {j,bounded/seg.length,active};
+            closest = {{j,bounded/seg.length},active};
             best = distance;
           }
       }

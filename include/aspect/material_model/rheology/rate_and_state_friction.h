@@ -16,17 +16,17 @@ namespace aspect
     namespace Rheology
     {
       /** Regularized rate-and-state friction and the exact constant-speed
-       * aging solution. The mature closure evaluates positive speed at the
-       * incoming age. The signed curve law evaluates the same traction
-       * magnitude at the trial half-step age. Neither evaluation changes
-       * the accepted history. All arguments use SI units. */
+       * aging solution. Both routes evaluate traction at the physical midpoint.
+       * Mature ages belong to vertices and signed ages to material quadrature
+       * stations. Trial evaluations leave accepted history intact. All units are SI. */
       struct RateAndStateFriction
       {
         double reference_coefficient, direct_effect, evolution_effect;
         double reference_speed, slip_distance, damping;
 
-        /** Evaluate the traction and tangent at fixed age and compression. */
-        FaultTraction resistance(double speed, double age, double compression) const;
+        /** Traction and rate slope at fixed age and compression. Optionally
+         * return the partial derivative with respect to age, in Pa/s. */
+        FaultTraction resistance(double speed, double age, double compression, double *age_derivative = nullptr) const;
 
         /** Signed resistance and total speed derivative at exact trial midpoint age. */
         FaultTraction signed_response(double rate, double age, double h, double compression) const;
@@ -55,6 +55,11 @@ namespace aspect
                                  double       xi,
                                  double       speed,
                                  double       pressure) const override;
+          FaultTraction at_midpoint(const FaultSegmentCoordinate &point,
+                                    double                        speed,
+                                    const std::array<double,2>   &vertex_rates,
+                                    double                        h,
+                                    double                        pressure) const override;
           double characteristic_slip_distance() const override
           {
             return law.slip_distance;
@@ -82,6 +87,16 @@ namespace aspect
           }
           void restore_state(std::vector<double> values) override;
         protected:
+          /** Friction coefficients at this material coordinate. */
+          virtual RateAndStateFriction coefficients_at(const FaultSegmentCoordinate &) const
+          {
+            return law;
+          }
+          /** Spatial interpolation of age in seconds and its dimensionless
+           * derivatives with respect to the two vertex ages. */
+          virtual double sample_age(const FaultSegmentCoordinate &point,
+                                    const std::array<double,2>   &vertex_ages,
+                                    std::array<double,2>         &derivatives) const;
           const RateAndStateFriction &coefficients() const
           {
             return law;
