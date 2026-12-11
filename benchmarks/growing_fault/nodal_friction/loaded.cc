@@ -160,7 +160,7 @@ namespace aspect::MaterialModel
                               const auto &station=rsf->stations()[i];
                               const double v=station.interpolate(trial), h=.5*this->get_timestep(), p=material.curve_compression();
                               const auto response=rsf->response(v,parent_age[i],h,p);
-                              ages<<station.element<<','<<station.xi<<','<<station.weight<<','<<p<<','<<v<<','<<parent_age[i]<<','
+                              ages<<station.first_vertex<<','<<station.xi<<','<<station.weight<<','<<p<<','<<v<<','<<parent_age[i]<<','
                                   <<rsf->predict_age(v,parent_age[i],h)<<','<<rsf->ages_in_seconds()[i]<<','
                                   <<response.traction<<','<<response.speed_derivative<<'\n';
                             }

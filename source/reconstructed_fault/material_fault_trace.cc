@@ -191,7 +191,7 @@ namespace aspect
     if (initial_half_width==std::numeric_limits<double>::max())
       return std::numeric_limits<double>::infinity();
     const double left=material_labels[segment_index].half_width;
-    return left+xi*(material_labels[segment_index+1].half_width-left);
+    return FaultSegmentCoordinate{segment_index,xi}.interpolate_from_first(left,material_labels[segment_index+1].half_width);
   }
 
   template <int dim>
@@ -588,13 +588,6 @@ namespace aspect
             }
         }
     return Quadrature<dim>(points,weights);
-  }
-
-  template <int dim>
-  double MaterialFaultTrace<dim>::Projection::interpolate(const double a, const double b) const
-  {
-    const auto N = shape_values();
-    return N[0]*a + N[1]*b;
   }
 
   template <int dim>

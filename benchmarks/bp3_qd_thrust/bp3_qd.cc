@@ -55,12 +55,13 @@ namespace aspect::MaterialModel::Rheology
                                const double       speed,
                                const double       compression) const override
         {
-          const double s = stations[segment] + xi*(stations[segment+1]-stations[segment]);
+          const FaultSegmentCoordinate point {segment,xi};
+          const double s = point.interpolate_from_first(stations[segment],stations[segment+1]);
           const auto law = law_at_station(s);
           const auto &ages = ages_in_seconds();
           // BP3 prescribes a linear transition in log(initial age). Interpolate
           // the logarithm only for quadrature; nodal history is aged in seconds.
-          const double age = std::exp((1.-xi)*std::log(ages[segment])+xi*std::log(ages[segment+1]));
+          const double age = std::exp(point.interpolate(std::log(ages[segment]),std::log(ages[segment+1])));
           return law.resistance(speed, age, compression);
         }
 

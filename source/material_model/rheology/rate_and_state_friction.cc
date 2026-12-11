@@ -124,7 +124,7 @@ namespace aspect
                                                const double       speed,
                                                const double       pressure) const
       {
-        return law.resistance(speed, (1. - xi) * ages[i] + xi * ages[i + 1], pressure);
+        return law.resistance(speed, FaultSegmentCoordinate{i,xi}.interpolate(ages), pressure);
       }
 
       double RateStateHistory::predict_age(const double rate, const double age, const double dt) const
@@ -219,10 +219,10 @@ namespace aspect::MaterialModel::Rheology
     for (unsigned int q=0; q<rule.size(); ++q)
       {
         const auto &station=rule[q];
-        const auto i=station.element;
+        const auto i=station.first_vertex;
         const auto result=response(station.interpolate(velocity),ages_in_seconds()[q],h,pressure);
         const double ds=curve.segment(i).length*station.weight;
-        const std::array<double,2> N= {{1.-station.xi,station.xi}};
+        const auto N=station.shape_values();
         for (unsigned int a=0; a<2; ++a)
           {
             force[i+a]+=ds*N[a]*result.traction;

@@ -551,7 +551,7 @@ namespace aspect::GrowingFault
           const auto &accepted = history[q];
           const auto &old = material.transported_parent(id)[q];
           const auto &foot=trial.foot;
-          const double f = foot.active ? foot.interpolate(node_force[foot.first_vertex],node_force[foot.first_vertex+1]) : 0.;
+          const double f = foot.active ? foot.interpolate(node_force) : 0.;
           const auto response = maxwell.response(old, trial.strain_increment, trial.phase, h, slip_plane, f,
                                                  tangent ? CohesiveMaxwell::ResponseMode::linearized
                                                  : CohesiveMaxwell::ResponseMode::physical);
@@ -639,8 +639,9 @@ namespace aspect::GrowingFault
                   // Apply the implicit force derivative to integral N dr|f dA, including the
                   // variation of native mobility in dr|f. The border diagonal is I.
                   const unsigned int l=foot.first_vertex;
-                  evaluation.jacobian[ {row,n+l}]+=(1.-foot.xi)*force_column;
-                  evaluation.jacobian[ {row,n+l+1}]+=foot.xi*force_column;
+                  const auto weights=foot.shape_values();
+                  for (unsigned int b=0; b<2; ++b)
+                    evaluation.jacobian[ {row,n+l+b}]+=weights[b]*force_column;
                   for (unsigned int a=0; a<node_rate.size(); ++a)
                     evaluation.jacobian[ {n+a,row}]-=foot.interpolate(force_derivative(a,l),force_derivative(a,l+1))*point.area*field_derivative.rate;
                 }

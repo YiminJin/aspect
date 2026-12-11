@@ -14,15 +14,10 @@ namespace aspect::MaterialModel::Rheology
   class CurveRateState final : public RateStateHistory
   {
     public:
-      struct Station
+      /** Material quadrature point and its reference line weight on [0,1]. */
+      struct Station : FaultSegmentCoordinate
       {
-        unsigned int element;
-        double xi, weight; //!< Reference arclength coordinate and Gauss weight on [0,1].
-        template <typename VectorType>
-        double interpolate(const VectorType &vertices) const
-        {
-          return (1.-xi)*vertices[element]+xi*vertices[element+1];
-        }
+        double weight;
       };
 
       CurveRateState(const RateAndStateFriction &parameters, double age, std::vector<double> initial_vertex_ages);

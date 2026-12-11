@@ -261,7 +261,7 @@ namespace aspect
                       ExcMessage("Profile half width discards significant normal weight on segment "+
                                  std::to_string(j)+" at station "+std::to_string(k)+
                                  " (omitted fraction "+std::to_string(fraction)+")."));
-          const double xi=stations.point(k)[0], left=1.-xi;
+          const auto [left,xi]=FaultSegmentCoordinate{j,stations.point(k)[0]}.shape_values();
           const double ds=geometry.segment(j).length*stations.weight(k);
           integrals[j]+=ds*left*rays[index];
           integrals[j+1]+=ds*xi*rays[index];
@@ -323,7 +323,7 @@ namespace aspect
     const double h=weight(phase);
     if (!foot.active || h == 0.)
       return {foot,0.};
-    const double normal_integral = foot.interpolate(integrals[foot.first_vertex],integrals[foot.first_vertex+1]);
+    const double normal_integral = foot.interpolate(integrals);
     AssertThrow(normal_integral > 0. && std::isfinite(normal_integral),ExcMessage("Active fault weight has invalid Q1 normal integral."));
     return {foot,h/normal_integral};
   }
@@ -332,8 +332,8 @@ namespace aspect
   double FaultPhaseProfile<dim>::Sample::rate(const std::vector<double> &rates) const
   {
     if (reference_speed != 0.)
-      return rates[foot.first_vertex] + foot.xi*(rates[foot.first_vertex+1]-rates[foot.first_vertex]);
-    return foot.interpolate(rates[foot.first_vertex],rates[foot.first_vertex+1]);
+      return foot.interpolate_from_first(rates[foot.first_vertex],rates[foot.first_vertex+1]);
+    return foot.interpolate(rates);
   }
 
   template <int dim>
