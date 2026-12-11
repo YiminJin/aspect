@@ -1,5 +1,15 @@
 # Phase-field fault working record
 
+## Ten transport legs and the MPI displacement-gradient replay
+
+Diagnostics `e879ce51b` on solver `35485d77c` reproduce the 5 ms knot forces and ordinary native MPI differences. Over ten continuous frozen legs (0.30 m) both damage lobes broaden by 0.240%, and the largest nodal-rate drift is 0.297% of its continuum speed scale. Proceed for the tested profile and interval. Keep the local slip-force gate open. Its first error is −0.268325 Pa m against ±0.251994 Pa m, and the slip component exceeds its allowance on all ten legs.
+
+The stored stage displacement differences predict all four centered native stress differences within 7.52e−11 nPa. Removing the rigid displacement changes the donor xy difference from +59.358 to +57.889 nPa. Ordinary and centered diagnostic endpoints have 63 and 62 xy violations, respectively, and both have 19 zz violations. Trace the donor-cell correction right-hand side and delivered displacement on the two layouts. The report includes the physical equations, whole-mesh counts, figure and exact replay commands.
+
+```text
+refactoring/phase-field-fault/results/transport-accumulation-mpi-recovery/README.md
+```
+
 ## Translating signed RSF stress and knot-force trace
 
 On solver `35485d77c`, diagnostic `1b06a49d5` reproduced the 63 xy and 19 zz fine-grid MPI violations. The full tensors first exceed the stress budget at upstream constitutive recovery. Incoming stress is identical, and the difference in the strain increment used by mechanics predicts the recovered xy and zz differences to 9e−15 Pa. Replaying the outgoing half-step with canonical recovered DG stress and mobile strain returns identical coefficients on both partitions. Both layouts accept 10 ms. Next compare recovery from the stage displacements before and after removing the rigid translation in the gradient evaluation.
