@@ -1,5 +1,15 @@
 # Phase-field fault working record
 
+## Translating signed RSF stress and knot-force trace
+
+On solver `35485d77c`, diagnostic `1b06a49d5` reproduced the 63 xy and 19 zz fine-grid MPI violations. The full tensors first exceed the stress budget at upstream constitutive recovery. Incoming stress is identical, and the difference in the strain increment used by mechanics predicts the recovered xy and zz differences to 9e−15 Pa. Replaying the outgoing half-step with canonical recovered DG stress and mobile strain returns identical coefficients on both partitions. Both layouts accept 10 ms. Next compare recovery from the stage displacements before and after removing the rigid translation in the gradient evaluation.
+
+For the 5 ms knot test, slip from production arrival, exact translation of the actual discrete parent, and continuum departure histories is −12.868004, −12.601478 and −12.599682 Pa m. The first difference accounts for −0.266526 Pa m of the −0.268325 Pa m signed error. Both ranks give the same decomposition. Next compare the receiving-space projection of the discrete translation with the corresponding production coefficients before limiting and native reconstruction. The original MPI and slip-force gates remain open. Replay commands and the figure are in the report.
+
+```text
+refactoring/phase-field-fault/results/trace-mpi-stress-and-knot-force/README.md
+```
+
 ## Translating signed RSF fine-grid correction
 
 Checker `6bee928a9` replays production `47b6a8eee` from a clean tree. On the frozen 128 × 64 correction, the distributed operator accepted the direct solution to 5.94e−16 / 5.51e−16 on one / two ranks, including exact prescribed increments and gauge. Increasing the fine one-rank basis from 27 to 225 directions still missed 8e−13 after 2,100 iterations. Solver `35485d77c` uses ASPECT’s inexact velocity solve with the original 64 MiB Arnoldi budget. Both meshes accepted a single 10 ms step on both layouts. Outer iterations were 59/60 coarse and 137/110 fine. All 24 supplied-row comparisons and all 3,233 unit assertions passed.
