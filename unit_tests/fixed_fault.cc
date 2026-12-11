@@ -9,6 +9,34 @@
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
 #include <aspect/reconstructed_fault/material_fault_trace.h>
 #include <aspect/simulator/solver/fault_newton.h>
+#include <aspect/simulator/solver/fault_stokes_coupling.h>
+
+TEST_CASE("Balanced mature slip produces exactly zero projected stress at plate speed")
+{
+  const double plate_speed = 1.e-9, chi = .025, viscosity = 1.e16;
+  // These coordinates expose one-ulp errors in the weighted sum with either
+  // ordering of fused multiply-adds as well as with separate products.
+  aspect::FaultPhaseProfile<2>::Sample point {{{1,0.},true},chi,plate_speed};
+  dealii::SymmetricTensor<2,2> plane;
+  plane[0][1] = .5;
+  std::vector<double> rates = {4.*plate_speed,plate_speed,plate_speed};
+  const auto stress = [&]()
+  {
+    return aspect::FaultStokesCoupling<2>::projected_slip_stress(point,plane,viscosity,rates);
+  };
+  const std::array<double,3> coordinates = {{.0003,.4712,.03}};
+  for (const double xi : coordinates)
+    {
+      point.foot.xi = xi;
+      REQUIRE(point.rate(rates) == plate_speed);
+      REQUIRE(stress().norm() == 0.);
+    }
+
+  point.foot.xi = .03;
+  rates[2] = 2.*plate_speed;
+  const double shear = -viscosity*chi*.03*plate_speed;
+  REQUIRE(std::abs(stress()[0][1]-shear) < 1.e-14*std::abs(shear));
+}
 
 TEST_CASE("Fault Newton line search at its last permitted fraction")
 {

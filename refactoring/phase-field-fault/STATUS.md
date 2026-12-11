@@ -1,5 +1,28 @@
 # Phase-field fault working record
 
+## Shared segment interpolation and mature midpoint age
+
+The spatial commit `37e3076e7` starts from the clean tracked baseline `75e6d9902`. The two mature interpolation conventions, cohesive station histories, and balanced reference-speed lift retain their discrete meanings. The balanced mature records were byte-identical and stationary signed work was 0.361818915979630 J/m on both one and two ranks. The largest returning one-rank stationary signed stress change was $4.55\times10^{-13}$ Pa. The moving knot-force failures persisted on both grids. At 128 × 64, 19 zz and 62 xy MPI checks still fail. One prior xy violation at cell `6_0:`, Q8 point 22, crossed just below the existing tolerance.
+
+The separate scientific commit `bab9acd65` advances mature vertex ages to half duration for the Picard and coupled Newton residual and differentiates both vertex contributions. The independent velocity-weakening reference accelerates from 0.1000 to 0.2331 mm/s in 60 s. At $\Delta t=5$ s, maximum traction, speed and endpoint-age errors are 360.89 Pa, $6.81\times10^{-7}$ m/s and 0.08807 s. Incoming-age errors are 9404.37 Pa, $2.87\times10^{-5}$ m/s and 8.74686 s. On the last halving the midpoint orders are 1.96, 1.94 and 2.00. At 5 s the $10^{-4}$ centered difference gives $1.94\times10^{-9}$ relative error. Freezing the age derivative gives 5.15%. The free phase-ridge virtual force residual, the inclined nonuniform BP3 log-age tangent, both nonlinear routes, mesh refinement on two ranks, forced retry and restart passed. The exact balanced-load regression checks both equal and unequal endpoint speeds. All 80 unit cases (3,240 assertions) and four scoped CTest cases passed. The older translated-shear Picard startup and Newton continuum-stress oracle fail on both model revisions. Their physical inputs and first failing rows are recorded in the report.
+
+```text
+refactoring/phase-field-fault/results/mature-midpoint-age/README.md
+refactoring/phase-field-fault/results/mature-midpoint-age/transient.png
+refactoring/phase-field-fault/results/mature-midpoint-age/replay.sh
+```
+
+The release SDKs and raw runs live under the ignored build directory. These commands reproduce the figure and comparison from the retained runs or repeat the matrix into a fresh directory. Use one thread per rank and the build's MPI on PATH. The report includes SDK builds and scoped CTest, lifecycle, phase-ridge and memoryless-law commands.
+
+```bash
+r=$PWD/build-mature-age
+e=$PWD/refactoring/phase-field-fault/results/mature-midpoint-age
+MPLCONFIGDIR=/tmp/mpl-mature-age OPENBLAS_NUM_THREADS=1 python3 -B benchmarks/fixed_fault/midpoint_age/check.py "$r/replay" "$e"
+bash "$e/replay.sh" "$r/sdk/parent" "$r/sdk/spatial" "$r/sdk/midpoint" "$r/replay-fresh" "$e"
+```
+
+The next application check is a matched adaptive BP3 acceleration window with station traction, speed, age, timestep cuts and solve counts.
+
 ## Fault solver ownership and projected vertex moments
 
 Reviewed the mature Picard, mature boundary-spanning Newton and supplied-curve cohesive Newton paths from the Simulator through acceptance. Parent `62a365a3910bc02b527f05f92fbfbddc8f8e6284` had a clean tracked tree and the production sources of `35485d77c`. Commit `31f16de44` gives the local transpose of segment Q1 interpolation to the projection foot. Section balance and traction projection use their normalized profile measure. Cohesive free-rate assembly and the recovered-slip check use native area. Commit `401b50bf6` updates the standing review instructions.
