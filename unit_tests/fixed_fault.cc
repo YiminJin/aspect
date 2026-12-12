@@ -8,6 +8,7 @@
 #include <aspect/material_model/rheology/friction_normal_stress.h>
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
 #include <aspect/reconstructed_fault/material_fault_trace.h>
+#include <aspect/simulator.h>
 #include <aspect/simulator/solver/fault_newton.h>
 #include <aspect/simulator/solver/fault_stokes_coupling.h>
 
@@ -87,6 +88,149 @@ TEST_CASE("Fault Newton line search at its last permitted fraction")
   };
   check({24, 1, true});
   check({12, 1, false});
+}
+
+TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
+{
+  using namespace aspect::FaultNewton;
+  double field = 4., increment = -7., trial = 0., saved = 0.;
+  unsigned int max_corrections = 1, backtracks = 0;
+  std::vector<unsigned int> directions;
+  std::vector<double> trials, installed;
+  Equations equations;
+  equations.current = [&](const unsigned int iteration, const bool can_correct)
+  {
+    CHECK(iteration == installed.size());
+    CHECK(can_correct == (iteration < max_corrections));
+    return Residual {field, 1., 0., 1.};
+  };
+  equations.finish = [&](const unsigned int iteration)
+  {
+    CHECK(iteration == installed.size());
+    return true;
+  };
+  equations.direction = [&](const unsigned int index)
+  {
+    directions.push_back(index);
+    return true;
+  };
+  equations.trial = [&](const double fraction) -> std::optional<Residual>
+  {
+    trial = field + fraction * increment;
+    trials.push_back(trial);
+    if (trial < 0.)
+      return std::nullopt;
+    return Residual {trial, 1., 0., 1.};
+  };
+  equations.remember = [&]()
+  {
+    saved = trial;
+  };
+  equations.accept = [&]()
+  {
+    field = saved;
+    installed.push_back(field);
+  };
+
+  const Search search
+  {
+    2, 1, true
+  };
+  SECTION("An equilibrated initial field needs no correction")
+  {
+    field = 1.;
+    iterate(max_corrections, search, equations, backtracks);
+    CHECK(directions.empty());
+    CHECK(trials.empty());
+    CHECK(installed.empty());
+    CHECK(backtracks == 0);
+  }
+  SECTION("The half step reaches equilibrium on the last correction")
+  {
+    iterate(max_corrections, search, equations, backtracks);
+    CHECK(directions.size() == 1);
+    CHECK(trials == std::vector<double>({-3., .5}));
+    CHECK(installed == std::vector<double>({.5}));
+    CHECK(backtracks == 1);
+  }
+  SECTION("Exhausting all fractions preserves the retained field")
+  {
+    increment = -20.;
+    CHECK_THROWS_AS(iterate(max_corrections, search, equations, backtracks), aspect::ExcNonlinearSolverNoConvergence);
+    CHECK(trials == std::vector<double>({-16., -6., -1.}));
+    CHECK(installed.empty());
+    CHECK(field == 4.);
+    CHECK(backtracks == 2);
+  }
+  SECTION("A correction beyond the budget is never attempted")
+  {
+    increment = -1.;
+    CHECK_THROWS_AS(iterate(max_corrections, search, equations, backtracks), aspect::ExcNonlinearSolverNoConvergence);
+    CHECK(directions.size() == 1);
+    CHECK(installed == std::vector<double>({3.}));
+    CHECK(backtracks == 0);
+  }
+  SECTION("An unavailable direction leaves the alternative eligible")
+  {
+    equations.direction = [&](const unsigned int index)
+    {
+      directions.push_back(index);
+      return index == 1;
+    };
+    iterate(max_corrections, {12, 2, false}, equations, backtracks);
+    CHECK(directions == std::vector<unsigned int>({0, 1}));
+    CHECK(installed == std::vector<double>({.5}));
+    CHECK(backtracks == 1);
+  }
+  SECTION("A qualifying half step skips the alternative even before convergence")
+  {
+    max_corrections = 2;
+    increment = -5.;
+    equations.direction = [&](const unsigned int index)
+    {
+      directions.push_back(index);
+      if (!installed.empty())
+        increment = -field;
+      return true;
+    };
+    iterate(max_corrections, {12, 2, false}, equations, backtracks);
+    CHECK(directions == std::vector<unsigned int>({0, 0}));
+    CHECK(installed == std::vector<double>({1.5, 0.}));
+    CHECK(backtracks == 1);
+  }
+  SECTION("Compare the first qualifying quarter step with a second direction")
+  {
+    double alternative = 0., expected = 0.;
+    SECTION("A worse alternative leaves the saved quarter step intact")
+    {
+      alternative = -5.;
+      expected = 2.;
+    }
+    SECTION("A better alternative replaces the saved quarter step")
+    {
+      alternative = -6.5;
+      expected = 1.5;
+    }
+
+    max_corrections = 2;
+    field = 8.;
+    equations.direction = [&](const unsigned int index)
+    {
+      directions.push_back(index);
+      // The first direction overshoots the admissible interval twice.
+      // The next correction must start from the selected field.
+      if (installed.empty())
+        increment = index == 0 ? -24. : alternative;
+      else
+        increment = -field;
+      return true;
+    };
+    iterate(max_corrections, {12, 2, false}, equations, backtracks);
+    CHECK(directions == std::vector<unsigned int>({0, 1, 0}));
+    CHECK(trials == std::vector<double>({-16., -4., 2., 8.+alternative, 0.}));
+    CHECK(installed == std::vector<double>({expected, 0.}));
+    CHECK(backtracks == 2);
+  }
 }
 
 TEST_CASE("Mature midpoint Maxwell shear, slip sign and temporal order")
