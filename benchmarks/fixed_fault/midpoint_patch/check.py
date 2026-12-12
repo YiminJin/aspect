@@ -7,6 +7,8 @@ import subprocess
 
 import numpy as np
 
+from transport_reference import predictions
+
 
 def shards(directory, name, ranks):
     result = []
@@ -62,12 +64,17 @@ def verify(out, ranks, surface_gauge):
     fder = compare(section, "tangent","reference",2e-11,["station"],"Pa m")
     for column in ("centered_1e3","centered_1e4"):
         compare(section,column,"reference",2e-10,["station"],"Pa m")
-    coeff = compare(published,"published_Pa","reference_Pa",2e-10,["cell","component","basis"],"Pa")
-    moment = compare(published,"moment_Pa_m2","reference_moment_Pa_m2",2e-12,["cell","component","basis"],"Pa m^2")
+    predictions(published, shards(out, "recovery", ranks))
+    dg_key = ["cell", "component", "basis"]
+    compare(published, "reference_Pa", "expected_endpoint", 2e-10, dg_key, "Pa")
+    endpoint = compare(published, "maxwell_Pa", "expected_endpoint", 2e-10, dg_key, "Pa")
+    rotation = compare(published, "rotated_Pa", "expected_rotation", 2e-10, dg_key, "Pa")
+    coeff = compare(published, "published_Pa", "expected_final", 2e-10, dg_key, "Pa")
+    moment = compare(published, "moment_Pa_m2", "expected_moment", 2e-12, dg_key, "Pa m^2")
     print(f"{out.parent.name}: {len(rows)} independent rows, {len(published)} DG coefficients, "
           f"max residual {err:.3g}, mixed tangent {der:.3g}, centered difference {native_fd:.3g}, "
           f"returned equilibrium {balanced:.3g}, section {fder:.3g}, "
-          f"endpoint coefficient {coeff:.3g}, moment {moment:.3g}",flush=True)
+          f"Maxwell {endpoint:.3g}, rotation {rotation:.3g}, published coefficient {coeff:.3g}, moment {moment:.3g}",flush=True)
     # Print an identifiable momentum row with all relevant terms present, as
     # well as the most sensitive hanging-master and slip-direction rows.
     mech = [r for r in rows if int(r["component"])<2]
@@ -81,13 +88,15 @@ def verify(out, ranks, surface_gauge):
           f"pressure {exemplar['pressure']}, T {exemplar['parent']}, residual {exemplar['residual']}",flush=True)
     for subset, actual, expected, tol, keys, unit in (
         (mech,"endpoint_variant","reference",2e-11,["row","component","x","y"],"Pa m"),
+        (published,"no_spin","published_Pa",2e-10,dg_key,"Pa"),
+        (published,"no_inlet","published_Pa",2e-10,dg_key,"Pa"),
         (published,"stage_variant_Pa","reference_Pa",2e-10,["cell","component","basis"],"Pa")):
         try:
             compare(subset,actual,expected,tol,keys,unit)
         except ValueError as failure:
-            print("  private time-level substitution:",failure,flush=True)
+            print("  private substitution:",failure,flush=True)
         else:
-            raise ValueError(f"Undetected private time-level substitution {actual}")
+            raise ValueError(f"Undetected private substitution {actual}")
     return ({(r["component"],r["x"],r["y"]): [float(r[k]) for k in ("residual","tangent","slip_rhs")]
              for r in rows},
             {(r["cell"],r["component"],r["basis"]): [float(r["published_Pa"])] for r in published})

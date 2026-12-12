@@ -1,6 +1,7 @@
 include $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/fixed_fault.prm
 # The unit square translates along the level sets of Txx=Tyy=.3+.5y Pa.
-# Both the rotation and the DG advection leave this in-plane tensor unchanged.
+# The incoming tensor is invariant. Outgoing spin mixes in slip shear and the
+# left boundary supplies the original tensor during the second half-step.
 set End time = .1
 set Pressure normalization = no
 subsection Geometry model

@@ -18,7 +18,7 @@ namespace aspect::MaterialModel
     using Fields = LinearAlgebra::BlockVector;
     using Index = types::global_dof_index;
     // Physical SI quantities in patch.prm. The analytic solution translates
-    // along the initial stress isolines, with no strain or change under spin.
+    // along the initial stress isolines, with zero strain. Only the parent is isotropic in plane.
     constexpr double dt = .1, G = 10., eta = 1., impedance = 4.;
     constexpr double beta = 1./(1.+.5*dt *G/eta), kappa = .5*dt *G *beta;
     constexpr double speed = 1./(impedance+kappa), wall = .125+.25*dt/2.;
@@ -95,6 +95,39 @@ namespace aspect::MaterialModel
       return file;
     }
 
+    // Observe the pointwise Maxwell endpoint and the rotated DG field before
+    // outward transport. Neither supplies data for the expected stresses.
+    void observe_recovery(const PhaseFieldFault<2>    &material,
+                          const FaultStokesCoupling<2> &fault,
+                          const Transport::CellStress  &rotated)
+    {
+      const auto &fe = material.get_fe();
+      const auto &intro = material.introspection();
+      const auto &dg = fe.base_element(intro.base_elements.compositional_fields[0]);
+      const Quadrature<2> nodes(dg.get_unit_support_points());
+      FEValues<2> values(material.get_mapping(),fe,nodes,update_gradients | update_values | update_quadrature_points);
+      std::vector<SymmetricTensor<2,2>> strain_rates(nodes.size());
+      std::vector<Tensor<1,2>> velocity(nodes.size());
+      auto out = output(material,"recovery");
+      out << "cell,component,basis,maxwell_Pa,rotated_Pa,ux,uy\n";
+      for (const auto rate : fault.initial_rates())
+        AssertThrow(std::abs(rate-speed)<2.e-10,ExcMessage("Unexpected accepted parent slip rate."));
+      for (const auto &cell : material.get_dof_handler().active_cell_iterators())
+        if (cell->is_locally_owned())
+          {
+            values.reinit(cell);
+            values[intro.extractors.velocities].get_function_symmetric_gradients(material.get_solution(),strain_rates);
+            values[intro.extractors.velocities].get_function_values(material.get_old_solution(),velocity);
+            for (unsigned int i=0; i<nodes.size(); ++i)
+              {
+                const auto tensor = material.endpoint_stress(cell,values.quadrature_point(i),.35,strain_rates[i]);
+                for (unsigned int c=0; c<3; ++c)
+                  out << cell->id() << ',' << c << ',' << i << ',' << tensor.access_raw_entry(c) << ','
+                      << rotated.at(cell->id())[i].access_raw_entry(c) << ',' << velocity[i][0] << ',' << velocity[i][1] << '\n';
+              }
+          }
+    }
+
     using CellLoads = std::map<CellId,Vector<double>>;
 
     // Difference the production slip projection and Q3 RHS assembler at a
@@ -152,6 +185,8 @@ namespace aspect::MaterialModel
     void check(const SimulatorAccess<2> &sim, const FaultStokesCoupling<2> &fault,
                const NativeAssembly &assembly, const CellLoads &centered_slip, const Fields &accepted)
     {
+      for (const auto rate : fault.initial_rates())
+        AssertThrow(std::abs(rate-speed)<2.e-10,ExcMessage("Unexpected converged slip rate."));
       const auto comm = sim.get_mpi_communicator();
       const auto &intro = sim.introspection();
       const auto &fe = sim.get_fe();
@@ -444,6 +479,11 @@ namespace aspect::MaterialModel
             {
               if (!temperature && this->get_timestep_number()==1 && c==this->introspection().compositional_index_for_name("stress_xy"))
                 centered_slip = difference_slip_load(*this,*this->coupling);
+            });
+            this->coupling->post_stress_recovery.connect([this](const Transport::CellStress &rotated)
+            {
+              if (this->get_timestep_number()==1)
+                observe_recovery(*this,*this->coupling,rotated);
             });
             this->get_signals().post_accept_timestep.connect([this](Fields &accepted)
             {

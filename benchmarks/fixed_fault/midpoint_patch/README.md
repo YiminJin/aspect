@@ -12,7 +12,9 @@ An independent five-point Gauss rule per axis integrates `∫ ε(w):τm − p di
 
 The mixed direction perturbs velocity, pressure, and `V(y)` by `0.07 + 0.1y m/s`. It includes the production bulk matrix, projected slip-load columns, and section derivatives in both directions. At the fixed transported parent, centered trials difference the production material and Stokes load assembler with relative parameter step 1e−4. The section balances are separately differenced at 1e−3 and 1e−4. The independent section integral tests `−δτxy − 4 δV` against each of the three linear station functions.
 
-After the ordinary acceptance callback writes all three DG fields, the probe reads the published coefficients. Each cell independently assembles and inverts its DGQ2 mass matrix with physical JxW. It checks every coefficient in Pa and each physical moment in Pa m² against the analytic endpoint `τ1 = 2τm − T`. The analytic endpoint has diagonal entries `T/3` and xy shear `2κV`.
+The analytic Maxwell endpoint in the midpoint frame is `2τm − T`, with diagonal entries `T/3` and xy shear `2κV`. The recovery observer evaluates the local material response at the converged strain rate, checks the parent and converged speeds and records the rotated coefficients. For this polynomial example the nodal values equal the projected coefficients. The independent calculation rotates by `hV/2` radians and projects using a four-point Gauss rule per direction. It advances all cells together at the accepted horizontal velocity 0.125 m/s, integrating jumps on each physical upwind face intersection, including hanging and interprocess faces. The left inlet prescribes the original tensor at 50, 100 and 75 ms. After acceptance the probe measures the coefficients and physical moments with the five-point cell mass matrix. Keys cover the prescribed tree, three components and nine basis functions exactly once.
+
+At `ec47a8736` the original checker compared the published field directly to the unrotated Maxwell endpoint. All four runs failed first on `0_2:00`, xx basis 0 at 0.1 s, with 0.178266554829 Pa against 0.100000000000 Pa. The intervening rotated value is 0.098224891460 Pa. Omitting the remaining rotation gives 0.179337500000 Pa and dropping the incoming flux gives 0.059260304829 Pa. Both fail. With the complete calculation the maximum errors over the four runs were 7.57e−12 Pa at Maxwell recovery, 7.62e−12 Pa after rotation, 7.57e−12 Pa after transport and 9.69e−15 Pa m² in the moments. The two original private substitutions remain in the test.
 
 ## Reproduction
 
@@ -30,7 +32,7 @@ python3 benchmarks/fixed_fault/midpoint_patch/check.py \
 
 A standard MPI installation can use the default launcher, `mpiexec`. Use `--inspect` to repeat the comparisons on existing shards.
 
-## Representative results
+## Historical results before split transport
 
 On the 73f1fe97d working baseline plus A, executable SHA-256 `fbd40aaa0fbb591012a6288c5ae8dc662d5005e6e9fa7f2e8991737816399165`, all 213 free rows and 756 published coefficients passed for each rank/solver pair. The probe SHA-256 was `83a29314a2be8e69156056f553468a8a451411eb7ee09f81aaa99e0edc7d4078`.
 
