@@ -21,15 +21,24 @@ The distributed correction solves the condensed, lifted system with flexible GMR
 
 ### Follow a trial through acceptance
 
-Previously `assemble_stage` contained both cell traversals and the curve solve. Four callers selected the concrete signed law. To follow the shared Newton iteration, start at `Simulator::solve_coupled_fault_newton`. Both `GrowingFault::advance_step` and `StokesSolver::solve_mature_fault_newton` call `FaultNewton::iterate`. The cohesive callbacks use the same `assemble_stage` for linearization, line search and recovery. Mature Picard enters through `FaultStokesCoupling::prepare_iteration` and `check_convergence`. Both mature routes use positive vertex speeds and `at_midpoint`, then return the slip contribution to Stokes.
+Start at `Simulator::solve_coupled_fault_newton`. Both formulations bind the operations in `FaultNewton::Equations`. In `FaultNewton::iterate`, `evaluate_current` tests the retained fields even at the correction limit. For each available `compute_direction`, `line_search` calls `evaluate_trial` from the same iterate at successively halved fractions. `save_best_trial` keeps a candidate while another direction is considered. Only `install_next_iterate` changes the base of the next correction. Convergence returns the number of installed corrections.
+
+- **Cohesive Newton.** Follow `GrowingFault::advance_step` into `solve_stage`. Require strict decrease against the Armijo threshold with at most twelve halvings. A failed direction or a nonconverged fraction below one half permits the positive phase alternative when eligible. Fixed phase disables it. After convergence, `solve_stage` releases the linearization and calls `assemble_stage` once in `candidate_recovery` mode. The work, residual and independently projected slip checks precede the observer and field writes. Recovery stays inside the same-duration retry scope for a failed working-set hint.
+- **Mature Newton.** `StokesSolver::solve_mature_fault_newton` uses one direction, up to twenty-four halvings and allows equality at the threshold. It retains the trial residuals with their Stokes load. If the search fails, it restores the previous fields, rates and load. `PhaseFieldFault::stage_transported_endpoint` calls `recover_endpoint` during outgoing transport.
+- **Mature Picard.** ASPECT calls `FaultStokesCoupling::prepare_iteration` and `check_convergence` separately. Both mature routes use positive vertex speeds and `at_midpoint`, then return the slip contribution to Stokes.
 
 - **Trial traction.** `CohesiveCurveHistory::initialize_native_history` calls `FaultResistance::initialize` before restoring state. For nonlinear laws `NodalCohesiveTransfer::integrate_resistance` takes the ordered `curve_stations` and forms $Q=\int N R(N^T V)\,ds$ and $Q'=\int N R' N^T\,ds$ once on each rank. The current segment length supplies the measure. `CurveRateState::at_signed_rate` uses accepted station age and differentiates through half a step of aging. A constant `linear_impedance` gives $f=\eta V$ directly.
 - **Timestep prediction.** `PhaseFieldFault::timestep_rates` calls `FaultResistance::curve_material_rates` for the accepted and completed vertex fields. `FaultRSF::execute` can predict the endpoint age and `determine_reaction` can request a repeat. Installing a Newton guess leaves history unchanged.
 - **Publication.** After `stage_transported_endpoint` and the repeat decision, `post_accept_timestep` invokes `CohesiveCurveHistory::accept_endpoint` or the mature `FaultStokesCoupling::accept_step`. The curve reuses `curve_material_rates` for stateful laws. The mature trace uses `PhaseFieldFault::accept_section_rates`. Each advances history through `accept_rate` for the accepted duration only.
 
-Read the stage and resistance contract first, then follow the history and transfer operations.
+Read the shared iteration and its callers first, then follow the stage, resistance and history operations.
 
 ```text
+source/simulator/solver_schemes.cc
+include/aspect/simulator/solver/fault_newton.h
+source/simulator/solver/fault_newton.cc
+source/simulator/solver/growing_fault_step.cc
+source/simulator/solver/mature_fault_newton.cc
 source/simulator/solver/phase_field_fault_assembly.cc
 include/aspect/material_model/rheology/fault_resistance.h
 source/material_model/rheology/fault_resistance.cc

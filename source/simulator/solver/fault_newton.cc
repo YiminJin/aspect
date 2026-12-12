@@ -27,60 +27,79 @@ namespace aspect::FaultNewton
     return std::max(mechanical / scale(mechanical_target), secondary / scale(secondary_target));
   }
 
-  void iterate(const unsigned int max_corrections,
-               const Search       search,
-               const Equations   &equations,
-               unsigned int      &backtracks)
+  namespace
   {
-    unsigned int iteration = 0;
-    while (true)
+    // The formulation retains the trial fields and their residual or working set.
+    struct Trial
+    {
+      double fraction, merit;
+      bool converged;
+    };
+
+    std::optional<Trial> line_search(const Equations &equations,
+                                     const Search     search,
+                                     const double     current_merit,
+                                     unsigned int    &backtracks)
+    {
+      double fraction = 1.;
+      for (unsigned int halvings = 0; ; ++halvings)
+        {
+          if (const auto residual = equations.evaluate_trial(fraction))
+            {
+              const double merit = residual->merit();
+              const double threshold = (1. - 1.e-4 * fraction) * current_merit;
+              const bool decreases = search.inclusive_decrease ? merit <= threshold : merit < threshold;
+              const bool converged = residual->converged();
+              if (converged || (std::isfinite(merit) && decreases))
+                return Trial {fraction, merit, converged};
+            }
+
+          if (halvings == search.max_halvings)
+            return std::nullopt;
+          fraction *= .5;
+          ++backtracks;
+        }
+    }
+  }
+
+  unsigned int iterate(const unsigned int max_corrections,
+                       const Search       search,
+                       const Equations   &equations,
+                       unsigned int      &backtracks)
+  {
+    Assert(search.max_directions == 1 || equations.save_best_trial, ExcInternalError());
+    for (unsigned int corrections = 0; ; ++corrections)
       {
-        const bool can_correct = iteration < max_corrections;
-        const Residual residual = equations.current(iteration, can_correct);
-        if (residual.converged())
-          {
-            if (equations.finish(iteration))
-              return;
-            continue;
-          }
+        const bool can_correct = corrections < max_corrections;
+        const Residual current = equations.evaluate_current(corrections, can_correct);
+        if (current.converged())
+          return corrections;
         AssertThrow(can_correct, ExcNonlinearSolverNoConvergence());
 
-        const double current_merit = residual.merit();
-        double best_merit = current_merit;
-        bool found = false, compare_direction = true;
-        for (unsigned int index = 0; index < search.max_directions && compare_direction; ++index)
+        const double current_merit = current.merit();
+        std::optional<double> best_merit;
+        for (unsigned int index = 0; index < search.max_directions; ++index)
           {
-            if (!equations.direction(index))
+            if (!equations.compute_direction(index))
               continue;
-            double fraction = 1.;
-            for (unsigned int cut = 0; cut <= search.max_halvings; ++cut, fraction *= .5)
+            const auto trial = line_search(equations, search, current_merit, backtracks);
+            if (!trial)
+              continue;
+
+            if (!best_merit || trial->converged || trial->merit < *best_merit)
               {
-                const auto candidate = equations.trial(fraction);
-                if (candidate)
-                  {
-                    const double merit = candidate->merit();
-                    const double threshold = (1. - 1.e-4 * fraction) * current_merit;
-                    const bool decreases = search.inclusive_decrease ? merit <= threshold : merit < threshold;
-                    if (candidate->converged() || (std::isfinite(merit) && decreases))
-                      {
-                        if (!found || candidate->converged() || merit < best_merit)
-                          {
-                            equations.remember();
-                            found = true;
-                            best_merit = merit;
-                          }
-                        // A heavily damped physical direction can leave growing
-                        // phase rows saturated. Compare its feasible alternative.
-                        compare_direction = fraction < .5 && !candidate->converged();
-                        break;
-                      }
-                  }
-                backtracks += cut < search.max_halvings;
+                if (equations.save_best_trial)
+                  equations.save_best_trial();
+                best_merit = trial->merit;
               }
+            // Compare an alternative after a qualifying step only if the
+            // correction needed more than one halving and has yet to converge.
+            if (trial->converged || trial->fraction >= .5)
+              break;
           }
-        AssertThrow(found, ExcNonlinearSolverNoConvergence());
-        equations.accept();
-        ++iteration;
+
+        AssertThrow(best_merit, ExcNonlinearSolverNoConvergence());
+        equations.install_next_iterate();
       }
   }
 }

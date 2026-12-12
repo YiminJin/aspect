@@ -28,35 +28,34 @@ namespace aspect::FaultNewton
     bool inclusive_decrease;
   };
 
-  /** Operations of a fault formulation at a fixed physical parent. */
+  /** Formulation operations for a single solve with fixed incoming history. */
   struct Equations
   {
-    /** Evaluate the current fields. A correction may need a Jacobian. */
-    std::function<Residual(unsigned int iteration, bool can_correct)> current;
-    /** Check the final physical state. Return false to reevaluate these fields. */
-    std::function<bool(unsigned int iteration)> finish;
-    /** Construct the physical direction (0) or its optional alternative (1). */
-    std::function<bool(unsigned int index)> direction;
-    /** Evaluate a fraction of this direction from the current fields. */
-    std::function<std::optional<Residual>(double fraction)> trial;
-    /** Save this trial while the driver compares another direction. */
-    std::function<void()> remember;
-    /** Install the selected trial as the new Newton iterate. */
-    std::function<void()> accept;
+    /** Evaluate the retained iterate. The last evaluation needs no Jacobian. */
+    std::function<Residual(unsigned int corrections, bool can_correct)> evaluate_current;
+    /** Form the physical correction or an eligible alternative. Return false
+     * if the formulation cannot supply this direction. */
+    std::function<bool(unsigned int index)> compute_direction;
+    /** Start from the retained fields for every fraction. An inadmissible
+     * trial returns no residual and may be retried at a shorter fraction. */
+    std::function<std::optional<Residual>(double fraction)> evaluate_trial;
+    /** Preserve the selected fields across further trials. A single-direction
+     * search can leave them in the trial storage and omit this operation. */
+    std::function<void()> save_best_trial;
+    /** Make the selected fields the base of the next Newton correction. */
+    std::function<void()> install_next_iterate;
   };
 
   /**
-   * Solve the physical rows for one fixed parent. current() can reuse an
-   * accepted trial's residual or assemble the next linearization. At apparent
-   * convergence finish() can request reevaluation on changed physical planes.
-   * Each trial is formed from the same current iterate. remember() retains
-   * the best trial and accept() makes it the base of the next correction.
-   * Physical-time publication belongs to the Simulator acceptance hook.
+   * Return the number of installed corrections when both residuals converge.
+   * Count each halving in backtracks, including those on unsuccessful directions.
+   * The caller recovers the provisional endpoint. Only the Simulator's
+   * timestep acceptance hook publishes physical history.
    */
-  void iterate(const unsigned int max_corrections,
-               const Search       search,
-               const Equations   &equations,
-               unsigned int      &backtracks);
+  unsigned int iterate(unsigned int     max_corrections,
+                       Search           search,
+                       const Equations &equations,
+                       unsigned int    &backtracks);
 }
 
 #endif

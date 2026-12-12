@@ -124,8 +124,8 @@ namespace aspect::StokesSolver
 
     std::vector<double> rates = fault.initial_rates();
     install_bulk(x);
-    // Every accepted candidate was assembled with this very same load, so its
-    // returned residual can decide convergence without another linear solve.
+    // Retain the bulk residual and section linearization with their matching
+    // Stokes load so the next convergence check can reuse both.
     const auto bulk_residual = [&](const BlockVector &state)
     {
       apply_bulk(matrix,state,residual);
@@ -148,7 +148,8 @@ namespace aspect::StokesSolver
                                       });
     const double section_goal = std::max(roundoff,std::min(1.e-12,parameters.nonlinear_tolerance));
     SolverControl control(parameters.max_nonlinear_iterations,1.);
-    const auto current = [&](const unsigned int index, const bool)
+    FaultNewton::Equations equations;
+    equations.evaluate_current = [&](const unsigned int index, const bool)
     {
       iteration = index;
       const double section_norm = section->norm();
@@ -161,7 +162,7 @@ namespace aspect::StokesSolver
     };
 
     std::vector<double> rate_correction;
-    const auto compute_direction = [&](const unsigned int)
+    equations.compute_direction = [&](const unsigned int)
     {
       // Momentum residual = b(V)-Ax; section residual = driving-resistance.
       // G dx-K dV = -r, so the condensed right hand side includes B K^-1 r
@@ -211,8 +212,8 @@ namespace aspect::StokesSolver
     std::vector<double> trial_rates(rates.size());
     std::unique_ptr<FaultStokesCoupling<2>::SectionLinearization> trial_section;
     double trial_bulk = 0.;
-    bool trial_installed = false;
-    const auto evaluate_trial = [&](const double fraction) -> std::optional<FaultNewton::Residual>
+    bool stokes_uses_trial_fields = false;
+    equations.evaluate_trial = [&](const double fraction) -> std::optional<FaultNewton::Residual>
     {
       // The Stokes assembly reads its physical fields and projected slip load
       // in place. Construct every trial from the retained iterate and rates.
@@ -221,7 +222,7 @@ namespace aspect::StokesSolver
       for (unsigned int i=0; i<rates.size(); ++i)
         trial_rates[i] = std::max(fault.minimum_speed(),rates[i]+fraction*rate_correction[i]);
       trial_section.reset();
-      trial_installed = true;
+      stokes_uses_trial_fields = true;
       install_bulk(trial);
       try
         {
@@ -237,25 +238,27 @@ namespace aspect::StokesSolver
           return std::nullopt;
         }
     };
-    const auto accept = [&]()
+
+    equations.install_next_iterate = [&]()
     {
       x = trial;
       rates.swap(trial_rates);
       section = std::move(trial_section);
       bulk_norm = trial_bulk;
-      trial_installed = false;
+      stokes_uses_trial_fields = false;
     };
 
+    // Allow equality at sufficient decrease and up to twenty-four halvings.
+    // With one direction the selected fields stay in the trial storage.
+    constexpr FaultNewton::Search search {24, 1, true};
     unsigned int backtracks = 0;
     try
       {
-        FaultNewton::iterate(parameters.max_nonlinear_iterations, FaultNewton::Search{24, 1, true},
-                             {current, [](unsigned int) { return true; }, compute_direction,
-                             evaluate_trial, []() {}, accept}, backtracks);
+        FaultNewton::iterate(parameters.max_nonlinear_iterations, search, equations, backtracks);
       }
     catch (const ExcNonlinearSolverNoConvergence &)
       {
-        if (trial_installed)
+        if (stokes_uses_trial_fields)
           {
             // All fractions failed. Restore the retained mechanical state and
             // its matching load before ASPECT considers this attempt for retry.
@@ -265,6 +268,7 @@ namespace aspect::StokesSolver
           }
         throw;
       }
+    // The outgoing transport stage recovers the mature endpoint from these fields.
     return control;
   }
 }

@@ -47,40 +47,40 @@ TEST_CASE("Fault Newton line search at its last permitted fraction")
   const auto check = [](const Search search)
   {
     double state = 2., trial = 0.;
-    unsigned int evaluations = 0, accepted = 0, backtracks = 0;
-    const auto current = [&](unsigned int, bool)
+    unsigned int evaluations = 0, installed = 0, backtracks = 0;
+    Equations equations;
+    equations.evaluate_current = [&](unsigned int, bool)
     {
       return Residual {state, 1., 0., 1.};
     };
-    const auto evaluate = [&](const double alpha) -> std::optional<Residual>
+    equations.compute_direction = [](unsigned int)
+    {
+      return true;
+    };
+    equations.evaluate_trial = [&](const double alpha) -> std::optional<Residual>
     {
       ++evaluations;
-      if (!accepted && alpha > std::ldexp(1., -static_cast<int>(search.max_halvings)))
+      if (!installed && alpha > std::ldexp(1., -static_cast<int>(search.max_halvings)))
         return std::nullopt;
-      trial = accepted ? 0. : state * (1. - 1.e-4 * alpha);
+      trial = installed ? 0. : state * (1. - 1.e-4 * alpha);
       return Residual{trial, 1., 0., 1.};
     };
-    const auto accept = [&]()
+    equations.install_next_iterate = [&]()
     {
       state = trial;
-      ++accepted;
-    };
-    const Equations equations
-    {
-      current, [](unsigned int) { return true; },
-      [](unsigned int) { return true; }, evaluate, []() {}, accept
+      ++installed;
     };
     if (search.inclusive_decrease)
       {
-        iterate(2, search, equations, backtracks);
-        CHECK(accepted == 2);
+        CHECK(iterate(2, search, equations, backtracks) == 2);
+        CHECK(installed == 2);
         CHECK(state == 0.);
         CHECK(evaluations == search.max_halvings + 2);
       }
     else
       {
-        CHECK_THROWS(iterate(2, search, equations, backtracks));
-        CHECK(accepted == 0);
+        CHECK_THROWS_AS(iterate(2, search, equations, backtracks), aspect::ExcNonlinearSolverNoConvergence);
+        CHECK(installed == 0);
         CHECK(state == 2.);
         CHECK(evaluations == search.max_halvings + 1);
       }
@@ -98,23 +98,18 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
   std::vector<unsigned int> directions;
   std::vector<double> trials, installed;
   Equations equations;
-  equations.current = [&](const unsigned int iteration, const bool can_correct)
+  equations.evaluate_current = [&](const unsigned int iteration, const bool can_correct)
   {
     CHECK(iteration == installed.size());
     CHECK(can_correct == (iteration < max_corrections));
     return Residual {field, 1., 0., 1.};
   };
-  equations.finish = [&](const unsigned int iteration)
-  {
-    CHECK(iteration == installed.size());
-    return true;
-  };
-  equations.direction = [&](const unsigned int index)
+  equations.compute_direction = [&](const unsigned int index)
   {
     directions.push_back(index);
     return true;
   };
-  equations.trial = [&](const double fraction) -> std::optional<Residual>
+  equations.evaluate_trial = [&](const double fraction) -> std::optional<Residual>
   {
     trial = field + fraction * increment;
     trials.push_back(trial);
@@ -122,11 +117,11 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
       return std::nullopt;
     return Residual {trial, 1., 0., 1.};
   };
-  equations.remember = [&]()
+  equations.save_best_trial = [&]()
   {
     saved = trial;
   };
-  equations.accept = [&]()
+  equations.install_next_iterate = [&]()
   {
     field = saved;
     installed.push_back(field);
@@ -139,7 +134,7 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
   SECTION("An equilibrated initial field needs no correction")
   {
     field = 1.;
-    iterate(max_corrections, search, equations, backtracks);
+    CHECK(iterate(max_corrections, search, equations, backtracks) == 0);
     CHECK(directions.empty());
     CHECK(trials.empty());
     CHECK(installed.empty());
@@ -147,7 +142,7 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
   }
   SECTION("The half step reaches equilibrium on the last correction")
   {
-    iterate(max_corrections, search, equations, backtracks);
+    CHECK(iterate(max_corrections, search, equations, backtracks) == 1);
     CHECK(directions.size() == 1);
     CHECK(trials == std::vector<double>({-3., .5}));
     CHECK(installed == std::vector<double>({.5}));
@@ -172,12 +167,12 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
   }
   SECTION("An unavailable direction leaves the alternative eligible")
   {
-    equations.direction = [&](const unsigned int index)
+    equations.compute_direction = [&](const unsigned int index)
     {
       directions.push_back(index);
       return index == 1;
     };
-    iterate(max_corrections, {12, 2, false}, equations, backtracks);
+    CHECK(iterate(max_corrections, {12, 2, false}, equations, backtracks) == 1);
     CHECK(directions == std::vector<unsigned int>({0, 1}));
     CHECK(installed == std::vector<double>({.5}));
     CHECK(backtracks == 1);
@@ -186,14 +181,14 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
   {
     max_corrections = 2;
     increment = -5.;
-    equations.direction = [&](const unsigned int index)
+    equations.compute_direction = [&](const unsigned int index)
     {
       directions.push_back(index);
       if (!installed.empty())
         increment = -field;
       return true;
     };
-    iterate(max_corrections, {12, 2, false}, equations, backtracks);
+    CHECK(iterate(max_corrections, {12, 2, false}, equations, backtracks) == 2);
     CHECK(directions == std::vector<unsigned int>({0, 0}));
     CHECK(installed == std::vector<double>({1.5, 0.}));
     CHECK(backtracks == 1);
@@ -214,7 +209,7 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
 
     max_corrections = 2;
     field = 8.;
-    equations.direction = [&](const unsigned int index)
+    equations.compute_direction = [&](const unsigned int index)
     {
       directions.push_back(index);
       // The first direction overshoots the admissible interval twice.
@@ -225,7 +220,7 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
         increment = -field;
       return true;
     };
-    iterate(max_corrections, {12, 2, false}, equations, backtracks);
+    CHECK(iterate(max_corrections, {12, 2, false}, equations, backtracks) == 2);
     CHECK(directions == std::vector<unsigned int>({0, 1, 0}));
     CHECK(trials == std::vector<double>({-16., -4., 2., 8.+alternative, 0.}));
     CHECK(installed == std::vector<double>({expected, 0.}));

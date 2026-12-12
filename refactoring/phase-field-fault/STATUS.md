@@ -1,5 +1,61 @@
 # Phase-field fault working record
 
+## Shared fault Newton iteration and recovery
+
+Started on `experiment/nodal-cohesive-friction` at `51f889174f8065ca68e3da937ec4c6514649db3b` with clean tracked files. Preserved existing untracked assignments and experiments. Retained the matching Release executable and plugins before edits. Test commit `e9674c3babf5e0cfd3361364efd3d55da7108c36` passed against the original driver before the production change. The next commit replaces the unused convergence callback with an explicit correction count. Cohesive recovery remains in `solve_stage` inside the hint retry scope. Mature recovery remains in outgoing transport. Only ASPECT's timestep acceptance hook publishes history.
+
+### Decisions and matched verification
+
+The original loop passed 80 focused assertions after adding the decision tests. The new loop passed 81, including the returned count. On a scalar field of 8, inadmissible trials −16 and −4 precede the qualifying quarter step to 2. A second direction reaching 3 leaves 2 installed, while one reaching 1.5 replaces it. Both require two corrections and two halvings. The tests also cover the last permitted Armijo equality, initial and limit convergence, exhausted fractions, unavailable directions and the half-step cutoff. Fixed damage bypasses the alternative direction in production.
+
+One thread per rank, one and two MPI ranks for the curve comparisons. Each baseline and candidate pair had identical residual and solver decisions. All ordinary curve steps used full corrections with zero backtracks, zero projected phase residual and no retries. True linear residuals were below the existing 8e-13 threshold. Direct counts exclude the initial projection.
+
+| Case | Corrections before and after | Linear work before and after | Maximum true relative linear residual | Accepted work (J/m) |
+|---|---:|---|---:|---:|
+| Stationary signed 45°, both senses, 64 × 32 | 1 | 61 / 59 FGMRES iterations | 1.315e-13 | 0.361818915979630 |
+| Signed 16 × 8, direct | 2 | 2 factorizations | 5.511e-16 | 0.342516377948952 |
+| Signed 16 × 8, distributed | 2 | 46 + 47 FGMRES iterations | 1.290e-13 | 0.342516377948952 |
+
+The maximum stationary slip moment error was 8.68e-18 m²/s and the traction moment error 2.66e-13 Pa m. Native and nodal work differed by at most 5.00e-16 J/m against 1e-10. The small mesh also passed independent discrete moment, slip and work checks. Across the matched runs 310 of 314 CSVs were byte-identical. Four differed only in elapsed time. The comparison uses the Simulator's failure warning because MPI ranks can interleave their subsequent exception traces.
+
+The 60 s accelerating patch retained 38 Newton corrections including initialization, 421 Stokes iterations and zero retries. Picard retained 26 iterations and 254 Stokes iterations. Their maximum differences were 1.98e-6 Pa, 1.26e-14 m/s and 1.71e-9 s. The independent tangent error was 1.98e-9. At a three-correction budget the last 5 s trial failed with section residual 2.04119e-12 against 1e-12. ASPECT retried from 55 s. The two accepted 2.5 s steps matched a clean run exactly in traction, rate, age and slip. The failed attempt cost three extra corrections and 33 Stokes iterations. The test also checks the full-duration age and slip updates from the last accepted parent.
+
+A one-correction cohesive budget stopped at mechanical residual 9.6891e-9 against 1e-11 with no positive-duration publication. A private copy of the pilot observer threw a nonlinear convergence exception after successful 10 ms recovery checks. The observer ran once per attempt. The two accepted 5 ms steps and the clean run matched in all accepted fields and histories. All 34 observer-run CSVs agreed across builds. The ordinary forced repeat and the pre-change checkpoint at 10 ms also reproduced the clean 20 ms endpoint, including all 96 station ages. The prescribed rate and floor controls retained the blocked reaction of −0.466931272805 Pa m. Curved mature restart, repeat and checkpoint mismatch controls passed.
+
+Final unit suite passed 3,312 assertions in 81 cases. All four scoped CTests passed. Scoped AStyle 2.04 and `git diff --check` passed for changed lines. The translated-shear Picard control retained its expected minimum-speed rejection. The previously documented hanging-node stress reference and projected BP3 shear remain open and were outside this replay. Mature restoration after exhausted in-place trials was checked in source. Exhaustion was exercised with the deterministic driver.
+
+### Reproduction
+
+Run from the worktree root. The retained builds are under `baseline`, `tests` (test-only revision) and `candidate`. To reconstruct them, use the corresponding source revision for each configured Release build. Copy its executable to the respective directory. The four benchmark plugins do not include the changed internal header and were used byte for byte on both builds. The CTests supplied the remaining plugins. Use fresh output directories for each replay.
+
+```sh
+export PATH=/opt/openmpi/5.0.6/bin:/opt/gcc/12.4.0/bin:$PATH LD_LIBRARY_PATH=/opt/openmpi/5.0.6/lib OMPI_MCA_accelerator=null
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 DEAL_II_NUM_THREADS=1 MKL_NUM_THREADS=1 ASPECT_SOURCE_DIR=$PWD
+r=$PWD/build-fault-newton
+b=$PWD/build-maxwell-curve/release
+review=refactoring/phase-field-fault/results/newton-iteration
+sdk=$r/candidate
+cmake --build "$b" --target aspect -j3
+mkdir -p "$sdk"
+cp "$b/aspect-release" "$sdk/"
+for item in pilot:growing_fault/nodal_friction patch:fixed_fault/midpoint_age picard:fixed_fault/picard_section section:fixed_fault/coupled_newton; do
+  OMPI_CXX=/usr/bin/g++ cmake -S "benchmarks/${item#*:}" -B "$sdk/${item%%:*}" -DAspect_DIR="$b"
+  OMPI_CXX=/usr/bin/g++ cmake --build "$sdk/${item%%:*}" -j2
+done
+cmake -S tests -B "$sdk/ctest" -DAspect_DIR="$b" -DASPECT_BINARY="$sdk/aspect-release" -DCMAKE_BUILD_TYPE=Release -DASPECT_RUN_ALL_TESTS=ON -DASPECT_COMPARE_TEST_RESULTS=ON
+ctest --test-dir "$sdk/ctest" -R '^(fixed_fault|layered_moving_fault|dg_stress_spin_order|dg_stress_transport)$' --output-on-failure -j1
+"$r/tests/aspect-release" --test 'Fault Newton*'
+"$r/tests/aspect-release" --test
+bash "$review/replay.sh" "$r/baseline" "$r/before"
+bash "$review/replay.sh" "$r/candidate" "$r/verified" "$r/before/history/signed-continuous/output/restart/02"
+python3 -B "$review/verify.py" "$r/before" "$r/verified"
+OMPI_CXX=/usr/bin/g++ bash "$review/check_recovery.sh" "$r" "$b" "$r/recovery-probe"
+python3 -B refactoring/phase-field-fault/results/solver-ownership/compare.py "$r/recovery-probe/baseline" "$r/recovery-probe/candidate"
+git diff --check 51f889174
+```
+
+Next action is review of the two local commits. DG projection, the historical patch reference, projected BP3 shear and autonomous growth stay separate.
+
 ## Cohesive stage assembly and signed resistance
 
 The tracked checkout on `experiment/nodal-cohesive-friction` was clean at `5f613586c18eaf4674c6c6389f82502bf2727ed9`. Existing untracked assignments, experiment records and checkpoints were preserved. Retained the executable, matching plugins and fresh baseline runs before editing. Commit `bbf93fae9c8ff0c3e4d65a2035c509c5d1764d13` exposed the two cell passes and intervening curve solve. The following commit moved station sampling and signed response behind `FaultResistance`. Only the law declaration, implementation, factory and the pilot's age observer still mention `CurveRateState`. The Simulator scheduling, mature solvers, Newton callbacks, damage constraints, transport and tolerances are unchanged.

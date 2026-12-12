@@ -250,51 +250,19 @@ namespace aspect::GrowingFault
 
     using Mode = FaultStageSystem::EvaluationMode;
     std::optional<FaultStageSystem::Evaluation> stage;
-    const auto current = [&](const unsigned int iteration, const bool can_correct)
+    FaultNewton::Equations equations;
+    equations.evaluate_current = [&](const unsigned int iteration, const bool can_correct)
     {
       stage.emplace(system.assemble_stage(x, can_correct ? Mode::linearization : Mode::residual));
       sim.get_pcout() << "   Midpoint iteration " << iteration << ", mechanics " << stage->ledger.mechanical
                       << ", projected phase " << stage->ledger.kkt << std::endl;
       return residual(stage->ledger);
     };
-    const auto finish = [&](const unsigned int iteration)
-    {
-      stage.reset();
-      // Recover and check the endpoint on the final plane map at the same fields.
-      auto returned = system.assemble_stage(x, Mode::candidate_recovery);
-      if (!residual(returned.ledger).converged())
-        throw ExcNonlinearSolverNoConvergence();
-      const auto *nodal=prescribed_cohesive_curve(sim);
-      const auto curve=nodal->curve_at(sim.get_time()-system.h);
-      NodalCohesiveTransfer published(curve);
-      for (const auto &[id,cell]:system.cells)
-        for (unsigned int q=0; q<cell.points.size(); ++q)
-          {
-            const auto &point=cell.points[q];
-            const auto old=material.transported_parent(id)[q].signed_shear;
-            const auto end=returned.candidate.cells.at(id)[q].signed_shear;
-            published.add(curve.project(point.position),point.area,(end-old)/(2.*system.h),0.);
-          }
-      published.sum(system.comm);
-      dealii::Vector<double> moments(returned.nodal_rates.size());
-      published.mass.vmult(moments,returned.nodal_rates);
-      const double scale=moments.linfty_norm();
-      moments-=published.load;
-      // The absolute budget resolves zero rate at cancellation of finite
-      // nodal tractions (m^2/s); the relative part scales with the load.
-      AssertThrow(moments.linfty_norm()<=1.e-13+1.e-11*scale,ExcMessage("Published nodal slip moments disagree with the native shear increments."));
-      nodal->stage_curve_endpoint(returned.nodal_rates,returned.nodal_stations,returned.candidate);
-      system.write_candidate_fields(x, solution);
-      next = std::move(returned.candidate);
-      balance = returned.ledger;
-      balance.iterations = iteration;
-      return true;
-    };
 
     bool first_hint = false, provisional = false;
     std::map<FaultStageSystem::Index,double> prescribed;
     FaultStageSystem::StageVector delta;
-    const auto direction = [&](const unsigned int index)
+    equations.compute_direction = [&](const unsigned int index)
     {
       if (index == 0)
         {
@@ -334,7 +302,7 @@ namespace aspect::GrowingFault
     };
 
     FaultStageSystem::StageVector trial_fields, trial_residual(x.n_blocks()), best(x.n_blocks());
-    const auto trial = [&](const double fraction) -> std::optional<FaultNewton::Residual>
+    equations.evaluate_trial = [&](const double fraction) -> std::optional<FaultNewton::Residual>
     {
       // Hold the physical parent and curve geometry fixed; independent
       // Bernstein coefficients can meet or leave their obstacles together.
@@ -359,8 +327,9 @@ namespace aspect::GrowingFault
           return std::nullopt;
         }
     };
+
     FreePhaseRows best_free;
-    const auto remember = [&]()
+    equations.save_best_trial = [&]()
     {
       if (first_hint)
         {
@@ -372,7 +341,8 @@ namespace aspect::GrowingFault
         }
       best.swap(trial_fields);
     };
-    const auto accept = [&]()
+
+    equations.install_next_iterate = [&]()
     {
       x.swap(best);
       if (first_hint)
@@ -380,9 +350,48 @@ namespace aspect::GrowingFault
       stage.reset();
     };
 
-    FaultNewton::iterate(settings.max_nonlinear_iterations, FaultNewton::Search {12, 2, false},
-    {current, finish, direction, trial, remember, accept}, backtracks);
+    // Require strict sufficient decrease, with up to twelve halvings.
+    // The positive phase metric can supply a second direction when eligible.
+    constexpr FaultNewton::Search search {12, 2, false};
+    const unsigned int corrections = FaultNewton::iterate(settings.max_nonlinear_iterations, search, equations, backtracks);
+
+    // Release the linearization before recovering the provisional endpoint
+    // and checking its work and physical residuals at the converged fields.
+    stage.reset();
+    auto recovered = system.assemble_stage(x, Mode::candidate_recovery);
+    if (!residual(recovered.ledger).converged())
+      throw ExcNonlinearSolverNoConvergence();
+
+    // Independently project the recovered native shear increments back to
+    // the curve. Their moments must agree with the solved vertex rates.
+    const auto *provider = prescribed_cohesive_curve(sim);
+    const auto curve = provider->curve_at(sim.get_time()-system.h);
+    NodalCohesiveTransfer recovered_shear(curve);
+    for (const auto &[id, cell] : system.cells)
+      for (unsigned int q=0; q<cell.points.size(); ++q)
+        {
+          const auto &point = cell.points[q];
+          const double incoming = material.transported_parent(id)[q].signed_shear;
+          const double endpoint = recovered.candidate.cells.at(id)[q].signed_shear;
+          recovered_shear.add(curve.project(point.position), point.area, (endpoint-incoming)/(2.*system.h), 0.);
+        }
+    recovered_shear.sum(system.comm);
+    dealii::Vector<double> moments(recovered.nodal_rates.size());
+    recovered_shear.mass.vmult(moments, recovered.nodal_rates);
+    const double scale = moments.linfty_norm();
+    moments -= recovered_shear.load;
+    // The absolute budget resolves zero rate at cancellation of finite
+    // nodal tractions (m^2/s). The relative part scales with the load.
+    AssertThrow(moments.linfty_norm() <= 1.e-13 + 1.e-11*scale,
+                ExcMessage("Published nodal slip moments disagree with the native shear increments."));
+
+    provider->stage_curve_endpoint(recovered.nodal_rates, recovered.nodal_stations, recovered.candidate);
+    system.write_candidate_fields(x, solution);
+    next = std::move(recovered.candidate);
+    balance = recovered.ledger;
+    balance.iterations = corrections;
   }
+
   template <int dim>
   void validate_growing_fault_configuration(const Parameters<dim>               &p,
                                             const MaterialModel::Interface<dim> &model)
