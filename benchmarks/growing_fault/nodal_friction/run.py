@@ -187,6 +187,8 @@ end
         if a.retry:
             deck+='\nsubsection Time stepping\n set List of model names = repeat nodal step\nend\n'
         np.savetxt(case/'reference.csv',np.column_stack((b,rate,force)),delimiter=',',header='integral,V,f',comments='')
+    if a.projection_samples:
+        deck+='\nsubsection Nodal pilot\n set Write projection samples = true\nend\n'
     deck+=f'\nset Output directory = {case}/output\nset Additional shared libraries = {a.plugin.resolve()}\n'
     (case/'case.prm').write_text(deck)
     cmd=[a.exe.resolve(),'case.prm']
@@ -209,5 +211,6 @@ if __name__=='__main__':
     p.add_argument('--order',type=int,default=6)
     p.add_argument('--speed',type=float,default=6.)
     p.add_argument('--mpi',default='mpiexec')
+    p.add_argument('--projection-samples',action='store_true')
     p.add_argument('--retry',action='store_true')
     run(p.parse_args())

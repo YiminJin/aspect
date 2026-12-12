@@ -70,6 +70,8 @@ namespace aspect::MaterialModel
       static void declare_parameters(ParameterHandler &prm)
       {
         prm.enter_subsection("Nodal pilot");
+        prm.declare_entry("Write projection samples","false",Patterns::Bool(),
+                          "Export the unprojected Maxwell tensor in Pa at each material point.");
         prm.declare_entry("Smooth profile","false",Patterns::Bool(),
                           "Use compact C3 bumps for the midpoint timing check.");
         prm.declare_entry("Finite slip spline","false",Patterns::Bool(),
@@ -88,6 +90,7 @@ namespace aspect::MaterialModel
         const auto &law=this->cohesive_history().friction();
         rsf=dynamic_cast<const Rheology::CurveRateState *>(&law);
         prm.enter_subsection("Nodal pilot");
+        write_projection_samples=prm.get_bool("Write projection samples");
         smooth=prm.get_bool("Smooth profile");
         finite_slip=prm.get_bool("Finite slip spline");
         velocity=prm.get_double("Translation velocity");
@@ -204,6 +207,18 @@ namespace aspect::MaterialModel
                   for (const auto &[id,points]:raw)
                     for (unsigned int q=0; q<points.size(); ++q)
                       file<<id<<','<<q<<','<<points[q].stress *plane<<','<<2.*(points[q].cohesive_strain*plane)<<','<<points[q].signed_shear<<'\n';
+                  if (write_projection_samples)
+                    {
+                      std::ofstream samples(this->get_output_directory()+"projection-"+std::to_string(step)+"-"+std::to_string(rank)+".csv");
+                      samples << "cell,q,xx,yy,xy,zz\n" << std::setprecision(17);
+                      for (const auto &[id,points] : raw)
+                        for (unsigned int q=0; q<points.size(); ++q)
+                          {
+                            const auto &stress = points[q].stress;
+                            samples << id << ',' << q << ',' << stress[0][0] << ',' << stress[1][1]
+                                    << ',' << stress[0][1] << ',' << stress[2][2] << '\n';
+                          }
+                    }
                   raw.clear();
                   const auto end=curve_at(this->get_time());
                   if (Utilities::MPI::this_mpi_process(this->get_mpi_communicator())==0)
@@ -386,6 +401,7 @@ namespace aspect::MaterialModel
       }
       const Rheology::CurveRateState *rsf=nullptr;
       mutable std::vector<double> parent_age;
+      bool write_projection_samples=false;
       bool recovered_source=false, smooth=false, finite_slip=false;
       double velocity=0.,amplitude=0.;
       std::vector<double> initial_force;

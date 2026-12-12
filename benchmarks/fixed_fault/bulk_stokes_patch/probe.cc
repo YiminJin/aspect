@@ -65,6 +65,14 @@ namespace aspect::MaterialModel
       {
         return std::make_unique<PrescribedRate>(prm.get_double("Patch speed"),prm.get_bool("Vary patch speed"));
       });
+      SlipSpeedPrescription::register_rule("piecewise linear patch", [](ParameterHandler &) {},
+      [](const ParameterHandler &) -> SlipSpeedPrescription::Rule
+      {
+        return [](double x)
+        {
+          return .03+.08*std::abs(x-1./3.);
+        };
+      });
       SlipSpeedPrescription::register_rule("patch kinematics", [](ParameterHandler &) {},
       [](const ParameterHandler &prm) -> SlipSpeedPrescription::Rule
       {
@@ -441,4 +449,48 @@ namespace aspect::MaterialModel
       Loads loads;
   };
   ASPECT_REGISTER_MATERIAL_MODEL(BulkStokesPatch,"bulk Stokes patch","Observe the fixed-state physical bulk rows.")
+
+  /** Export the inputs and result of projection without evaluating the stress law. */
+  template <int dim>
+  class MatureProjectionPatch : public PhaseFieldFault<dim>
+  {
+    public:
+      void initialize() override
+      {
+        PhaseFieldFault<dim>::initialize();
+        if constexpr (dim==2)
+          {
+            this->get_signals().post_accept_timestep.connect([this](Fields &)
+            {
+              auto rates = file(*this,"rates-"+std::to_string(this->get_timestep_number()));
+              rates << "x,rate\n";
+              for (const auto &label : this->labels())
+                rates << label.position[0] << ',' << label.rate << '\n';
+            });
+            this->coupling->post_stress_recovery.connect([this](const Transport::CellStress &recovered)
+            {
+              auto out = file(*this,"projection");
+              out << "x,y,basis,Lxx,Lxy,Lyx,Lyy,old_spin,xx,yy,xy\n";
+              const auto &intro = this->introspection();
+              const auto &dg = this->get_fe().base_element(intro.base_elements.compositional_fields[0]);
+              FEValues<2> values(this->get_mapping(),this->get_fe(),Quadrature<2>(dg.get_unit_support_points()),update_gradients);
+              std::vector<Tensor<2,2>> stage(values.n_quadrature_points), old(values.n_quadrature_points);
+              for (const auto &cell : this->get_dof_handler().active_cell_iterators())
+                if (cell->is_locally_owned())
+                  {
+                    values.reinit(cell);
+                    values[intro.extractors.velocities].get_function_gradients(this->get_solution(),stage);
+                    values[intro.extractors.velocities].get_function_gradients(this->get_old_solution(),old);
+                    const auto &stress = recovered.at(cell->id());
+                    for (unsigned int i=0; i<stress.size(); ++i)
+                      out << cell->vertex(0)[0] << ',' << cell->vertex(0)[1] << ',' << i << ','
+                          << stage[i][0][0] << ',' << stage[i][0][1] << ',' << stage[i][1][0] << ',' << stage[i][1][1]
+                          << ',' << old[i][1][0]-old[i][0][1] << ',' << stress[i][0][0] << ','
+                          << stress[i][1][1] << ',' << stress[i][0][1] << '\n';
+                  }
+            });
+          }
+      }
+  };
+  ASPECT_REGISTER_MATERIAL_MODEL(MatureProjectionPatch,"mature projection patch","Observe stress recovery on a horizontal trace.")
 }
