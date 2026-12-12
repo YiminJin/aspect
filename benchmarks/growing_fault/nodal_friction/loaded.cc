@@ -4,10 +4,65 @@
 #include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator_signals.h>
 #include <aspect/material_model/rheology/curve_rate_state.h>
+#include <deal.II/base/quadrature_lib.h>
 #include <fstream>
 
 namespace aspect::MaterialModel
 {
+  namespace
+  {
+    /** Stateless nonlinear control. With rates in m/s the odd polynomial
+     * gives traction in Pa. Three Gauss points integrate N R exactly. */
+    class CubicResistance final : public Rheology::FaultResistance
+    {
+      public:
+        std::string name() const override
+        {
+          return "cubic pilot resistance";
+        }
+        std::vector<double> parameters() const override
+        {
+          return {linear, cubic};
+        }
+        void initialize(const unsigned int vertices) override
+        {
+          const QGauss<1> line(3);
+          stations.clear();
+          for (unsigned int i=0; i+1<vertices; ++i)
+            for (unsigned int q=0; q<line.size(); ++q)
+              stations.push_back({{i, line.point(q)[0]}, line.weight(q)});
+        }
+        const std::vector<CurveStation> &curve_stations() const override
+        {
+          return stations;
+        }
+        Rheology::FaultTraction at_signed_rate(unsigned int, double rate, double, double) const override
+        {
+          return response(rate);
+        }
+        Rheology::FaultTraction at_speed(unsigned int, double, double speed, double) const override
+        {
+          return response(speed);
+        }
+      private:
+        static constexpr double linear = 3.e4, cubic = 1.e6;
+        static Rheology::FaultTraction response(const double rate)
+        {
+          const double nonlinear_impedance = cubic*rate*rate;
+          return {rate *(linear + nonlinear_impedance), linear + 3.*nonlinear_impedance, 0.};
+        }
+        std::vector<CurveStation> stations;
+    };
+
+    std::unique_ptr<Rheology::FaultResistance> create_cubic(const ParameterHandler &, Rheology::FaultResistance::Route)
+    {
+      return std::make_unique<CubicResistance>();
+    }
+
+    const auto registered_cubic =
+    (Rheology::FaultResistance::register_law("cubic pilot resistance", [](ParameterHandler &) {}, create_cubic), true);
+  }
+
   template <int dim>
   class LoadedNodalFault : public PhaseFieldFault<dim>, public GrowingFault::PrescribedCohesiveCurve
   {
@@ -32,7 +87,6 @@ namespace aspect::MaterialModel
         this->parse_fault_parameters(prm,true);
         const auto &law=this->cohesive_history().friction();
         rsf=dynamic_cast<const Rheology::CurveRateState *>(&law);
-        AssertThrow(rsf || law.linear_impedance().has_value(), ExcMessage("Select a signed curve resistance law."));
         prm.enter_subsection("Nodal pilot");
         smooth=prm.get_bool("Smooth profile");
         finite_slip=prm.get_bool("Finite slip spline");
@@ -75,6 +129,9 @@ namespace aspect::MaterialModel
             {
               const auto step=this->get_timestep_number();
               const auto &material=this->cohesive_history();
+              const auto &law = material.friction();
+              if (law.linear_impedance())
+                AssertThrow(law.state().empty() && law.ages_in_seconds().empty(), ExcMessage("The pilot dashpot must be stateless."));
               const auto &intro=this->introspection();
               const auto &system=this->get_fe();
               if (step==0)
@@ -157,7 +214,7 @@ namespace aspect::MaterialModel
                           ages<<"element,xi,weight,pressure,rate,parent,midpoint,endpoint,traction,slope\n"<<std::setprecision(17);
                           for (unsigned int i=0; i<parent_age.size(); ++i)
                             {
-                              const auto &station=rsf->stations()[i];
+                              const auto &station=rsf->curve_stations()[i];
                               const double v=station.interpolate(trial), h=.5*this->get_timestep(), p=material.curve_compression();
                               const auto response=rsf->response(v,parent_age[i],h,p);
                               ages<<station.first_vertex<<','<<station.xi<<','<<station.weight<<','<<p<<','<<v<<','<<parent_age[i]<<','
@@ -246,7 +303,9 @@ namespace aspect::MaterialModel
 
         auto direction=op.stage_vector(),action=op.stage_vector();
         auto band=op.stage_vector();
-        if (rsf)
+        const auto &law = material.friction();
+        const bool nonlinear = !law.linear_impedance();
+        if (nonlinear)
           {
             for (const auto &[id,cell] : op.cells)
               if (std::any_of(cell.points.begin(),cell.points.end(),[](const auto &p)
@@ -258,7 +317,7 @@ namespace aspect::MaterialModel
             op.finish_assembly(band);
           }
         for (const auto i:op.owned)
-          if (i<op.nv && !op.fixed.count(i) && (!rsf || band[i]>0.)) direction[i]=1.e-4*std::cos(.3+i);
+          if (i<op.nv && !op.fixed.count(i) && (!nonlinear || band[i]>0.)) direction[i]=1.e-4*std::cos(.3+i);
         direction.update_ghost_values();
         std::vector<double> df(op.friction_dofs);
         for (const auto &[ij,a]:base.jacobian)
@@ -268,8 +327,8 @@ namespace aspect::MaterialModel
           if (ij.first<op.n)
             action[ij.first]+=a*(ij.second>=op.n?df[ij.second-op.n]:direction[ij.second]);
         op.finish_assembly(action);
-        const std::vector<double> sweep=rsf ? std::vector<double> {.01,.001,.0001,.00001,.000001} :
-                                        std::vector<double> {.01,.001};
+        const std::vector<double> sweep = nonlinear ? std::vector<double> {.01,.001,.0001,.00001,.000001} :
+                                          std::vector<double> {.01,.001};
         unsigned int resolved=0;
         for (const double eps : sweep)
           {
@@ -293,10 +352,10 @@ namespace aspect::MaterialModel
             const double relative=std::sqrt(Utilities::MPI::sum(error,op.comm)/Utilities::MPI::sum(scale,op.comm));
             sim.get_pcout()<<"Nodal momentum tangent, epsilon "<<eps<<", relative error "<<relative<<std::endl;
             if (relative<1.e-7) ++resolved;
-            if (!rsf) AssertThrow(relative<1.e-7,ExcMessage("Condensed nodal momentum tangent mismatch."));
+            if (!nonlinear) AssertThrow(relative<1.e-7,ExcMessage("Condensed nodal momentum tangent mismatch."));
           }
         AssertThrow(resolved>=2,ExcMessage("Condensed nodal momentum tangent mismatch."));
-        if (rsf && rank==0)
+        if (nonlinear && rank==0)
           {
             const auto &v=candidate.nodal_rates;
             Vector<double> dv(v.size()), Q, Qp, Qm, action(v.size());
@@ -305,7 +364,7 @@ namespace aspect::MaterialModel
             for (unsigned int i=0; i<4; ++i) dv[i]=.05*std::array<double,4> {{.37,-.62,.41,.55}} [i];
             const auto integrate=[&](const auto &velocity,auto &load)
             {
-              rsf->integrate(curve,velocity,op.h,material.curve_compression(),load,H);
+              GrowingFault::NodalCohesiveTransfer::integrate_resistance(curve, law, velocity, op.h, material.curve_compression(), load, H);
             };
             integrate(v,Q);
             H.vmult(action,dv);
@@ -350,6 +409,20 @@ namespace aspect::TimeStepping
       }
       std::pair<Reaction,double> determine_reaction(const TimeStepInfo &) override
       {
+        // Observe the same parent and completed rates as the controller
+        // before any accepted state is published, including the discarded trial.
+        const auto &material = Plugins::get_plugin_as_type<const MaterialModel::PhaseFieldFault<dim>>(this->get_material_model());
+        const auto rates = material.timestep_rates();
+        const auto &ages = rates.law.ages_in_seconds();
+        if (!ages.empty() && !rates.completed.empty() && Utilities::MPI::this_mpi_process(this->get_mpi_communicator()) == 0)
+          {
+            AssertThrow(ages.size() == rates.parent.size() && ages.size() == rates.completed.size(), ExcInternalError());
+            std::ofstream out(this->get_output_directory() + "rate-predictions.txt", std::ios::app);
+            out << std::setprecision(17);
+            for (unsigned int i=0; i<ages.size(); ++i)
+              out << this->get_timestep_number() << ' ' << i << ' ' << rates.parent[i] << ' ' << rates.completed[i] << ' ' << ages[i] << '\n';
+          }
+
         if (this->get_timestep_number()==1 && !repeated)
           {
             repeated=true;

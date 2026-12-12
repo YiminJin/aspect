@@ -13,6 +13,25 @@ namespace aspect::MaterialModel::Rheology
     }
   }
 
+  std::vector<double> FaultResistance::curve_material_rates(const std::vector<double> &vertex_rates) const
+  {
+    const auto &stations = curve_stations();
+    if (stations.empty())
+      return vertex_rates;
+
+    std::vector<double> rates;
+    rates.reserve(stations.size());
+    for (const auto &station : stations)
+      rates.push_back(station.interpolate(vertex_rates));
+    return rates;
+  }
+
+  FaultTraction FaultResistance::at_signed_rate(const unsigned int, const double, const double, const double) const
+  {
+    AssertThrow(false, ExcMessage("The selected resistance law does not provide signed curve traction."));
+    return {};
+  }
+
   void FaultResistance::register_law(const std::string &name, Declare declare, Create create)
   {
     AssertThrow(registered_laws().emplace(name, std::make_pair(declare, create)).second,

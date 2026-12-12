@@ -1,6 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #ifndef _aspect_reconstructed_fault_nodal_cohesive_transfer_h
 #define _aspect_reconstructed_fault_nodal_cohesive_transfer_h
+#include <aspect/material_model/rheology/fault_resistance.h>
 #include <aspect/reconstructed_fault/material_fault_trace.h>
 #include <deal.II/lac/full_matrix.h>
 
@@ -47,6 +48,35 @@ namespace aspect::GrowingFault
       inverse.add(eta,mobility);
       inverse.gauss_jordan();
       return inverse;
+    }
+
+    /** Assemble Q = integral N R ds (Pa m) and its rate derivative at the
+     * physical midpoint. The whole line is replicated, so no MPI sum is needed. */
+    static void integrate_resistance(const MaterialFaultTrace<2>                    &curve,
+                                     const MaterialModel::Rheology::FaultResistance &law,
+                                     const dealii::Vector<double>                   &vertex_rates,
+                                     const double                                   h,
+                                     const double                                   compression,
+                                     dealii::Vector<double>                         &moments,
+                                     FullMatrix<double>                             &tangent)
+    {
+      moments.reinit(vertex_rates.size());
+      tangent.reinit(vertex_rates.size(), vertex_rates.size());
+      const auto &stations = law.curve_stations();
+      for (unsigned int q=0; q<stations.size(); ++q)
+        {
+          const auto &station = stations[q];
+          const auto i = station.first_vertex;
+          const auto response = law.at_signed_rate(q, station.interpolate(vertex_rates), h, compression);
+          const double ds = curve.segment(i).length * station.weight;
+          const auto N = station.shape_values();
+          for (unsigned int a=0; a<2; ++a)
+            {
+              moments[i+a] += ds * N[a] * response.traction;
+              for (unsigned int b=0; b<2; ++b)
+                tangent(i+a,i+b) += ds * N[a] * response.speed_derivative * N[b];
+            }
+        }
     }
 
     /** Solve MV + Kf = b and Mf = Q(V). With D = inverse(M) Q'(V),

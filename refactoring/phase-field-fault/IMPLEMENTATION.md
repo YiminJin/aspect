@@ -13,21 +13,33 @@ python3 "$p/check_finite_slip.py" "$run/plus" 0 "$run/check" --rsf
 ```
 
 1. The Simulator selects coupled mechanics after the incoming transport leg. For half-duration $h=\Delta t/2$, native Maxwell stress and recoverable cohesive strain enter the stage from the same accepted parcel as damage. The curve provider supplies the ordered material vertices at midpoint.
-2. `FaultStageSystem::assemble_stage` projects each owned Cartesian quadrature point onto the supplied curve. The projection foot distributes the signed free shear rate to its two Q1 vertex moments with the physical cell quadrature weight. The mature section uses the same operation with its normalized fault weight and traction. The cohesive transfer assembles mobility separately and reuses the vertex operation to check recovered shear increments. The consistent line mass matrix maps signed vertex speed in m/s to moments in m²/s. The nodal law uses impedance or integrates signed RSF at material stations, with prescribed positive compression in Pa. Its derivative supplies the force border for either linear backend.
+2. In `FaultStageSystem::assemble_stage`, `gather_bulk_contributions` projects each owned quadrature point once. It accumulates free shear moments $b$ and mobility $K$ with physical area weights, then sums them across ranks. `solve_curve_balance` solves $MV+Kf=b$ (m²/s) and $Mf=Q(V)$ (Pa m) with the consistent Q1 line mass $M$. `assemble_bulk_response` returns traction through the saved feet and assembles the requested rows. `finish_residual` completes reductions and norms. Only recovery calls `finish_candidate_recovery` to check the provisional endpoint.
 3. The Newton fields are displacement $hu$ in metres, normalized pressure $p/G$, and bounded damage coefficients. Frozen production fixes both phase bounds to incoming transported damage. Mechanics still evolves slip, stress and cohesive strain. The return check verifies the physical mechanical and projected phase residuals and compares recovered native slip moments to the nodal moment solution. Native friction work equals $2h f^T M V$ in J/m.
 4. The material stages the outgoing histories and advances the law once on acceptance. It reconstructs native histories on Cartesian quadrature and fits a phase-weighted affine field on each parent cell during ordinary refinement. A repeat starts from the accepted state. The v1 curve checkpoint binds vertex identity, station ages, native tensors and time. A separate accepted-balance record restores work when available. The check rejects retired partition-based fault archives on both supported routes.
 
 The distributed correction solves the condensed, lifted system with flexible GMRES. Its block Schur preconditioner uses ASPECT’s inexact BiCGStab velocity solve with a local ILU preconditioner and a 5% inner relative residual target. The full free-row residual is recomputed after Arnoldi and again after restoring the prescribed increments, with an acceptance tolerance of $8\times10^{-13}$ in scaled stage units.
 
-The stage, linear correction, native history and signed law integration are implemented in these files.
+### Follow a trial through acceptance
+
+Previously `assemble_stage` contained both cell traversals and the curve solve. Four callers selected the concrete signed law. To follow the shared Newton iteration, start at `Simulator::solve_coupled_fault_newton`. Both `GrowingFault::advance_step` and `StokesSolver::solve_mature_fault_newton` call `FaultNewton::iterate`. The cohesive callbacks use the same `assemble_stage` for linearization, line search and recovery. Mature Picard enters through `FaultStokesCoupling::prepare_iteration` and `check_convergence`. Both mature routes use positive vertex speeds and `at_midpoint`, then return the slip contribution to Stokes.
+
+- **Trial traction.** `CohesiveCurveHistory::initialize_native_history` calls `FaultResistance::initialize` before restoring state. For nonlinear laws `NodalCohesiveTransfer::integrate_resistance` takes the ordered `curve_stations` and forms $Q=\int N R(N^T V)\,ds$ and $Q'=\int N R' N^T\,ds$ once on each rank. The current segment length supplies the measure. `CurveRateState::at_signed_rate` uses accepted station age and differentiates through half a step of aging. A constant `linear_impedance` gives $f=\eta V$ directly.
+- **Timestep prediction.** `PhaseFieldFault::timestep_rates` calls `FaultResistance::curve_material_rates` for the accepted and completed vertex fields. `FaultRSF::execute` can predict the endpoint age and `determine_reaction` can request a repeat. Installing a Newton guess leaves history unchanged.
+- **Publication.** After `stage_transported_endpoint` and the repeat decision, `post_accept_timestep` invokes `CohesiveCurveHistory::accept_endpoint` or the mature `FaultStokesCoupling::accept_step`. The curve reuses `curve_material_rates` for stateful laws. The mature trace uses `PhaseFieldFault::accept_section_rates`. Each advances history through `accept_rate` for the accepted duration only.
+
+Read the stage and resistance contract first, then follow the history and transfer operations.
 
 ```text
 source/simulator/solver/phase_field_fault_assembly.cc
-source/simulator/solver/fault_stage_linear_solver.cc
+include/aspect/material_model/rheology/fault_resistance.h
+source/material_model/rheology/fault_resistance.cc
+source/material_model/phase_field_fault.cc
+source/time_stepping/fault_rsf.cc
 source/material_model/phase_field_fault/cohesive_curve_history.cc
 source/material_model/rheology/rate_and_state_friction.cc
 include/aspect/reconstructed_fault/material_fault_trace.h
 include/aspect/reconstructed_fault/nodal_cohesive_transfer.h
+source/simulator/solver/fault_stage_linear_solver.cc
 ```
 
 The independently frozen [signed-RSF gates](results/signed-rsf-45/GATES.md) and [moving stress analysis](results/signed-rsf-45/README.md) apply. Translating sharp profiles still exceed the stress tolerance.

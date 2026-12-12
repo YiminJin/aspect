@@ -3,7 +3,6 @@
   License version 2 or later. See the file LICENSE for details.
 */
 
-#include <aspect/material_model/rheology/curve_rate_state.h>
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/material_model/phase_field_fault/slip_speed_prescription.h>
@@ -75,15 +74,9 @@ namespace aspect
         {
           if (!curve_history->has_native_history())
             return rates;
-          rates.parent = curve_history->history().vertex_rates;
+          rates.parent = rates.law.curve_material_rates(curve_history->history().vertex_rates);
           if (const auto *endpoint = curve_history->staged_endpoint())
-            rates.completed = endpoint->vertex_rates;
-          if (const auto *rsf=dynamic_cast<const Rheology::CurveRateState *>(&curve_history->friction()))
-            {
-              rates.parent=rsf->station_rates(rates.parent);
-              if (!rates.completed.empty())
-                rates.completed=rsf->station_rates(rates.completed);
-            }
+            rates.completed = rates.law.curve_material_rates(endpoint->vertex_rates);
         }
       else
         {

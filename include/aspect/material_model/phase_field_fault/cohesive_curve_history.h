@@ -185,7 +185,7 @@ namespace aspect::GrowingFault
       /** Prescribed positive compression (Pa) for the rate-strengthening curve pilot. */
       double curve_compression() const
       {
-        AssertThrow(!normal_stress.uses_adiabat(),ExcMessage("Signed curve RSF requires prescribed compression."));
+        AssertThrow(!normal_stress.uses_adiabat(),ExcMessage("Signed curve resistance requires prescribed compression."));
         return prescribed_compression;
       }
 

@@ -226,43 +226,17 @@ namespace aspect::MaterialModel::Rheology
     RateStateHistory::initialize(rule.size());
   }
 
-  std::vector<double> CurveRateState::station_rates(const std::vector<double> &vertices) const
+  FaultTraction CurveRateState::at_signed_rate(const unsigned int station,
+                                               const double       rate,
+                                               const double       h,
+                                               const double       compression) const
   {
-    std::vector<double> rates;
-    rates.reserve(rule.size());
-    for (const auto &station : rule)
-      rates.push_back(station.interpolate(vertices));
-    return rates;
+    return response(rate, ages_in_seconds()[station], h, compression);
   }
 
   FaultTraction CurveRateState::response(const double rate, const double age, const double h, const double pressure) const
   {
     return coefficients().signed_response(rate,age,h,pressure);
-  }
-
-  void CurveRateState::integrate(const MaterialFaultTrace<2> &curve,
-                                 const Vector<double> &velocity,
-                                 const double h,
-                                 const double pressure,
-                                 Vector<double> &force,
-                                 FullMatrix<double> &slope) const
-  {
-    force.reinit(velocity.size());
-    slope.reinit(velocity.size(),velocity.size());
-    for (unsigned int q=0; q<rule.size(); ++q)
-      {
-        const auto &station=rule[q];
-        const auto i=station.first_vertex;
-        const auto result=response(station.interpolate(velocity),ages_in_seconds()[q],h,pressure);
-        const double ds=curve.segment(i).length*station.weight;
-        const auto N=station.shape_values();
-        for (unsigned int a=0; a<2; ++a)
-          {
-            force[i+a]+=ds*N[a]*result.traction;
-            for (unsigned int b=0; b<2; ++b)
-              slope(i+a,i+b)+=ds*N[a]*result.speed_derivative*N[b];
-          }
-      }
   }
 
   std::pair<RateAndStateFriction, double>

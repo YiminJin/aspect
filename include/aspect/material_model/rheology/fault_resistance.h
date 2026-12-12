@@ -76,6 +76,30 @@ namespace aspect::MaterialModel::Rheology
       {
         return at_speed(point.first_vertex,point.xi,speed,compression);
       }
+      /** Material quadrature station on a cohesive segment. Its dimensionless
+       * weight on [0,1] is multiplied by the current length by the curve operator. */
+      struct CurveStation : FaultSegmentCoordinate
+      {
+        double weight;
+      };
+
+      /** Ordered material identities for nonlinear signed resistance. The
+       * linear impedance uses the vertex rates directly and needs no stations. */
+      virtual const std::vector<CurveStation> &curve_stations() const
+      {
+        static const std::vector<CurveStation> empty;
+        return empty;
+      }
+
+      /** Signed rates (m/s) in history order for timestep prediction and acceptance.
+       * Opposing vertex rates must cancel before an aging law takes the magnitude. */
+      std::vector<double> curve_material_rates(const std::vector<double> &vertex_rates) const;
+
+      /** Signed traction and total rate derivative at one station. Predict
+       * from accepted history over the physical half-duration h (s), with
+       * signed rate in m/s and prescribed compression in Pa. */
+      virtual FaultTraction at_signed_rate(unsigned int station, double rate, double h, double compression) const;
+
       /** Characteristic slip distance (m), or infinity if the law has no slip scale. */
       virtual double characteristic_slip_distance() const
       {
@@ -102,8 +126,9 @@ namespace aspect::MaterialModel::Rheology
       }
       /** Physical parameters whose values must agree on checkpoint restore. */
       virtual std::vector<double> parameters() const = 0;
-      /** Seed optional history once for the ordered material identities. */
-      virtual void initialize(unsigned int /*number_of_material_ids*/) {}
+      /** Initialize from the ordered vertices before checkpoint restore.
+       * A station law builds its sampling rule and seeds history in that order. */
+      virtual void initialize(unsigned int /*number_of_vertices*/) {}
       /** Publish one material identity at the accepted signed rate in m/s. */
       virtual void accept_rate(unsigned int /*material_id*/, double /*rate*/, double /*timestep*/) {}
       /** Optional scalar history for checkpoints. A stateful law supplies one

@@ -3,8 +3,6 @@
 #define _aspect_material_model_rheology_curve_rate_state_h
 
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
-#include <aspect/reconstructed_fault/material_fault_trace.h>
-#include <deal.II/lac/full_matrix.h>
 
 namespace aspect::MaterialModel::Rheology
 {
@@ -14,37 +12,23 @@ namespace aspect::MaterialModel::Rheology
   class CurveRateState final : public RateStateHistory
   {
     public:
-      /** Material quadrature point and its reference line weight on [0,1]. */
-      struct Station : FaultSegmentCoordinate
-      {
-        double weight;
-      };
-
       CurveRateState(const RateAndStateFriction &parameters, double age, std::vector<double> initial_vertex_ages);
       std::string name() const override
       {
         return "signed curve rate and state";
       }
       void initialize(unsigned int n_vertices) override;
-      std::vector<double> station_rates(const std::vector<double> &vertex_rates) const;
-      const std::vector<Station> &stations() const
+      const std::vector<CurveStation> &curve_stations() const override
       {
         return rule;
       }
+      FaultTraction at_signed_rate(unsigned int station, double rate, double h, double compression) const override;
 
-      /** Integrate N R ds (Pa m) and N R' N^T ds at fixed parent age and compression.
-       * Both arrays are replicated and the line integral enters once globally. */
-      void integrate(const MaterialFaultTrace<2> &curve,
-                     const Vector<double> &velocity,
-                     double h,
-                     double compression,
-                     Vector<double> &force,
-                     FullMatrix<double> &slope) const;
-
+      /** Evaluate with an explicit parent age (s), including for diagnostics after acceptance. */
       FaultTraction response(double rate, double age, double h, double compression) const;
     private:
       std::vector<double> initial_vertex_ages;
-      std::vector<Station> rule;
+      std::vector<CurveStation> rule;
   };
 }
 #endif

@@ -1,5 +1,4 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#include <aspect/material_model/rheology/curve_rate_state.h>
 #include <aspect/time_stepping/step_interval.h>
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/simulator/solver/phase_field_fault_assembly.h>
@@ -519,28 +518,27 @@ namespace aspect::GrowingFault
     // Eliminate the vertex rates V and tractions f from M V + K f = b
     // and M f = Q(V). The field Jacobian needs the implicit traction response.
     CurveSolution solution;
-    if (const auto *rsf=dynamic_cast<const MaterialModel::Rheology::CurveRateState *>(&material.friction()))
+    const auto &law = material.friction();
+    if (const auto impedance = law.linear_impedance())
+      {
+        const double eta = *impedance;
+        solution.traction_derivative = transfer.inverse_rate_operator(eta);
+        solution.rates.reinit(transfer.mass.m());
+        solution.traction_derivative.vmult(solution.rates, transfer.load);
+        solution.tractions = solution.rates;
+        solution.tractions *= eta;
+        solution.traction_derivative *= eta;
+      }
+    else
       {
         const auto integrate = [&](const dealii::Vector<double> &rates,
                                    dealii::Vector<double>       &moments,
                                    FullMatrix<double>           &tangent)
         {
-          rsf->integrate(curve, rates, h, material.curve_compression(), moments, tangent);
+          NodalCohesiveTransfer::integrate_resistance(curve, law, rates, h, material.curve_compression(), moments, tangent);
         };
         if (!transfer.solve_signed_curve(integrate, solution.rates, solution.tractions, solution.traction_derivative))
           throw ExcNonlinearSolverNoConvergence();
-      }
-    else
-      {
-        const auto impedance=material.friction().linear_impedance();
-        AssertThrow(impedance,ExcMessage("A prescribed cohesive curve requires a signed curve law."));
-        const double eta=*impedance;
-        solution.traction_derivative=transfer.inverse_rate_operator(eta);
-        solution.rates.reinit(transfer.mass.m());
-        solution.traction_derivative.vmult(solution.rates,transfer.load);
-        solution.tractions=solution.rates;
-        solution.tractions*=eta;
-        solution.traction_derivative*=eta;
       }
     return solution;
   }

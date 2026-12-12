@@ -1,5 +1,79 @@
 # Phase-field fault working record
 
+## Cohesive stage assembly and signed resistance
+
+The tracked checkout on `experiment/nodal-cohesive-friction` was clean at `5f613586c18eaf4674c6c6389f82502bf2727ed9`. Existing untracked assignments, experiment records and checkpoints were preserved. Retained the executable, matching plugins and fresh baseline runs before editing. Commit `bbf93fae9c8ff0c3e4d65a2035c509c5d1764d13` exposed the two cell passes and intervening curve solve. The following commit moved station sampling and signed response behind `FaultResistance`. Only the law declaration, implementation, factory and the pilot's age observer still mention `CurveRateState`. The Simulator scheduling, mature solvers, Newton callbacks, damage constraints, transport and tolerances are unchanged.
+
+### Matched results
+
+Release, one thread per rank, one and two local MPI ranks where paired below. Counts, true residuals and acceptance decisions agreed at each matched layout. Counts exclude the initial projection. All ordinary stationary runs accepted 10 ms without backtracking or retry. Phase was fixed with zero projected residual. The scaled prescribed-row tolerance was $8\times10^{-13}$.
+
+| Fixture | Newton corrections per step | Krylov iterations on one / two ranks | Largest true relative linear residual | Independent check |
+|---|---:|---:|---:|---|
+| Signed 45°, both senses, 64 × 32 | 1 | 61 / 59 | 1.315e-13 | Maximum kinematic defect 8.68e-18 m²/s and resistance defect 2.66e-13 Pa m, limits 1.22e-11 and 2.87e-7 |
+| Stateless dashpot, 32 × 16 | 1 | 52 / 53 | 1.312e-13 | Work 0.384577403921295 J/m, maximum defect 1.67e-16 J/m, no ages or checkpoint state |
+| Signed 16 × 8, distributed | 2 | 46 + 47 / 46 + 47 | 1.29e-13 | Final mechanical residual at most 3.17e-17 |
+| Signed 16 × 8, direct | 2 | Two factorizations per layout | 5.52e-16 | Final mechanical residual at most 3.16e-17 |
+
+The signed fixed-rule work was 0.36181891597963045 J/m in the bulk and 0.36181891597962995 J/m from $\Delta t f^T M V$ on one rank. The worst defect over signs and layouts was 5.00e-16 J/m against 1e-10. Independent split integration gives 0.3617987779133225 J/m. At perturbations $10^{-4}$ and $10^{-5}$ the curve tangent errors were below 1.85e-9 and 5.57e-11, the condensed momentum errors below 5.44e-13 and 5.66e-12. The respective limits are 1e-6 and 1e-7. Freezing midpoint age gives a 0.02648 relative tangent defect. Analytic moment and virtual-work controls passed on both layouts.
+
+The pilot's cubic law used three stations per segment through the production nonlinear solve. Independent five-point integration gave a maximum moment defect of 1.14e-13 Pa m and work 0.391024123610967 J/m. The mature-only log section plugin was rejected at curve initialization. On the 16 × 8 signed fixture, the controller saw the identical 96 accepted ages and signed parent and completed rates before discarding and repeating the first converged step. Station 32 limited both attempts to a proposed 0.013590957209 s and the next step to 0.018067233533 s. The maximum predicted absolute log age changes were 0.342153 and 0.202203. Taking magnitudes before interpolation changed endpoint age by as much as 0.03978 s. Clean and retried histories matched exactly through 20 ms, including slip. Both current and pre-change 10 ms checkpoints reproduced nodes, ages, balance, native state, returned histories and published fields byte for byte.
+
+The mature 60 s accelerating patch at 5 s steps retained 38 Newton corrections including initialization and zero retries. The independent midpoint tangent error was 1.98e-9, rising to 0.05153 with the age derivative omitted. Newton and Picard differed by at most 1.98e-6 Pa, 1.26e-14 m/s and 1.71e-9 s. The inclined BP3 tangent error was 8.25e-11 at $10^{-5}$ with initial ages 240, 180 and 360 s. The available one-second BP3 restart took four corrections and reproduced the complete profile byte for byte. Filtered tractions, mature checkpoint and retry controls agreed. Prescribed speed and floor checks gave at most 1.30e-14 m/s correction error against 3e-12. The blocked correction retained its −0.466931272805 Pa m reaction and failed as expected. Both builds passed 3,240 assertions in 80 cases. All four scoped CTests passed on the final build.
+
+### Differences and open checks
+
+The first pilot rebuild used GCC 12 instead of the retained GCC 16 plugin compiler and changed an initial projection coordinate. Rebuilding with the matching compiler removed that difference. Of 195 curve CSVs, 188 matched byte for byte between the two commits and seven differed only in timers. Relative to the original baseline, 11 balance files also differed in `transport_energy` alone. The full history and mature comparison matched 130 of 133 files exactly. The other three were signed-curve balance files with the same diagnostic difference. Strict byte comparison exposes these differences. No reference or tolerance was changed.
+
+In `FractureRows::add_energy_and_change` the two products in $d_i d_j-d_i^n d_j^n$ almost cancel. GCC 12 fused the accepted product before extraction and the incoming product after extraction. Disassembly and a separate pilot calculation with explicit `std::fma` reproduced the change on all three meshes. At 10 ms the signed 64 × 32 difference was +2.745e-18 J/m, the dashpot −2.201e-19 and the small mesh +2.314e-18. At 20 ms adding the independently recomputed bulk and phase contributions and the common outgoing energy reproduced both totals exactly, −7.349891564351367e-5 and −7.349891564350955e-5 J/m. No other physical column changed.
+
+The pre-existing hanging-node projection check still fails for both methods on both layouts. At cell `0_2:00`, component 0, basis 0, the published coefficient is 0.178266555 Pa against 0.1 Pa, tolerance 2e-10 Pa. All 24 exported patch CSVs match the baseline. The translated-shear Picard startup still reaches the minimum admissible speed. The moving sharp-profile stress discrepancy remains open and was outside this stationary replay.
+
+### Reproduce the checks
+
+The local build directory retains the three builds, runner scripts, comparison diagnostics and separate run directories. The commands below record the runs from the worktree root. Choose fresh output directories for another replay. The compiler for the main executable, legacy patch and CTests was GCC 12.4.0. The pilot, age patch, BP3 and section plugins used GCC 16.2.1 through the Open MPI wrapper.
+
+```sh
+export PATH=/opt/openmpi/5.0.6/bin:/opt/gcc/12.4.0/bin:$PATH LD_LIBRARY_PATH=/opt/openmpi/5.0.6/lib OMPI_MCA_accelerator=null
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 DEAL_II_NUM_THREADS=1 MKL_NUM_THREADS=1 ASPECT_SOURCE_DIR=$PWD
+r=$PWD/build-fault-assembly
+b=$PWD/build-maxwell-curve/release
+p=benchmarks/growing_fault/nodal_friction
+review=refactoring/phase-field-fault/results/solver-ownership
+cmake --build "$b" --target aspect -j3
+cp "$b/aspect-release" "$r/law/"
+bash "$r/plugins.sh" "$r/law" patch:fixed_fault/midpoint_age bp3:bp3_qd_thrust picard:fixed_fault/picard_section section:fixed_fault/coupled_newton legacy:fixed_fault/midpoint_patch
+bash "$r/plugins.sh" "$r/law" pilot:growing_fault/nodal_friction
+cmake -S tests -B "$r/law/ctest" -DAspect_DIR="$b" -DASPECT_BINARY="$r/law/aspect-release" -DCMAKE_BUILD_TYPE=Release -DASPECT_RUN_ALL_TESTS=ON -DASPECT_COMPARE_TEST_RESULTS=ON
+ctest --test-dir "$r/law/ctest" -R '^(fixed_fault|layered_moving_fault|dg_stress_spin_order|dg_stress_transport)$' --output-on-failure -j1
+for build in base matched law; do
+  bash "$r/curves.sh" "$r/$build" "$r/$build-curves"
+  PYTHONPATH=$p python3 -B "$r/check_curves.py" "$r/$build-curves" "$r/base-curves"
+  python3 -B "$r/records.py" "$r/base-curves" "$r/$build-curves"
+done
+python3 -B "$review/compare.py" "$r/matched-curves" "$r/law-curves"
+python3 -B "$p/signed_reference.py"
+for build in base law; do
+  bash "$r/mature.sh" "$r/$build" "$r/$build-mature" "$r/$build-curves/signed-1-r1/case.prm"
+  bash "$r/bp3.sh" "$r/$build" "$r/$build-bp3"
+done
+PYTHONPATH=benchmarks/fixed_fault/midpoint_age python3 -B "$r/check_age.py" "$r/base-mature" "$r/law-mature"
+python3 -B "$r/ledger.py" "$r/base-mature" "$r/law-mature"
+python3 -B "$p/check_resistance.py" "$r/law/aspect-release" "$r/law-curves/signed-1-r1/case.prm" build-fault-assembly/publication --checkpoint "$r/base-mature/history/signed-continuous/output/restart/02"
+python3 -B "$r/contractions.py" base matched
+bash "$r/verify-style.sh" $(git diff --name-only 5f613586c -- source include benchmarks | grep -E '\.(cc|h)$')
+git diff --check 5f613586c
+```
+
+The new independent check can also run from a fresh stationary signed deck without a saved checkpoint. It creates its own cubic, clean and repeated cases.
+
+```sh
+python3 -B "$p/run.py" "$exe" "$plugin" "$out/stationary" --mode signed-rsf --speed 0 --cells 64 --order 6 --duration .01
+python3 -B "$p/check_resistance.py" "$exe" "$out/stationary/case.prm" "$out/check"
+```
+
+Next action is review of these two commits. Projected shear, moving stresses, DG recovery and autonomous growth remain separate work.
+
 ## Bounded adaptive BP3 acceleration
 
 Compared incoming age at `37e3076e7` with midpoint at `bab9acd65` (production sources unchanged at the clean tracked baseline `df1b868bb`). No production code or tolerance changed. The archived station profiles could not restore the bulk state. The incoming build generated one native restart at step 486 under plate loading from the historical equilibrium ages. A 75-cell fixed box with the smooth pilot lift, 26 vertices on the full 60° trace and BP3 depth-dependent resistance kept the test local. Every branch started from the same verified checkpoint at 0.27526 mm/s and stopped 42 s later. The comparison qualifies time integration for this reduced geometry. Acceleration localized at the 15 km vertex.
