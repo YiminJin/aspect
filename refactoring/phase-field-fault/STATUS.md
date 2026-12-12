@@ -1,5 +1,36 @@
 # Phase-field fault working record
 
+## Bounded adaptive BP3 acceleration
+
+Compared incoming age at `37e3076e7` with midpoint at `bab9acd65` (production sources unchanged at the clean tracked baseline `df1b868bb`). No production code or tolerance changed. The archived station profiles could not restore the bulk state. The incoming build generated one native restart at step 486 under plate loading from the historical equilibrium ages. A 75-cell fixed box with the smooth pilot lift, 26 vertices on the full 60° trace and BP3 depth-dependent resistance kept the test local. Every branch started from the same verified checkpoint at 0.27526 mm/s and stopped 42 s later. The comparison qualifies time integration for this reduced geometry. Acceleration localized at the 15 km vertex.
+
+The 14 one-rank, one-thread continuations halved the common timestep ceiling from 8 to 0.125 s. The finest midpoint stage crossed 1 mm/s after 34.40954 s. The last midpoint halving changed this by 0.00080 s and changed matched shear by up to 83.79 Pa. At a 1 s ceiling, incoming / midpoint absolute crossing errors were 1.459 / 0.007 s. Maximum errors at 15 km were 0.28471 / 0.00355 mm/s in rate, 247 / 608 Pa in projected shear, 2.088 / 0.005 s in age and 1.623 / 0.00249 mm in accumulated slip. The incoming slip lag partially cancels its shear discrepancy. Shear accuracy needs separate qualification.
+
+All 1,477 attempts converged in two to four corrections. The 30 retries were slip or age budget cuts. The comparison took 4,126 Newton corrections, 118,768 FGMRES iterations, 129.78 wall seconds and at most 258.3 MiB per process. At 1 s both accepted 48 steps with no retries, taking 140 / 144 corrections and 4,113 / 4,245 FGMRES iterations. Replaying step 531 from each scheme's step-530 parent isolated one additional midpoint correction on either history. The third scaled section residual remained above $10^{-12}$ while the bulk residual already passed. Both same-scheme replays reproduced the continuous profiles. The independent accepted age and slip updates and the per-attempt work reconciliation passed.
+
+```text
+refactoring/phase-field-fault/results/bp3-adaptive-acceleration/README.md
+refactoring/phase-field-fault/results/bp3-adaptive-acceleration/acceleration.png
+refactoring/phase-field-fault/results/bp3-adaptive-acceleration/summary.csv
+refactoring/phase-field-fault/results/bp3-adaptive-acceleration/attempts.csv
+```
+
+The retained matrix and both Release SDKs are in ignored build directories. The following commands regenerate the evidence or repeat the bounded experiment in a fresh destination. The replay includes the subsequent four single-step comparisons.
+
+```bash
+export PATH=/opt/openmpi/5.0.6/bin:/opt/gcc/12.4.0/bin:$PATH
+export LD_LIBRARY_PATH=/opt/openmpi/5.0.6/lib OMPI_MCA_accelerator=null OMPI_MCA_btl=self,tcp
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 DEAL_II_NUM_THREADS=1 MKL_NUM_THREADS=1
+export MPLCONFIGDIR=/tmp/mpl-mature-age ASPECT_SOURCE_DIR=$PWD
+e=refactoring/phase-field-fault/results/bp3-adaptive-acceleration
+sdk=build-mature-age/sdk
+python3 -B "$e/check.py" build-bp3-adaptive/matrix "$e"
+python3 -B "$e/run.py" "$sdk/spatial" "$sdk/midpoint" build-bp3-adaptive/replay
+python3 -B "$e/check.py" build-bp3-adaptive/replay build-bp3-adaptive/replay/report
+```
+
+Return to the branch-wide refactoring with midpoint age retained. Before drawing application-level traction conclusions, repeat the short matched-time comparison with a better resolved slip patch and check the projected shear against the recovered stress.
+
 ## Shared segment interpolation and mature midpoint age
 
 The spatial commit `37e3076e7` starts from the clean tracked baseline `75e6d9902`. The two mature interpolation conventions, cohesive station histories, and balanced reference-speed lift retain their discrete meanings. The balanced mature records were byte-identical and stationary signed work was 0.361818915979630 J/m on both one and two ranks. The largest returning one-rank stationary signed stress change was $4.55\times10^{-13}$ Pa. The moving knot-force failures persisted on both grids. At 128 × 64, 19 zz and 62 xy MPI checks still fail. One prior xy violation at cell `6_0:`, Q8 point 22, crossed just below the existing tolerance.
@@ -21,7 +52,7 @@ MPLCONFIGDIR=/tmp/mpl-mature-age OPENBLAS_NUM_THREADS=1 python3 -B benchmarks/fi
 bash "$e/replay.sh" "$r/sdk/parent" "$r/sdk/spatial" "$r/sdk/midpoint" "$r/replay-fresh" "$e"
 ```
 
-The next application check is a matched adaptive BP3 acceleration window with station traction, speed, age, timestep cuts and solve counts.
+The bounded adaptive BP3 acceleration comparison is recorded above.
 
 ## Fault solver ownership and projected vertex moments
 
