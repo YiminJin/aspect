@@ -132,16 +132,24 @@ namespace aspect::GrowingFault
       /** Discard the preceding trial before rebuilding from the accepted parent. */
       void begin_attempt();
 
-      /** Advance damage, both tensors and native inventories together from the
-       * specified source. The first leg supplies the immutable midpoint parent,
-       * the second leg completes the trial for publication on acceptance. */
-      void transport_history_leg(const std::array<unsigned int,3> &stress_fields,
-                                 const LinearAlgebra::BlockVector &source_fields,
-                                 const Transport::StressInflow    &inflow,
-                                 double                           start,
-                                 double                           duration,
-                                 bool                             outgoing,
-                                 LinearAlgebra::BlockVector       &destination);
+      /** Collectively carry accepted phase, stress (Pa) and mobile strain
+       * to the midpoint over the first half-step (s). Keep this incoming
+       * material state fixed during every evaluation of the mechanics. */
+      void transport_accepted_to_midpoint(const std::array<unsigned int,3>  &stress_fields,
+                                          const LinearAlgebra::BlockVector &accepted_fields,
+                                          const Transport::StressInflow    &inflow,
+                                          double                            start,
+                                          double                            half_step);
+
+      /** Collectively transport the converged trial from the midpoint over
+       * the remaining half-step (s). Both the updated native trial and the
+       * private DG endpoint fields remain provisional until acceptance. */
+      void transport_trial_to_endpoint(const std::array<unsigned int,3>  &stress_fields,
+                                       const LinearAlgebra::BlockVector &stage_fields,
+                                       const Transport::StressInflow    &inflow,
+                                       double                            midpoint,
+                                       double                            half_step,
+                                       LinearAlgebra::BlockVector       &endpoint_fields);
 
       /** Full FE parent for geometry queries. The phase block has been advected
        * from the accepted parent to the midpoint with its velocity. */
@@ -240,6 +248,16 @@ namespace aspect::GrowingFault
       // Range of signed elastic shear traction/G among accepted and inflowing
       // damaged parcels. This passive scalar is invariant during transport.
       double minimum_conjugate, maximum_conjugate;
+      Transport::ScalarInflow<dim> phase_inflow() const;
+      /** Advect both tensors with the accepted velocity. On return the
+       * strain argument contains the resolved increment for reconstruction. */
+      Transport::CellStress advect_tensors(const std::array<unsigned int,3>   &stress_fields,
+                                           const Transport::StressInflow     &stress_inflow,
+                                           const Transport::ScalarInflow<dim> &phase_boundary,
+                                           double                             start,
+                                           double                             duration,
+                                           Transport::CellStress             &mobile_strain,
+                                           const Transport::CellStress       *projected_stress = nullptr);
       Transport::CellStress project_mobile_strain(unsigned int                     stress_field,
                                                   const History                   &source,
                                                   const LinearAlgebra::BlockVector &fields,

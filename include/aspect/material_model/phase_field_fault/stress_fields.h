@@ -7,16 +7,16 @@
 namespace aspect::MaterialModel
 {
   /**
-   * Publish the accepted in-plane stress (Pa) to the three configured DG
-   * compositional fields. Each locally owned cell supplies symmetric tensor
-   * coefficients in scalar base-element order. The projection and its
-   * integration measure belong to the caller. All ranks participate in the
+   * Write provisional in-plane stress (xx, yy, xy in Pa) to the caller's
+   * private DG fields. ASPECT decides on acceptance later. Each locally
+   * owned cell supplies symmetric coefficients in scalar base-element order.
+   * The caller owns the projection and its measure. All ranks take part in the
    * three insert compressions, including ranks without a contributing cell.
    */
   template <int dim, typename CellCoefficients>
   void write_fault_stress_fields(const SimulatorAccess<dim>       &sim,
                                  const std::array<unsigned int,3> &fields,
-                                 LinearAlgebra::BlockVector       &solution,
+                                 LinearAlgebra::BlockVector       &destination,
                                  const CellCoefficients           &cell_coefficients)
   {
     const auto &intro = sim.introspection();
@@ -27,7 +27,7 @@ namespace aspect::MaterialModel
     for (unsigned int c=0; c<fields.size(); ++c)
       {
         const auto block = intro.block_indices.compositional_fields[fields[c]];
-        owned[c].reinit(solution.block(block).locally_owned_elements(), sim.get_mpi_communicator());
+        owned[c].reinit(destination.block(block).locally_owned_elements(), sim.get_mpi_communicator());
         for (unsigned int j=0; j<coefficients_per_cell; ++j)
           local_indices[c].push_back(fe.component_to_system_index(intro.component_indices.compositional_fields[fields[c]],j));
       }
@@ -42,7 +42,7 @@ namespace aspect::MaterialModel
           for (unsigned int c=0; c<fields.size(); ++c)
             {
               const auto block = intro.block_indices.compositional_fields[fields[c]];
-              const auto offset = solution.get_block_indices().block_start(block);
+              const auto offset = destination.get_block_indices().block_start(block);
               for (unsigned int j=0; j<coefficients_per_cell; ++j)
                 owned[c][indices[local_indices[c][j]]-offset] = coefficients[j][tensor_indices[c][0]][tensor_indices[c][1]];
             }
@@ -50,7 +50,7 @@ namespace aspect::MaterialModel
     for (unsigned int c=0; c<fields.size(); ++c)
       {
         owned[c].compress(VectorOperation::insert);
-        solution.block(intro.block_indices.compositional_fields[fields[c]]) = owned[c];
+        destination.block(intro.block_indices.compositional_fields[fields[c]]) = owned[c];
       }
   }
 }

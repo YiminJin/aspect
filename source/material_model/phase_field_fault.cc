@@ -120,7 +120,7 @@ namespace aspect
             {
               curve_history->begin_attempt();
               if (h > 0.)
-                curve_history->transport_history_leg(stress_fields,old,stress_inflow(),step.start(),h,false,endpoint_fields);
+                curve_history->transport_accepted_to_midpoint(stress_fields,old,stress_inflow(),step.start(),h);
               return;
             }
 
@@ -168,10 +168,12 @@ namespace aspect
           const double h = .5*step.duration;
           if (curve_history)
             {
-              curve_history->transport_history_leg(stress_fields,fields,stress_inflow(),step.midpoint(),h,true,endpoint_fields);
+              curve_history->transport_trial_to_endpoint(stress_fields,fields,stress_inflow(),step.midpoint(),h,endpoint_fields);
               return;
             }
 
+          // The mature Maxwell endpoint is already in its final orientation.
+          // Only the spatial half-step remains. Keep the result private.
           const auto recovered = coupling->recover_endpoint(fields);
           const auto arriving = Transport::advect_stress(*this,stress_fields,this->get_old_solution(),stress_inflow(),
                                                          step.midpoint(),h,nullptr,{},&recovered);
@@ -199,6 +201,9 @@ namespace aspect
     template <int dim>
     void PhaseFieldFault<dim>::initialize()
     {
+      // Only a step that survives the repeat decision publishes the private
+      // DG fields and advances material history. Initialization retains the
+      // initial compositions and has zero physical duration.
       this->get_signals().post_accept_timestep.connect([this](LinearAlgebra::BlockVector &solution)
       {
         const double dt = this->get_timestep();

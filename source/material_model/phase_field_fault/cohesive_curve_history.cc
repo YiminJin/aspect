@@ -945,64 +945,106 @@ namespace aspect::GrowingFault
   }
 
   template <int dim>
-  void CohesiveCurveHistory<dim>::transport_history_leg(const std::array<unsigned int,3>  &stress_fields,
-                                                        const LinearAlgebra::BlockVector &fields,
-                                                        const Transport::StressInflow    &inflow,
-                                                        const double                     start,
-                                                        const double                     duration,
-                                                        const bool                       outgoing,
-                                                        LinearAlgebra::BlockVector       &destination)
+  Transport::ScalarInflow<dim> CohesiveCurveHistory<dim>::phase_inflow() const
+  {
+    auto boundary = simulator.get_boundary_composition_manager().stage_time_boundary_composition();
+    return [this,boundary=std::move(boundary)](const auto id, const auto &point, const double time)
+    {
+      return boundary(id,point,phase_field_index,time);
+    };
+  }
+
+  template <int dim>
+  Transport::CellStress
+  CohesiveCurveHistory<dim>::advect_tensors(const std::array<unsigned int,3>   &stress_fields,
+                                            const Transport::StressInflow     &stress_inflow,
+                                            const Transport::ScalarInflow<dim> &phase_boundary,
+                                            const double                       start,
+                                            const double                       duration,
+                                            Transport::CellStress             &mobile_strain,
+                                            const Transport::CellStress       *projected_stress)
   {
     if constexpr (dim == 2)
       {
-        const History &source = outgoing ? *trial : accepted;
-        const auto &boundary = simulator.get_boundary_composition_manager().stage_time_boundary_composition();
-        const Transport::ScalarInflow<dim> phase_inflow = [&](const auto id, const auto &point, const double time)
-        {
-          return boundary(id,point,phase_field_index,time);
-        };
         const Transport::StressInflow strain_inflow = [&](const auto id, const auto &point, const double time, Vector<double> &values)
         {
-          const auto phase = phase_inflow(id,point,time);
+          const auto phase = phase_boundary(id,point,time);
           if (!phase)
             return false;
           inflow_mobile_strain(point,time,*phase,values);
           return true;
         };
-        auto &receivers = outgoing ? destination : parcel_fields;
-        receivers.reinit(fields);
-        receivers = fields;
-        if (outgoing)
-          Transport::advect_phase_with_production(simulator,phase_field_index,phase_inflow,parcel_fields,fields,start,duration,receivers);
-        else
-          Transport::advect_scalar_into(simulator,phase_field_index,phase_inflow,true,fields,start,duration,receivers);
-        auto strain = project_mobile_strain(stress_fields[0],source,fields,start);
+        return Transport::advect_stress(simulator,stress_fields,simulator.get_old_solution(),stress_inflow,
+                                        start,duration,&mobile_strain,strain_inflow,projected_stress);
+      }
+    AssertThrow(false,ExcNotImplemented());
+    return {};
+  }
+
+  template <int dim>
+  void CohesiveCurveHistory<dim>::transport_accepted_to_midpoint(const std::array<unsigned int,3>  &stress_fields,
+                                                                 const LinearAlgebra::BlockVector &accepted_fields,
+                                                                 const Transport::StressInflow    &inflow,
+                                                                 const double                      start,
+                                                                 const double                      half_step)
+  {
+    if constexpr (dim == 2)
+      {
+        const auto phase_boundary = phase_inflow();
+        parcel_fields.reinit(accepted_fields);
+        parcel_fields = accepted_fields;
+        Transport::advect_scalar_into(simulator,phase_field_index,phase_boundary,true,accepted_fields,start,half_step,parcel_fields);
+
+        // The accepted DG stress is already available. Only A/F needs
+        // projection, retaining its unresolved part at the native points.
+        auto strain = project_mobile_strain(stress_fields[0],accepted,accepted_fields,start);
+        const auto stress = advect_tensors(stress_fields,inflow,phase_boundary,start,half_step,strain);
+        parcel_parent = transported_native_history(stress,strain,stress_fields[0],accepted,accepted_fields,
+                                                   parcel_fields,start+half_step,half_step);
+      }
+  }
+
+  template <int dim>
+  void CohesiveCurveHistory<dim>::transport_trial_to_endpoint(const std::array<unsigned int,3>  &stress_fields,
+                                                              const LinearAlgebra::BlockVector &stage_fields,
+                                                              const Transport::StressInflow    &inflow,
+                                                              const double                      midpoint,
+                                                              const double                      half_step,
+                                                              LinearAlgebra::BlockVector       &endpoint_fields)
+  {
+    if constexpr (dim == 2)
+      {
+        Assert(trial,ExcInternalError());
+        const auto phase_boundary = phase_inflow();
+        endpoint_fields.reinit(stage_fields);
+        endpoint_fields = stage_fields;
+        Transport::advect_phase_with_production(simulator,phase_field_index,phase_boundary,parcel_fields,stage_fields,
+                                                midpoint,half_step,endpoint_fields);
+        auto strain = project_mobile_strain(stress_fields[0],*trial,stage_fields,midpoint);
+
+        // Convert the native Maxwell endpoint to DGQ2 before advection.
+        // Measure the projection energy change alone at the source points.
         const auto &dg = simulator.get_fe().base_element(simulator.introspection().base_elements.compositional_fields[stress_fields[0]]);
         Transport::CellStress recovered;
         double projection = 0.;
-        if (outgoing)
-          for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
-            if (cell->is_locally_owned())
-              {
-                const auto &rule = native_quadrature(cell->id());
-                const auto &points = source.cells.at(cell->id());
-                auto &coefficients = recovered[cell->id()];
-                coefficients = project_tensor(dg,rule,points,&MaxwellState::stress);
-                for (unsigned int q=0; q<rule.size(); ++q)
-                  {
-                    const auto field = sample_tensor(dg,coefficients,rule.point(q));
-                    const auto &native = points[q].stress;
-                    projection += cell->measure()*rule.weight(q)*((field-native)*(field+native))/(4.*point_law.G);
-                  }
-              }
-        const auto stress = Transport::advect_stress(simulator,stress_fields,simulator.get_old_solution(),
-                                                     inflow,start,duration,&strain,strain_inflow,outgoing ? &recovered : nullptr);
-        auto incoming = transported_native_history(stress,strain,stress_fields[0],source,fields,receivers,start+duration,duration);
-        if (!outgoing)
-          {
-            parcel_parent = std::move(incoming);
-            return;
-          }
+        for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
+          if (cell->is_locally_owned())
+            {
+              const auto &rule = native_quadrature(cell->id());
+              const auto &points = trial->cells.at(cell->id());
+              auto &coefficients = recovered[cell->id()];
+              coefficients = project_tensor(dg,rule,points,&MaxwellState::stress);
+              for (unsigned int q=0; q<rule.size(); ++q)
+                {
+                  const auto field = sample_tensor(dg,coefficients,rule.point(q));
+                  const auto &native = points[q].stress;
+                  projection += cell->measure()*rule.weight(q)*((field-native)*(field+native))/(4.*point_law.G);
+                }
+            }
+
+        const auto stress = advect_tensors(stress_fields,inflow,phase_boundary,midpoint,half_step,strain,&recovered);
+        const auto arriving = transported_native_history(stress,strain,stress_fields[0],*trial,stage_fields,
+                                                         endpoint_fields,midpoint+half_step,half_step);
 
         const auto comm = simulator.get_mpi_communicator();
         double bulk = 0., cohesive = 0., fracture = 0., fracture_change = 0.;
@@ -1013,7 +1055,7 @@ namespace aspect::GrowingFault
               auto &points = trial->cells.at(cell->id());
               for (unsigned int q=0; q<rule.size(); ++q)
                 {
-                  const auto &point = incoming.at(cell->id())[q];
+                  const auto &point = arriving.at(cell->id())[q];
                   points[q] = point;
                   bulk += cell->measure()*rule.weight(q)*(point.stress*point.stress)/(4.*point_law.G);
                   cohesive += cell->measure()*rule.weight(q)*point_law.cohesive_energy(point.cohesive_strain,point.phase);
@@ -1024,10 +1066,10 @@ namespace aspect::GrowingFault
         PhaseField::FractureRows(simulator,phase_field_index).add_energy_and_change(
           [&](const auto i)
         {
-          return receivers.block(block)[i];
+          return endpoint_fields.block(block)[i];
         },[&](const auto i)
         {
-          return fields.block(block)[i];
+          return stage_fields.block(block)[i];
         },
         energy.fracture_energy/(energy.geometry.normalization()*energy.length_scale),fracture,fracture_change);
         bulk = Utilities::MPI::sum(bulk,comm);
@@ -1041,7 +1083,7 @@ namespace aspect::GrowingFault
         trial_balance.outgoing_transport_energy = change-projection;
         trial_balance.transport_energy += change-projection;
         trial_balance.storage_change += change;
-        MaterialModel::write_fault_stress_fields(simulator,stress_fields,receivers,
+        MaterialModel::write_fault_stress_fields(simulator,stress_fields,endpoint_fields,
                                                  [&](const auto &cell) -> const auto &
         {
           return stress.at(cell->id());
