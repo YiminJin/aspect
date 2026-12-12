@@ -676,76 +676,92 @@ namespace aspect
   template <int dim>
   Transport::CellStress FaultStokesCoupling<dim>::recover_endpoint(const LinearAlgebra::BlockVector &solution)
   {
-    Transport::CellStress recovered;
-    const double dt = this->get_timestep();
+    // Tractions belong to the converged midpoint solve, before endpoint recovery.
     measure_section_tractions(solution);
+    Transport::CellStress recovered;
     if constexpr (dim==2)
       {
-        // Project the complete physical response: localized slip and cut Q1
-        // knots generally lie outside DGQ2. The Cartesian cell Jacobian is constant.
         const auto &system = this->get_fe();
-        const auto &intro = this->introspection();
-        FEValues<dim> fe(this->get_mapping(),system,section_rule,update_values | update_gradients | update_quadrature_points);
-        std::vector<Stress> strain_rate(section_rule.size()), physical(section_rule.size()), coefficients(stress_element().n_dofs_per_cell());
+        const auto &extract = this->introspection().extractors;
+        const auto &phase_field = extract.compositional_fields[material.phase_field];
+        const auto flags = update_values | update_gradients | update_quadrature_points;
+        FEValues<dim> section_values(this->get_mapping(),system,section_rule,flags);
         std::vector<double> phase(section_rule.size());
+        std::vector<Stress> strain_rates(section_rule.size()), stresses(section_rule.size());
+
+        // On a boundary-spanning fault the slip term may lie outside DGQ2.
+        // Evaluate the full Maxwell endpoint in the midpoint frame first.
+        const auto project_boundary_endpoint = [&](const auto               &cell,
+                                                   FEValues<dim>            &values,
+                                                   const FullMatrix<double> &projection,
+                                                   std::vector<Stress>      &coefficients)
+        {
+          values.reinit(cell);
+          strain_rates.resize(values.n_quadrature_points);
+          phase.resize(values.n_quadrature_points);
+          stresses.resize(values.n_quadrature_points);
+          values[extract.velocities].get_function_symmetric_gradients(solution,strain_rates);
+          values[phase_field].get_function_values(solution,phase);
+          for (unsigned int q=0; q<values.n_quadrature_points; ++q)
+            stresses[q] = material.endpoint_stress(cell,values.quadrature_point(q),phase[q],strain_rates[q]);
+          FETools::compute_projection_from_quadrature_points(projection,stresses,coefficients);
+        };
+
+        // Advance the orientation for the remaining half-step with the same
+        // accepted velocity gradient and parent rates as on the incoming leg.
+        const double half_step = .5*this->get_timestep();
         const auto parent_rates = initial_rates();
+        const auto &profile = material.mechanical_phase_profile();
+        std::vector<Tensor<2,dim>> old_gradients(section_rule.size());
+        const auto rotate_to_endpoint_frame = [&](const auto &cell, std::vector<Stress> &coefficients)
+        {
+          section_values.reinit(cell);
+          section_values[extract.velocities].get_function_gradients(this->get_old_solution(),old_gradients);
+          phase.resize(section_rule.size());
+          section_values[phase_field].get_function_values(solution,phase);
+          stresses.resize(section_rule.size());
+          for (unsigned int q=0; q<section_rule.size(); ++q)
+            {
+              Stress endpoint;
+              for (unsigned int i=0; i<coefficients.size(); ++i)
+                endpoint += stress_basis(q,i)*coefficients[i];
+              const auto transfer = profile.sample(section_values.quadrature_point(q),phase[q]);
+              const auto slip_gradient = profile.slip_gradient(transfer,transfer.rate(parent_rates)-transfer.reference_speed);
+              stresses[q] = material.rotate_parent_stress(endpoint,old_gradients[q],slip_gradient,half_step);
+            }
+          FETools::compute_projection_from_quadrature_points(stress_projection,stresses,coefficients);
+        };
+
         for (const auto &cell : this->get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
             {
-              const auto cut = material.interior_seed ?
-                               Quadrature<dim>() :
-                               material.active_section().trace.cut_quadrature(cell->vertex(0),
-                                                                              cell->vertex(GeometryInfo<dim>::vertices_per_cell-1));
-              const auto project_endpoint_stress = [&](FEValues<dim> &values, const FullMatrix<double> &projection)
-              {
-                values.reinit(cell);
-                strain_rate.resize(values.n_quadrature_points);
-                phase.resize(values.n_quadrature_points);
-                physical.resize(values.n_quadrature_points);
-                values[intro.extractors.velocities].get_function_symmetric_gradients(solution,strain_rate);
-                values[intro.extractors.compositional_fields[material.phase_field]].get_function_values(solution,phase);
-                for (unsigned int q=0; q<values.n_quadrature_points; ++q)
-                  physical[q]=material.endpoint_stress(cell,values.quadrature_point(q),phase[q],strain_rate[q]);
-                FETools::compute_projection_from_quadrature_points(projection,physical,coefficients);
-              };
+              auto &coefficients = recovered[cell->id()];
+              coefficients.resize(stress_element().n_dofs_per_cell());
               if (material.interior_seed)
                 {
-                  // Projection is linear. Recover endpoint DG moments from
-                  // the converged Q8 stage moments and the same DG parent.
+                  // The interior solve already projected the complete stage.
+                  // Both tensors are in the midpoint frame, so 2*stage-parent
+                  // applies directly to coefficients of the same DG basis.
                   const auto &parent = rotated_parent_stress.at(cell->id());
                   const auto &stage = projected_response.at(cell->id()).stress;
                   for (unsigned int i=0; i<coefficients.size(); ++i)
-                    coefficients[i] = MaterialModel::Rheology::MaxwellStageCoefficients::endpoint(parent[i], stage[i]);
-                }
-              else if (cut.size())
-                {
-                  FEValues<dim> cut_fe(this->get_mapping(),system,cut,fe.get_update_flags());
-                  FullMatrix<double> cut_projector(coefficients.size(),cut.size());
-                  FETools::compute_projection_from_quadrature_points_matrix(stress_element(),section_rule,cut,cut_projector);
-                  project_endpoint_stress(cut_fe,cut_projector);
+                    coefficients[i] = MaterialModel::Rheology::MaxwellStageCoefficients::endpoint(parent[i],stage[i]);
                 }
               else
-                project_endpoint_stress(fe,stress_projection);
-              // Recover in the midpoint frame, then advance the Cartesian
-              // orientation by the remaining half of the accepted relative spin.
-              fe.reinit(cell);
-              std::vector<Tensor<2,dim>> gradients(section_rule.size());
-              fe[intro.extractors.velocities].get_function_gradients(this->get_old_solution(),gradients);
-              phase.resize(section_rule.size());
-              fe[intro.extractors.compositional_fields[material.phase_field]].get_function_values(solution,phase);
-              physical.resize(section_rule.size());
-              const auto &profile = material.mechanical_phase_profile();
-              for (unsigned int q=0; q<section_rule.size(); ++q)
                 {
-                  Stress tensor;
-                  for (unsigned int i=0; i<coefficients.size(); ++i)
-                    tensor += stress_basis(q,i)*coefficients[i];
-                  const auto foot = profile.sample(fe.quadrature_point(q),phase[q]);
-                  const auto slip = profile.slip_gradient(foot,foot.rate(parent_rates)-foot.reference_speed);
-                  physical[q] = material.rotate_parent_stress(tensor,gradients[q],slip,.5*dt);
+                  const auto &trace = material.active_section().trace;
+                  const auto cut = trace.cut_quadrature(cell->vertex(0),cell->vertex(GeometryInfo<dim>::vertices_per_cell-1));
+                  if (cut.size() == 0)
+                    project_boundary_endpoint(cell,section_values,stress_projection,coefficients);
+                  else
+                    {
+                      FEValues<dim> cut_values(this->get_mapping(),system,cut,flags);
+                      FullMatrix<double> cut_projection;
+                      FETools::compute_projection_from_quadrature_points_matrix(stress_element(),section_rule,cut,cut_projection);
+                      project_boundary_endpoint(cell,cut_values,cut_projection,coefficients);
+                    }
                 }
-              FETools::compute_projection_from_quadrature_points(stress_projection,physical,coefficients);
-              recovered.emplace(cell->id(),coefficients);
+              rotate_to_endpoint_frame(cell,coefficients);
             }
       }
     post_stress_recovery(recovered);
