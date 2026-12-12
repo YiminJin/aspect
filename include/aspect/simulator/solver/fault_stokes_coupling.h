@@ -10,6 +10,7 @@
 #include <aspect/material_model/rheology/fault_resistance.h>
 #include <aspect/simulator/solver/dg_transport.h>
 
+#include <deal.II/base/quadrature_lib.h>
 #include <deal.II/lac/full_matrix.h>
 
 #include <boost/signals2/signal.hpp>
@@ -28,7 +29,7 @@ namespace aspect
   {
     public:
       explicit FaultStokesCoupling(MaterialModel::PhaseFieldFault<dim> &material);
-      /** Register the plane-strain Stokes assemblers. */
+      /** Prepare the DGQ2 reference matrices and register the plane-strain Stokes assemblers. */
       void initialize();
       /** Couple trial rates and convergence to the section solve with fixed incoming material state. */
       void connect_section_balance();
@@ -113,9 +114,6 @@ namespace aspect
        * reference is valid only during the call, including on a retried attempt. */
       boost::signals2::signal<void (const Transport::CellStress &)> post_stress_recovery;
     private:
-      // Both directions of the boundary-spanning slip transfer use this measure.
-      static constexpr unsigned int section_quadrature_order = 8;
-
       friend class MaterialModel::PhaseFieldFault<dim>;
       using Stress = SymmetricTensor<2,dim>;
       struct SampledCell
@@ -172,6 +170,13 @@ namespace aspect
       /** Owned DGQ2 rotated spatial parent in Pa. Apply the local Maxwell beta
        * after interpolation to each physical constitutive point. */
       std::map<CellId,std::vector<Stress>> rotated_parent_stress;
+
+      /** Both directions of slip transfer use the same section rule. On affine cells
+       * the Jacobian cancels in the mass solve. A trace cut changes the
+       * right-hand side rule only for that cell's Maxwell endpoint. */
+      const QGauss<dim> section_rule {8};
+      FullMatrix<double> stress_basis;      ///< DGQ2 coefficients to section samples.
+      FullMatrix<double> stress_projection; ///< Section samples to DGQ2 coefficients.
   };
 
   /**

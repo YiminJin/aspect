@@ -198,8 +198,7 @@ namespace aspect
     const auto points = sample_bulk(iterate,&support);
     const auto &intro = this->introspection();
     const auto &fe = this->get_fe();
-    const QGauss<dim> rule(section_quadrature_order);
-    FEValues<dim> section_fe(this->get_mapping(),fe,rule,update_values | update_gradients);
+    FEValues<dim> section_fe(this->get_mapping(),fe,section_rule,update_values | update_gradients);
     FEValues<dim> stokes_fe(this->get_mapping(),fe,intro.quadratures.velocities,update_gradients | update_JxW_values);
     const auto &vel = intro.extractors.velocities;
     const auto &p = intro.extractors.pressure;
@@ -208,12 +207,10 @@ namespace aspect
     // then Q3 values seen by FaultStressLoad. Compose the same two maps here;
     // the Stokes quadrature is independent of the section quadrature.
     const auto &dg = stress_element();
-    FullMatrix<double> projection(dg.n_dofs_per_cell(),rule.size());
-    FETools::compute_projection_from_quadrature_points_matrix(dg,rule,rule,projection);
     FullMatrix<double> basis(stokes_fe.n_quadrature_points,dg.n_dofs_per_cell());
     FETools::compute_interpolation_to_quadrature_points_matrix(dg,intro.quadratures.velocities,basis);
-    FullMatrix<double> projected_at_stokes(stokes_fe.n_quadrature_points,rule.size());
-    basis.mmult(projected_at_stokes,projection);
+    FullMatrix<double> projected_at_stokes(stokes_fe.n_quadrature_points,section_rule.size());
+    basis.mmult(projected_at_stokes,stress_projection);
 
     std::vector<types::global_dof_index> indices(fe.n_dofs_per_cell());
     unsigned int first = 0;

@@ -36,6 +36,11 @@ namespace aspect
   template <int dim>
   void FaultStokesCoupling<dim>::initialize()
   {
+    const auto &dg = stress_element();
+    stress_basis.reinit(section_rule.size(),dg.n_dofs_per_cell());
+    FETools::compute_interpolation_to_quadrature_points_matrix(dg,section_rule,stress_basis);
+    FETools::compute_projection_from_quadrature_points_matrix(dg,section_rule,section_rule,stress_projection);
+
     auto &signals = this->get_signals();
     signals.set_assemblers.connect([this](const SimulatorAccess<dim> &sim, Assemblers::Manager<dim> &assemblers)
     {
@@ -161,25 +166,16 @@ namespace aspect
     rates_converged = false;
     trial_rates = initial_rates();
 
-    const QGauss<dim> rule(8);
     const auto &dg = stress_element();
-    FullMatrix<double> projector(dg.n_dofs_per_cell(),rule.size());
-    FETools::compute_projection_from_quadrature_points_matrix(dg,rule,rule,projector);
-    FEValues<dim> fe(this->get_mapping(),this->get_fe(),rule,update_values | update_gradients | update_quadrature_points);
+    FEValues<dim> fe(this->get_mapping(),this->get_fe(),section_rule,update_values | update_gradients | update_quadrature_points);
     const auto &fields = this->get_old_solution();
-    FullMatrix<double> basis;
-    if (physical_dt > 0.)
-      {
-        basis.reinit(rule.size(),dg.n_dofs_per_cell());
-        FETools::compute_interpolation_to_quadrature_points_matrix(dg,rule,basis);
-      }
     const auto &extract = this->introspection().extractors;
-    std::vector<Tensor<2,dim>> gradients(rule.size());
+    std::vector<Tensor<2,dim>> gradients(section_rule.size());
     std::array<std::vector<double>,3> components;
     for (auto &v : components)
-      v.resize(rule.size());
-    std::vector<Stress> rotated(rule.size());
-    std::vector<double> phase(rule.size());
+      v.resize(section_rule.size());
+    std::vector<Stress> rotated(section_rule.size());
+    std::vector<double> phase(section_rule.size());
 
     rotated_parent_stress.clear();
     projected_response.clear();
@@ -196,14 +192,14 @@ namespace aspect
             {
               const auto &coefficients = transported.at(cell->id());
               for (unsigned int c=0; c<3; ++c)
-                for (unsigned int q=0; q<rule.size(); ++q)
+                for (unsigned int q=0; q<section_rule.size(); ++q)
                   {
                     components[c][q] = 0.;
                     for (unsigned int i=0; i<coefficients.size(); ++i)
-                      components[c][q] += basis(q,i)*coefficients[i].access_raw_entry(c);
+                      components[c][q] += stress_basis(q,i)*coefficients[i].access_raw_entry(c);
                   }
             }
-          for (unsigned int q=0; q<rule.size(); ++q)
+          for (unsigned int q=0; q<section_rule.size(); ++q)
             {
               Stress parent;
               for (unsigned int c=0; c<3; ++c)
@@ -218,7 +214,7 @@ namespace aspect
             }
           auto &coefficients = rotated_parent_stress[cell->id()];
           coefficients.resize(dg.n_dofs_per_cell());
-          FETools::compute_projection_from_quadrature_points(projector,rotated,coefficients);
+          FETools::compute_projection_from_quadrature_points(stress_projection,rotated,coefficients);
         }
 
     if (!material.interior_seed)
@@ -238,12 +234,9 @@ namespace aspect
                                         std::vector<SampledCell>         *sampled_cells,
                                         const bool                        publishing) const
   {
-    const QGauss<dim> rule(section_quadrature_order);
-    FEValues<dim> fe(this->get_mapping(),this->get_fe(),rule,update_values | update_gradients | update_quadrature_points | update_JxW_values);
-    FullMatrix<double> basis(rule.size(),stress_element().n_dofs_per_cell());
-    FETools::compute_interpolation_to_quadrature_points_matrix(stress_element(),rule,basis);
-    std::vector<Stress> strain_rate(rule.size());
-    std::vector<double> pressure(rule.size()), phase(rule.size());
+    FEValues<dim> fe(this->get_mapping(),this->get_fe(),section_rule,update_values | update_gradients | update_quadrature_points | update_JxW_values);
+    std::vector<Stress> strain_rate(section_rule.size());
+    std::vector<double> pressure(section_rule.size()), phase(section_rule.size());
     std::vector<BulkPoint> samples;
     std::optional<BoundingBox<dim>> region;
     if (allow_filtered_contact_closure)
@@ -351,7 +344,7 @@ namespace aspect
           fe[this->introspection().extractors.pressure].get_function_values(iterate,pressure);
           fe[this->introspection().extractors.compositional_fields[material.phase_field]].get_function_values(iterate,phase);
           const auto &parent = rotated_parent_stress.at(cell->id());
-          for (unsigned int q=0; q<rule.size(); ++q)
+          for (unsigned int q=0; q<section_rule.size(); ++q)
             {
               const auto &x = fe.quadrature_point(q);
               const auto transfer = material.mechanical_phase_profile().sample(x,phase[q]);
@@ -375,7 +368,7 @@ namespace aspect
                 {
                   const auto &frozen=projected_response.at(cell->id());
                   for (unsigned int i=0; i<parent.size(); ++i)
-                    stress += basis(q,i) * (frozen.stress[i] - material.viscous_stress(frozen.strain_rate[i],x));
+                    stress += stress_basis(q,i) * (frozen.stress[i] - material.viscous_stress(frozen.strain_rate[i],x));
                   // Remove the old slip contribution from the frozen stress.
                   // The section row supplies it at the speed being solved for.
                   const double projected_rate = transfer.rate(projected_rates);
@@ -383,7 +376,7 @@ namespace aspect
                 }
               else
                 for (unsigned int i=0; i<parent.size(); ++i)
-                  stress+=basis(q,i)*parent[i]*material.maxwell_stage_coefficients(x).parent_weight();
+                  stress+=stress_basis(q,i)*parent[i]*material.maxwell_stage_coefficients(x).parent_weight();
               const auto &foot=transfer.foot;
               const Point<dim> position = material.active_section().trace.labels()[foot.first_vertex].position
                                           + (foot.xi*frame.length)*frame.tangent;
@@ -520,14 +513,11 @@ namespace aspect
     // On an affine Cartesian cell eps(v_Q2) belongs to tensor-product Q2.
     // Project the signed slip stress using the section measure: testing its
     // DGQ2 representation at Stokes Q3 then reproduces every Q8 shear row.
-    const QGauss<dim> rule(section_quadrature_order);
     const auto &dg = stress_element();
-    FullMatrix<double> projection(dg.n_dofs_per_cell(),rule.size());
-    FETools::compute_projection_from_quadrature_points_matrix(dg,rule,rule,projection);
-    FEValues<dim> fe(this->get_mapping(),this->get_fe(),rule,update_values | update_quadrature_points);
+    FEValues<dim> fe(this->get_mapping(),this->get_fe(),section_rule,update_values | update_quadrature_points);
     const auto &field = this->introspection().extractors.compositional_fields[material.phase_field];
-    std::vector<double> phase(rule.size());
-    std::vector<Stress> slip(rule.size());
+    std::vector<double> phase(section_rule.size());
+    std::vector<Stress> slip(section_rule.size());
     const auto is_zero = [](const Stress &stress)
     {
       return stress == Stress();
@@ -538,13 +528,13 @@ namespace aspect
         {
           fe.reinit(cell);
           fe[field].get_function_values(fields,phase);
-          for (unsigned int q=0; q<rule.size(); ++q)
+          for (unsigned int q=0; q<section_rule.size(); ++q)
             slip[q] = slip_stress(fe.quadrature_point(q),phase[q]);
           if (std::all_of(slip.begin(),slip.end(),is_zero))
             continue;
           auto &coefficients = boundary_slip_load[cell->id()];
           coefficients.resize(dg.n_dofs_per_cell());
-          FETools::compute_projection_from_quadrature_points(projection,slip,coefficients);
+          FETools::compute_projection_from_quadrature_points(stress_projection,slip,coefficients);
         }
   }
 
@@ -614,15 +604,10 @@ namespace aspect
   double FaultStokesCoupling<dim>::project_interior_response(const LinearAlgebra::BlockVector &iterate,
                                                              const bool compare_with_assembly)
   {
-    const QGauss<dim> rule(8);
-    const auto &dg=stress_element();
-    FEValues<dim> fe(this->get_mapping(),this->get_fe(),rule,update_values|update_gradients|update_quadrature_points);
-    FullMatrix<double> projection(dg.n_dofs_per_cell(),rule.size()),basis(rule.size(),dg.n_dofs_per_cell());
-    FETools::compute_projection_from_quadrature_points_matrix(dg,rule,rule,projection);
-    FETools::compute_interpolation_to_quadrature_points_matrix(dg,rule,basis);
+    FEValues<dim> fe(this->get_mapping(),this->get_fe(),section_rule,update_values|update_gradients|update_quadrature_points);
     const auto &ex=this->introspection().extractors;
-    std::vector<double> phase(rule.size());
-    std::vector<Stress> strain_rate(rule.size()), physical(rule.size());
+    std::vector<double> phase(section_rule.size());
+    std::vector<Stress> strain_rate(section_rule.size()), physical(section_rule.size());
     double difference=0., scale=1.;
     for (const auto &cell:this->get_dof_handler().active_cell_iterators())
       if (cell->is_locally_owned())
@@ -631,7 +616,7 @@ namespace aspect
           fe[ex.velocities].get_function_symmetric_gradients(iterate,strain_rate);
           fe[ex.compositional_fields[material.phase_field]].get_function_values(iterate,phase);
           const auto &parent=rotated_parent_stress.at(cell->id());
-          for (unsigned int q=0; q<rule.size(); ++q)
+          for (unsigned int q=0; q<section_rule.size(); ++q)
             {
               const auto &x = fe.quadrature_point(q);
               const auto transfer=material.mechanical_phase_profile().sample(x,phase[q]);
@@ -642,7 +627,7 @@ namespace aspect
               };
               Stress rotated_parent;
               for (unsigned int i=0; i<parent.size(); ++i)
-                rotated_parent += basis(q,i)*parent[i];
+                rotated_parent += stress_basis(q,i)*parent[i];
               const Stress predictor = maxwell.trial_stress(material.maxwell_stage_coefficients(x).parent_weight() * rotated_parent,
                                                             Utilities::Tensors::consistent_deviator(strain_rate[q]));
               physical[q] = maxwell.stress_after_slip(predictor, plane, transfer.chi * (transfer.rate(trial_rates)-transfer.reference_speed));
@@ -653,8 +638,8 @@ namespace aspect
             assembled.swap(frozen.stress);
           frozen.strain_rate.resize(parent.size());
           frozen.stress.resize(parent.size());
-          FETools::compute_projection_from_quadrature_points(projection,strain_rate,frozen.strain_rate);
-          FETools::compute_projection_from_quadrature_points(projection,physical,frozen.stress);
+          FETools::compute_projection_from_quadrature_points(stress_projection,strain_rate,frozen.strain_rate);
+          FETools::compute_projection_from_quadrature_points(stress_projection,physical,frozen.stress);
           if (compare_with_assembly)
             for (unsigned int i=0; i<parent.size(); ++i)
               {
@@ -700,12 +685,9 @@ namespace aspect
         // knots generally lie outside DGQ2. The Cartesian cell Jacobian is constant.
         const auto &system = this->get_fe();
         const auto &intro = this->introspection();
-        const QGauss<dim> rule(8);
-        FullMatrix<double> projector(stress_element().n_dofs_per_cell(),rule.size());
-        FETools::compute_projection_from_quadrature_points_matrix(stress_element(),rule,rule,projector);
-        FEValues<dim> fe(this->get_mapping(),system,rule,update_values | update_gradients | update_quadrature_points);
-        std::vector<Stress> strain_rate(rule.size()), physical(rule.size()), coefficients(stress_element().n_dofs_per_cell());
-        std::vector<double> phase(rule.size());
+        FEValues<dim> fe(this->get_mapping(),system,section_rule,update_values | update_gradients | update_quadrature_points);
+        std::vector<Stress> strain_rate(section_rule.size()), physical(section_rule.size()), coefficients(stress_element().n_dofs_per_cell());
+        std::vector<double> phase(section_rule.size());
         const auto parent_rates = initial_rates();
         for (const auto &cell : this->get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
@@ -739,30 +721,30 @@ namespace aspect
                 {
                   FEValues<dim> cut_fe(this->get_mapping(),system,cut,fe.get_update_flags());
                   FullMatrix<double> cut_projector(coefficients.size(),cut.size());
-                  FETools::compute_projection_from_quadrature_points_matrix(stress_element(),rule,cut,cut_projector);
+                  FETools::compute_projection_from_quadrature_points_matrix(stress_element(),section_rule,cut,cut_projector);
                   project_endpoint_stress(cut_fe,cut_projector);
                 }
               else
-                project_endpoint_stress(fe,projector);
+                project_endpoint_stress(fe,stress_projection);
               // Recover in the midpoint frame, then advance the Cartesian
               // orientation by the remaining half of the accepted relative spin.
               fe.reinit(cell);
-              std::vector<Tensor<2,dim>> gradients(rule.size());
+              std::vector<Tensor<2,dim>> gradients(section_rule.size());
               fe[intro.extractors.velocities].get_function_gradients(this->get_old_solution(),gradients);
-              phase.resize(rule.size());
+              phase.resize(section_rule.size());
               fe[intro.extractors.compositional_fields[material.phase_field]].get_function_values(solution,phase);
-              physical.resize(rule.size());
+              physical.resize(section_rule.size());
               const auto &profile = material.mechanical_phase_profile();
-              for (unsigned int q=0; q<rule.size(); ++q)
+              for (unsigned int q=0; q<section_rule.size(); ++q)
                 {
                   Stress tensor;
                   for (unsigned int i=0; i<coefficients.size(); ++i)
-                    tensor += stress_element().shape_value(i,rule.point(q))*coefficients[i];
+                    tensor += stress_basis(q,i)*coefficients[i];
                   const auto foot = profile.sample(fe.quadrature_point(q),phase[q]);
                   const auto slip = profile.slip_gradient(foot,foot.rate(parent_rates)-foot.reference_speed);
                   physical[q] = material.rotate_parent_stress(tensor,gradients[q],slip,.5*dt);
                 }
-              FETools::compute_projection_from_quadrature_points(projector,physical,coefficients);
+              FETools::compute_projection_from_quadrature_points(stress_projection,physical,coefficients);
               recovered.emplace(cell->id(),coefficients);
             }
       }
