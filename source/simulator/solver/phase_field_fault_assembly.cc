@@ -2,7 +2,6 @@
 #include <aspect/material_model/rheology/curve_rate_state.h>
 #include <aspect/time_stepping/step_interval.h>
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
-#include <aspect/reconstructed_fault/nodal_cohesive_transfer.h>
 #include <aspect/simulator/solver/phase_field_fault_assembly.h>
 #include <aspect/simulator/assemblers/stokes.h>
 #include <aspect/phase_field/bernstein_bounds.h>
@@ -451,25 +450,29 @@ namespace aspect::GrowingFault
   FaultStageSystem::Evaluation FaultStageSystem::assemble_stage(const StageVector &stage_fields,
                                                                 const EvaluationMode mode) const
   {
-    const bool tangent = mode == EvaluationMode::linearization;
-    const bool publish = mode == EvaluationMode::candidate_recovery;
-    const auto &maxwell = material.maxwell();
-    const auto &parent = material.history();
-    const auto *nodal = prescribed_cohesive_curve(sim);
-    const auto curve = nodal->curve_at(sim.get_time()-h);
-    const Stress curve_plane = nodal->plane(curve);
-    NodalCohesiveTransfer nodes(curve);
-    dealii::Vector<double> node_rate, node_force;
-    FullMatrix<double> force_derivative;
+    const auto curve = prescribed_cohesive_curve(sim)->curve_at(sim.get_time()-h);
+    const Stress slip_plane = PrescribedCohesiveCurve::plane(curve);
+    NodalCohesiveTransfer transfer(curve);
     Evaluation evaluation;
     evaluation.residual = stage_vector();
-    struct Trial
-    {
-      Stress strain_increment;
-      double phase = 0.;
-      MaterialFaultTrace<2>::Projection foot {};
-    };
-    std::map<CellId, std::vector<Trial>> trials;
+
+    const auto trials = gather_bulk_contributions(stage_fields, curve, slip_plane, transfer);
+    const auto solution = solve_curve_balance(curve, transfer);
+    assemble_bulk_response(stage_fields, mode, slip_plane, trials, solution, evaluation);
+    finish_residual(stage_fields, evaluation);
+    if (mode == EvaluationMode::candidate_recovery)
+      finish_candidate_recovery(stage_fields, curve, transfer, solution, evaluation);
+    return evaluation;
+  }
+
+  FaultStageSystem::CellTrials
+  FaultStageSystem::gather_bulk_contributions(const StageVector           &stage_fields,
+                                              const MaterialFaultTrace<2> &curve,
+                                              const Stress                &slip_plane,
+                                              NodalCohesiveTransfer       &transfer) const
+  {
+    const auto &maxwell = material.maxwell();
+    CellTrials trials;
     evaluate_owned_cells([&](const CellId &id, const Cell &cell)
     {
       // Pressure now acts through the cached mixed block. Still reject a
@@ -480,7 +483,7 @@ namespace aspect::GrowingFault
       for (unsigned int q = 0; q < cell.points.size(); ++q)
         {
           const auto &point = cell.points[q];
-          Trial trial;
+          PointTrial trial;
           trial.phase = point.incoming_phase;
           double divergence = 0.;
           for (unsigned int j = 0; j < cell.indices.size(); ++j)
@@ -495,23 +498,36 @@ namespace aspect::GrowingFault
           AssertThrow(finite_tensor(incoming.stress) && finite_tensor(incoming.cohesive_strain),
                       ExcMessage("Nonfinite transported parent in midpoint point law."));
           trial.foot = curve.project(point.position);
-          const auto free = maxwell.response(incoming, trial.strain_increment, trial.phase, h, curve_plane, 0.,
+          const auto free = maxwell.response(incoming, trial.strain_increment, trial.phase, h, slip_plane, 0.,
                                              CohesiveMaxwell::ResponseMode::physical);
           AssertThrow(std::isfinite(free.rate) && std::isfinite(free.fraction)
                       && std::isfinite(divergence),
                       ExcNonlinearSolverNoConvergence());
-          nodes.add(trial.foot,point.area,free.rate,free.fraction/(G*B*h));
+          transfer.add(trial.foot,point.area,free.rate,free.fraction/(G*B*h));
           states.push_back(trial);
         }
     });
-    nodes.sum(comm);
+    // Sum the free shear moments and mobility once across the owned cells.
+    transfer.sum(comm);
+    return trials;
+  }
+
+  FaultStageSystem::CurveSolution
+  FaultStageSystem::solve_curve_balance(const MaterialFaultTrace<2>  &curve,
+                                        const NodalCohesiveTransfer &transfer) const
+  {
+    // Eliminate the vertex rates V and tractions f from M V + K f = b
+    // and M f = Q(V). The field Jacobian needs the implicit traction response.
+    CurveSolution solution;
     if (const auto *rsf=dynamic_cast<const MaterialModel::Rheology::CurveRateState *>(&material.friction()))
       {
-        const auto integrate=[&](const dealii::Vector<double> &v,dealii::Vector<double> &Q,FullMatrix<double> &H)
+        const auto integrate = [&](const dealii::Vector<double> &rates,
+                                   dealii::Vector<double>       &moments,
+                                   FullMatrix<double>           &tangent)
         {
-          rsf->integrate(curve,v,h,material.curve_compression(),Q,H);
+          rsf->integrate(curve, rates, h, material.curve_compression(), moments, tangent);
         };
-        if (!nodes.solve_signed_curve(integrate,node_rate,node_force,force_derivative))
+        if (!transfer.solve_signed_curve(integrate, solution.rates, solution.tractions, solution.traction_derivative))
           throw ExcNonlinearSolverNoConvergence();
       }
     else
@@ -519,13 +535,27 @@ namespace aspect::GrowingFault
         const auto impedance=material.friction().linear_impedance();
         AssertThrow(impedance,ExcMessage("A prescribed cohesive curve requires a signed curve law."));
         const double eta=*impedance;
-        force_derivative=nodes.inverse_rate_operator(eta);
-        node_rate.reinit(nodes.mass.m());
-        force_derivative.vmult(node_rate,nodes.load);
-        node_force=node_rate;
-        node_force*=eta;
-        force_derivative*=eta;
+        solution.traction_derivative=transfer.inverse_rate_operator(eta);
+        solution.rates.reinit(transfer.mass.m());
+        solution.traction_derivative.vmult(solution.rates,transfer.load);
+        solution.tractions=solution.rates;
+        solution.tractions*=eta;
+        solution.traction_derivative*=eta;
       }
+    return solution;
+  }
+
+  void FaultStageSystem::assemble_bulk_response(const StageVector   &stage_fields,
+                                                const EvaluationMode mode,
+                                                const Stress        &slip_plane,
+                                                const CellTrials    &trials,
+                                                const CurveSolution &solution,
+                                                Evaluation          &evaluation) const
+  {
+    const bool tangent = mode == EvaluationMode::linearization;
+    const bool recover = mode == EvaluationMode::candidate_recovery;
+    const auto &maxwell = material.maxwell();
+    const auto &parent = material.history();
     evaluate_owned_cells([&](const CellId &id, const Cell &cell)
     {
       const auto &states = trials.at(id);
@@ -546,16 +576,15 @@ namespace aspect::GrowingFault
       for (unsigned int q = 0; q < cell.points.size(); ++q)
         {
           const auto &point = cell.points[q];
-          const auto &slip_plane = curve_plane;
           const auto &trial = states[q];
           const auto &accepted = history[q];
           const auto &old = material.transported_parent(id)[q];
           const auto &foot=trial.foot;
-          const double f = foot.active ? foot.interpolate(node_force) : 0.;
+          const double f = foot.active ? foot.interpolate(solution.tractions) : 0.;
           const auto response = maxwell.response(old, trial.strain_increment, trial.phase, h, slip_plane, f,
                                                  tangent ? CohesiveMaxwell::ResponseMode::linearized
                                                  : CohesiveMaxwell::ResponseMode::physical);
-          if (publish)
+          if (recover)
             {
               // The converged stage lies halfway between the transported parcel
               // and the candidate endpoint for both native tensors.
@@ -642,8 +671,8 @@ namespace aspect::GrowingFault
                   const auto weights=foot.shape_values();
                   for (unsigned int b=0; b<2; ++b)
                     evaluation.jacobian[ {row,n+l+b}]+=weights[b]*force_column;
-                  for (unsigned int a=0; a<node_rate.size(); ++a)
-                    evaluation.jacobian[ {n+a,row}]-=foot.interpolate(force_derivative(a,l),force_derivative(a,l+1))*point.area*field_derivative.rate;
+                  for (unsigned int a=0; a<solution.rates.size(); ++a)
+                    evaluation.jacobian[ {n+a,row}]-=foot.interpolate(solution.traction_derivative(a,l),solution.traction_derivative(a,l+1))*point.area*field_derivative.rate;
                 }
               for (unsigned int i = 0; i < size; ++i)
                 {
@@ -666,13 +695,9 @@ namespace aspect::GrowingFault
             if (block(i, j) != 0.)
               evaluation.jacobian[ {cell.indices[i], cell.indices[j]}] += block(i, j);
     });
-    const auto endpoint = [&](const Index i)
-    {
-      return 2.*stage_fields[i] - lower[i];
-    };
     fracture.add_residual_and_tangent(stage_fields.block(2), evaluation.residual.block(2),
                                       tangent ? &evaluation.jacobian : nullptr, phase_begin);
-    if (publish)
+    if (recover)
       {
         const auto incoming = [&](const Index i)
         {
@@ -688,10 +713,14 @@ namespace aspect::GrowingFault
         evaluation.ledger.storage_change += transported;
         fracture.add_energy_and_change([&](const Index i)
         {
-          return endpoint(phase_begin + i);
+          return solution_value(stage_fields, phase_begin + i);
         }, incoming,
         Kf, evaluation.ledger.fracture, evaluation.ledger.storage_change);
       }
+  }
+
+  void FaultStageSystem::finish_residual(const StageVector &stage_fields, Evaluation &evaluation) const
+  {
     finish_assembly(evaluation.residual);
     // A direct factorization imports all rows. The distributed solve
     // counts each physical row exactly once, on its owner.
@@ -715,51 +744,57 @@ namespace aspect::GrowingFault
     evaluation.ledger.mechanical = std::sqrt(distributed ? Utilities::MPI::sum(squared, comm) : squared);
     if (distributed)
       evaluation.ledger.kkt = Utilities::MPI::max(evaluation.ledger.kkt, comm);
-    if (publish)
+  }
+
+  void FaultStageSystem::finish_candidate_recovery(const StageVector           &stage_fields,
+                                                   const MaterialFaultTrace<2> &curve,
+                                                   const NodalCohesiveTransfer &transfer,
+                                                   const CurveSolution         &solution,
+                                                   Evaluation                  &evaluation) const
+  {
+    const auto &parent = material.history();
+    const IndexSet &norm_rows = distributed ? owned : relevant;
+    auto &b = evaluation.ledger;
+    for (auto *v :
+         {
+           &b.bulk, &b.cohesive, &b.transport_energy, &b.storage_change, &b.bulk_loss, &b.cohesive_loss, &b.adjoint_defect, &b.compliance_remainder, &b.fracture
+         })
+      *v = Utilities::MPI::sum(*v, comm);
+    dealii::Vector<double> moments(solution.rates.size());
+    transfer.mass.vmult(moments,solution.rates);
+    b.friction_work=2.*h*(solution.tractions*moments);
+    const double signed_work_roundoff=1.e-11*std::max(1.e-12,std::abs(b.friction_work));
+    auto &curve_history = evaluation.candidate;
+    curve_history.vertex_rates.assign(solution.rates.begin(), solution.rates.end());
+    curve_history.vertex_tractions.assign(solution.tractions.begin(), solution.tractions.end());
+    curve_history.vertex_slip = parent.vertex_slip;
+    for (unsigned int i=0; i<solution.rates.size(); ++i)
+      curve_history.vertex_slip[i] += 2.*h*solution.rates[i];
+    evaluation.nodal_rates=solution.rates;
+    for (const auto &label:curve.labels())
+      evaluation.nodal_stations.push_back(label.position);
+    b.adjoint_defect -= b.friction_work;
+    AssertThrow(std::isfinite(b.adjoint_defect) && std::isfinite(signed_work_roundoff)
+                && std::abs(b.adjoint_defect) <= signed_work_roundoff,
+                ExcMessage("Native friction work disagrees with signed curve work at the returned midpoint."));
+    for (const auto &[i, v] : fixed)
+      if (i < nv) b.prescribed_velocity_work += 2.*G * v * evaluation.residual[i];
+    for (const auto i : norm_rows)
+      if (i >= phase_begin)
+        b.phase_work += Kf * (solution_value(stage_fields, i) - lower[i]) * evaluation.residual[i];
+    if (distributed)
       {
-        auto &b = evaluation.ledger;
-        for (auto *v :
-             {
-               &b.bulk, &b.cohesive, &b.transport_energy, &b.storage_change, &b.bulk_loss, &b.cohesive_loss, &b.adjoint_defect, &b.compliance_remainder, &b.fracture
-             })
-          *v = Utilities::MPI::sum(*v, comm);
-        dealii::Vector<double> moments(node_rate.size());
-        nodes.mass.vmult(moments,node_rate);
-        b.friction_work=2.*h*(node_force*moments);
-        const double signed_work_roundoff=1.e-11*std::max(1.e-12,std::abs(b.friction_work));
-        auto &curve_history = evaluation.candidate;
-        curve_history.vertex_rates.assign(node_rate.begin(), node_rate.end());
-        curve_history.vertex_tractions.assign(node_force.begin(), node_force.end());
-        curve_history.vertex_slip = parent.vertex_slip;
-        for (unsigned int i=0; i<node_rate.size(); ++i)
-          curve_history.vertex_slip[i] += 2.*h*node_rate[i];
-        evaluation.nodal_rates=node_rate;
-        for (const auto &label:curve.labels())
-          evaluation.nodal_stations.push_back(label.position);
-        b.adjoint_defect -= b.friction_work;
-        AssertThrow(std::isfinite(b.adjoint_defect) && std::isfinite(signed_work_roundoff)
-                    && std::abs(b.adjoint_defect) <= signed_work_roundoff,
-                    ExcMessage("Native friction work disagrees with signed curve work at the returned midpoint."));
-        for (const auto &[i, v] : fixed)
-          if (i < nv) b.prescribed_velocity_work += 2.*G * v * evaluation.residual[i];
-        for (const auto i : norm_rows)
-          if (i >= phase_begin)
-            b.phase_work += Kf * (endpoint(i) - lower[i]) * evaluation.residual[i];
-        if (distributed)
-          {
-            b.prescribed_velocity_work = Utilities::MPI::sum(b.prescribed_velocity_work, comm);
-            b.phase_work = Utilities::MPI::sum(b.phase_work, comm);
-          }
-        for (const double value :
-        {
-          b.bulk, b.cohesive, b.fracture, b.prescribed_velocity_work, b.bulk_loss, b.cohesive_loss,
-                  b.friction_work, b.compliance_remainder, b.phase_work, b.storage_change, b.transport_energy
-        })
-        AssertThrow(std::isfinite(value), ExcNonlinearSolverNoConvergence());
-        evaluation.candidate.step = parent.step + 1;
-        evaluation.candidate.time = sim.get_time();
+        b.prescribed_velocity_work = Utilities::MPI::sum(b.prescribed_velocity_work, comm);
+        b.phase_work = Utilities::MPI::sum(b.phase_work, comm);
       }
-    return evaluation;
+    for (const double value :
+    {
+      b.bulk, b.cohesive, b.fracture, b.prescribed_velocity_work, b.bulk_loss, b.cohesive_loss,
+              b.friction_work, b.compliance_remainder, b.phase_work, b.storage_change, b.transport_energy
+    })
+    AssertThrow(std::isfinite(value), ExcNonlinearSolverNoConvergence());
+    evaluation.candidate.step = parent.step + 1;
+    evaluation.candidate.time = sim.get_time();
   }
 
   void FaultStageSystem::restore_continuity(StageVector &x) const

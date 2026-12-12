@@ -6,7 +6,7 @@
 #include <aspect/simulator/solver/growing_fault_step.h>
 #include <deal.II/lac/full_matrix.h>
 #include <deal.II/lac/la_parallel_block_vector.h>
-#include <aspect/material_model/rheology/fault_resistance.h>
+#include <aspect/reconstructed_fault/nodal_cohesive_transfer.h>
 
 namespace aspect::GrowingFault
 {
@@ -135,6 +135,40 @@ namespace aspect::GrowingFault
       void initialize_geometric_constraints();
       void impose_stage_constraints();
       void cache_native_shapes();
+
+      struct PointTrial
+      {
+        Stress strain_increment;
+        double phase = 0.;
+        MaterialFaultTrace<2>::Projection foot {};
+      };
+      using CellTrials = std::map<CellId, std::vector<PointTrial>>;
+
+      struct CurveSolution
+      {
+        dealii::Vector<double> rates;     //!< Signed vertex rates (m/s).
+        dealii::Vector<double> tractions; //!< Conjugate tractions (Pa).
+        FullMatrix<double> traction_derivative; //!< Maps a bulk variation δb − δK f to δf (Pa).
+      };
+
+      CellTrials gather_bulk_contributions(const StageVector           &stage_fields,
+                                           const MaterialFaultTrace<2> &curve,
+                                           const Stress                &slip_plane,
+                                           NodalCohesiveTransfer       &transfer) const;
+      CurveSolution solve_curve_balance(const MaterialFaultTrace<2>   &curve,
+                                        const NodalCohesiveTransfer &transfer) const;
+      void assemble_bulk_response(const StageVector   &stage_fields,
+                                  EvaluationMode       mode,
+                                  const Stress        &slip_plane,
+                                  const CellTrials    &trials,
+                                  const CurveSolution &solution,
+                                  Evaluation          &evaluation) const;
+      void finish_residual(const StageVector &stage_fields, Evaluation &evaluation) const;
+      void finish_candidate_recovery(const StageVector            &stage_fields,
+                                     const MaterialFaultTrace<2>  &curve,
+                                     const NodalCohesiveTransfer &transfer,
+                                     const CurveSolution          &solution,
+                                     Evaluation                   &evaluation) const;
 
       /** Compact index of a velocity, pressure or selected phase DoF. */
       Index stage_row(Index solution_row) const;
