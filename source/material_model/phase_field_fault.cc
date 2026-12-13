@@ -18,6 +18,7 @@
 #include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/simulator/assemblers/fault_stress.h>
 #include <aspect/simulator_signals.h>
+#include <aspect/utilities.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/geometry_model/initial_topography_model/zero_topography.h>
 #include <deal.II/dofs/dof_tools.h>
@@ -29,12 +30,12 @@ namespace aspect
   {
     namespace
     {
-      /** Accepted in-plane deviatoric stress components in Pa for visualization. */
+      /** Tension-positive endpoint deviatoric stress and its magnitude in Pa. */
       template <int dim>
       struct FaultPhysicalStress : NamedAdditionalMaterialOutputs<dim>
       {
-        explicit FaultPhysicalStress(const unsigned int n_evaluation_points)
-          : NamedAdditionalMaterialOutputs<dim>({"fault_tau_xx", "fault_tau_yy", "fault_tau_xy"}, n_evaluation_points)
+        explicit FaultPhysicalStress(const unsigned int n_points)
+          : NamedAdditionalMaterialOutputs<dim>({"fault_tau_xx", "fault_tau_yy", "fault_tau_xy", "fault_tau_zz", "fault_tau_magnitude"}, n_points)
         {}
       };
     }
@@ -42,7 +43,7 @@ namespace aspect
     template <int dim>
     void PhaseFieldFault<dim>::create_additional_named_outputs(MaterialModelOutputs<dim> &out) const
     {
-      if (!uses_coupled_phase_mechanics() && !out.template has_additional_output_object<FaultPhysicalStress<dim>>())
+      if (!out.template has_additional_output_object<FaultPhysicalStress<dim>>())
         out.additional_outputs.push_back(std::make_unique<FaultPhysicalStress<dim>>(out.n_evaluation_points()));
     }
 
@@ -416,6 +417,24 @@ namespace aspect
     void PhaseFieldFault<dim>::evaluate(const MaterialModelInputs<dim> &in,
                                         MaterialModelOutputs<dim>      &out) const
     {
+      // Visualization samples the accepted DG field on both routes. For a
+      // cohesive curve this is the projection of the native endpoint stress.
+      if (const auto physical = out.template get_additional_output_object<FaultPhysicalStress<dim>>())
+        for (unsigned int q = 0; q < in.n_evaluation_points(); ++q)
+          {
+            SymmetricTensor<2,dim> stress;
+            stress[0][0] = in.composition[q][stress_fields[0]];
+            stress[1][1] = in.composition[q][stress_fields[1]];
+            stress[0][1] = in.composition[q][stress_fields[2]];
+
+            physical->output_values[0][q] = stress[0][0];
+            physical->output_values[1][q] = stress[1][1];
+            physical->output_values[2][q] = stress[0][1];
+            physical->output_values[3][q] = -trace(stress);
+            physical->output_values[4][q] =
+              std::sqrt(-Utilities::Tensors::consistent_second_invariant_of_deviatoric_tensor(stress));
+          }
+
       if (curve_history)
         {
           // The midpoint solver assembles its native Maxwell response. Ordinary
@@ -436,7 +455,6 @@ namespace aspect
 
       EquationOfStateOutputs<dim> background(1);
       const auto offset = out.template get_additional_output_object<FaultStressOffset<dim>>();
-      const auto physical = out.template get_additional_output_object<FaultPhysicalStress<dim>>();
       for (unsigned int q = 0; q < in.n_evaluation_points(); ++q)
         {
           eos.evaluate(in, q, background);
@@ -449,9 +467,6 @@ namespace aspect
           out.thermal_conductivities[q] = conductivity;
           out.viscosities[q] = maxwell_stage_coefficients(in.position[q]).stage_viscosity();
           std::fill(out.reaction_terms[q].begin(), out.reaction_terms[q].end(), 0.);
-          if (physical)
-            for (unsigned int c = 0; c < stress_fields.size(); ++c)
-              physical->output_values[c][q] = in.composition[q][stress_fields[c]];
           if (offset)
             offset->stress[q] = coupling->stokes_stress_offset(in.current_cell, in.position[q], in.composition[q][phase_field]);
         }
@@ -1126,7 +1141,10 @@ namespace aspect
                                    "Plane-strain fault mechanics. The midpoint fault phase method selects frozen damage on a prescribed cohesive curve. "
                                    "Other supported field methods use an existing ordered trace with Q1 material labels. "
                                    "Static or transported DG phase supplies the normalized slip distribution. "
-                                   "Mature named outputs fault_tau_xx, fault_tau_yy and fault_tau_xy read accepted stress in Pa; growing fault history exports native tensors.")
+                                   "Named additional outputs fault_tau_xx, fault_tau_yy, fault_tau_xy and fault_tau_zz "
+                                   "give the accepted tension-positive DG deviatoric stress in Pa. "
+                                   "fault_tau_magnitude is sqrt(tau:tau/2) in Pa. For native cohesive tensors "
+                                   "use the phase field fault history postprocessor.")
 
   }
 }

@@ -1,5 +1,68 @@
 # Phase-field fault working record
 
+## Physical velocity at ASPECT consumers and accepted fault stress
+
+The reviewed and actual start was `fe1c3b01605cb3bddbe80b6e709925484286698c` on `experiment/nodal-cohesive-friction`. No tracked local differences. Untracked planning files, prior output, inputs and checkpoints were preserved. The earlier consumer audit remains unchanged. The [measurements and profile](results/physical-fields/README.md) distinguish direct operator tests from written fields. The [exact commands and build identities](results/physical-fields/REPRODUCE.md) include the paired no-reference comparisons. One and two MPI ranks, one thread each, at most four local workers.
+
+| Local revision | Change and discriminating test |
+|---|---|
+| `64f18b463db05029716d5e1551947b4463663b85` | Thermal assembly and stabilization sample the physical velocity. Both signs of the DG jump, inflow, drift, second-step histories and outflow constraints distinguish missing and repeated lifts. |
+| `af3f69e599971e91592a8099f1dcd338e5ca9ac8` | Observations and advective heat flux sample the same field. Signed residuals, norms, both time units, consistent boundary flux and quiet mechanics passed. |
+| `Expose accepted plane-strain fault stress and diagnose incompatible visualizations` | Both routes expose the accepted DG deviator and pointwise magnitude. Pure shear, nonzero trace, pressure shift, positive step, projection, repeat and ordinary viscous shear passed. |
+
+### Read from the ordinary caller
+
+The release comparison is `aspect-3.1` (`0d97d2d33`). Its FE extractors correctly return the stored vector. Only the branch's balanced providers split physical velocity into $w+u_{ref}$. Restore the stationary lift once after each affected extraction, at the physical point and with the vector the caller requested. The analytic shear can vary within an element. The gradient operation already knows the oriented shear for older mature providers. No extra global field, plugin family, state, solver or test-specific core path was added. The horizontal, opposing, oblique and BP3 providers exercise substitution without changes to these callers.
+
+```text
+include/aspect/reconstructed_fault/loading_reference.h
+source/reconstructed_fault/loading_reference.cc
+source/simulator/assembly.cc
+source/material_model/phase_field_fault.cc
+source/postprocess/visualization.cc
+```
+
+The first two files own the branch's sampling operation. In the material, `create_additional_named_outputs` and `evaluate` use the release `NamedAdditionalMaterialOutputs` contract. The physical owner remains the material's accepted history. Both ordinary visualization calls supply the accepted composition samples. The cohesive route previously returned before the output copy. Compute zz and the magnitude after sampling, before that return. The DG projection and the native cohesive samples have different spatial representations. No midpoint pressure enters these tension-positive Pa fields.
+
+| Release caller under the source root | Why the original sample was insufficient | Feature-off evidence |
+|---|---|---|
+| `simulator/assembly.cc`, `local_assemble_advection_system` | Current cell velocity and separate cell and face material reinitializations read the correction. Restore the thermal material samples and share the cell velocity from the same linearization point. | Continuous and DG iterated advection CTests |
+| `simulator/assemblers/advection.cc`, `AdvectionSystemInteriorFace::execute` | Neighbor material inputs and coarse/fine extraction replace earlier samples. Recover after reinitialization. | Iterated DG control. Split faces inspected only. |
+| `simulator/entropy_viscosity.cc`, `get_artificial_viscosity` | Old and older velocities and strain rates feed the residual and material averages. Face flow and current SUPG speed also require physical samples. | Continuous and SUPG CTests |
+| `simulator/helper_functions.cc`, `get_maximal_velocity` and `replace_outflow_boundary_ids` | The old maximum needs actual points. The FE temperature outflow branch uses the correction. Prescribed wall data are physical already. | Iterated transport controls and ordinary heat flux comparison |
+| `postprocess/boundary_velocity_residual_statistics.cc` and `postprocess/visualization/boundary_velocity_residual.cc` | Face statistics and surface visualization each subtract their own raw samples from data. Retain their units and subtraction order. | ASCII shell comparison |
+| `postprocess/velocity_boundary_statistics.cc` and `postprocess/mobility_statistics.cc`, `execute` | Extrema and both volume and surface squared norms need physical vectors before taking norms. | Velocity boundary CTest and simple shear mobility comparison |
+| `postprocess/heat_flux_map.cc`, `compute_dirichlet_boundary_heat_flux_solution_vector` and `compute_heat_flux_through_boundary_faces` | Material reinitialization supplies the advector separately in the volume equation and on the boundary. | Heat flux map and prescribed solution comparisons |
+| `postprocess/visualization.cc`, `Visualization::parse_parameters` | The three generic plugins use viscosity with ASPECT elasticity disabled. Only the expanded selection list has all the names before construction. Guard just these names on the fault material, including derived plugins. | Independent periodic shear, prescribed velocity and viscoelastic comparisons |
+
+### First discrepancies and measured corrections
+
+At (−62.2798795598,34.7719270431) m the initial DG sample went from zero to the expected (+2.5,−4.330127019) × 10⁻¹⁰ m/s. At the positive plateau Q2 center the source was +6.781684028e−9 K m²/s, reversing to −2.712673611e−9 with added drift. The old patch stayed cold. CG and DG warmed by 0.0025024414 K against +0.0025 K within two Float32 roundings. The initial wall action was +3.125e−7 K m²/s against zero previously. The finite-step integrated change was +3.125519 K m². All 892 interior faces passed, four across ranks. The convection limit was 10⁷ s. The BP3 velocity derivative defect was 1.08e−19 s⁻¹ at scale 4.14e−11 s⁻¹.
+
+At (150.390625,125) m the former 5e−10 m/s residual became zero. Full top min/max/RMS were 0, 1e−9 and 4.77011099e−10 m/s. The rightward outward heat flux changed from zero to −38.671875 W per metre of thickness for 300 K. Diagnostics on and off gave identical mechanical decisions and accepted records.
+
+Pure shear at 2 Pa pressure previously gave 0 Pa for generic xy and 1.15470052 Pa for its invariant. The named shear and magnitude both give 8 Pa. At 25 ms the named mature shear was 7.058823586 Pa against the endpoint 7.058823529 Pa and midpoint 7.529411765 Pa. In the stationary cohesive case the independently projected field matched the resampled stresses within 2.92e−11 Pa. The raw native stress can differ by 9854.645 Pa on this coarse mesh. Both layouts reproduced the clean endpoint after exactly one repeat.
+
+### Regression and limits
+
+The full unit suite passed 3,312 assertions in 81 cases. The focused Newton filter passed 81 in two cases. All four scoped CTests passed (`fixed_fault`, `layered_moving_fault`, `dg_stress_spin_order` and `dg_stress_transport`), along with `iterated_advection_and_stokes`, `iterated_advection_and_stokes_DG`, `supg` and `velocity_boundary_statistics`. Scoped AStyle 2.04 and `git diff --check` covered the changes. No reference files or tolerances changed.
+
+| Matched control | Work and true residual | Acceptance or comparison |
+|---|---|---|
+| Mature Newton / Picard, 60 s | 38 / 26 corrections including initialization and 421 / 254 Stokes iterations. Last Newton bulk 6.78972e−7 ≤ 5e−4, section 2.70839e−16 ≤ 1e−12 | 12 steps, no retries. Maximum differences 1.98e−6 Pa, 1.26e−14 m/s, 1.71e−9 s |
+| Mature retry / clean | 43 / 40 corrections and 474 / 441 Stokes iterations | Accepted records identical. Recovery veto and time-manager compression repeats matched their own clean durations, also on restart |
+| Prescribed Picard full / damped | 6 / 5 corrections. Scaled free residual at most 2.65e−17 ≤ 64ε. Prescribed reaction −0.0673189940482 to +0.00618973794291 Pa m | Accepted. Blocked floor had zero fraction and −0.466931272805 Pa m reaction, no acceptance |
+| Signed curve, 16 × 8, two ranks | 2 corrections, 46 + 47 FGMRES, maximum true scaled residual 1.07162e−13 ≤ 8e−13. Projected phase residual zero | Accepted. Both senses, stationary direct and distributed controls, failed-step isolation and continuation passed |
+| Linear impedance | Work 0.384577403921 J/m, native versus nodal difference ≤ 1.67e−16 J/m | Accepted without ages on both layouts |
+
+Of 314 Newton replay CSVs, 310 were byte-identical and four differed only in elapsed time. All nonlinear decisions matched. All 30 hanging and 90 projection CSVs matched exactly. The 73 impedance and movement CSVs included 71 byte matches and two timing differences. The moving sharp profile and native zz/xy rank checks still fail as previously recorded. The translated-shear Picard override still hits the initial speed floor.
+
+Five **additional** ordinary CTests failed their stored comparisons on both the starting and affected executables. Each failing normalized file was byte-identical across builds. First differences from reference to run were the debug versus release library name in `simple_shear_output_the_mobility`, heat flux 0.00783775571 versus 0.0135857493 in `ascii_data_boundary_velocity_residual_shell`, −1.00000034 versus −1.00000038 in `heat_flux_map`, bottom flux −5.453e4 versus −1.327e5 W in `prescribed_solution_velocity_function_box` and 198 versus 197 iterations in `viscoelastic_stress_postprocessor`. The two stress controls matched every volume VTU array or every volume and surface gnuplot sample outside writer time. The independent no-fault viscous control gave −8 Pa xy and 8 Pa magnitude.
+
+The unanchored zero-conductivity SUPG trial exhausted 1000 iterations on both builds. The positive SUPG check used fixed thermal boundaries and finite conductivity. Coarse/fine thermal faces and the face conduction switch were reviewed in source only. The report lists untested flux methods. No changes were made to heating, total or principal stress, fault stage definitions or support restrictions.
+
+**Next action.** Stop for review. Before changing mature section balance, address the prescribed-age, bound-release and complete translated-shear references in a separate test-only change. The current zero-scale rejection and the remaining physical and solver questions stay open.
+
 ## Correctness before structural changes
 
 The start on `experiment/nodal-cohesive-friction` was `f952519d88a22a98923d41adfee7668209d308c2`, with no tracked differences. The requested assignment was missing here. I used the matching local Downloads copy, which names this branch and exact baseline, and placed a copy at the requested location as untracked planning material. Existing untracked plans, experiments and checkpoints were kept separate. The baseline Release binary matched the preceding recovery review byte for byte. Its SHA-256 was `a7fac3ea0d5b192c4676a402b30a9a2bc85a39b91fb8f16e18870a59a124462c`. The final binary was `77109522213dabf254af3f84cd33a16471fa593638d5c1f4d6699ce48fa1ea23`. The old configured banner still says `75e6d9902`. Use the revisions and hashes below to identify these builds.

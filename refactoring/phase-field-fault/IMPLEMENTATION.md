@@ -164,7 +164,25 @@ The mature Newton and Picard solves apply velocity, interior and pressure prescr
 
 With balanced loading the Stokes field is the velocity correction. Bulk and surface strain-rate outputs and the top-boundary strain-rate residual and statistics form the symmetric gradient of the physical velocity before computing components, invariants or averages. The wall plugin may supply its analytic spatial derivative through `FaultLoadingVelocityGradient`. Existing mature simple-shear providers contribute their reference speed times the transfer density and the validated signed slip dyad. The divergence-free lift leaves volumetric strain rate unchanged. [Written-array and derivative checks](results/fault-timing-publication/strain.md).
 
-Known limitations apply to ordinary temperature advection and boundary velocity residuals under balanced loading. They read the stored correction. The BP3 common input uses static temperature. For accepted Maxwell stress use the mature named fault outputs or the cohesive native history. Generic viscous stress diagnostics omit stored shear. A physical total stress also requires pressure at a matching time. The working record includes the measured field checks.
+### Physical velocity and endpoint stress in ASPECT
+
+The BP3 common input keeps temperature static. When temperature is a field, ordinary continuous and DG temperature transport, stabilization, outflow classification and heat flux use physical velocities. For each FE extraction at $x$, `FaultLoadingReference::add_velocity` adds the stationary analytic $u_{ref}(x)$ in m/s to the selected correction. This preserves the caller's current, old or older time level. The thermal material inputs also recover physical strain rate. Prescribed boundary velocities already include the lift. The mesh velocity adjustment stays with ASPECT. Stokes still solves for the correction and uses reference-relative slip and spin.
+
+Boundary velocity statistics and both mobility norms use physical samples. Boundary residuals are observations minus modeled velocity in the selected units. A match on one plateau can give a zero minimum alongside a nonzero RMS over the whole top boundary.
+
+For either a mature fault or a prescribed cohesive curve, add `visualization` to the postprocessor list and select the following variable. Keep other compatible entries as needed.
+
+```text
+subsection Postprocess
+  subsection Visualization
+    set List of output variables = named additional outputs
+  end
+end
+```
+
+The five scalar outputs are in Pa. The named-output interface leaves the file's unit attributes empty. The accepted DGQ2 compositions give tension-positive deviatoric `fault_tau_xx`, `fault_tau_yy` and `fault_tau_xy`. At each visualization point `fault_tau_zz` is $-(\tau_{xx}+\tau_{yy})$ and `fault_tau_magnitude` is $\sqrt{(\tau_{xx}^2+\tau_{yy}^2+\tau_{zz}^2+2\tau_{xy}^2)/2}$. At step zero these describe the initial state. Positive steps show the accepted endpoint after outgoing transport. Keep the two cell traces separate across a DG jump. For cohesive material-point samples use `phase field fault history`. The DG projection can differ appreciably from the native field.
+
+Fault runs selecting `stress`, `shear stress` or `stress second invariant` receive a diagnostic during visualization setup, including when selected by `all`. Their viscous formulas with ASPECT elasticity disabled omit stored shear. No pressure enters the named outputs. Computing total stress would require pressure at a matching time. [Operator checks, thermal profile and limits](results/physical-fields/README.md).
 
 
 1. A Q1 material label retains its index when it moves. Adjacent labels orient each segment and its slip frame. A straight boundary-spanning seed may be fitted once to the ridge of the initial FE phase. Interior seeds use their prescribed vertices. On initialization or rebinding, the profile integrates $H=m d(1+d)/(1-d)^2$ along the in-box normals and projects the integrals to the labels. The normalized weight $\chi$ has units of inverse length. A finite association width must cover significant weight. Interior checkpoint records store its evolved radius at each vertex. Zero radii designate full in-box normal rays. A restart must use the saved convention. The mature normalized transfer requires a resolved finite normal integral below the degradation pole at $d=1$. [Trace and fit](../../include/aspect/reconstructed_fault/material_fault_trace.h) · [Ray quadrature and normalization](../../source/reconstructed_fault/phase_profile.cc)

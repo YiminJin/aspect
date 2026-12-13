@@ -19,6 +19,7 @@
 */
 
 
+#include <aspect/material_model/phase_field_fault.h>
 #include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/postprocess/visualization.h>
 #include <aspect/postprocess/visualization_trigger.h>
@@ -1441,6 +1442,15 @@ namespace aspect
         prm.leave_subsection();
       }
       prm.leave_subsection();
+
+      // The generic stress visualizations cannot recover stored fault stress
+      // from viscosity and strain rate. Check the expanded list, including "all".
+      if (Plugins::plugin_type_matches<MaterialModel::PhaseFieldFault<dim>>(this->get_material_model()))
+        for (const auto &name : viz_names)
+          AssertThrow(name != "stress" && name != "shear stress" && name != "stress second invariant",
+                      ExcMessage("The visualization variable '" + name + "' cannot represent phase field fault stress. "
+                                 "Select 'named additional outputs' for the accepted tension-positive "
+                                 "deviatoric stress components and magnitude in Pa."));
 
       // then go through the list, create objects and let them parse
       // their own parameters
