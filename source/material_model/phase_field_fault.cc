@@ -125,37 +125,47 @@ namespace aspect
               return;
             }
 
-          if (interior_seed && h>0.)
+          // The scalar sweep advances from t_n to t_n + 2h. Independently
+          // advance from the same accepted field to t_n + h, regardless of
+          // whether phase comes before or after stress in that sweep.
+          const bool prepare_interior_phase = interior_seed && h > 0.;
+          if (prepare_interior_phase)
             {
-              midpoint_phase_fields.reinit(old);
-              midpoint_phase_fields = old;
+              attempt_fields.reinit(old);
               if (this->get_parameters().compositional_field_methods[phase_field] ==
                   Parameters<dim>::AdvectionFieldMethod::explicit_dg_ssprk3)
                 {
                   const auto boundary = this->get_boundary_composition_manager().stage_time_boundary_composition();
                   const Transport::ScalarInflow<dim> inflow = [&](const auto id, const auto &point, const double time)
                   { return boundary(id,point,phase_field,time); };
-                  Transport::advect_scalar_into(*this,phase_field,inflow,true,old,step.start(),h,midpoint_phase_fields);
+                  Transport::advect_scalar_into(*this,phase_field,inflow,true,old,step.start(),h,attempt_fields);
                 }
-              prepare_trial_section(midpoint_phase_fields);
+              else
+                {
+                  const auto block = this->introspection().block_indices.compositional_fields[phase_field];
+                  attempt_fields.block(block) = old.block(block);
+                }
+              prepare_trial_section(attempt_fields);
             }
           Transport::CellStress arriving;
           if (h > 0.)
             arriving = Transport::advect_stress(*this,stress_fields,old,stress_inflow(),step.start(),h);
-          coupling->prepare_parent(arriving);
+          const auto &midpoint_phase = prepare_interior_phase ? attempt_fields : old;
+          coupling->prepare_parent(arriving, midpoint_phase);
         }
     }
 
     template <int dim>
-    void PhaseFieldFault<dim>::use_midpoint_phase(LinearAlgebra::BlockVector &fields)
+    void PhaseFieldFault<dim>::retain_endpoint_phase_and_install_midpoint(LinearAlgebra::BlockVector &solution)
     {
-      if (!curve_history && interior_seed && this->get_timestep()>0.)
-        {
-          const auto block = this->introspection().block_indices.compositional_fields[phase_field];
-          advected_endpoint_phase.reinit(fields.block(block));
-          advected_endpoint_phase = fields.block(block);
-          fields.block(block) = midpoint_phase_fields.block(block);
-        }
+      if (curve_history || !interior_seed || this->get_timestep() == 0.)
+        return;
+
+      // Both blocks already have their ghosts. Picard assembly, the returned
+      // solution check and recovery read the ordinary ASPECT phase block.
+      // Exchange it once, leaving the sweep endpoint in private storage.
+      const auto block = this->introspection().block_indices.compositional_fields[phase_field];
+      solution.block(block).swap(attempt_fields.block(block));
     }
 
     template <int dim>
@@ -169,7 +179,7 @@ namespace aspect
           const double h = .5*step.duration;
           if (curve_history)
             {
-              curve_history->transport_trial_to_endpoint(stress_fields,fields,stress_inflow(),step.midpoint(),h,endpoint_fields);
+              curve_history->transport_trial_to_endpoint(stress_fields,fields,stress_inflow(),step.midpoint(),h,attempt_fields);
               return;
             }
 
@@ -178,13 +188,17 @@ namespace aspect
           const auto recovered = coupling->recover_endpoint(fields);
           const auto arriving = Transport::advect_stress(*this,stress_fields,this->get_old_solution(),stress_inflow(),
                                                          step.midpoint(),h,nullptr,{},&recovered);
-          endpoint_fields.reinit(fields);
-          endpoint_fields = fields;
-          write_fault_stress_fields(*this,stress_fields,endpoint_fields,
+          // Interior phase is already pending from the composition sweep.
+          // Boundary-spanning faults retain their stationary phase.
+          if (!candidate)
+            {
+              attempt_fields.reinit(fields);
+              attempt_fields = fields;
+            }
+          write_fault_stress_fields(*this,stress_fields,attempt_fields,
                                     [&](const auto &cell) -> const auto & {return arriving.at(cell->id());});
           if (candidate)
             {
-              endpoint_fields.block(this->introspection().block_indices.compositional_fields[phase_field]) = advected_endpoint_phase;
               candidate->endpoint_memory = maxwell_memory;
               for (unsigned int i=0; i<maxwell_memory.size(); ++i)
                 {
@@ -192,9 +206,11 @@ namespace aspect
                   const double stage = midpoint.parent_weight()*maxwell_memory[i] + midpoint.stage_viscosity()*coupling->trial_rates[i];
                   candidate->endpoint_memory[i] = Rheology::MaxwellStageCoefficients::endpoint(maxwell_memory[i],stage);
                 }
+              // Only the trace takes a second half step. Pair it with the
+              // full-duration scalar before either becomes accepted.
               if (advect_vertices)
                 candidate->trace.advect_with_accepted_velocity(*this,h);
-              candidate->profile.initialize(*this,phase_field,endpoint_fields,degradation_magnitude,normal_integral_subdivisions);
+              candidate->profile.initialize(*this,phase_field,attempt_fields,degradation_magnitude,normal_integral_subdivisions);
             }
         }
     }
@@ -213,10 +229,10 @@ namespace aspect
             for (const auto field : stress_fields)
               {
                 const auto block = this->introspection().block_indices.compositional_fields[field];
-                solution.block(block) = endpoint_fields.block(block);
+                solution.block(block) = attempt_fields.block(block);
               }
             const auto block = this->introspection().block_indices.compositional_fields[phase_field];
-            solution.block(block) = endpoint_fields.block(block);
+            solution.block(block) = attempt_fields.block(block);
           }
         if (curve_history)
           curve_history->accept_endpoint(dt);

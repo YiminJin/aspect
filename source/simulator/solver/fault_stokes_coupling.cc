@@ -166,7 +166,8 @@ namespace aspect
   }
 
   template <int dim>
-  void FaultStokesCoupling<dim>::prepare_parent(const Transport::CellStress &transported)
+  void FaultStokesCoupling<dim>::prepare_parent(const Transport::CellStress      &transported,
+                                                const LinearAlgebra::BlockVector &midpoint_phase)
   {
     const double physical_dt = this->get_timestep();
     material.stage_pressure = material.normal_stress.stage_pressure_function(material);
@@ -201,7 +202,7 @@ namespace aspect
         {
           fe.reinit(cell);
           fe[extract.velocities].get_function_gradients(fields,gradients);
-          fe[extract.compositional_fields[material.phase_field]].get_function_values(material.interior_seed && physical_dt>0. ? material.midpoint_phase_fields : fields,phase);
+          fe[extract.compositional_fields[material.phase_field]].get_function_values(midpoint_phase,phase);
           if (physical_dt == 0.)
             for (unsigned int c=0; c<3; ++c)
               fe[extract.compositional_fields[material.stress_fields[c]]].get_function_values(fields,components[c]);

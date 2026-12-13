@@ -460,8 +460,10 @@ namespace aspect
       }
 
 
+    // The sweep has finished all fields and signaled their endpoints.
+    // Give interior Picard the midpoint before updating its linearization.
     if (fault_stress_prepared)
-      fault->use_midpoint_phase(solution);
+      fault->retain_endpoint_phase_and_install_midpoint(solution);
 
     // for consistency we update the current linearization point only after we have solved
     // all fields, so that we use the same point in time for every field when solving

@@ -64,9 +64,12 @@ namespace aspect
          * strain. Preparation rebuilds trial data from the accepted parent. */
         void prepare_stress_history_for_attempt();
 
-        /** Give the Stokes iterate its midpoint phase after the ordinary
-         * composition sweep has supplied the mature endpoint phase. */
-        void use_midpoint_phase(LinearAlgebra::BlockVector &fields);
+        /** After the composition sweep, retain the full-step phase for
+         * acceptance and put the independently transported midpoint phase
+         * in the working solution for interior Picard mechanics. Collective
+         * on the same ghosted layout. Other formulations and step zero
+         * leave the solution unchanged. */
+        void retain_endpoint_phase_and_install_midpoint(LinearAlgebra::BlockVector &solution);
 
         /** Transport the recovered full-duration histories from their
          * midpoint locations to the endpoint before the repeat decision. */
@@ -293,8 +296,12 @@ namespace aspect
         std::vector<double> label_background_shear;
         std::vector<double> maxwell_memory;
         Transport::StressInflow stress_inflow() const;
-        LinearAlgebra::BlockVector midpoint_phase_fields, endpoint_fields;
-        LinearAlgebra::Vector advected_endpoint_phase;
+        /** Private ghosted FE storage for a single attempt. For an interior
+         * mature fault its phase block holds the midpoint until the composition
+         * sweep finishes, then the pending endpoint. After recovery the stress
+         * and phase blocks on both routes await post_accept_timestep. A retry
+         * rebuilds them from accepted data. */
+        LinearAlgebra::BlockVector attempt_fields;
         std::unique_ptr<Section> accepted, candidate;
 
         /** Both fixed and advected interior seeds use the projected Maxwell response. */

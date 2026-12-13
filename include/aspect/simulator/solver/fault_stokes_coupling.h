@@ -35,8 +35,11 @@ namespace aspect
       void connect_section_balance();
       /** Rotate the spatially transported physical stress with the accepted bulk-minus-slip
        * spin and project it on owned cells. At zero physical duration use the original DG
-       * fields. This attempt-local parent stays fixed throughout the Stokes solve. */
-      void prepare_parent(const Transport::CellStress &transported);
+       * fields. Read phase from the supplied midpoint view for the slip
+       * gradient and velocity from the accepted solution for the bulk spin.
+       * This attempt-local parent stays fixed throughout the Stokes solve. */
+      void prepare_parent(const Transport::CellStress      &transported,
+                          const LinearAlgebra::BlockVector &midpoint_phase);
       /** Rates selected by the completed coupled Picard check, until the next attempt. */
       const std::vector<double> *converged_rates() const
       {
