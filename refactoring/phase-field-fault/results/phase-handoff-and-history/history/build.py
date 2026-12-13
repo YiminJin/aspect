@@ -18,11 +18,11 @@ def replace_once(text, old, new):
 def instrument(text):
     # The extra leg uses the same three calls as the normal leg, including
     # the accepted velocity, physical inlet and characteristic MPI lookup.
-    anchor = "auto strain = project_mobile_strain(stress_fields[0],accepted,"
+    anchor = "auto mobile_strain = project_mobile_strain(stress_fields[0],accepted,"
     end = "parcel_fields,start+half_step,half_step);"
     leg = text[text.index(anchor):text.index(end) + len(end)]
     probe = leg.replace(",accepted,", ",fixture,").replace("parcel_parent = ", "")
-    probe = replace_once(probe, "const auto stress =", "observer.projected = strain;\n        const auto stress =")
+    probe = replace_once(probe, "const auto stress =", "observer.projected = mobile_strain.resolved;\n        const auto stress =")
     setup = Path(__file__).with_name("fixtures.inc").read_text()
     text = replace_once(text, leg, leg+"\n"+replace_once(setup, "// RUN LEG", probe))
     start = "using NativeField = std::map<CellId,std::vector<NativeValues>>;"
@@ -48,7 +48,7 @@ def instrument(text):
                   constexpr double damage[] = {.2,0.,1.e-12,.25,.2,1.-1.e-9,1.,.15};
                   std::fill(arriving_phase.begin(),arriving_phase.end(),damage[int(4*cell->vertex(0)[0])]);
                 }""")
-    sample = "maximum_discarded = std::max(maximum_discarded,(increment-admissible).norm());"
+    sample = "maximum_discarded = std::max(maximum_discarded,discarded);"
     watch = Path(__file__).with_name("observe.inc").read_text()
     return "#include <fstream>\n"+replace_once(text, sample, sample+"\n"+watch)
 

@@ -1,5 +1,16 @@
 # Phase-field fault working record
 
+## Mature phase handoff and cohesive native strain
+
+Clean tracked start at `b67c17095b86d2f00658bc3f556016e16c0d6ef7` on `experiment/nodal-cohesive-friction`. Local planning files, outputs and checkpoints were preserved. The [verification report](results/phase-handoff-and-history/README.md) and [commands](results/phase-handoff-and-history/REPRODUCE.md) cover the four local commits.
+
+1. `dd3a176f2` checks the returned Picard iterate, recovered stress and accepted phase against an independent DG calculation. `a22332551` gives the material one private attempt layout. At the sweep boundary the solution takes the midpoint and the material retains the full step for acceptance. All 16 cases matched, including recovery veto and shorter retry.
+2. `07b4a391e` protects the native remainder before extraction. This revision makes each transport leg own its projected field, remainder and source plus inlet bounds. Both legs call the same receiver calculation. Normalized shear across a rank boundary was 2.507335820582 and the limiter was inactive there. The native, projection and outgoing energy checks passed independently.
+
+The original and both candidates passed 3,422 unit assertions in 83 cases and 12 of 13 scoped CTests. The historical pressure discrepancy was unchanged. Both replays matched all 38 decision logs and 310 of 314 CSVs bytewise. The other four differed only in elapsed time. Refinement, pre-change checkpoint continuation and the additional mature controls matched. The report records the corrected plugin compiler mismatch and the unchanged moving signed force and rank discrepancies.
+
+Next action is review of the two behavior-preserving changes. The mechanical solver, time integration, refinement fit, restart format and support for frozen cohesive production are unchanged. Physical qualification of the sharp moving profile remains open.
+
 ## Fault Newton convergence and cohesive solve order
 
 The tracked start on `experiment/nodal-cohesive-friction` was clean at `b76836edd6b3e2c616a888f1eb100ef3be179ec5`. Local plans, outputs and checkpoints were preserved. Commit `6b105bcb289ffd5107ca443705eedc813cd66ae5` paired the two formulation-specific measures with their tolerances and tested the shared callbacks. This revision follows the supplied curve through `advance_step`, `solve_cohesive_mechanics`, `CohesiveFaultSystem::assemble`, the recovered slip-moment check and provisional handoff. Only timestep acceptance advances material history.

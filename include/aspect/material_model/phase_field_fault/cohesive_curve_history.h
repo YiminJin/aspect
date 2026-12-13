@@ -249,11 +249,17 @@ namespace aspect::GrowingFault
       bool balance_available=false;
       /** Deferred until ASPECT restores the mesh and reconstructs native rules. */
       std::string checkpoint_bytes;
-      std::map<CellId,std::vector<Tensor<1,5>>> native_remainder;
       Functions::ParsedFunction<dim> inlet_strain {3};
-      // Range of signed elastic shear traction/G among accepted and inflowing
-      // damaged parcels. This passive scalar is invariant during transport.
-      double minimum_conjugate, maximum_conjugate;
+      LinearAlgebra::BlockVector parcel_fields; //!< Scratch for this attempt, never checkpointed.
+      std::vector<double> checkpoint_parameters() const;
+
+      /** Projection, unresolved native values and conjugate bounds for one
+       * transport leg. Neither leg retains scratch data from its predecessor. */
+      struct MobileStrainLeg;
+      MobileStrainLeg project_mobile_strain(unsigned int                     stress_field,
+                                            const History                   &source,
+                                            const LinearAlgebra::BlockVector &fields,
+                                            double                           time);
       Transport::ScalarInflow<dim> phase_inflow() const;
       /** Advect both tensors with the accepted velocity. On return the
        * strain argument contains the resolved increment for reconstruction. */
@@ -262,33 +268,17 @@ namespace aspect::GrowingFault
                                            const Transport::ScalarInflow<dim> &phase_boundary,
                                            double                             start,
                                            double                             duration,
-                                           Transport::CellStress             &mobile_strain,
+                                           MobileStrainLeg                   &mobile_strain,
                                            const Transport::CellStress       *projected_stress = nullptr);
-      Transport::CellStress project_mobile_strain(unsigned int                     stress_field,
-                                                  const History                   &source,
-                                                  const LinearAlgebra::BlockVector &fields,
-                                                  double                           time);
       std::map<CellId,std::vector<IncomingPoint>>
       transported_native_history(const Transport::CellStress      &stress,
-                                 const Transport::CellStress      &strain_increment,
+                                 const MobileStrainLeg            &mobile_strain,
                                  unsigned int                     stress_field,
                                  const History                    &source,
                                  const LinearAlgebra::BlockVector &fields,
                                  const LinearAlgebra::BlockVector &arriving,
                                  double                           end_time,
                                  double                           duration);
-      /** Cartesian recoverable strain per mobile fraction on an incoming
-       * physical face, evaluated with its prescribed damage at stage time (s). */
-      void inflow_mobile_strain(
-        const Point<dim> &point,
-        double            time,
-        double            phase,
-        const Stress     &plane,
-        Vector<double>   &values);
-
-      void include_parcel_traction(double phase, const Stress &strain, const Stress &plane);
-      LinearAlgebra::BlockVector parcel_fields; //!< Scratch for this attempt, never checkpointed.
-      std::vector<double> checkpoint_parameters() const;
   };
 }
 #endif

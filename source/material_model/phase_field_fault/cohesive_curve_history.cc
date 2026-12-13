@@ -808,56 +808,111 @@ namespace aspect::GrowingFault
     }
   }
 
-  template <int dim>
-  void CohesiveCurveHistory<dim>::include_parcel_traction(const double phase, const Stress &strain, const Stress &plane)
+  // Range of a/C (signed elastic shear traction divided by G) over the
+  // damaged source parcels and the inflow sampled at every SSPRK stage.
+  struct ConjugateBounds
   {
-    if (phase > 0.)
-      {
-        const auto law = point_law.degradation(phase);
-        const double conjugate = 2.*(strain*plane) * law.intact_factor / law.excess_numerator;
-        minimum_conjugate = std::min(minimum_conjugate,conjugate);
-        maximum_conjugate = std::max(maximum_conjugate,conjugate);
-      }
+    double minimum = std::numeric_limits<double>::infinity();
+    double maximum = -std::numeric_limits<double>::infinity();
+
+    void include(const CohesiveMaxwell &point_law,
+                 const double           phase,
+                 const Stress          &strain,
+                 const Stress          &plane)
+    {
+      if (phase > 0.)
+        {
+          const auto law = point_law.degradation(phase);
+          const double conjugate = 2.*(strain*plane) * law.intact_factor / law.excess_numerator;
+          minimum = std::min(minimum,conjugate);
+          maximum = std::max(maximum,conjugate);
+        }
+    }
+
+    void limit(const PhaseField::CohesiveDegradation &law,
+               const Stress                          &plane,
+               Stress                                &strain) const
+    {
+      // Compare a/C in extended precision to retain the finite-strain
+      // limit as phase approaches one. At full damage C is infinite.
+      if (law.intact_factor > 0. && minimum <= maximum)
+        {
+          const double shear = 2.*(strain*plane);
+          const long double conjugate = static_cast<long double>(shear)*law.intact_factor/law.excess_numerator;
+          if (conjugate < minimum || conjugate > maximum)
+            {
+              const long double bounded = std::clamp<long double>(conjugate,minimum,maximum);
+              strain = static_cast<double>(bounded*law.excess_numerator/law.intact_factor)*plane;
+            }
+        }
+    }
+  };
+
+  namespace
+  {
+    // Reconstruct A and accumulated shear at one native point. The receiver
+    // supplies the two phases and keeps its full transported Cartesian stress.
+    // Return the norm of the discarded part of the mobile strain increment.
+    double reconstruct_native_strain_and_shear(const CohesiveMaxwell &point_law,
+                                               const PointHistory    &source,
+                                               const Stress          &resolved_increment,
+                                               const NativeValues    &local,
+                                               const NativeValues    &donor,
+                                               const Stress          &plane,
+                                               const ConjugateBounds &bounds,
+                                               IncomingPoint         &receiver)
+    {
+      // The local A/F already contains r(local). Add only the change in
+      // the remainder r = A/F - P_h(A/F) along the characteristic.
+      PlaneTensor remainder_change;
+      for (unsigned int c=0; c<3; ++c)
+        remainder_change.access_raw_entry(c) = donor[c]-local[c];
+      const Stress increment = resolved_increment + deviator(remainder_change);
+
+      const double positive = std::max(0.,donor[3]);
+      const double negative = std::max(0.,donor[4]);
+      const bool unchanged = donor[3] == local[3] && donor[4] == local[4];
+      receiver.signed_shear = unchanged ? source.signed_shear : positive-negative;
+      receiver.absolute_shear = unchanged ? source.absolute_shear : positive+negative;
+
+      // P:P = 1/2. Project the increment alone onto the receiving plane.
+      // Intact rock admits only zero crack strain. Keep the original value
+      // without dividing and rescaling when the mobile fraction is unchanged.
+      const double before = point_law.degradation(receiver.accepted_phase).fraction();
+      const double after = point_law.degradation(physical_phase(receiver.phase)).fraction();
+      const Stress admissible = 2.*(increment*plane)*plane;
+      const Stress &native = source.cohesive_strain;
+      receiver.cohesive_strain = before == after ? native :
+                                 (before > 0. ? (native / before) * after : Stress());
+      receiver.cohesive_strain += after * admissible;
+      const auto law = point_law.degradation(receiver.phase);
+      if (after > 0.)
+        bounds.limit(law,plane,receiver.cohesive_strain);
+      return (increment-admissible).norm();
+    }
   }
 
   template <int dim>
-  void CohesiveCurveHistory<dim>::inflow_mobile_strain(
-    const Point<dim> &point,
-    const double      time,
-    const double      phase,
-    const Stress     &plane,
-    Vector<double>   &values)
+  struct CohesiveCurveHistory<dim>::MobileStrainLeg
   {
-    inlet_strain.set_time(time);
-    inlet_strain.vector_value(point,values);
-    if constexpr (dim == 2)
-      {
-        PlaneTensor strain;
-        for (unsigned int c=0; c<3; ++c)
-          strain.access_raw_entry(c) = values[c];
-        include_parcel_traction(phase,deviator(strain),plane);
-      }
-    const double fraction = point_law.degradation(phase).fraction();
-    if (fraction > 0.)
-      values /= fraction;
-    else
-      AssertThrow(values.linfty_norm()==0.,ExcMessage("Incoming intact rock must have zero recoverable cohesive strain."));
-  }
+    // The DG companion holds P_h(A/F) until advection replaces it in
+    // place with the resolved increment. The native values stay at source.
+    Transport::CellStress resolved;
+    NativeField native_remainder;
+    ConjugateBounds source_bounds;
+  };
 
   template <int dim>
-  Transport::CellStress
+  typename CohesiveCurveHistory<dim>::MobileStrainLeg
   CohesiveCurveHistory<dim>::project_mobile_strain(const unsigned int               stress_field,
                                                    const History                   &source,
                                                    const LinearAlgebra::BlockVector &fields,
                                                    const double                     time)
   {
-    Transport::CellStress result;
+    MobileStrainLeg result;
     if constexpr (dim == 2)
       {
         const Stress curve_plane = PrescribedCohesiveCurve::plane(curve_at(time));
-        native_remainder.clear();
-        minimum_conjugate = std::numeric_limits<double>::infinity();
-        maximum_conjugate = -minimum_conjugate;
         const auto &dg = simulator.get_fe().base_element(simulator.introspection().base_elements.compositional_fields[stress_field]);
         for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
@@ -868,19 +923,20 @@ namespace aspect::GrowingFault
               auto points = source.cells.at(id);
               for (unsigned int q=0; q<points.size(); ++q)
                 {
-                  include_parcel_traction(phase[q],points[q].cohesive_strain,curve_plane);
+                  result.source_bounds.include(point_law,phase[q],points[q].cohesive_strain,curve_plane);
                   const double fraction = point_law.degradation(phase[q]).fraction();
                   if (fraction > 0.)
                     points[q].cohesive_strain /= fraction;
                   else
                     AssertThrow(points[q].cohesive_strain == Stress(), ExcMessage("Intact parcel carries recoverable strain."));
                 }
-              result.emplace(id, project_tensor(dg,rule,points,&MaxwellState::cohesive_strain));
-              auto &data=native_remainder[id];
+              result.resolved.emplace(id, project_tensor(dg,rule,points,&MaxwellState::cohesive_strain));
+              auto &data = result.native_remainder[id];
               data.resize(rule.size());
               for (unsigned int q=0; q<rule.size(); ++q)
                 {
-                  const auto residual=in_plane(points[q].cohesive_strain-sample_tensor(dg,result.at(id),rule.point(q)));
+                  const auto projected = sample_tensor(dg,result.resolved.at(id),rule.point(q));
+                  const auto residual = in_plane(points[q].cohesive_strain-projected);
                   for (unsigned int c=0; c<3; ++c)
                     data[q][c]=residual.access_raw_entry(c);
                   data[q][3]=.5*(points[q].absolute_shear+points[q].signed_shear);
@@ -894,7 +950,7 @@ namespace aspect::GrowingFault
   template <int dim>
   std::map<CellId,std::vector<IncomingPoint>>
   CohesiveCurveHistory<dim>::transported_native_history(const Transport::CellStress      &stress,
-                                                        const Transport::CellStress      &strain_increment,
+                                                        const MobileStrainLeg            &mobile_strain,
                                                         const unsigned int               stress_field,
                                                         const History                    &source,
                                                         const LinearAlgebra::BlockVector &fields,
@@ -905,18 +961,14 @@ namespace aspect::GrowingFault
     std::map<CellId,std::vector<IncomingPoint>> result;
     if constexpr (dim == 2)
       {
-        // DG transports the resolved part of A/F with the Cartesian stress.
-        // The native remainder uses the upstream material point.
         const auto &dg = simulator.get_fe().base_element(simulator.introspection().base_elements.compositional_fields[stress_field]);
-        // A cohesive crack has one shear mode P = sym(t x n), P:P = 1/2.
-        // At an intact point the energy domain is {0}.
-        // Reconstruct the arriving increment in the receiving point's
-        // admissible space. This is a projection of internal crack strain;
-        // the Cartesian physical stress retains all transported components.
         const Stress curve_plane = PrescribedCohesiveCurve::plane(curve_at(end_time));
-        minimum_conjugate = Utilities::MPI::min(minimum_conjugate,simulator.get_mpi_communicator());
-        maximum_conjugate = Utilities::MPI::max(maximum_conjugate,simulator.get_mpi_communicator());
-        const auto carried=pull_back_native_history(simulator,*this,quadrature_order,native_remainder,duration);
+        const auto comm = simulator.get_mpi_communicator();
+        auto bounds = mobile_strain.source_bounds;
+        bounds.minimum = Utilities::MPI::min(bounds.minimum,comm);
+        bounds.maximum = Utilities::MPI::max(bounds.maximum,comm);
+        const auto &local_values = mobile_strain.native_remainder;
+        const auto departure_values = pull_back_native_history(simulator,*this,quadrature_order,local_values,duration);
         double maximum_discarded = 0.;
         for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
@@ -932,49 +984,21 @@ namespace aspect::GrowingFault
                   incoming[q].phase = arriving_phase[q];
                   incoming[q].accepted_phase = phase[q];
                   incoming[q].stress = sample_tensor(dg,stress.at(id),rule.point(q));
-                  const auto &donor=carried.at(id)[q];
-                  const auto &local=native_remainder.at(id)[q];
-                  PlaneTensor subcell_change;
-                  for (unsigned int c=0; c<3; ++c)
-                    subcell_change.access_raw_entry(c)=donor[c]-local[c];
-                  const Stress increment = sample_tensor(dg,strain_increment.at(id),rule.point(q))+deviator(subcell_change);
-                  const double positive=std::max(0.,donor[3]), negative=std::max(0.,donor[4]);
-                  incoming[q].signed_shear = donor[3]==local[3] && donor[4]==local[4] ?
-                                             source.cells.at(id)[q].signed_shear : positive-negative;
-                  incoming[q].absolute_shear = donor[3]==local[3] && donor[4]==local[4] ?
-                                               source.cells.at(id)[q].absolute_shear : positive+negative;
-                  const double before = point_law.degradation(phase[q]).fraction();
-                  const double after = point_law.degradation(physical_phase(arriving_phase[q])).fraction();
-                  const Stress &plane=curve_plane;
-                  const Stress admissible = 2.*(increment*plane)*plane;
-                  // D_t(A/F)=0 during transport, F=C/(1+C). Reconstruct
-                  // at the incoming phase, including the transported native
-                  // remainder, so strain and stored energy vanish at intact rock.
-                  const Stress &native = source.cells.at(id)[q].cohesive_strain;
-                  incoming[q].cohesive_strain = before == after ? native :
-                                                (before > 0. ? (native / before) * after : Stress());
-                  incoming[q].cohesive_strain += after * admissible;
-                  // During the homogeneous transport substep the scalar
-                  // a/C is carried with the same parcel as a and phi. Limit
-                  // the reconstructed strain only if it would create a new
-                  // extremum of that passive conjugate. Compare in extended
-                  // precision to retain the finite-strain limit as phi -> 1.
-                  const auto law = point_law.degradation(arriving_phase[q]);
-                  if (after>0. && law.intact_factor>0. &&
-                      minimum_conjugate<=maximum_conjugate)
-                    {
-                      const double shear = 2.*(incoming[q].cohesive_strain*plane);
-                      const long double conjugate = static_cast<long double>(shear)*law.intact_factor/law.excess_numerator;
-                      if (conjugate<minimum_conjugate || conjugate>maximum_conjugate)
-                        {
-                          const long double bounded = std::clamp<long double>(conjugate,minimum_conjugate,maximum_conjugate);
-                          incoming[q].cohesive_strain = static_cast<double>(bounded*law.excess_numerator/law.intact_factor)*plane;
-                        }
-                    }
-                  maximum_discarded = std::max(maximum_discarded,(increment-admissible).norm());
+                  const auto &donor = departure_values.at(id)[q];
+                  const auto &local = local_values.at(id)[q];
+                  const auto resolved_increment = sample_tensor(dg,mobile_strain.resolved.at(id),rule.point(q));
+                  const double discarded = reconstruct_native_strain_and_shear(point_law,
+                                                                               source.cells.at(id)[q],
+                                                                               resolved_increment,
+                                                                               local,
+                                                                               donor,
+                                                                               curve_plane,
+                                                                               bounds,
+                                                                               incoming[q]);
+                  maximum_discarded = std::max(maximum_discarded,discarded);
                 }
             }
-        maximum_discarded = Utilities::MPI::max(maximum_discarded,simulator.get_mpi_communicator());
+        maximum_discarded = Utilities::MPI::max(maximum_discarded,comm);
         simulator.get_pcout() << "   Maximum cohesive transport increment outside the crack shear space: "
                               << maximum_discarded << "." << std::endl;
       }
@@ -1006,7 +1030,7 @@ namespace aspect::GrowingFault
                                             const Transport::ScalarInflow<dim> &phase_boundary,
                                             const double                       start,
                                             const double                       duration,
-                                            Transport::CellStress             &mobile_strain,
+                                            MobileStrainLeg                   &mobile_strain,
                                             const Transport::CellStress       *projected_stress)
   {
     if constexpr (dim == 2)
@@ -1025,11 +1049,26 @@ namespace aspect::GrowingFault
               plane = PrescribedCohesiveCurve::plane(curve_at(time));
               plane_time = time;
             }
-          inflow_mobile_strain(point,time,*phase,plane,values);
+
+          // The inlet prescribes Cartesian A. Include a/C before converting
+          // A to the mobile strain A/F required by the DG boundary flux.
+          inlet_strain.set_time(time);
+          inlet_strain.vector_value(point,values);
+          PlaneTensor strain;
+          for (unsigned int c=0; c<3; ++c)
+            strain.access_raw_entry(c) = values[c];
+          mobile_strain.source_bounds.include(point_law,*phase,deviator(strain),plane);
+          const double fraction = point_law.degradation(*phase).fraction();
+          if (fraction > 0.)
+            values /= fraction;
+          else
+            AssertThrow(values.linfty_norm()==0.,ExcMessage("Incoming intact rock must have zero recoverable cohesive strain."));
           return true;
         };
+        // Stress returns in full. The companion changes in place from
+        // projected mobile strain to its DG increment on this leg.
         return Transport::advect_stress(simulator,stress_fields,simulator.get_old_solution(),stress_inflow,
-                                        start,duration,&mobile_strain,strain_inflow,projected_stress);
+                                        start,duration,&mobile_strain.resolved,strain_inflow,projected_stress);
       }
     AssertThrow(false,ExcNotImplemented());
     return {};
@@ -1051,9 +1090,9 @@ namespace aspect::GrowingFault
 
         // The accepted DG stress is already available. Only A/F needs
         // projection, retaining its unresolved part at the native points.
-        auto strain = project_mobile_strain(stress_fields[0],accepted,accepted_fields,start);
-        const auto stress = advect_tensors(stress_fields,inflow,phase_boundary,start,half_step,strain);
-        parcel_parent = transported_native_history(stress,strain,stress_fields[0],accepted,accepted_fields,
+        auto mobile_strain = project_mobile_strain(stress_fields[0],accepted,accepted_fields,start);
+        const auto stress = advect_tensors(stress_fields,inflow,phase_boundary,start,half_step,mobile_strain);
+        parcel_parent = transported_native_history(stress,mobile_strain,stress_fields[0],accepted,accepted_fields,
                                                    parcel_fields,start+half_step,half_step);
       }
   }
@@ -1074,7 +1113,7 @@ namespace aspect::GrowingFault
         endpoint_fields = stage_fields;
         Transport::advect_phase_with_production(simulator,phase_field_index,phase_boundary,parcel_fields,stage_fields,
                                                 midpoint,half_step,endpoint_fields);
-        auto strain = project_mobile_strain(stress_fields[0],*trial,stage_fields,midpoint);
+        auto mobile_strain = project_mobile_strain(stress_fields[0],*trial,stage_fields,midpoint);
 
         // Convert the native Maxwell endpoint to DGQ2 before advection.
         // Measure the projection energy change alone at the source points.
@@ -1096,8 +1135,8 @@ namespace aspect::GrowingFault
                 }
             }
 
-        const auto stress = advect_tensors(stress_fields,inflow,phase_boundary,midpoint,half_step,strain,&recovered);
-        const auto arriving = transported_native_history(stress,strain,stress_fields[0],*trial,stage_fields,
+        const auto stress = advect_tensors(stress_fields,inflow,phase_boundary,midpoint,half_step,mobile_strain,&recovered);
+        const auto arriving = transported_native_history(stress,mobile_strain,stress_fields[0],*trial,stage_fields,
                                                          endpoint_fields,midpoint+half_step,half_step);
 
         const auto comm = simulator.get_mpi_communicator();
