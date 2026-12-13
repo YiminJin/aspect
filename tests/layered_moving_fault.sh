@@ -7,35 +7,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"benchmarks/layered_moving_fault"))
-from check import Frame, h, origin, read, require, same
-
-
-def section_rates(directory, step, parent, dt):
-    # Solve the 20 Q1 virtual-work rows independently on the converged bulk
-    # quadrature data, advancing each vertex age to the physical midpoint.
-    points = np.concatenate([read(path) for path in sorted(directory.glob(f"section-{step}-rank*.csv"))])
-    n = len(parent.surface)
-    shape = np.zeros((len(points), n))
-    j, xi = points["vertex"], points["xi"]
-    shape[np.arange(len(j)), j] = 1-xi
-    shape[np.arange(len(j)), j+1] = xi
-    weight = points["area"]*points["chi"]
-    stiffness = points["stiffness"]*points["chi"]
-    rates = parent.surface["V_m_s"].copy()
-    for _ in range(60):
-        x = -.5*dt*rates/.008
-        theta = shape @ (parent.surface["Theta_s"]*np.exp(x)-.008/rates*np.expm1(x))
-        scale = .002*np.exp(-(.6+.015*np.log(theta*.001/.008))/.025)
-        speed = shape @ rates
-        strength = points["compression"]*.025*np.arcsinh(speed/scale) + speed
-        traction = points["drive"]-stiffness*(speed-points["reference_speed"])-strength
-        # A fixed-age approximate slope preconditions this independent iteration.
-        slope = 1+stiffness+points["compression"]*.025/np.hypot(speed,scale)
-        correction = np.linalg.solve(shape.T @ ((weight*slope)[:,None]*shape), shape.T @ (weight*traction))
-        rates += correction
-        if np.max(abs(correction)) < 1e-14:
-            return rates
-    raise ValueError("Independent section solve did not converge")
+from check import Frame, h, origin, read, require, same, section_rates
 
 
 def verify(directory, verbose):

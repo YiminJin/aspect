@@ -1,0 +1,14 @@
+# A localized top traction applied after initialization. At Q3 only the
+# midpoint of the [0,0.5] m face carries a load, 0.45 * 0.5 * 4/9 = 0.1 Pa m.
+include $ASPECT_SOURCE_DIR/benchmarks/layered_moving_fault/traction_step.prm
+
+subsection Boundary traction model
+  subsection Function
+    set Function expression = if(t>0,0.45*max(0,1-((x-0.25)/0.18)^2)^2,0);0
+  end
+end
+subsection Material model
+  subsection Phase field fault
+    set Report section convergence = true
+  end
+end

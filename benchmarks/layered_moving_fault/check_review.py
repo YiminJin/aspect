@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from check import Frame, basis, gauss, read, require, same
+from check import Frame, basis, gauss, read, require, same, section_rates
 
 here = Path(__file__).resolve().parent
 
@@ -68,6 +68,43 @@ def check_normalization(original, scaled, factor):
           f"maximum weight {max(expected):.12g}/m, change {weight_error:.3g}/m")
 
 
+def check_projection_veto(gate, log):
+    """Isolate the stress veto at 12.5 ms and check the resulting endpoint."""
+    first, *later = log.split('Timestep 1:')[-1].split('Solving Stokes system')[1:]
+    parameters = json.loads((gate/'parameters.json').read_text())
+    report = parameters['Material model']['Phase field fault']['Report section convergence']['value']
+    require(str(report).lower() == 'true', 'Missing Picard rate diagnostics')
+    require('Fault Picard rate change:' not in first, 'Rate disagreement obscured the stress veto')
+    residual = float(re.search(r'after nonlinear iteration 1: (\S+)', first)[1])
+    change = float(re.search(r'Relative change in returned fault stress projection: (\S+)', first)[1])
+    require(residual < .001 and change > .4, 'Expected a converged bulk solve and inconsistent stress')
+    veto = 'Coupled Stokes unknowns require another Picard iteration'
+    require(veto in first and later and 'accepted parent published' not in first,
+            'Missing stress veto or next Stokes assembly')
+    final = later[-1]
+    converged = float(re.search(r'after nonlinear iteration \d+: (\S+)', final)[1])
+    require(converged < .001 and veto not in final and 'accepted parent published' in final,
+            'Expected coupled convergence before publication')
+
+    parent, frame = Frame(gate, 0), Frame(gate, 1)
+    frame.label_step(parent, .0125)
+    rates = section_rates(gate, 1, parent, .0125, damping=1.e16)
+    rate_error = same(frame.surface['V_m_s'], rates, 1.e-16, 'traction-step section rates')
+    cell, actual = (gate/'load-1.txt').read_text().split()
+    data = frame.rows[frame.rows['cell']==cell]
+    w = .25*np.outer(gauss(3)[1],gauss(3)[1]).ravel()
+    k = .0625/(1+.0625/data['eta'])
+    shear = 1.4+data['x']
+    implicit = w@(2*k*(data['y']*(data['Lxx']-(data['Lxx']+data['Lyy'])/3) +
+                       .5*shear*(data['Lxy']+data['Lyx'])))
+    xx, _, xy = frame.at(np.column_stack([data['x'], data['y']]),frame.stage_grid).T
+    returned = -w@(data['y']*xx+shear*xy)
+    work_error = same(float(actual)-implicit, returned, 1.e-10, 'traction-step weak work at returned stage')
+    print(f'traction step: Stokes {residual}, returned change {change}, '
+          f'{1+len(later)} assemblies, final cell work error {work_error:.3g}, '
+          f'rate error {rate_error:.3g} m/s', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ('aspect', 'plugin', 'destination'):
@@ -125,26 +162,17 @@ end
         raise ValueError('A zero top-traction provider passed the column-load check')
     scaled = run('scaled-profile', base + fault('Degradation magnitude', 200))
     check_normalization(principal, scaled, 4.)
-    gate = run('traction-step', (here/'traction_step.prm').read_text())
-    log = (gate.parent/'log').read_text().split('Timestep 1:')[-1]
-    changes = [float(x) for x in re.findall('Relative change in returned fault stress projection: (\\S+)',log)]
-    require(changes and changes[0]>.4 and 'Coupled Stokes unknowns require another Picard iteration' in log,
-            'The traction step failed to veto the first returned projection')
-    residuals = [float(x) for x in re.findall(r'after nonlinear iteration \d+: (\S+)',log)]
-    require(residuals[0]<.001 and len(residuals)>=2,'The Stokes-only stopping test must pass first')
-    frame = Frame(gate,1)
-    cell, actual = (gate/'load-1.txt').read_text().split()
-    data = frame.rows[frame.rows['cell']==cell]
-    w = .25*np.outer(gauss(3)[1],gauss(3)[1]).ravel()
-    k = .0625/(1+.0625/data['eta'])
-    shear = 1.4+data['x']
-    implicit = w@(2*k*(data['y']*(data['Lxx']-(data['Lxx']+data['Lyy'])/3) +
-                       .5*shear*(data['Lxy']+data['Lyx'])))
-    xx, _, xy = frame.at(np.column_stack([data['x'], data['y']]),frame.stage_grid).T
-    returned = -w@(data['y']*xx+shear*xy)
-    work_error = same(float(actual)-implicit, returned, .001, 'traction-step weak work at returned stage')
-    print(f'traction step: Stokes {residuals[0]}, returned change {changes[0]}, '
-          f'{len(residuals)} assemblies, final cell work error {work_error:.3g}', flush=True)
+    gate = run('traction-step', (here/'projection_veto.prm').read_text())
+    log = (gate.parent/'log').read_text()
+    check_projection_veto(gate, log)
+    # Model a premature decision after the first returned projection.
+    trial = log.split('Timestep 1:')[-1].split('Coupled Stokes unknowns')[0]
+    try:
+        check_projection_veto(gate, 'Timestep 1:'+trial+'accepted parent published')
+    except ValueError as exc:
+        require('veto' in str(exc), str(exc))
+    else:
+        raise ValueError('Early publication escaped the projection check')
 
     horizontal = (here/'translated_horizontal.prm').read_text()
     for name, width in [('full',0.), ('finite',2.1)]:
@@ -156,7 +184,11 @@ end
         same(labels['width_m'],width,2e-8,'transport of finite width or full-ray convention')
         print(f'{name} translated y {labels["y"]}, normal length {labels["I_m"]/d}, '
               f'width {labels["width_m"]}',flush=True)
-    run('cropped',horizontal+fault('Profile half width',2.),'omitted fraction 0.003125')
+    cropped = run('cropped',horizontal+fault('Profile half width',2.),'omitted fraction')
+    # A unit vertical speed clips the 4 m ray at the incoming half-step.
+    lost = re.search(r'omitted fraction ([0-9.]+)', (cropped.parent/'log').read_text())
+    same(float(lost[1]), .00625/4., 5.01e-7, 'cropped midpoint fraction at printed precision')
+    require(not (cropped/'material-1-surface-0.csv').exists(), 'Published a cropped strip')
 
     # For a deforming finite strip compute F^{-T} n independently from the
     # two one-sided Q2 velocity gradients at the seed's horizontal cell face.
@@ -164,20 +196,32 @@ end
     out = run('deformed', horizontal + deformation + fault('Profile half width', 2.1))
     before, after = (read(out/f'material-{step}-surface-0.csv') for step in (0,1))
     bulk = read(out/'material-0-rank0.csv')
-    for j,x in enumerate(before['x']):
-        gradients = []
+    def velocity_and_gradient(point):
+        samples = []
         for cell in np.unique(bulk['cell']):
             rows = np.sort(bulk[bulk['cell']==cell],order='q')
             center = np.array([rows['x'].mean(),rows['y'].mean()])
-            unit = (np.array([x,0.])-center)/.5+.5
+            unit = (point-center)/.5+.5
             if np.all(unit>=-1e-12) and np.all(unit<=1+1e-12):
                 weights = np.outer(basis(unit[1]),basis(unit[0])).ravel()
-                gradients.append([weights@rows[k] for k in ('Lxx','Lxy','Lyx','Lyy')])
-        require(len(gradients)==2,'Missing one-sided velocity gradient')
-        F = np.eye(2)+.0125*np.mean(gradients,axis=0).reshape(2,2)
-        expected = 2.1/np.linalg.norm(np.linalg.solve(F.T,[0,1]))
-        same(after['width_m'][j],expected,2e-12,'deformation of normal radius')
-        require(abs(expected-2.1)>1e-4,'The material width must measurably deform')
+                samples.append([weights@rows[k] for k in ('vx','vy','Lxx','Lxy','Lyx','Lyy')])
+        require(len(samples)==(2 if point[1]==0 else 1), 'Missing one-sided velocity gradient')
+        values = np.mean(samples, axis=0)
+        return values[:2], values[2:].reshape(2,2)
+
+    points = np.column_stack((before['x'], before['y']))
+    radius = np.full(2, 2.1)
+    for half in range(2):
+        edge = points[1]-points[0]
+        normal = np.array([-edge[1],edge[0]])/np.linalg.norm(edge)
+        for j, point in enumerate(points):
+            velocity, gradient = velocity_and_gradient(point)
+            deformation = np.eye(2)+.00625*gradient
+            radius[j] /= np.linalg.norm(np.linalg.solve(deformation.T, normal))
+            points[j] += .00625*velocity
+    same(np.column_stack((after['x'], after['y'])), points, 2e-12, 'two half-step positions')
+    same(after['width_m'], radius, 2e-12, 'deformation of normal radius')
+    require(np.all(abs(radius-2.1)>1e-4), 'The material width must measurably deform')
     print('deformed widths',after['width_m'],flush=True)
 
     frozen = run('frozen',base+fault('Fault geometry','fixed interior'))

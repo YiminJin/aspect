@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Check the coupled gate when the first physical Stokes residual already passes."""
-import re
+"""Use the installed review's projection and endpoint checks in CTest."""
+from contextlib import redirect_stdout
+from pathlib import Path
 import sys
 
-log = sys.stdin.read().split('Timestep 1:')[-1]
-residuals = [float(x) for x in re.findall(r'after nonlinear iteration \d+: (\S+)',log)]
-changes = [float(x) for x in re.findall(r'Relative change in returned fault stress projection: (\S+)',log)]
-if len(residuals)<2 or not residuals[0]<.001 or not changes or not changes[0]>.4:
-    raise ValueError('Expected a post-solve projection veto followed by another Stokes assembly')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"benchmarks/layered_moving_fault"))
+from check_review import check_projection_veto
+
+with redirect_stdout(sys.stderr):
+    check_projection_veto(Path("output-layered_fault_traction_step"), sys.stdin.read())
 print('The returned fault stress required another Stokes assembly before publication.')
