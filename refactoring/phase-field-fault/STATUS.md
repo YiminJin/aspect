@@ -1,5 +1,191 @@
 # Phase-field fault working record
 
+## Stress recovery through acceptance
+
+Started on `experiment/nodal-cohesive-friction` at `ec47a8736fe9715eabd905a921b2bf430b8718d8` with no tracked differences. Preserved the untracked assignments, experiments, outputs, checkpoints and the matching Release binary and plugins. The retained executable matched the Newton review executable byte for byte. Its SHA-256 is `84181c9d7d8167a12629dd984208381ad5d5e742c359f853a2dee3a95f4b3008`. The verified production binary has SHA-256 `a7fac3ea0d5b192c4676a402b30a9a2bc85a39b91fb8f16e18870a59a124462c`.
+
+| Local revision | Review scope |
+|---|---|
+| `de7222c0ebb27d5ab1e96945c3401fde080ac377` | Hanging-node observer and independent outgoing reference |
+| `0bda583954cefc7fc54d8cf7df97e811b939d3ef` | Two-rank projection fixtures and moment checks |
+| `27bae9b9e2dc8a599cf227c036f29a8f7000f52b` | Mature DGQ2 maps shared by recovery, sampling, load and derivative |
+| `d6944cfe89719d072a593a6de665d803176cbd9c` | Mature recovery in the midpoint frame followed by the remaining spin |
+| `0ec368409404ad957d5516632d310e9db54bd6fd` | Accepted-to-midpoint and provisional endpoint transport |
+| First child of `0ec368409` | Verification scripts, reading guide and this record |
+
+### Independent checks before and after the production edits
+
+The old patch plugin (SHA-256 `48c52176db5bb9cc8619903ea71913162f0e1d080c8f31a2ef1ec0e8c52d4f09`) and checker failed in all four Newton/Picard, one/two-rank combinations. On cell `0_2:00`, xx basis 0 at 0.1 s, the Newton singleton compared 0.1782665548290397 to 0.1000000000000001 Pa, allowance 2e−10 Pa. The latter ends at the Maxwell endpoint in the midpoint frame. The repaired calculation derives the remaining angle from the accepted relative spin, projects the tensor and evolves the physical face jumps at 50, 100 and 75 ms. The old velocity is 0.125 m/s and the midpoint wall velocity is 0.1375 m/s. The inlet retains the original diagonal stress. The independently computed sequence is 0.100000000000, 0.098224891460 and 0.178266554829 Pa. Omitting rotation changes the last value by +0.0010709452 Pa and dropping inlet flux by −0.11900625 Pa. Both fail, as do the two retained time-level substitutions.
+
+Each run covers 213 independent rows, all 28 physical cells, three components and nine basis functions, including hanging and process boundaries. Maximum absolute errors were 7.57e−12 Pa at Maxwell recovery, 7.62e−12 Pa after rotation, 7.57e−12 Pa after transport and 9.69e−15 Pa m² in moments (limits 2e−10 Pa and 2e−12 Pa m²). Momentum error ≤8.29e−16 Pa m and analytic mixed tangent error ≤3.47e−17 Pa m against 2e−11. Centered tangent error ≤2.05e−13 Pa m and returned equilibrium ≤8.14e−14 Pa m against 2e−10. Section tangent error ≤1.67e−16 Pa m.
+
+On the two-rank projection fixtures the independent mass is the tensor product of the exact one-dimensional nodal integrals, multiplied by cell area. We solve $M(c-s_0)=N^T W(s-s_0)$ for xx, yy, xy. The mature offset is zero, the cohesive offset the first sample. For a width $l$ the moment allowance is half the coefficient allowance times $l^2$, covering the largest absolute row sum (4/9). Mature stress uses the patch budget. Cohesive stress uses $4096\epsilon\times2500$ Pa (2.274e−9 Pa, mass condition number below 48), twice that for reconstructed values and 1e−11 J/m for projection energy. These limits were set before candidate comparison. Active cells contributed on both ranks.
+
+| Discrete operation | Max coefficient error (Pa) | Max moment error (Pa m²) | Independent distinction |
+|---|---:|---:|---|
+| Smooth cells and boundary knot at x = 1/3 m | 1.41e−14 | 7.29e−17 | Integrate each polynomial strip separately. Unsplit Q8 changes a coefficient by 1.844e−4 Pa. |
+| Interior, converged stage moments | 1.61e−14 | 8.68e−17 | The declared Q8 differs from integration split at the finite support ends and knot by up to 0.04833 Pa. This is quadrature sensitivity, separate from the discrete implementation error. |
+| Cohesive order 2 | 3.73e−11 | 3.56e−14 | Four native samples supply only the moment RHS. |
+| Cohesive order 6 | 4.10e−11 | 2.85e−14 | Nonuniform shear on a 2.5 kPa prestress. Projection changes energy by −0.132611615431 J/m. |
+| Uniform prestress, stationary | 4.49e−43 | 4.48e−16 | Uniform xx and yy preserved, no spurious shear above roundoff. |
+| Cohesive order 6 at 0.125 m/s | 3.96e−11 | 2.85e−14 | Includes the outgoing DG step. Projection alone contributes −0.131983565718 J/m. |
+
+Native stress including $zz=-(xx+yy)$ agreed within 2.92e−11 Pa. The reference integrates the difference of squared tensor norms divided by $4G$, including twice the xy contribution. Maximum energy discrepancy was 1.37e−15 J/m. During reference development the first moving comparison at 10 ms on `2_0:`, xx basis 0 gave −2499.785257378966 versus −2499.752644717153 Pa, allowance 2.274e−9 Pa. The assumed adjacent coarse IDs were in different y rows. Constructing the upwind grid from physical coordinates resolved this without changing the solver or budget. The interior fixture uses a 0.55 m normal radius. An initial 0.25 m radius truncated the uniform profile and triggered the expected support guard.
+
+### Matched results
+
+One thread per rank, at most four local workers. Both the original and final executables passed 3,312 assertions in 81 unit cases and all four scoped CTests. Both new checks ran before production edits, after matrix reuse, after mature recovery and after cohesive transport. All 120 CSVs agreed byte for byte each time. The Newton replay matched 310 of 314 CSVs byte for byte and the other four outside timing columns. The moving and stateless controls matched 71 of 73 exactly and the other two outside timing. Logged nonlinear decisions, correction counts, linear work and repeat outcomes matched. The following are positive-duration solves with no rejected attempts or backtracking. Linear iteration pairs are one/two ranks. The prescribed phase has zero projected residual, with no free growth correction.
+
+| 10 ms case | Corrections | Linear work | Largest true relative residual | Friction work (J/m) |
+|---|---:|---|---:|---:|
+| Stationary signed 45°, both senses, 64 × 32 | 1 | 61 / 59 FGMRES | 1.315e−13 | 0.361818915980 |
+| Signed 16 × 8, direct | 2 | 2 UMFPACK factorizations | 5.511e−16 | 0.342516377949 |
+| Signed 16 × 8, distributed | 2 | 46 + 47 FGMRES on each layout | 1.290e−13 | 0.342516377949 |
+| Stateless dashpot, 32 × 16 | 1 | 52 / 53 FGMRES | 1.312e−13 | 0.384577403921 |
+| Moving signed 64 × 32 | 1 | 59 / 60 FGMRES | 1.160e−13 | 0.360443366723 |
+
+The distributed residual target is 8e−13. Stationary native and nodal work agree to 5e−16 J/m (budget 1e−10). The stateless substitution emitted no ages. Alternating three singleton executions per build on the same 16 × 8 distributed case gave median process wall times of 2.099 and 2.096 s, median peak RSS 269.40 and 269.24 MiB. The samples include startup and output. Their spread exceeds the observed timing difference.
+
+The 60 s accelerating patch kept 38 Newton corrections including initialization, 421 Stokes iterations, no retries, and the same midpoint tangent error (1.98e−9). Picard kept 26 iterations and 254 Stokes iterations. Their maximum differences were 1.98e−6 Pa, 1.26e−14 m/s and 1.71e−9 s. Prescribed-rate and floor controls matched all 33 CSVs with dense increment discrepancy ≤1.30e−14 m/s (limit 3e−12). The prescribed reaction changes from −0.0673189940482 to +0.00618973794291 Pa m. The blocked correction has zero fraction and −0.466931272805 Pa m reaction with no acceptance. The existing translated-shear Picard override still fails at its initial speed floor.
+
+The uniform and graded bulk controls, late inlet pulse, homogeneous and historical shear and moving layered label checks passed. Of 77 CSVs, 68 matched exactly. The strict comparison first found a change on the second layered step in the first singleton sample's vertical velocity, 0.00018147138336860951 to 0.00018147138336863837 m/s. Replaying all three executables with the original layered plugin isolated the change to matrix reuse. The next recovery edit matched that build across all 32 layered exports. The last frame's largest changes were 2.34e−15 Pa in stress, 4.00e−15 m/s in velocity and 3.56e−15 s in age. Cell and station identities, phase and decisions were unchanged. The diagnostic reports these differences and checks a 256-epsilon roundoff scale separately. All original independent limits remain in force. The historical 12.5 ms maximum error was 2.151e−16 Pa.
+
+**Known failures retained.** The 6 m/s translating sharp profile still exceeds the 600 Pa physical budget at `496_0:`, point 0 on both layouts. The rigid-stage error is +680.831268 Pa and the recovered error +752.691620 Pa. The published maximum is +504.174113 Pa at `497_0:`, point 0. At `457_0:` row 3856 the slip and Maxwell terms miss by −0.617547593 and +0.628666538 Pa m against 0.340723705 Pa m. Separately the one-minus-two-rank native discrepancies exceed the 1e−8 Pa absolute plus 3e−11 relative criterion at 6 zz and 30 xy samples. The largest are +1.141779649e−8 Pa at `1_0:` point 12 and +2.594631024e−8 Pa at point 23. The first violations are points 2 and 1 respectively. All locations, signed differences and pass/fail decisions were unchanged.
+
+### Rejection and continuation
+
+- A private mature recovery observer rejected the 5 s attempt ending at 10 s. Newton and Picard both reproduced clean stress, phase, rates, traction, age and slip at 0, 5, 7.5 and 10 s. The late acceleration correction limit forced one more independent repeat at 55 s. The accepted 2.5 s increments matched clean aging and slip at 57.5 and 60 s.
+- The signed observer rejected one recovered 10 ms attempt. Two accepted 5 ms steps reproduced every clean stress, phase, point history, node, age, work and energy record. All 34 comparison CSVs matched. The ordinary timestep-manager repeat advanced the accepted station history once. Correction exhaustion emitted no positive-duration state.
+- The signed trajectory from the original 10 ms checkpoint matched clean publication at 20 ms byte for byte. The curved mature repeat matched the clean 25 ms state. From the original 12.5 ms checkpoint, 5 labels and 2,304 samples matched exactly on one rank. On two ranks the maximum stress discrepancy from the clean two-rank run was 1.672e−15 Pa, age 3.553e−15 s and work 5.211e−17 J/m. Incompatible sense, vertices, loading and law parameters still reject.
+
+### Ownership review against ASPECT 3.1.0
+
+Start with `CohesiveCurveHistory::transport_accepted_to_midpoint` and `transport_trial_to_endpoint`, or with `FaultStokesCoupling::recover_endpoint` for the mature paths. The implementation guide links the actual calls. These are the smallest header/implementation pairs for reading them.
+
+```text
+include/aspect/material_model/phase_field_fault/cohesive_curve_history.h
+source/material_model/phase_field_fault/cohesive_curve_history.cc
+include/aspect/simulator/solver/fault_stokes_coupling.h
+source/simulator/solver/fault_stokes_coupling.cc
+```
+
+Review against `aspect-3.1` (`0d97d2d33`) found no changes to release core in this increment. The release composition sweep operates on individual fields. Its ordinary Stokes assemblers and material outputs do not own a split, coupled tensor update or material histories. The existing branch integration in `Simulator::assemble_and_solve_composition`, `solve_timestep` and the repeat decision is sufficient. No specimen required a production class or selector. A prescribed speed kink and a stateless friction replacement changed only test inputs and plugins. No change to the feature-off path, solver policy, input format or restart format.
+
+The shared numerical implementation is deal.II `FETools::compute_projection_from_quadrature_points_matrix` followed by `compute_projection_from_quadrature_points`. The mature material initializes the coupling once with its fixed DG element. Reference basis and projection matrices survive ownership changes. The section derivative composes the same projection with Stokes Q3 sampling. Trace cuts retain per-cell rules. Cohesive native coordinates are constructed from physical cell edges and can differ even on congruent cells. Its existing `project_tensor` already shares the offset calculation between stress and mobile strain. Both that calculation and the mobile projection are unchanged. Both transport legs use the same strain inflow and batch, with one private vector initialization per leg. The writer still performs all three collective insert compressions. Only the acceptance callback installs fields and updates friction.
+
+At initialization and restart `initialize_native_history` binds the Cartesian rules to the initial DG field or restores accepted records and law state. The mesh callbacks `prepare_history_transfer` and `finish_history_transfer` preserve accepted records and resample stress on refined children. Mature resume restores labels before rebuilding the accepted profile. The recovery observers see provisional fields. Output reads accepted fields after the manager decides. Mesh-transfer behavior was traced in source, with no new adaptive mesh qualification.
+
+The next three changes ranked by how much they obscure a timestep are
+
+1. Make the interior phase handoff easier to follow. The ordinary composition sweep, `use_midpoint_phase` and the endpoint code exchange two phase blocks while the trace advances in halves. Keep the clocks distinct and make the source of each block visible at the call site.
+2. Separate native receiver reconstruction from the cohesive history lifecycle. The characteristic pullback, mobile fraction, admissible shear and conjugate limiter are interleaved with mesh and checkpoint operations. First protect the transported strain remainder with a small independent test.
+3. Make the mature section residual easier to trace between `sample_bulk`, `BulkPoint::add_balance`, the linearization and traction output. Preserve their different measures and separate contact diagnostics from the mechanical sampling loop.
+
+Take the interior phase handoff next. Keep the moving physical and MPI discrepancies open as a separate scientific investigation.
+
+### Reproduction
+
+Run from the worktree root with Bash, fresh destinations and matching Release builds. The following uses the retained executable and plugin layout. The original matching build and original plugins were copied before edits. The two test commits were built against that unchanged executable. For a fresh reconstruction use the corresponding revision of the Release tree for each build. The benchmark observers in the first two commits can also be built against the baseline SDK. Use GCC 12.4 for ASPECT, CTest, hanging and bulk probes, and the retained GCC 16.2 MPI wrapper override for the pilot, age, Picard and section probes. Use one thread per rank. Run the commands sequentially or keep the combined worker count at four or fewer.
+
+```sh
+export PATH=/opt/openmpi/5.0.6/bin:/opt/gcc/12.4.0/bin:$PATH LD_LIBRARY_PATH=/opt/openmpi/5.0.6/lib OMPI_MCA_accelerator=null
+export OMP_NUM_THREADS=1 DEAL_II_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 ASPECT_SOURCE_DIR=$PWD
+r=$PWD/build-stress-recovery
+b=$PWD/build-maxwell-curve/release
+e=$PWD/refactoring/phase-field-fault/results
+g=$e/stress-recovery
+m=benchmarks/fixed_fault/midpoint_patch
+
+# Build for each production revision into its own destination. The local
+# directories are base, dg, mature and final. Use an already configured b.
+sdk=$r/final
+mkdir -p "$sdk"
+cmake --build "$b" --target aspect -j3
+cp "$b/aspect-release" "$sdk/"
+for item in hanging:fixed_fault/midpoint_patch bulk:fixed_fault/bulk_stokes_patch pilot:growing_fault/nodal_friction patch:fixed_fault/midpoint_age picard:fixed_fault/picard_section section:fixed_fault/coupled_newton; do
+  (
+    case "$item" in hanging:*|bulk:*) ;; *) export OMPI_CXX=/usr/bin/g++ ;; esac
+    cmake -S "benchmarks/${item#*:}" -B "$sdk/${item%%:*}" -DAspect_DIR="$b"
+    cmake --build "$sdk/${item%%:*}" -j1
+  )
+done
+ln -s pilot "$sdk/samples"
+cmake -S tests -B "$sdk/ctest" -DAspect_DIR="$b" -DASPECT_BINARY="$sdk/aspect-release" -DCMAKE_BUILD_TYPE=Release -DASPECT_RUN_ALL_TESTS=ON -DASPECT_COMPARE_TEST_RESULTS=ON
+ctest --test-dir "$sdk/ctest" -R '^(fixed_fault|layered_moving_fault|dg_stress_spin_order|dg_stress_transport)$' --output-on-failure -j1
+
+# Original failure. Use the retained original patch plugin and checker.
+old=(python3 -B "$r/base/check.py" "$r/base/aspect-release" "$r/base/legacy/libmature_midpoint_patch.release.so" "$r/original")
+"${old[@]}" --export-only
+for method in Newton Picard; do
+  for n in 1 2; do
+    if "${old[@]}" --inspect --methods "$method" --ranks "$n" > "$r/original/$method-$n.log" 2>&1; then exit 1; fi
+    grep 'published_Pa at cell=0_2:00' "$r/original/$method-$n.log"
+  done
+done
+
+# The base samples plugin is the pilot built at the test commit. Its
+# original pilot and original CTest libraries are retained separately.
+python3 -B "$m/check.py" "$r/base/aspect-release" "$r/base/hanging/libmature_midpoint_patch.release.so" "$r/hanging-before"
+bash "$g/projection.sh" "$r/base" "$r/proj2"
+for build in dg mature final; do
+  sdk=$r/$build
+  out=$r/$build-test
+  mkdir "$out"
+  python3 -B "$m/check.py" "$sdk/aspect-release" "$sdk/hanging/libmature_midpoint_patch.release.so" "$out/hanging"
+  bash "$g/projection.sh" "$sdk" "$out/moments"
+  python3 -B "$e/solver-ownership/compare.py" "$r/hanging-before" "$out/hanging"
+  python3 -B "$e/solver-ownership/compare.py" "$r/proj2" "$out/moments"
+done
+sdk=$r/mature
+python3 -B benchmarks/fixed_fault/picard_section/check.py "$sdk/aspect-release" "$sdk/picard/libpicard_section.release.so" "$r/mature-test/rates"
+for method in midpoint-h5 midpoint-picard; do
+  args=()
+  if [[ $method == midpoint-picard ]]; then args=(--picard); fi
+  python3 -B benchmarks/fixed_fault/midpoint_age/run.py "$sdk/aspect-release" "$sdk/patch/libmature_age_patch.release.so" "$r/mature-test/$method" --dt 5 "${args[@]}"
+done
+
+for build in base mature final; do
+  sdk=$r/$build
+  case $build in base) out=$r/mature-before ;; mature) out=$r/mature-test/regular ;; final) out=$r/mature-after ;; esac
+  bash "$e/mature-midpoint-verification/run.sh" "$sdk/aspect-release" "$sdk/bulk/libbulk_stokes_patch.release.so" "$sdk/ctest/liblayered_moving_fault.release.so" "$sdk/ctest/libfixed_fault.release.so" "$out"
+done
+python3 -B "$g/compare_mature.py" "$r/mature-before" "$r/mature-after"
+bash "$e/newton-iteration/replay.sh" "$r/base" "$r/before"
+bash "$e/newton-iteration/replay.sh" "$r/final" "$r/after" "$r/before/history/signed-continuous/output/restart/02"
+python3 -B "$e/newton-iteration/verify.py" "$r/before" "$r/after"
+python3 -B "$g/continuation.py" "$r"
+bash "$g/controls.sh" "$r/base" "$r/extra-before"
+bash "$g/controls.sh" "$r/final" "$r/controls-final"
+python3 -B "$e/solver-ownership/compare.py" "$r/extra-before" "$r/controls-final"
+for build in base final; do
+  OMPI_CXX=/usr/bin/g++ bash "$g/mature_rejection.sh" "$r/$build" "$b" "$r/reject-$build"
+done
+python3 -B "$e/solver-ownership/compare.py" "$r/reject-base" "$r/reject-final"
+ln -s base "$r/baseline"
+ln -s final "$r/candidate"
+OMPI_CXX=/usr/bin/g++ bash "$e/newton-iteration/check_recovery.sh" "$r" "$b" "$r/recovery-probe"
+python3 -B "$e/solver-ownership/compare.py" "$r/recovery-probe/baseline" "$r/recovery-probe/candidate"
+python3 -B "$g/cost.py" "$r"
+git diff --check ec47a8736
+```
+
+The baseline CTest rerun used a fresh build with the three original headers first on the include path. The formatter ran on private copies of the changed C++ files. AStyle 2.04 proposed edits to untouched lines only. No pre-existing formatter changes were included.
+
+```sh
+mkdir -p "$r/original-tests"
+git archive ec47a8736 include/aspect/material_model/phase_field_fault/{cohesive_curve_history,stress_fields}.h include/aspect/simulator/solver/fault_stokes_coupling.h | tar -x -C "$r/original-tests"
+echo "include_directories(BEFORE \"$r/original-tests/include\")" > "$r/original-tests/baseline.cmake"
+cmake -S tests -B "$r/original-tests/ctest" -DAspect_DIR="$b" -DASPECT_BINARY="$r/base/aspect-release" -DCMAKE_PROJECT_INCLUDE="$r/original-tests/baseline.cmake" -DCMAKE_BUILD_TYPE=Release -DASPECT_RUN_ALL_TESTS=ON -DASPECT_COMPARE_TEST_RESULTS=ON
+ctest --test-dir "$r/original-tests/ctest" -R '^(fixed_fault|layered_moving_fault|dg_stress_spin_order|dg_stress_transport)$' --output-on-failure -j1
+dir=$r/style
+mkdir -p "$dir"/{include,source,benchmarks,cookbooks,unit_tests,doc,tests,contrib/utilities}
+cp contrib/utilities/{indent,astyle.rc} "$dir/contrib/utilities/"
+files=$(git diff ec47a8736 --name-only -- '*.cc' '*.h')
+cp --parents $files "$dir/"
+(cd "$dir" && PATH=/opt/astyle/2.04/bin:$PATH bash contrib/utilities/indent)
+for file in $files; do diff -U0 "$file" "$dir/$file" || true; done
+```
+
 ## Shared fault Newton iteration and recovery
 
 Started on `experiment/nodal-cohesive-friction` at `51f889174f8065ca68e3da937ec4c6514649db3b` with clean tracked files. Preserved existing untracked assignments and experiments. Retained the matching Release executable and plugins before edits. Test commit `e9674c3babf5e0cfd3361364efd3d55da7108c36` passed against the original driver before the production change. The next commit replaces the unused convergence callback with an explicit correction count. Cohesive recovery remains in `solve_stage` inside the hint retry scope. Mature recovery remains in outgoing transport. Only ASPECT's timestep acceptance hook publishes history.
