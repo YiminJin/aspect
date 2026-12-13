@@ -19,6 +19,7 @@
 */
 
 #include <aspect/simulator.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/simulator/assemblers/interface.h>
 #include <aspect/melt.h>
 #include <aspect/utilities.h>
@@ -307,6 +308,7 @@ namespace aspect
                                                                     global_field_range.second) / 2,
                                                                    advection_field);
     const double global_max_velocity = get_maximal_velocity(old_solution);
+    const auto *loading = advection_field.is_temperature() ? FaultLoadingReference<dim>::get(boundary_velocity_manager) : nullptr;
 
     UpdateFlags update_flags = update_values |
                                update_gradients |
@@ -433,6 +435,12 @@ namespace aspect
                       face_old_velocity_values);
                   (*scratch.face_finite_element_values)[introspection.extractors.velocities].get_function_values(old_old_solution,
                       face_old_old_velocity_values);
+                  if (loading)
+                    {
+                      const auto &points = scratch.face_finite_element_values->get_quadrature_points();
+                      loading->add_velocity(points, face_old_velocity_values);
+                      loading->add_velocity(points, face_old_old_velocity_values);
+                    }
 
                   // ... check if the face is a boundary with normal flow by integrating the normal velocities
                   // (flux through the boundary) as: int u*n ds = Sum_q u(x_q)*n(x_q) JxW(x_q)...
@@ -523,6 +531,23 @@ namespace aspect
             scratch.old_old_velocity_values);
         scratch.finite_element_values[introspection.extractors.velocities].get_function_values(current_linearization_point,
             scratch.current_velocity_values);
+
+        // The entropy residual uses both histories. SUPG uses the current
+        // velocity. The stationary lift is the same at all three times.
+        if (loading)
+          {
+            const auto &points = scratch.finite_element_values.get_quadrature_points();
+            loading->add_velocity(points, scratch.old_velocity_values);
+            loading->add_velocity(points, scratch.old_old_velocity_values);
+            loading->add_velocity(points, scratch.current_velocity_values);
+            const typename FaultLoadingReference<dim>::PhysicalVelocityGradient physical_gradient {SimulatorAccess<dim>(*this)};
+            for (unsigned int q=0; q<n_q_points; ++q)
+              {
+                const auto strain_rate = symmetrize(physical_gradient({}, points[q]));
+                scratch.old_strain_rates[q] += strain_rate;
+                scratch.old_old_strain_rates[q] += strain_rate;
+              }
+          }
 
         scratch.finite_element_values[introspection.extractors.pressure].get_function_gradients (old_solution,
             scratch.old_pressure_gradients);

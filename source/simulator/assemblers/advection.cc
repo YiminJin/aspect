@@ -19,6 +19,7 @@
 */
 
 #include <aspect/simulator/assemblers/advection.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 
 #include <aspect/melt.h>
 #include <aspect/advection_field.h>
@@ -1061,6 +1062,8 @@ namespace aspect
       // Number of DoFs associated with the element for the
       // system currently being assembled.
       const unsigned int advection_dofs_per_cell = data.local_dof_indices.size();
+
+      const auto *loading = advection_field.is_temperature() ? FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager()) : nullptr;
       const unsigned int dofs_per_cell = fe.dofs_per_cell;
 
       Assert (advection_dofs_per_cell < scratch.face_finite_element_values->get_fe().dofs_per_cell, ExcInternalError());
@@ -1111,6 +1114,8 @@ namespace aspect
                                                                    neighbor,
                                                                    this->introspection(),
                                                                    this->get_current_linearization_point());
+              if (loading)
+                loading->add_to_thermal_inputs(*this, scratch.neighbor_face_material_model_inputs);
 
               this->create_additional_material_model_outputs(scratch.neighbor_face_material_model_outputs);
               this->get_heating_model_manager().create_additional_material_model_inputs_and_outputs(scratch.neighbor_face_material_model_inputs,
@@ -1442,6 +1447,8 @@ namespace aspect
               // Subface to face.
               (*scratch.subface_finite_element_values)[introspection.extractors.velocities].get_function_values(this->get_current_linearization_point(),
                   scratch.face_current_velocity_values);
+              if (loading)
+                loading->add_velocity(scratch.subface_finite_element_values->get_quadrature_points(), scratch.face_current_velocity_values);
 
               // Get the mesh velocity, because we need to subtract it from advection systems.
               if (parameters.mesh_deformation_enabled)
@@ -1452,6 +1459,8 @@ namespace aspect
                                                           cell,
                                                           this->introspection(),
                                                           this->get_current_linearization_point());
+              if (loading)
+                loading->add_to_thermal_inputs(*this, scratch.face_material_model_inputs);
               this->get_material_model().evaluate(scratch.face_material_model_inputs,
                                                   scratch.face_material_model_outputs);
 
@@ -1475,6 +1484,8 @@ namespace aspect
                                                                    neighbor_child,
                                                                    this->introspection(),
                                                                    this->get_current_linearization_point());
+              if (loading)
+                loading->add_to_thermal_inputs(*this, scratch.neighbor_face_material_model_inputs);
               this->get_material_model().evaluate(scratch.neighbor_face_material_model_inputs,
                                                   scratch.neighbor_face_material_model_outputs);
 

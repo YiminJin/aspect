@@ -21,6 +21,7 @@
 
 #include <aspect/mesh_refinement/refinement_target.h>
 #include <aspect/simulator.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/advection_field.h>
 #include <aspect/melt.h>
 #include <aspect/volume_of_fluid/handler.h>
@@ -367,7 +368,9 @@ namespace aspect
     const unsigned int n_q_points = quadrature_formula.size();
 
 
-    FEValues<dim> fe_values (*mapping, finite_element, quadrature_formula, update_values);
+    const auto *loading = FaultLoadingReference<dim>::get(boundary_velocity_manager);
+    FEValues<dim> fe_values (*mapping, finite_element, quadrature_formula,
+                             update_values | (loading ? update_quadrature_points : update_default));
     std::vector<Tensor<1,dim>> velocity_values(n_q_points);
 
     double max_local_velocity = 0;
@@ -381,6 +384,8 @@ namespace aspect
           fe_values.reinit (cell);
           fe_values[introspection.extractors.velocities].get_function_values (solution,
                                                                               velocity_values);
+          if (loading)
+            loading->add_velocity(fe_values.get_quadrature_points(), velocity_values);
 
           for (unsigned int q=0; q<n_q_points; ++q)
             max_local_velocity = std::max (max_local_velocity,
@@ -2296,6 +2301,7 @@ namespace aspect
                                       update_flags);
 
     std::vector<Tensor<1,dim>> face_current_velocity_values (fe_face_values.n_quadrature_points);
+    const auto *loading = is_composition ? nullptr : FaultLoadingReference<dim>::get(boundary_velocity_manager);
     std::vector<Tensor<1,dim>> face_current_mesh_velocity_values (fe_face_values.n_quadrature_points);
     std::vector<Tensor<1,dim>> face_current_fluid_velocity_values (fe_face_values.n_quadrature_points);
 
@@ -2333,6 +2339,9 @@ namespace aspect
                 fe_face_values.reinit (cell, face_number);
                 fe_face_values[introspection.extractors.velocities].get_function_values(current_linearization_point,
                                                                                         face_current_velocity_values);
+                // The prescribed boundary manager already returns physical velocity.
+                if (loading && prescribed_velocity_boundaries.count(face->boundary_id()) == 0)
+                  loading->add_velocity(fe_face_values.get_quadrature_points(), face_current_velocity_values);
                 // get the mesh velocity, as we need to subtract it off of the advection systems
                 if (parameters.mesh_deformation_enabled)
                   fe_face_values[introspection.extractors.velocities].get_function_values(mesh_deformation->mesh_velocity,

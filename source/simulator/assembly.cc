@@ -20,6 +20,7 @@
 
 
 #include <aspect/simulator.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/utilities.h>
 #include <aspect/simulator_access.h>
 
@@ -992,6 +993,15 @@ namespace aspect
                                           this->introspection,
                                           current_linearization_point);
 
+    // Both extractions used the same linearization point. Restore the lift
+    // here, leaving the Stokes fields and the later ALE subtraction intact.
+    const auto *loading = advection_field.is_temperature() ? FaultLoadingReference<dim>::get(boundary_velocity_manager) : nullptr;
+    if (loading)
+      {
+        loading->add_to_thermal_inputs(SimulatorAccess<dim>(*this), scratch.material_model_inputs);
+        scratch.current_velocity_values = scratch.material_model_inputs.velocity;
+      }
+
     for (unsigned int i=0; i<1+introspection.n_compositional_fields; ++i)
       for (unsigned int j=0; j<assemblers->advection_system[i].size(); ++j)
         assemblers->advection_system[i][j]->create_additional_material_model_outputs(scratch.material_model_outputs);
@@ -1110,6 +1120,8 @@ namespace aspect
 
             (*scratch.face_finite_element_values)[introspection.extractors.velocities].get_function_values(current_linearization_point,
                 scratch.face_current_velocity_values);
+            if (loading)
+              loading->add_velocity(scratch.face_finite_element_values->get_quadrature_points(), scratch.face_current_velocity_values);
 
             // get the mesh velocity, as we need to subtract it off of the advection systems
             if (parameters.mesh_deformation_enabled)
@@ -1122,6 +1134,8 @@ namespace aspect
                                                             cell,
                                                             this->introspection,
                                                             current_linearization_point);
+                if (loading)
+                  loading->add_to_thermal_inputs(SimulatorAccess<dim>(*this), scratch.face_material_model_inputs);
 
                 for (unsigned int i=0; i<assemblers->advection_system_on_boundary_face[advection_field.field_index()].size(); ++i)
                   assemblers->advection_system_on_boundary_face[advection_field.field_index()][i]->create_additional_material_model_outputs(scratch.face_material_model_outputs);

@@ -36,6 +36,25 @@ namespace aspect
       }
   }
 
+  template <int dim>
+  void FaultLoadingReference<dim>::add_velocity(const std::vector<Point<dim>> &positions,
+                                                std::vector<Tensor<1,dim>>    &velocities) const
+  {
+    AssertDimension(positions.size(), velocities.size());
+    for (unsigned int q=0; q<positions.size(); ++q)
+      velocities[q] += velocity(positions[q]);
+  }
+
+  template <int dim>
+  void FaultLoadingReference<dim>::add_to_thermal_inputs(const SimulatorAccess<dim>               &sim,
+                                                         MaterialModel::MaterialModelInputs<dim> &inputs) const
+  {
+    add_velocity(inputs.position, inputs.velocity);
+    const PhysicalVelocityGradient physical_gradient(sim);
+    for (unsigned int q=0; q<inputs.strain_rate.size(); ++q)
+      inputs.strain_rate[q] += symmetrize(physical_gradient({}, inputs.position[q]));
+  }
+
 #define INSTANTIATE(dim) template class FaultLoadingReference<dim>;
   ASPECT_INSTANTIATE(INSTANTIATE)
 #undef INSTANTIATE
