@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from check import age_at, section_balance
 from check import NEWTON, PICARD, REJECT_FIRST, SAVE, accepted_frame, check_clocks, compare, fault, run, scheme
 
 PLATE_SPEED = 1.e-9
@@ -103,25 +104,29 @@ def check_assembly(out, ranks, method):
     return matrix
 
 
-def check_frames(out, ranks, steps):
+def check_frames(out, ranks, steps, *, checkpoint=None, log_age=False):
     check_clocks(out, steps)
+    parent, slip = np.full(5, 10.), np.zeros(5)
+    if checkpoint:
+        old, _ = accepted_frame(checkpoint, steps[0]-1, 1)
+        parent, slip = [np.array([float(old[j][key]) for j in range(5)]) for key in ("Theta_s", "slip")]
     for step in steps:
         labels, _ = accepted_frame(out, step, ranks)
-        for j in (2, 3, 4):
-            np.testing.assert_equal(float(labels[j]["V_m_s"]), PLATE_SPEED)
-            t = step * .0125
-            np.testing.assert_allclose(float(labels[j]["slip"]), t * PLATE_SPEED, atol=0., rtol=1e-15)
-            # Exact aging solution at the imposed speed, theta(0) = 10 s.
-            x = -t * PLATE_SPEED / .008
-            age = 10. * math.exp(x) - (.008 / PLATE_SPEED) * math.expm1(x)
-            np.testing.assert_allclose(float(labels[j]["Theta_s"]), age, rtol=1e-15, atol=0.)
-        balance = np.genfromtxt(out/f"returned-{step}.csv", delimiter=",", names=True)
-        np.testing.assert_array_equal(balance["id"], np.arange(5))
-        relative = abs(balance["balance_Pa_m"] / balance["scale_Pa_m"])
-        if not np.all(np.isfinite(relative)) or relative[:2].max() > 1.01e-12 or relative[3:].min() < .01:
-            raise ValueError(f"{out} free balance or imposed reaction: {relative}")
-        print(out.parent.name, step, "max relative free balance", relative[:2].max(),
-              "deep reaction range (Pa m)", min(balance["balance_Pa_m"][2:]), max(balance["balance_Pa_m"][2:]))
+        rates, ages, slips = [np.array([float(labels[j][key]) for j in range(5)])
+                              for key in ("V_m_s", "Theta_s", "slip")]
+        np.testing.assert_array_equal(rates[2:], PLATE_SPEED)
+        dt = .0125 if step else 0.
+        np.testing.assert_allclose(ages, age_at(parent, rates, dt), rtol=1e-15, atol=0.)
+        np.testing.assert_allclose(slips, slip+rates*dt, rtol=1e-15, atol=0.)
+        if step and not (out/f"tangent-{step}.csv").exists():
+            raise ValueError("Missing positive-duration rate actions")
+        force, scale = section_balance(out, ranks, step, labels, parent, log_age)
+        relative = force/scale
+        if max(abs(relative[:2])) > 1.01e-12 or min(relative[2:]) < .01:
+            raise ValueError(f"{out} free balance or signed imposed reaction: {relative}")
+        print(out.parent.name, step, "max relative free balance", max(abs(relative[:2])),
+              "deep reactions (Pa m)", force[2:])
+        parent, slip = ages, slips
 
 
 def compare_outputs(a, b, step, ranks=1, exact=False):
@@ -160,8 +165,25 @@ def main():
         for step in range(3):
             compare_outputs(serial, out, step, ranks)
 
+    # The speed prescription and resistance law are independent selections.
+    vertices = args.destination/"vertices.txt"
+    # BP3 requires a 60 degree trace. Keep both contacts away from box corners.
+    vertices.write_text("id x_m y_m initial_age_s\n"+"".join(
+        f"{i} {i/4/math.sqrt(3)} {1-i/4} 10\n" for i in range(5)))
+    logarithmic = case("log-age", NEWTON, fault(f"""set Fault vertices =
+set Fault geometry = boundary spanning
+set Fault vertex file = {vertices}
+set Resistance law = BP3 depth dependent RSF""")+"""
+subsection Geometry model
+  subsection Box
+    set Box origin X coordinate = -.25
+  end
+end
+""")
+    check_frames(logarithmic, 1, [0,1,2], log_age=True)
+
     restarted = case("continued", NEWTON, checkpoint=serial)
-    check_frames(restarted, 1, [2])
+    check_frames(restarted, 1, [2], checkpoint=serial)
     compare_outputs(serial, restarted, 2, exact=True)
     retried = case("retried", NEWTON, REJECT_FIRST, [*plugins,args.retry])
     if (retried.parent/"log").read_text().count("Repeating the current time step") != 1:

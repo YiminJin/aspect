@@ -50,6 +50,15 @@ namespace aspect::MaterialModel
       void initialize() override
       {
         PhaseFieldFault<dim>::initialize();
+        this->get_signals().post_nonlinear_solver.connect([this](const SolverControl &control)
+        {
+          if (control.last_check()==SolverControl::success)
+            record_returned_balance();
+        });
+
+        // Only the vertical mixed fixture has the unit-width predictor.
+        if (!this->prescribed_slip_speeds().at(2) || this->labels().front().position[1]!=0.)
+          return;
         this->get_signals().set_assemblers.connect([](const SimulatorAccess<dim> &, Assemblers::Manager<dim> &manager)
         {
           for (auto &assembler : manager.stokes_system)
@@ -65,11 +74,6 @@ namespace aspect::MaterialModel
         {
           if (this->get_timestep_number()==0 && !thermal && c==this->introspection().compositional_index_for_name("stress_xy"))
             check_rate_correction();
-        });
-        this->get_signals().post_nonlinear_solver.connect([this](const SolverControl &control)
-        {
-          if (control.last_check()==SolverControl::success)
-            record_returned_balance();
         });
       }
 
@@ -130,33 +134,59 @@ namespace aspect::MaterialModel
       {
         const auto *rates = this->coupling->converged_rates();
         AssertThrow(rates!=nullptr,ExcMessage("Missing completed fault rates."));
-        const auto &ages = this->label_ages();
-        std::vector<double> row(rates->size()), scale(row.size());
-        for (const auto &p : this->coupling->sample_bulk(this->get_solution()))
+        const auto &field = this->get_solution();
+        const auto rank = Utilities::MPI::this_mpi_process(this->get_mpi_communicator());
+        const auto step = std::to_string(this->get_timestep_number());
+
+        // Export the unintegrated section data for an independent Q1 sum.
+        // This signal precedes publication, so label_ages still holds the parent.
+        std::ofstream samples(this->get_output_directory()+"section-"+step+"-"+std::to_string(rank)+".csv");
+        samples << "left,xi,volume,chi,drive,stiffness,reference,compression\n" << std::setprecision(17);
+        for (const auto &p : this->coupling->sample_bulk(field))
+          samples << p.transfer.foot.first_vertex << ',' << p.transfer.foot.xi << ',' << p.volume << ','
+                  << p.transfer.chi << ',' << p.driving_shear << ',' << p.stiffness << ','
+                  << p.transfer.reference_speed << ',' << p.compression << '\n';
+        samples.close();
+        AssertThrow(samples,ExcIO());
+
+        const auto system = this->coupling->linearize_section_balance(field,*rates);
+        if (rank==0)
           {
-            const auto j = p.transfer.foot.first_vertex;
-            const double x = p.transfer.foot.xi;
-            const double speed = (1.-x)*(*rates)[j]+x*(*rates)[j+1];
-            const double age = (1.-x)*ages[j]+x*ages[j+1];
-            const double resistance = .025*p.compression*std::asinh(speed/.002*
-                                      std::exp((.6+.015*std::log(age*.001/.008))/.025))+speed;
-            const double shear = p.driving_shear-p.stiffness*p.transfer.chi*speed;
-            for (unsigned int k=0; k<2; ++k)
-              {
-                const double weight = p.volume*p.transfer.chi*(k ? x : 1.-x);
-                row[j+k] += weight*(shear-resistance);
-                scale[j+k] += weight*std::max(std::abs(p.driving_shear),std::abs(resistance));
-              }
+            std::ofstream file(this->get_output_directory()+"returned-"+step+".csv");
+            file << "id,parent_age_s,balance_Pa_m,scale_Pa_m\n" << std::setprecision(17);
+            for (unsigned int j=0; j<rates->size(); ++j)
+              file << j << ',' << this->label_ages()[j] << ',' << system.residual[j] << ',' << system.scale[j] << '\n';
+            file.close();
+            AssertThrow(file,ExcIO());
           }
-        const auto comm = this->get_mpi_communicator();
-        Utilities::MPI::sum(row,comm,row);
-        Utilities::MPI::sum(scale,comm,scale);
-        if (Utilities::MPI::this_mpi_process(comm)==0)
+
+        if (this->get_timestep()==0. || !this->prescribed_slip_speeds().at(2))
+          return;
+        // K = -dR/dV. Keep the bulk iterate and accepted ages fixed. Vary
+        // the two free rates separately, including the shared-element reaction.
+        std::ofstream file;
+        if (rank==0)
           {
-            std::ofstream file(this->get_output_directory()+"returned-"+std::to_string(this->get_timestep_number())+".csv");
-            file << "id,balance_Pa_m,scale_Pa_m\n" << std::setprecision(17);
-            for (unsigned int j=0; j<row.size(); ++j)
-              file << j << ',' << row[j] << ',' << scale[j] << '\n';
+            file.open(this->get_output_directory()+"tangent-"+step+".csv");
+            file << "row,column,tangent,centered\n" << std::setprecision(17);
+          }
+        for (unsigned int column=0; column<2; ++column)
+          {
+            std::vector<double> direction(rates->size());
+            direction[column] = 1.;
+            const auto action = system.rate_tangent(direction);
+            constexpr double h = 1.e-6;
+            auto plus = *rates, minus = *rates;
+            plus[column] += h;
+            minus[column] -= h;
+            const auto positive = this->coupling->linearize_section_balance(field,plus).residual;
+            const auto negative = this->coupling->linearize_section_balance(field,minus).residual;
+            if (rank==0)
+              for (unsigned int row=0; row<rates->size(); ++row)
+                file << row << ',' << column << ',' << action[row] << ',' << (negative[row]-positive[row])/(2*h) << '\n';
+          }
+        if (rank==0)
+          {
             file.close();
             AssertThrow(file,ExcIO());
           }

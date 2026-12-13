@@ -47,7 +47,7 @@ def solver_trace(out, scheme_name, method, expected_steps, field_names=FIELD_NAM
         raise ValueError(f"{out}: solver attempts {steps}, expected {expected_steps}")
     for step, body in zip(steps, attempts[2::2]):
         batches = [int(n) for n in re.findall(r"DG physical stress transport: (\d+) SSPRK3 substeps", body)]
-        if (step == 0 and batches) or (step and (len(batches) != 1 or batches[0] < 1)):
+        if (step == 0 and batches) or (step and (len(batches) != 2 or min(batches) < 1)):
             raise ValueError(f"{out}: physical tensor transports in attempt {step}: {batches}")
         # ASPECT emits its FEM solve prompt without a newline before signaling.
         fields = re.findall(r"Mature probe field completion: (.*)$", body, re.MULTILINE)
@@ -63,6 +63,8 @@ def solver_trace(out, scheme_name, method, expected_steps, field_names=FIELD_NAM
         mechanics = re.findall(r"^Mature probe mechanics completion: (\d+)$", body, re.MULTILINE)
         if len(mechanics) != 1:
             raise ValueError(f"{out}: expected one mechanics completion in attempt {step}, found {mechanics}")
+        if step and body.rindex("DG physical stress transport:") < body.index("Mature probe mechanics completion:"):
+            raise ValueError("Missing outgoing transport after the mechanics solve")
         corrections = re.findall(r"Coupled fault Newton (\d+):", body)
         first_picard = "Relative nonlinear residual (Stokes system) after nonlinear iteration"
         if method == "coupled Newton":
@@ -148,89 +150,190 @@ def compare_step(left, right, step, ranks=1, ref_ranks=1, exact=False):
     print("Max |Δtraction| (Pa):",np.max(abs(b-a)))
 
 
-def check_bound_release(folder):
+def age_at(parent, rates, duration):
+    x = -duration*rates/.008
+    return parent*np.exp(x)-.008/rates*np.expm1(x)
+
+
+def section_balance(out, ranks, step, labels, parent, log_age=False):
+    """Integrate driving minus resistance independently of the solver's row assembly."""
+    points = np.concatenate([np.genfromtxt(out/f"section-{step}-{r}.csv", names=True, delimiter=",")
+                             for r in range(ranks)])
+    rows = np.genfromtxt(out/f"returned-{step}.csv", names=True, delimiter=",")
+    np.testing.assert_array_equal(rows["id"], range(5))
+    np.testing.assert_allclose(rows["parent_age_s"], parent, rtol=2e-15, atol=0)
+    rates = np.array([float(labels[j]["V_m_s"]) for j in range(5)])
+    if not np.all(rates > 0):
+        raise ValueError("Nonpositive trial speed")
+    weights = np.zeros((len(points), 5))
+    j = points["left"].astype(int)
+    weights[np.arange(len(j)), j] = 1-points["xi"]
+    weights[np.arange(len(j)), j+1] = points["xi"]
+    area = points["volume"]*points["chi"]
+    half = .00625 if step else 0.
+
+    def integrate(v, duration):
+        vertices = age_at(parent, v, duration)
+        age = np.exp(weights @ np.log(vertices)) if log_age else weights @ vertices
+        speed = weights @ v
+        shear = points["drive"]-points["stiffness"]*points["chi"]*(speed-points["reference"])
+        strength = .025*points["compression"]*np.arcsinh(speed/.002*np.exp((.6+.015*np.log(age*.001/.008))/.025))+speed
+        return weights.T @ (area*(shear-strength)), weights.T @ (area*np.maximum(abs(points["drive"]), abs(strength)))
+
+    force, scale = integrate(rates, half)
+    if not np.all(scale > 0) or not np.isfinite(force).all():
+        raise ValueError("Invalid quadrature support or force")
+    np.testing.assert_allclose(force, rows["balance_Pa_m"], rtol=1e-12, atol=2e-14)
+    np.testing.assert_allclose(scale, rows["scale_Pa_m"], rtol=1e-12, atol=2e-14)
+    if step and (out/f"tangent-{step}.csv").exists():
+        stale, _ = integrate(rates, 0.)
+        if max(abs(stale[:2])/scale[:2]) <= 1.01e-12:
+            raise ValueError("Incoming rather than midpoint age passed the free rows")
+        actions = np.genfromtxt(out/f"tangent-{step}.csv", names=True, delimiter=",")
+        np.testing.assert_array_equal(actions["column"], np.repeat([0,1],5))
+        np.testing.assert_array_equal(actions["row"], np.tile(range(5),2))
+        tangent = actions["tangent"].reshape(2,5).T
+        np.testing.assert_allclose(actions["tangent"], actions["centered"], rtol=1e-7, atol=2e-11)
+        h = 1.e-6
+        for col in range(2):
+            delta = h*np.eye(5)[col]
+            difference = (integrate(rates-delta, half)[0]-integrate(rates+delta, half)[0])/(2*h)
+            np.testing.assert_allclose(tangent[:,col], difference, rtol=1e-7, atol=2e-11)
+        if min(abs(tangent[0,1]),abs(tangent[1,0]),abs(tangent[2,1])) < 1e-4:
+            raise ValueError("Missing adjacent or mixed-element rate action")
+        print("K01, K10, K21", *[tangent[i,j] for i,j in ((0,1),(1,0),(2,1))],
+              "max FD error", max(abs(actions["tangent"]-actions["centered"])),
+              "incoming relative free defect", max(abs(stale[:2])/scale[:2]))
+    return force, scale
+
+
+def check_bound_release(folder, ranks):
     """Follow the same ID from its locked parent to a resolved positive excess."""
     check_clocks(folder, [0, 1, 2])
-    for step, free in enumerate((set(), {3, 4}, {2, 3, 4})):
-        labels, _ = accepted_frame(folder, step, 1)
-        rates = {i: float(row["V_m_s"]) for i, row in labels.items()}
-        if set(rates) != set(range(5)) or not np.isfinite(list(rates.values())).all():
+    parent = 10.+.5*np.arange(5)
+    previous, released = set(), set()
+    for step in range(3):
+        labels, _ = accepted_frame(folder, step, ranks)
+        if set(labels) != set(range(5)):
             raise ValueError("Incomplete active-set trajectory")
-        for i, speed in rates.items():
-            if i in free:
-                if speed <= .12 + 1e-5:
-                    raise ValueError(f"Step {step}: vertex {i} failed to release from the 0.12 m/s floor")
-            elif speed != .12:
-                raise ValueError(f"Step {step}: locked vertex {i} has speed {speed} m/s")
-        print(f"Bound release at {step*.0125:g} s, speeds in material order (m/s):",
-              *[rates[i] for i in sorted(rates)])
+        force, scale = section_balance(folder, ranks, step, labels, parent)
+        free, bound = set(), set()
+        for i, label in labels.items():
+            speed = float(label["V_m_s"])
+            if speed == .12:
+                bound.add(i)
+                if force[i] > 1.01e-12*scale[i]:
+                    raise ValueError(f"Step {step}: positive floor reaction at vertex {i}")
+            elif speed > .12+1e-5 and abs(force[i]) <= 1.01e-12*scale[i]:
+                free.add(i)
+            else:
+                raise ValueError(f"Step {step}: invalid free rate or residual at {i}: {speed}, {force[i]}")
+        released.update(previous & free)
+        previous = bound
+        parent = np.array([float(labels[j]["Theta_s"]) for j in range(5)])
+        print(f"t={step*.0125:g} s, free {sorted(free)}, floor {sorted(bound)}, forces (Pa m)", force)
+    if not released:
+        raise ValueError("No previously bound station released")
 
 
-def uniform_rate(parent_xy, interval):
-    """Integrate shear across the unit-width band and solve the homogeneous RSF row."""
-    beta = 1. / (1. + .5*interval)
-    # Accepted age is 10 s both initially and at the first physical trial.
-    scale = .002 * math.exp(-(.6 + .015 * math.log(10. * .001 / .008)) / .025)
+def strength(speed, duration):
+    age = age_at(10., speed, duration)
+    scale = .002*math.exp(-(.6+.015*math.log(age*.001/.008))/.025)
+    return 5.*.025*math.asinh(speed/scale)+speed
+
+
+def uniform_rate(parent_xy, half_interval, age_duration):
+    """Balance the unit-width band with spatially averaged incoming shear."""
+    beta = 1./(1.+half_interval)
     lo, hi = 0., 1.
     for _ in range(70):
-        speed = .5 * (lo + hi)
-        resistance = 5. * .025 * math.asinh(speed / scale) + speed
-        shear = 3.85 - beta * parent_xy - 10. * (1. - beta) * speed
-        if shear > resistance:
+        speed = .5*(lo+hi)
+        shear = 3.85-beta*(parent_xy+10.*half_interval*speed)
+        if shear > strength(speed, age_duration):
             lo = speed
         else:
             hi = speed
-    return .5 * (lo + hi)
+    return .5*(lo+hi)
+
+
+TRANSLATION = .1
+HALF_STEP = .00625
+
+
+def ramp(x):
+    return np.stack((.4+.3*x, -.2+.3*x, .05+.4*x), axis=-1)
+
+
+def rotate(stress, angle):
+    # angle is twice the physical rotation over one leg.
+    xx, yy, xy = np.moveaxis(stress, -1, 0)
+    mean, difference = .5*(xx+yy), .5*(xx-yy)
+    c, s = math.cos(angle), math.sin(angle)
+    return np.stack((mean+c*difference-s*xy, mean-c*difference+s*xy, s*difference+c*xy), axis=-1)
+
+
+def outgoing_half_step(stress):
+    """Strong upwind DGQ2 on two half-metre cells with the actual unrotated inlet."""
+    # With no y variation, reference M^{-1} e_left = [9, -3/2, 3].
+    derivative = np.array([[-3,4,-1], [-1,0,1], [1,-4,3]])
+    lift = np.array([9., -1.5, 3.])
+    state = stress
+    for time, fraction in ((1.,1.), (2.,.25), (1.5,2/3)):
+        inlet = ramp(-TRANSLATION*time*HALF_STEP)
+        upwind = np.stack((inlet, state[0,-1]))
+        rhs = lift[:,None]*(upwind-state[:,0])[:,None,:]-derivative @ state
+        state = (1-fraction)*stress+fraction*(state+HALF_STEP*TRANSLATION/.5*rhs)
+    return state
 
 
 def check_translated_shear(out, ranks=1, steps=(0, 1)):
-    """Check both vertices and every accepted Q3 stress against the transported affine tensor."""
-    initial_speed = uniform_rate(.25, .1)  # Positive Maxwell interval, zero physical duration.
-    dt = .0125
-    twice_spin = dt * initial_speed  # Rigid translation leaves just the negative slip-spin contribution.
-    def first_speed(drift):
-        xy_mean = .25 - .4 * drift
-        return uniform_rate(.3 * math.sin(twice_spin) + xy_mean * math.cos(twice_spin), dt)
-    final_speed, stale_speed = first_speed(8. * dt), first_speed(0.)
-    if abs(final_speed - stale_speed) < .01:
-        raise ValueError("Insufficient rate difference between translation and a stationary tensor")
+    """Compare both vertices and all native values to the split transport solution."""
+    initial = uniform_rate(.25, .05, 0.)
+    angle = HALF_STEP*initial
+    displacement = TRANSLATION*HALF_STEP
+    # Incoming RK transport exactly translates this affine ramp. The two
+    # half rotations use the accepted rate, including after stress recovery.
+    x = np.array([[0., .25, .5], [.5, .75, 1.]])
+    incoming = rotate(ramp(x-displacement), angle)
+    speed = uniform_rate(incoming[0,2,2], HALF_STEP, HALF_STEP)
+    stale = uniform_rate(rotate(ramp(.5), angle)[2], HALF_STEP, HALF_STEP)
+    if abs(speed-stale) < 1.e-5:
+        raise ValueError("Missed incoming displacement would escape detection")
+    stage = (incoming+np.array([0.,0.,10.*HALF_STEP*speed]))/(1.+HALF_STEP)
+    recovered = rotate(2*stage-incoming, angle)
+    endpoint = outgoing_half_step(recovered)
+    if np.max(abs(endpoint-recovered)) < 1.e-5:
+        raise ValueError("Missed outgoing transport would escape detection")
+
     for step in steps:
-        speed = (initial_speed, final_speed)[step]
+        rate = (initial, speed)[step]
         labels, bulk = accepted_frame(out, step, ranks)
         if set(labels) != {0, 1} or len(bulk) != 18:
             raise ValueError(f"{out}: incomplete affine-stress geometry")
-        elapsed = step * dt
-        beta = (1. - .5*elapsed) / (1. + .5*elapsed)
-        sine, cosine = math.sin(step * twice_spin), math.cos(step * twice_spin)
+        elapsed = 2*step*HALF_STEP
         error = 0.
         for row in bulk.values():
-            # Translation maps the receiving position to the accepted foot.
-            foot = float(row["x"]) - 8. * elapsed
-            mean, xy = .1 + .3 * foot, .05 + .4 * foot
-            half_difference = .3 * cosine - xy * sine
-            exact = [beta * (mean + half_difference), beta * (mean - half_difference),
-                     beta * (.3 * sine + xy * cosine) + 10. * (1. - beta) * speed]
+            point = float(row["x"])
+            cell = int(point > .5)
+            z = 2*point-cell
+            basis = np.array([(1-z)*(1-2*z),4*z*(1-z),z*(2*z-1)])
+            exact = basis @ endpoint[cell] if step else ramp(point)
             stress = [float(row[k]) for k in ("tauxx", "tauyy", "tauxy")]
             np.testing.assert_allclose(stress, exact, rtol=0, atol=2e-10)
-            np.testing.assert_allclose([float(row["vx"]), float(row["vy"])], [8., 0.], rtol=0, atol=2e-10)
-            error = max(error, np.max(np.abs(np.array(stress) - exact)))
-        age = 10. * math.exp(-speed * elapsed / .008) - .008 / speed * math.expm1(-speed * elapsed / .008)
+            np.testing.assert_allclose([float(row["vx"]), float(row["vy"])], [TRANSLATION, 0.], rtol=0, atol=2e-10)
+            error = max(error, np.max(abs(stress-exact)))
         for row in labels.values():
             np.testing.assert_allclose([float(row[c]) for c in ("V_m_s", "slip", "Theta_s")],
-                                       [speed, speed * elapsed, age], rtol=0, atol=2e-10)
+                                       [rate, rate*elapsed, age_at(10., rate, elapsed)], rtol=0, atol=2e-10)
         with (out / f"tractions-{step}.csv").open() as table:
-            tractions = {int(r["id"]): r for r in csv.DictReader(table)}
-        if tractions.keys() != labels.keys():
+            traction = {int(r["id"]): r for r in csv.DictReader(table)}
+        if traction.keys() != labels.keys():
             raise ValueError("Missing accepted traction at a material vertex")
-        # Both vertices see the same cross-sectional shear. Use the RSF side
-        # of the physical row, independently of the returned stress samples.
-        scale = .002 * math.exp(-(.6 + .015 * math.log(10. * .001 / .008)) / .025)
-        strength = 5. * .025 * math.asinh(speed / scale) + speed
-        for row in tractions.values():
+        for row in traction.values():
             np.testing.assert_allclose([float(row[c]) for c in ("raw_Pa", "filtered_Pa", "shear_Pa")],
-                                       [5., 5., strength], rtol=0, atol=2e-10)
-        print(f"{out.parent.name}, step {step}: speed {speed:.15g} m/s, max stress error {error:.3g} Pa")
-    print(f"Transported rate {final_speed:.15g}; stale rate {stale_speed:.15g} m/s")
+                                       [5., 5., strength(rate, elapsed/2)], rtol=0, atol=2e-10)
+        print(f"{out.parent.name}, step {step}: speed {rate:.15g} m/s, max stress error {error:.3g} Pa")
+    print(f"Transported rate {speed:.15g}, missed incoming half-step {stale:.15g} m/s")
 
 
 def main():
@@ -297,6 +400,31 @@ set Minimum speed = .005""")
         compare_step(clean,retry,step,exact=True)
 
     shear = args.prefix / "benchmarks/fixed_fault/coupled_newton/translated_shear.prm"
+    # Run the historical 8 m/s input independently on each route. Picard
+    # has no positive upper-row solution on its wall-only predictor.
+    failures = []
+    try:
+        original = run("original-newton", shear, plugins, settings=newton, **common)
+        check_clocks(original, [0, 1])
+        solver_trace(original, NEWTON, "coupled Newton", [0, 1])
+        labels, _ = accepted_frame(original, 1, 1)
+        for row in labels.values():
+            rate = float(row["V_m_s"])
+            np.testing.assert_allclose([float(row["Theta_s"]), float(row["slip"])],
+                                       [age_at(10., rate, .0125), .0125*rate], rtol=1.e-14)
+    except Exception as error:
+        failures.append(f"Original Newton: {error}")
+    try:
+        failed = run("original-picard", shear, plugins, settings=scheme(PICARD), **common,
+                     diagnostic="Fault section Newton correction reached the minimum admissible speed.")
+        if any(list(failed.glob(pattern)) for pattern in ("material-*", "tractions-*", "restart")):
+            raise ValueError("The failed Picard initialization published a trial state")
+    except Exception as error:
+        failures.append(f"Original Picard: {error}")
+    for failure in failures:
+        print(failure, file=sys.stderr)
+
+    shear = shear.with_name("split_translation.prm")
     permuted = """subsection Compositional fields
   set Names of fields = phase_field, stress_xy, stress_xx, stress_yy
   set Types of fields = generic, stress, stress, stress
@@ -309,7 +437,7 @@ subsection Initial composition model
 end
 subsection Boundary composition model
   subsection Function
-    set Function expression = .35; .05+.4*(x-8*t); .4+.3*(x-8*t); -.2+.3*(x-8*t)
+    set Function expression = .35; .05+.4*(x-.1*t); .4+.3*(x-.1*t); -.2+.3*(x-.1*t)
   end
 end
 """
@@ -323,8 +451,10 @@ end
                        if name == "shear-permuted" else FIELD_NAMES)
         solver_trace(out, PICARD if name == "shear-picard" else NEWTON,
                      "Picard" if name == "shear-picard" else "coupled Newton", [0, 1], field_order)
+    for step in (0, 1):
+        compare(args.destination/"shear-newton/output", args.destination/"shear-permuted/output", step, 2, exact=False)
     # Use the exact same nonuniform accepted tensor, velocity, rate and age
-    # for the 0.1 m transport, including the initial contact solve.
+    # for the split transport, including the initial contact solve.
     shear_parent = args.destination / "shear-picard/output"
     resumed = run("shear-from-picard", shear, plugins, settings=newton,
                   checkpoint=shear_parent, checkpoint_generation=1, **common)
@@ -370,9 +500,11 @@ end
     for step in range(3):
         compare_step(heated, heated_retry, step, exact=True)
 
-    released = run("bound-release", example, plugins, settings=settings+newton+
-                   fault("set Minimum speed = .12\nset Initial slip rate = .12"), **common)
-    check_bound_release(released)
+    release = settings+newton+fault("set Minimum speed = .12\nset Initial slip rate = .12")
+    release += "subsection Material model\n  set Model name = prescribed speed probe\nend\n"
+    for ranks in (1,2):
+        released = run(f"bound-release-{ranks}", example, plugins, settings=release, ranks=ranks, **common)
+        check_bound_release(released, ranks)
 
     check = """set End time = .025
 subsection Material model
@@ -429,6 +561,8 @@ end
     run("unowned-tensor", example, plugins, settings=settings+scheme(PICARD)+
         "subsection Material model\n  set Model name = simple\nend\n",
         diagnostic="requires a component owned by the phase field fault material", **common)
+    if failures:
+        raise RuntimeError("\n".join(failures))
 
 
 if __name__=="__main__":

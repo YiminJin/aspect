@@ -1,0 +1,22 @@
+# Rigid translation small enough for a positive Picard predictor.
+include $ASPECT_SOURCE_DIR/benchmarks/fixed_fault/coupled_newton/translated_shear.prm
+subsection Boundary velocity model
+  subsection Function
+    set Function expression = .1;0
+  end
+end
+subsection Boundary composition model
+  subsection Function
+    # Both legs impose this unrotated tensor. The reference integrates the
+    # outgoing numerical flux including its jump against the recovered stress.
+    set Function expression = .4+.3*(x-.1*t);-.2+.3*(x-.1*t);.05+.4*(x-.1*t);.35
+  end
+end
+subsection Boundary traction model
+  subsection Function
+    # At t = dt/2 the initial rate sets twice the rotation angle V0*t.
+    # Equilibrium requires d(tau_yy-p)/dx = d(tau_yy-tau_xx)/dx.
+    set Function constants = V0=0.05855080499493022
+    set Function expression = 0; 0.8/(1+t)*sin(V0*t)*x
+  end
+end
