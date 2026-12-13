@@ -14,6 +14,26 @@ def section(name, contents):
     return f"\nsubsection {name}\n{contents}\nend\n"
 
 
+def friction(row, compression, duration):
+    """Check first-interval history and return the midpoint and stale strengths in Pa."""
+    def advance(speed, time):
+        x = -speed*time/.008
+        return 10.*math.exp(x)-.008/speed*math.expm1(x)
+
+    left, right = float(row['left_rate']), float(row['right_rate'])
+    xi, speed = float(row['xi']), float(row['V'])
+    if min(left, right) <= 0 or not math.isclose((1-xi)*left+xi*right, speed, rel_tol=1e-13):
+        raise ValueError('Invalid Q1 interpolation of vertex rates')
+    for key, rate in [('left_age', left), ('right_age', right)]:
+        if not math.isclose(float(row[key]), advance(rate, duration), rel_tol=1e-13, abs_tol=1e-14):
+            raise ValueError(f'{key} disagrees with full-interval age')
+    age = (1-xi)*advance(left, duration/2)+xi*advance(right, duration/2)
+
+    def strength(theta):
+        return compression*.1*math.asinh(speed/.002*math.exp((.6+.015*math.log(theta*.001/.008))/.1))+100*speed
+    return strength(age), strength(10.)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('aspect', 'plugin', 'destination'):
@@ -129,19 +149,23 @@ set Radiation damping = 100''')
             # The first physical interval uses the 10 s accepted parent at every
             # material vertex. Each Q1 virtual slip multiplies the *point* RSF.
             residual = np.zeros(5)
+            stale = np.zeros(5)
             scale = np.zeros(5)
             for row in data.values():
                 speed = row['V']
-                friction = row['N']*.1*math.asinh(speed/.002*math.exp((.6+.015*math.log(10*.001/.008))/.1))+100*speed
-                defect = row['shear']-row['stiffness']*row['chi']*speed-friction
+                strength, incoming = friction(row, row['N'], step*.0125)
+                defect = row['shear']-row['stiffness']*row['chi']*speed-strength
                 left = int(row['left'])
                 w = row['volume']*row['chi']*np.array([1-row['xi'],row['xi']])
                 residual[left:left+2] += w*defect
+                stale[left:left+2] += w*(defect+strength-incoming)
                 scale[left:left+2] += w*abs(row['shear'])
             relative = max(abs(residual)/scale)
             if not relative<1e-8:
                 raise ValueError(f'{name}: published rates violate Q1 section balance by {relative}')
-            print(name,step,'independent Q1 residual',relative)
+            if step and name=='affine' and max(abs(stale)/scale) <= 1e-8:
+                raise ValueError('Incoming age passed the affine pressure check')
+            print(name,step,'independent Q1 residual',relative,'incoming',max(abs(stale)/scale))
             if name == 'resolved':
                 for r in data.values():
                     np.testing.assert_allclose([r['delta_pressure'],r['delta_normal']], [1,-1],atol=1e-12)
@@ -160,7 +184,8 @@ set Radiation damping = 100''')
                 groups.setdefault(round(foot[1],11), []).append(r)
             if max(errors)>1e-9:
                 raise ValueError(f'{name} pressure error {max(errors)}')
-            if name=='moving' and step and min(r['ay'] for r in data.values())<.21:
+            if name=='moving' and step and not (.206 < min(r['ay'] for r in data.values()) < .207
+                                                and min(r['endpoint_ay'] for r in data.values()) > .21):
                 raise ValueError('The material seed did not rise')
             if name=='affine' and step:
                 pair=next(g for g in groups.values() if max(r['y'] for r in g)-min(r['y'] for r in g)>.1)

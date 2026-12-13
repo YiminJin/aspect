@@ -242,19 +242,55 @@ namespace aspect
     class PressureProbe : public Interface<dim>, public SimulatorAccess<dim>
     {
       public:
+        void initialize() override
+        {
+          this->get_signals().post_nonlinear_solver.connect([this](const SolverControl &control)
+          {
+            if (control.last_check()==SolverControl::success)
+              sample_mechanical_stage();
+          });
+        }
+
         std::pair<std::string,std::string> execute(TableHandler &) override
         {
+          const auto &m = Plugins::get_plugin_as_type<const MaterialModel::ObservedRidge<dim>>(this->get_material_model());
+          std::vector<double> rates;
+          for (const auto &label : m.labels())
+            rates.push_back(label.rate);
+          const auto rank = Utilities::MPI::this_mpi_process(this->get_mpi_communicator());
+          std::ofstream out(this->get_output_directory()+"trace-pressure-"+std::to_string(this->get_timestep_number())
+                            +"-r"+std::to_string(rank)+".csv");
+          out<<std::setprecision(17)<<"cell,q,x,y,left,xi,foot_x,foot_y,ax,ay,bx,by,N,volume,chi,shear,stiffness,delta_pressure,delta_normal,V,"
+             <<"left_rate,right_rate,left_age,right_age,endpoint_ay\n";
+          for (const auto &sample : samples)
+            {
+              const auto j = sample.transfer.foot.first_vertex;
+              out << sample.row << ',' << sample.transfer.rate(rates) << ',' << rates[j] << ',' << rates[j+1]
+                  << ',' << m.label_ages()[j] << ',' << m.label_ages()[j+1] << ',' << m.labels()[j].position[1] << '\n';
+            }
+          return {"Fault friction pressure","sampled section rows"};
+        }
+
+      private:
+        // A moving trace has already left its mechanical position at
+        // postprocessing. Keep only this attempt's rows until acceptance.
+        struct Sample
+        {
+          std::string row;
+          typename FaultPhaseProfile<dim>::Sample transfer;
+        };
+        std::vector<Sample> samples;
+
+        void sample_mechanical_stage()
+        {
+          samples.clear();
           const auto &m = Plugins::get_plugin_as_type<const MaterialModel::ObservedRidge<dim>>(this->get_material_model());
           const auto points = m.collect_attempt_samples(this->get_solution());
           const QGauss<dim> rule(8);
           FEValues<dim> fe(this->get_mapping(),this->get_fe(),rule,update_values|update_quadrature_points);
-          std::vector<double> phase(rule.size()), rates;
-          for (const auto &label : m.labels()) rates.push_back(label.rate);
+          std::vector<double> phase(rule.size());
           const auto field = this->introspection().compositional_index_for_name(this->get_parameters().surface_energy_model.composition);
-          const auto rank = Utilities::MPI::this_mpi_process(this->get_mpi_communicator());
-          std::ofstream out(this->get_output_directory()+"trace-pressure-"+std::to_string(this->get_timestep_number())
-                            +"-r"+std::to_string(rank)+".csv");
-          out<<std::setprecision(17)<<"cell,q,x,y,left,xi,foot_x,foot_y,ax,ay,bx,by,N,V,volume,chi,shear,stiffness,delta_pressure,delta_normal\n";
+          const auto &profile = m.mechanical_phase_profile();
           unsigned int index=0;
           for (const auto &cell : this->get_dof_handler().active_cell_iterators())
             if (cell->is_locally_owned())
@@ -264,21 +300,23 @@ namespace aspect
                 for (unsigned int q=0; q<rule.size(); ++q)
                   {
                     const auto x=fe.quadrature_point(q);
-                    if (m.phase_profile().sample(x,phase[q]).chi==0.) continue;
+                    if (profile.sample(x,phase[q]).chi==0.) continue;
                     const auto &p=points.at(index++);
                     const auto &foot=p.transfer.foot;
-                    const auto &a=m.labels()[foot.first_vertex].position;
-                    const auto &b=m.labels()[foot.first_vertex+1].position;
+                    const auto &a=profile.geometry.labels()[foot.first_vertex].position;
+                    const auto &b=profile.geometry.labels()[foot.first_vertex+1].position;
                     const Point<dim> position=a+foot.xi*(b-a);
                     const double base=m.normal_compression(position,3.,2.);
+                    std::ostringstream out;
+                    out << std::setprecision(17);
                     out<<cell->id()<<','<<q<<','<<x[0]<<','<<x[1]<<','<<foot.first_vertex<<','<<foot.xi
-                       <<','<<position[0]<<','<<position[1]<<','<<a[0]<<','<<a[1]<<','<<b[0]<<','<<b[1]<<','<<p.compression<<','<<p.transfer.rate(rates)
+                       <<','<<position[0]<<','<<position[1]<<','<<a[0]<<','<<a[1]<<','<<b[0]<<','<<b[1]<<','<<p.compression
                        <<','<<p.volume<<','<<p.transfer.chi<<','<<p.driving_shear<<','<<p.stiffness
-                       <<','<<m.normal_compression(position,4.,2.)-base<<','<<m.normal_compression(position,3.,3.)-base<<'\n';
+                       <<','<<m.normal_compression(position,4.,2.)-base<<','<<m.normal_compression(position,3.,3.)-base;
+                    samples.push_back({out.str(),p.transfer});
                   }
               }
           AssertThrow(index==points.size(),ExcInternalError());
-          return {"Fault friction pressure","sampled section rows"};
         }
     };
     ASPECT_REGISTER_POSTPROCESSOR(PressureProbe,"fault friction pressure samples","Export Q8 fault pressure, material projection and slip rate.")

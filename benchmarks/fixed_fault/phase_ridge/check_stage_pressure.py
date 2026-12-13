@@ -9,6 +9,8 @@ import sys
 
 import numpy as np
 
+from check_pressure import friction
+
 here = Path(__file__).resolve().parent
 def subsection(name, settings):
     return f'\nsubsection {name}\n{settings}\nend\n'
@@ -89,7 +91,7 @@ def read_rows(path):
         return list(csv.DictReader(stream))
 
 
-def check_mature(out, case, step, midpoint):
+def check_mature(out, case, step, midpoint, duration):
     rows = read_rows(out/f'trace-pressure-{step}-r0.csv')
     assert rows
     residual, scale = np.zeros(5), np.zeros(5)
@@ -103,8 +105,7 @@ def check_mature(out, case, step, midpoint):
         np.testing.assert_allclose(n,target,rtol=0,atol=8e-12,err_msg=f"cell {row['cell']}, q {row['q']}")
         np.testing.assert_equal([float(row['delta_pressure']),float(row['delta_normal'])],[0.,0.])
         error = max(error,abs(n-target))
-        # Both initialization and the first positive step read the same accepted age of 10 s.
-        traction = target*.1*math.asinh(v/.002*math.exp((.6+.015*math.log(10*.001/.008))/.1))+100*v
+        traction, _ = friction(row, target, duration)
         left = int(row['left'])
         weights = volume*chi*np.array([1-xi,xi])
         residual[left:left+2] += weights*(tau-stiffness*chi*v-traction)
@@ -129,7 +130,7 @@ def verify(work, route, case):
         np.testing.assert_allclose(frame[:,3],endpoint,rtol=0,atol=5.1e-4)
         np.testing.assert_allclose(frame[:,2],293+(100*t if case=='thermal' else 0),rtol=0,atol=1.e-9)
         if route=='mature':
-            check_mature(out,case,step,(start+t)/2)
+            check_mature(out,case,step,(start+t)/2,step*dt)
     log = (work/'log').read_text()
     if log.count('Repeating the current time step') != int(case=='retry'):
         raise ValueError('Unexpected number of rejected attempts in '+str(work))
@@ -164,17 +165,26 @@ def main():
         if 'retry' in args.cases and 'clean' in args.cases:
             clean = args.destination/f'{route}-clean'/'output'
             retry = args.destination/f'{route}-retry'/'output'
-            # Reassembled Picard stresses can differ in their last binary digit.
-            left,right = (read_rows(d/'trace-pressure-1-r0.csv') for d in (clean,retry))
-            if len(left) != len(right):
-                raise ValueError('Mature retry changed the section support')
-            error = 0.
-            for a,b in zip(left,right):
-                shear, other = float(a.pop('shear')), float(b.pop('shear'))
-                if a != b or abs(other-shear) > 8*math.ulp(shear):
-                    raise ValueError(f"Mature retry differs from clean at cell {a['cell']}, Q8 point {a['q']}")
-                error = max(error,abs(other-shear))
-            print(f'Mature retry: all native rows match within shear roundoff ({error:.3g} Pa maximum)')
+            # A rejected solve changes the sequence of AMG solves. The last
+            # rounded shear also enters the rates and their exponential age.
+            # Require exact pressure, geometry, clocks and initialization.
+            for step in (0, 1):
+                left, right = (read_rows(d/f'trace-pressure-{step}-r0.csv') for d in (clean, retry))
+                if len(left) != len(right):
+                    raise ValueError('Mature retry changed the section support')
+                worst = 0.
+                for a, b in zip(left, right):
+                    if step:
+                        for field in ('shear','V','left_rate','right_rate','left_age','right_age'):
+                            first, second = float(a.pop(field)), float(b.pop(field))
+                            distance = abs(first-second)/math.ulp(first)
+                            if not distance <= 8:
+                                raise ValueError(f"Retry changed {field} at {a['cell']}, q={a['q']} by {distance} ulps")
+                            worst = max(worst, distance)
+                    if a != b:
+                        raise ValueError(f"Mature retry differs at {a['cell']}, q={a['q']}")
+                print(f'Mature retry step {step}: maximum change {worst:g} ulps')
+
 
 
 if __name__ == '__main__':
