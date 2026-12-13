@@ -1,5 +1,4 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
-#include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/postprocess/growing_fault_history.h>
 #include <aspect/material_model/phase_field_fault.h>
 #include <aspect/material_model/phase_field_fault/cohesive_curve_history.h>
@@ -56,8 +55,7 @@ namespace aspect::Postprocess
       {
         const auto &material = dynamic_cast<const MaterialModel::PhaseFieldFault<2> &>(this->get_material_model()).cohesive_history();
         const auto &history=material.history();
-        const auto *nodal=GrowingFault::prescribed_cohesive_curve(*this);
-        const auto curve=nodal->curve_at(history.time);
+        const auto curve=material.curve_at(history.time);
         const auto comm=this->get_mpi_communicator();
         const auto rank=Utilities::MPI::this_mpi_process(comm);
         const auto path=this->get_output_directory();

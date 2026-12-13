@@ -150,6 +150,41 @@ namespace aspect::GrowingFault
   }
 
   template <int dim>
+  MaterialFaultTrace<2> CohesiveCurveHistory<dim>::curve_at(const double time) const
+  {
+    const auto *provider = prescribed_cohesive_curve(simulator);
+    auto curve = provider->curve_at(time);
+    const auto &vertices = curve.labels();
+    AssertThrow(vertices.size()>=2 && (accepted.vertex_rates.empty() || vertices.size()==accepted.vertex_rates.size()),
+                ExcMessage("Prescribed cohesive curve must retain its ordered material vertices."));
+
+    const auto &box = Plugins::get_plugin_as_type<const GeometryModel::Box<dim>>(simulator.get_geometry_model());
+    const auto &origin = box.get_origin();
+    const auto upper = origin + box.get_extents();
+    const auto &first = vertices.front().position;
+    const auto chord = vertices.back().position-first;
+    const double length = chord.norm();
+    AssertThrow(std::isfinite(length) && length>0.,ExcMessage("Prescribed cohesive curve needs distinct endpoints."));
+    const auto tangent = chord/length;
+    const Tensor<1,2> normal({-tangent[1],tangent[0]});
+    // Bound roundoff in distances (m) after subtracting translated coordinates.
+    // Test the sign separately so even a very short backtrack is rejected.
+    const double tolerance = 32.*std::numeric_limits<double>::epsilon()*(first.norm()+length);
+    for (unsigned int i=0; i<vertices.size(); ++i)
+      {
+        const auto &x = vertices[i].position;
+        for (unsigned int d=0; d<2; ++d)
+          AssertThrow(x[d]>origin[d] && x[d]<upper[d],
+                      ExcMessage("Prescribed cohesive curve vertices must be strictly inside the simulation box."));
+        AssertThrow(std::abs((x-first)*normal)<=tolerance &&
+                    (i==0 || (x-vertices[i-1].position)*tangent>0.),
+                    ExcMessage("Prescribed cohesive curve must be straight and consistently ordered at time " +
+                               Utilities::to_string(time,17) + " s, vertex " + std::to_string(i) + "."));
+      }
+    return curve;
+  }
+
+  template <int dim>
   void CohesiveCurveHistory<dim>::initialize_native_history(const std::array<unsigned int,3> &stress_fields)
   {
     if constexpr (dim == 2)
@@ -163,11 +198,13 @@ namespace aspect::GrowingFault
             sample_stress_fields(simulator.get_old_solution(), stress_fields);
             return;
           }
-        const auto *curve = prescribed_cohesive_curve(simulator);
         build_cartesian_cell_rules();
         const auto initialize_resistance = [this](const unsigned int vertices)
         {
           resistance_law->initialize(vertices);
+          AssertThrow(resistance_law->linear_impedance() || !normal_stress.uses_adiabat(),
+                      ExcMessage("Nonlinear cohesive resistance requires prescribed compression. "
+                                 "Set Friction normal stress = prescribed constant."));
           AssertThrow(resistance_law->linear_impedance() || !resistance_law->curve_stations().empty(),
                       ExcMessage("A prescribed cohesive curve requires linear impedance or signed resistance at material stations."));
         };
@@ -177,7 +214,7 @@ namespace aspect::GrowingFault
         if (checkpoint_bytes.empty())
           {
             accepted.time = simulator.get_time();
-            const auto count = curve->curve_at(accepted.time).labels().size();
+            const auto count = curve_at(accepted.time).labels().size();
             initialize_resistance(count);
             accepted.vertex_rates.assign(count, 0.);
             accepted.vertex_tractions.assign(count, 0.);
@@ -198,7 +235,7 @@ namespace aspect::GrowingFault
             >> accepted.vertex_rates >> accepted.vertex_tractions >> accepted.vertex_slip >> state;
             // The resumed Simulator clock may already be the next endpoint.
             // Bind stations to the saved material time (seconds) first.
-            const auto trace = curve->curve_at(accepted.time);
+            const auto trace = curve_at(accepted.time);
             const auto n = trace.labels().size();
             initialize_resistance(n);
             AssertThrow(signature == checkpoint_parameters(), ExcMessage("Growing fault physical parameters differ from the checkpoint."));
@@ -788,6 +825,7 @@ namespace aspect::GrowingFault
     const Point<dim> &point,
     const double      time,
     const double      phase,
+    const Stress     &plane,
     Vector<double>   &values)
   {
     inlet_strain.set_time(time);
@@ -797,8 +835,7 @@ namespace aspect::GrowingFault
         PlaneTensor strain;
         for (unsigned int c=0; c<3; ++c)
           strain.access_raw_entry(c) = values[c];
-        const auto *nodal=prescribed_cohesive_curve(simulator);
-        include_parcel_traction(phase,deviator(strain),nodal->plane(nodal->curve_at(time)));
+        include_parcel_traction(phase,deviator(strain),plane);
       }
     const double fraction = point_law.degradation(phase).fraction();
     if (fraction > 0.)
@@ -817,8 +854,7 @@ namespace aspect::GrowingFault
     Transport::CellStress result;
     if constexpr (dim == 2)
       {
-        const auto *nodal=prescribed_cohesive_curve(simulator);
-        const Stress curve_plane=nodal->plane(nodal->curve_at(time));
+        const Stress curve_plane = PrescribedCohesiveCurve::plane(curve_at(time));
         native_remainder.clear();
         minimum_conjugate = std::numeric_limits<double>::infinity();
         maximum_conjugate = -minimum_conjugate;
@@ -877,8 +913,7 @@ namespace aspect::GrowingFault
         // Reconstruct the arriving increment in the receiving point's
         // admissible space. This is a projection of internal crack strain;
         // the Cartesian physical stress retains all transported components.
-        const auto *nodal=prescribed_cohesive_curve(simulator);
-        const Stress curve_plane=nodal->plane(nodal->curve_at(end_time));
+        const Stress curve_plane = PrescribedCohesiveCurve::plane(curve_at(end_time));
         minimum_conjugate = Utilities::MPI::min(minimum_conjugate,simulator.get_mpi_communicator());
         maximum_conjugate = Utilities::MPI::max(maximum_conjugate,simulator.get_mpi_communicator());
         const auto carried=pull_back_native_history(simulator,*this,quadrature_order,native_remainder,duration);
@@ -976,12 +1011,21 @@ namespace aspect::GrowingFault
   {
     if constexpr (dim == 2)
       {
+        // The boundary callback runs at each face point. Reuse the checked
+        // plane within an SSPRK stage, never across transport calls.
+        std::optional<double> plane_time;
+        Stress plane;
         const Transport::StressInflow strain_inflow = [&](const auto id, const auto &point, const double time, Vector<double> &values)
         {
           const auto phase = phase_boundary(id,point,time);
           if (!phase)
             return false;
-          inflow_mobile_strain(point,time,*phase,values);
+          if (!plane_time || *plane_time!=time)
+            {
+              plane = PrescribedCohesiveCurve::plane(curve_at(time));
+              plane_time = time;
+            }
+          inflow_mobile_strain(point,time,*phase,plane,values);
           return true;
         };
         return Transport::advect_stress(simulator,stress_fields,simulator.get_old_solution(),stress_inflow,
@@ -1149,8 +1193,7 @@ namespace aspect::GrowingFault
         {
           aspect::oarchive ar(out);
           ar << checkpoint_parameters() << quadrature_order;
-          const auto *curve = prescribed_cohesive_curve(simulator);
-          const auto trace = curve->curve_at(accepted.time);
+          const auto trace = curve_at(accepted.time);
           std::vector<Point<2>> positions;
           for (const auto &label : trace.labels())
             positions.push_back(label.position);

@@ -185,7 +185,7 @@ namespace aspect::GrowingFault
       nv(solution.block(0).size()),
       phase_begin(nv + solution.block(1).size()),
       n(phase_begin + solution.block(phase_block).size()),
-      friction_dofs(prescribed_cohesive_curve(sim)->curve_at(sim.get_time()-h).labels().size()),
+      friction_dofs(m.history().vertex_rates.size()),
       distributed(sim.get_parameters().use_distributed_growing_fault_solver(n + friction_dofs)),
       owned(n),
       relevant(n),
@@ -449,7 +449,7 @@ namespace aspect::GrowingFault
   FaultStageSystem::Evaluation FaultStageSystem::assemble_stage(const StageVector &stage_fields,
                                                                 const EvaluationMode mode) const
   {
-    const auto curve = prescribed_cohesive_curve(sim)->curve_at(sim.get_time()-h);
+    const auto curve = material.curve_at(sim.get_time()-h);
     const Stress slip_plane = PrescribedCohesiveCurve::plane(curve);
     NodalCohesiveTransfer transfer(curve);
     Evaluation evaluation;

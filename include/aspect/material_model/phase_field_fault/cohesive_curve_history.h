@@ -3,6 +3,7 @@
 #define _aspect_material_model_phase_field_fault_cohesive_curve_history_h
 #include <aspect/material_model/rheology/friction_normal_stress.h>
 #include <aspect/simulator/solver/dg_transport.h>
+#include <aspect/reconstructed_fault/material_fault_trace.h>
 #include <aspect/material_model/rheology/cohesive_maxwell.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
 
@@ -89,6 +90,11 @@ namespace aspect::GrowingFault
        * and law-owned state once the mesh is available. Collective.
        */
       void initialize_native_history(const std::array<unsigned int,3> &stress_fields);
+
+      /** Query the prescribed curve at physical time in seconds. Check its
+       * single shear plane, interior support vertices and material ordering
+       * against the simulation box and bound vertex count. Local operation. */
+      MaterialFaultTrace<2> curve_at(double time) const;
 
       /** Before mesh refinement, attach accepted point history to its owning
        * cells for migration by p4est. A rejected trial is disposable. Collective. */
@@ -277,6 +283,7 @@ namespace aspect::GrowingFault
         const Point<dim> &point,
         double            time,
         double            phase,
+        const Stress     &plane,
         Vector<double>   &values);
 
       void include_parcel_traction(double phase, const Stress &strain, const Stress &plane);

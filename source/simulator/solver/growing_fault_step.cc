@@ -365,7 +365,7 @@ namespace aspect::GrowingFault
     // Independently project the recovered native shear increments back to
     // the curve. Their moments must agree with the solved vertex rates.
     const auto *provider = prescribed_cohesive_curve(sim);
-    const auto curve = provider->curve_at(sim.get_time()-system.h);
+    const auto curve = material.curve_at(sim.get_time()-system.h);
     NodalCohesiveTransfer recovered_shear(curve);
     for (const auto &[id, cell] : system.cells)
       for (unsigned int q=0; q<cell.points.size(); ++q)

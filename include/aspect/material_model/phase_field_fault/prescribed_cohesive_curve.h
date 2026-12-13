@@ -11,7 +11,12 @@ namespace aspect::GrowingFault
 
   /** Experimental material contract for a prescribed, straight, interior
    * cohesive curve with frozen damage production and signed nodal slip.
-   * The ordered node index is a material identity. Times are physical seconds. */
+   * The ordered node index is a material identity. Times are physical seconds.
+   * Providers return the same geometry on every rank for a given time.
+   * CohesiveCurveHistory checks each supplied geometry before use. The
+   * constitutive response uses one shear plane per instant. Transport carries
+   * Cartesian strain and projects its increment onto the arriving plane.
+   * A change of orientation does not rotate the stored strain with the curve. */
   class PrescribedCohesiveCurve
   {
     public:
