@@ -165,18 +165,25 @@ namespace aspect::GrowingFault
           }
         const auto *curve = prescribed_cohesive_curve(simulator);
         build_cartesian_cell_rules();
-        const auto count = curve->curve_at(0.).labels().size();
-        resistance_law->initialize(count);
-        AssertThrow(resistance_law->linear_impedance() || !resistance_law->curve_stations().empty(),
-                    ExcMessage("A prescribed cohesive curve requires linear impedance or signed resistance at material stations."));
-        accepted.vertex_rates.assign(count, 0.);
-        accepted.vertex_tractions.assign(count, 0.);
-        accepted.vertex_slip.assign(count, 0.);
+        const auto initialize_resistance = [this](const unsigned int vertices)
+        {
+          resistance_law->initialize(vertices);
+          AssertThrow(resistance_law->linear_impedance() || !resistance_law->curve_stations().empty(),
+                      ExcMessage("A prescribed cohesive curve requires linear impedance or signed resistance at material stations."));
+        };
         for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
             accepted.cells[cell->id()].resize(native_quadrature(cell->id()).size());
         if (checkpoint_bytes.empty())
-          sample_stress_fields(simulator.get_old_solution(), stress_fields);
+          {
+            accepted.time = simulator.get_time();
+            const auto count = curve->curve_at(accepted.time).labels().size();
+            initialize_resistance(count);
+            accepted.vertex_rates.assign(count, 0.);
+            accepted.vertex_tractions.assign(count, 0.);
+            accepted.vertex_slip.assign(count, 0.);
+            sample_stress_fields(simulator.get_old_solution(), stress_fields);
+          }
         else
           {
             std::istringstream input(checkpoint_bytes);
@@ -184,14 +191,17 @@ namespace aspect::GrowingFault
             unsigned int saved_quadrature_order;
             std::vector<double> signature;
             ar >> signature;
-            AssertThrow(signature == checkpoint_parameters(), ExcMessage("Growing fault physical parameters differ from the checkpoint."));
             std::vector<Point<2>> positions;
             std::string law;
             std::vector<double> state;
             ar >> saved_quadrature_order >> accepted.step >> accepted.time >> law >> positions
             >> accepted.vertex_rates >> accepted.vertex_tractions >> accepted.vertex_slip >> state;
+            // The resumed Simulator clock may already be the next endpoint.
+            // Bind stations to the saved material time (seconds) first.
             const auto trace = curve->curve_at(accepted.time);
             const auto n = trace.labels().size();
+            initialize_resistance(n);
+            AssertThrow(signature == checkpoint_parameters(), ExcMessage("Growing fault physical parameters differ from the checkpoint."));
             AssertThrow(saved_quadrature_order == quadrature_order && law == resistance_law->name() &&
                         positions.size() == n && accepted.vertex_rates.size() == n &&
                         accepted.vertex_tractions.size() == n && accepted.vertex_slip.size() == n,
