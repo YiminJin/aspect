@@ -1,0 +1,34 @@
+ascii_data_boundary_velocity_residual_shell 13 files, normalized failures ['statistics.diff.failed']
+  solution/solution-00000.0000.gnuplot velocity range (m/yr) -0.999998 0.999998 temperature range (K) 273.0 3000.0
+ clocks [['0', '0.000000000000e+00', '0.000000000000e+00']]
+prescribed_solution_velocity_function_box 23 files, normalized failures ['screen-output.diff.failed']
+  solution/solution-00000.0000.vtu T range (K) 273.0 2013.5999755859375 velocity range (m/s) -4.855769866057846e-12 1.4339892120962539e-11
+  solution/solution-00001.0000.vtu T range (K) 273.0 2013.5999755859375 velocity range (m/s) -349969.625 375000.0
+max change in written T (K) 0.0
+ clocks [['0', '0.000000000000e+00', '0.000000000000e+00'], ['1', '1.000000000000e+00', '1.000000000000e+00']]
+heat_flux_map 15 files, normalized failures ['statistics.diff.failed']
+ clocks [['0', '0.000000000000e+00', '0.000000000000e+00'], ['1', '1.000000000000e-02', '1.000000000000e-02']]
+  heat_flux_bottom.00000 face density range -1.031219306 -0.9687814689 mean -1.0000003838125
+  heat_flux_bottom.00001 face density range -1.097539112 -0.9130313767 mean -1.00528830484375
+  heat_flux_top.00000 face density range 0.9687815742 1.031219413 mean 1.0000004914937501
+  heat_flux_top.00001 face density range 0.9130346684 1.09753372 mean 1.0052878041125
+simple_shear_output_the_mobility 20 files, normalized failures ['screen-output.diff.failed']
+ clocks [['0', '0.000000000000e+00', '0.000000000000e+00'], ['1', '2.500000000000e-02', '2.500000000000e-02']]
+ mobility, absolute error 1.73205081 2.4311228585816025e-09
+viscoelastic_stress_postprocessor 15 files, normalized failures ['statistics.diff.failed']
+  solution/solution-00000.0000.gnuplot (22500, 18) stress scale, max abs by column (Pa) 199928000.0 [   0.          0.          0.       1000.          1.360917    1.360917
+ 1000.          0.          1.360917    1.360917    0.          0.      ]
+  solution/solution-00001.0000.gnuplot (22500, 18) stress scale, max abs by column (Pa) 199930000.0 [1000.       1000.          5.56817     0.          2.633473    2.633473
+    0.          0.          2.633473    2.633473    0.          0.      ]
+ clocks [['0', '0.000000000000e+00', '0.000000000000e+00'], ['1', '1.000000000000e+03', '1.000000000000e+03']]
+pressure_constraint 11 files, normalized failures ['statistics.diff.failed']
+ clocks [['0', '0.000000000000e+00', '0.000000000000e+00'], ['1', '1.000000000000e-01', '1.000000000000e-01']]
+CBF 0 2 diffusion, advection, time (W) [-65796.26666666665, 1520.1398683427906, 0.0] absolute sums (W) [65796.26666667  1805.49280623     0.        ]
+absolute face powers (W) 64276.126798749996
+CBF 0 3 diffusion, advection, time (W) [194133.3333333335, -13245.585161293911, 0.0] absolute sums (W) [194133.33333333  15731.978666        0.        ]
+absolute face powers (W) 180887.7481725
+CBF 1 2 diffusion, advection, time (W) [-65796.26666666665, -67014.578125, 0.0] absolute sums (W) [6.57962667e+04 4.95325723e+18 0.00000000e+00]
+absolute face powers (W) 4.740650122325e+18
+CBF 1 3 diffusion, advection, time (W) [194133.3333333335, 52839.25, 0.0] absolute sums (W) [1.94133333e+05 3.24305720e+19 0.00000000e+00]
+absolute face powers (W) 3.243188970025e+19
+south 72 max speed, max normal speed (m/s) 3.168387905528326e-08 8.001376569285414e-24 south power (W) 0.013585749281045958 absolute sum 0.05825695540069467

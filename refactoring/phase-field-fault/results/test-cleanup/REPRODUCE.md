@@ -1,0 +1,373 @@
+# Repeat the test cleanup checks
+
+Use Bash at the worktree root and choose an unused `w`. These are the local commands, grouped for sequential use. The comparison failures below are genuine nonzero exits. Inspect the individual statuses. Keep result directories distinct. The matching core build, plugins under `sdk`, seed case, independent pressure inputs and signed checkpoint were retained from the physical fields review. See its REPRODUCE.md for their builds. The executable and plugins are identified in sha256.txt. One rank unless a driver launches two, one thread per rank, at most four workers in total.
+
+~~~bash
+export PATH=/opt/openmpi/5.0.6/bin:/opt/gcc/12.4.0/bin:$PATH LD_LIBRARY_PATH=/opt/openmpi/5.0.6/lib OMPI_MCA_accelerator=null OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 DEAL_II_NUM_THREADS=1 MKL_NUM_THREADS=1 MPLCONFIGDIR=/tmp/mpl-fault-newton ASPECT_SOURCE_DIR=$PWD
+export OMPI_MCA_btl=^smcuda PYTHONDONTWRITEBYTECODE=1 MPLBACKEND=Agg
+unset ASPECT_GENERATE_REFERENCE_OUTPUT
+b=$PWD/build-maxwell-curve/release
+d=$PWD/refactoring/phase-field-fault
+e=$d/results
+phys=$PWD/build-physical-fields
+sdk=$phys/final
+p=benchmarks/growing_fault/nodal_friction
+cn=benchmarks/fixed_fault/coupled_newton
+w=$PWD/build-test-cleanup
+u=$w/upstream
+ub=$w/up-build
+base=$w/start
+ct=$base/ctest
+g=$e/test-cleanup
+bs=benchmarks/fixed_fault
+lay=benchmarks/layered_moving_fault
+ridge=$bs/phase_ridge
+nd=$phys/usr/bin/numdiff
+scope='^(dg_stress_spin_order|dg_stress_transport|explicit_dg_compositions|explicit_dg_phase|explicit_dg_phase_statistics|explicit_dg_slabs|fixed_fault|stationary_fault|layered_moving_fault|layered_fault_traction_step|phase_field_model_without_reporter|postprocess/phase_field_surface_energy_at2|pressure_constraint)$'
+ordinary='^(simple_shear_output_the_mobility|ascii_data_boundary_velocity_residual_shell|heat_flux_map|prescribed_solution_velocity_function_box|viscoelastic_stress_postprocessor)$'
+off='^(iterated_advection_and_stokes|iterated_advection_and_stokes_DG|supg|velocity_boundary_statistics)$'
+tip=bd47dfdaf3be646d52445b15994082565dc4af8f
+release=0d97d2d3311154ca3f01d801b18f3945dc8b8bad
+configure_tests () { cmake -S "$1/tests" -B "$2" -DAspect_DIR="$3" -DASPECT_BINARY="$4" -DCMAKE_BUILD_TYPE=Release -DASPECT_RUN_ALL_TESTS=ON -DASPECT_COMPARE_TEST_RESULTS=ON -DNUMDIFF_EXECUTABLE="$nd"; }
+
+prefix=$w/stationary/prefix
+probe=$sdk/section/libmature_newton_probe.release.so
+lf=$ct/liblayered_moving_fault.release.so
+retry=$ct/libfixed_fault.release.so
+bp3=$sdk/bp/libbp3_qd.release.so
+exe=$base/aspect-release
+mkdir -p "$base"
+cp "$b/aspect-release" "$exe"
+cmp "$exe" "$sdk/aspect-release"
+git diff --name-status "$release" "$tip" -- unit_tests tests
+git diff --name-only "$release" "$tip" -- benchmarks
+git status --short --untracked-files=all
+~~~
+
+## Baseline and upstream
+
+The first two sections ran from the starting sources before the edits. For a later repeat use an isolated checkout of `tip` with its matched build and keep this report directory available. The startup companion is a local input from the author. No SciPy dependency enters CTest.
+
+~~~bash
+configure_tests "$PWD" "$ct" "$b" "$base/aspect-release" > "$base/conf" 2>&1 || exit 1
+ctest --test-dir "$ct" -N > "$base/inventory"
+ctest --test-dir "$ct" -N -R "$scope" > "$base/scope_names"
+"$base/aspect-release" --test > "$base/unit" 2>&1
+ctest --test-dir "$ct" -j1 --output-on-failure -R "$ordinary" > "$base/ordinary" 2>&1
+ctest --test-dir "$ct" -j1 --output-on-failure -R "$scope" > "$base/scope" 2>&1; tail -8 "$base/scope"
+python3 "$d/fault_startup_reference.py" "$bs/stationary-reference/fault-0-0.txt"
+python3 "$d/fault_startup_reference.py" "$ct/output-stationary_fault/fault-0-0.txt"
+git clone -qs --no-checkout . "$u"
+git -C "$u" checkout --quiet --detach "$release"
+(
+cd "$u"
+export ASPECT_SOURCE_DIR="$u"
+cmake -S . -B "$ub" -DCMAKE_BUILD_TYPE=Release -DDEAL_II_DIR=/opt/dealii/9.6-local \
+  -DCMAKE_CXX_STANDARD_LIBRARIES=/opt/openmpi/5.0.6/lib/libmpi.so \
+  -DCMAKE_CXX_COMPILER=/opt/gcc/12.4.0/bin/g++ -DCMAKE_C_COMPILER=/opt/gcc/12.4.0/bin/gcc \
+  -DASPECT_UNITY_BUILD=ON -DASPECT_PRECOMPILE_HEADERS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build "$ub" -j3
+cd "$u"; export ASPECT_SOURCE_DIR="$u"
+test -x "$ub/aspect-release" || exit 2
+configure_tests "$u" "$ub/ctest" "$ub" "$ub/aspect-release" > "$ub/conf" 2>&1 || exit 1
+ctest --test-dir "$ub/ctest" -N > "$ub/inventory"
+ctest --test-dir "$ub/ctest" -j1 --output-on-failure -R "$ordinary" > "$ub/ordinary" 2>&1; tail -9 "$ub/ordinary"
+ctest --test-dir "$ub/ctest" -j1 --output-on-failure -R '^pressure_constraint$' > "$ub/pressure" 2>&1
+git status --short
+)
+~~~
+
+The split stationary calculation was run independently of the startup companion. The following block uses the new generator from the final tree, with the original observer and original parameter file. The initial failing CTest retained its native files. The generator creates its destination. The copy in the regression was generated by the same command with `$bs/stationary-midpoint` as the new destination.
+
+~~~bash
+mkdir "$w/stationary"
+PYTHONPATH="$bs/curved_mature:$bs" python3 - "$w/stationary" "$ct" "$base/aspect-release" <<'PY'
+from check_restart import run,SAVE,Path
+from compare_snapshots import compare_step
+import sys
+root,ct,exe=map(Path,sys.argv[1:])
+prefix=root/'prefix'
+(prefix/'bin').mkdir(parents=True)
+(prefix/'bin/aspect-release').symlink_to(exe)
+(prefix/'benchmarks').symlink_to(Path('benchmarks').resolve())
+def solve(name,**kwargs):
+ return run(name,Path('tests/stationary_fault.prm').resolve(),[ct/'libstationary_fault.release.so'],prefix=prefix,root=root,**kwargs)
+one=solve('one',settings=SAVE)
+two=solve('two',ranks=2)
+cont=solve('resume',checkpoint=one)
+for s in range(3):print('one/two',s,compare_step(one,two,s))
+print('continuation',compare_step(one,cont,2))
+PY
+python3 -B "$bs/stationary_reference.py" "$w/checked" "$ct/output-stationary_fault" "$w/stationary/one/output" "$w/stationary/two/output" > "$w/stationary.log"
+tail -6 "$w/stationary.log"
+python3 "$bs/check_lifecycle.py" "$exe" "$ct/libstationary_fault.release.so" "$w/lifecycle" --case stationary_fault
+python3 "$bs/compare_snapshots.py" "$bs/stationary-midpoint" "$w/checked"
+python3 "$bs/compare_snapshots.py" "$bs/stationary-midpoint" "$bs/stationary-reference"
+ctest --test-dir "$ct" -R '^stationary_fault$' --output-on-failure
+~~~
+
+The last Python command must reject step zero. For the original drivers use their starting versions, the original probe and a ridge plugin built before the changes. The installed script below uses newly built copies.
+
+~~~bash
+build_probe () {
+  (export OMPI_CXX=/usr/bin/g++
+   cmake -S "$1" -B "$2" -DAspect_DIR="$b" && cmake --build "$2" -j"$3")
+}
+build_probe "$ridge" "$w/ridge" 1
+python3 -Bu "$cn/check_prescribed.py" "$prefix" "$probe" "$bp3" "$lf" "$retry" "$w/before-prescribed" > "$w/prescribed-old.log" 2>&1
+python3 -Bu "$cn/check.py" "$prefix" "$probe" "$lf" "$retry" "$w/before-newton" > "$w/newton-old.log" 2>&1
+tail -5 "$w/newton-old.log"
+python3 -B "$ridge/check_pressure.py" "$exe" "$w/ridge/libphase_ridge.release.so" "$w/before-pressure" --lifecycle > "$w/pressure-old.log" 2>&1
+python3 -B "$ridge/check_stage_pressure.py" "$exe" "$w/ridge/libphase_ridge.release.so" "$retry" "$w/before-stage" > "$w/stage-old.log" 2>&1
+tail -4 "$w/stage-old.log"
+python3 -B "$ridge/check_pressure.py" "$exe" "$w/ridge/libphase_ridge.release.so" "$w/before-reg-pressure"
+~~~
+
+## Private observations and final tests
+
+`diagnose.py` requires the matching unity build with compile_commands.json. It redirects four unity objects and the executable to a fresh directory. Traces are additional diagnostics. The ordinary comparisons always use the uninstrumented executables. The gate file here was first generated privately and then added as projection_veto.prm.
+
+~~~bash
+python3 "$g/diagnose.py" "$b" "$w/diagnostic" > "$w/diagnose.log" 2>&1
+cp "$lay/projection_veto.prm" "$w/gate.prm"
+mkdir -p "$w/diagnostic/bin" "$w/trace"
+ln -s ../aspect-release "$w/diagnostic/bin/"
+ln -s "$PWD/benchmarks" "$w/diagnostic/"
+PYTHONPATH="$bs/curved_mature" python3 - "$w" "$lf" "$probe" <<'PY'
+from check_restart import run,Path,fault
+import sys
+w,lf,probe=map(Path,sys.argv[1:])
+def trace(name,prm,libs=[lf],**kwargs):
+ return run(name,Path(prm).resolve(),libs,prefix=w/'diagnostic',root=w/'trace',**kwargs)
+trace('layer','benchmarks/layered_moving_fault/traction_step.prm',settings=fault('set Report section convergence = true'))
+trace('gate',w/'gate.prm')
+trace('shear','benchmarks/fixed_fault/coupled_newton/translated_shear.prm',[probe,lf],diagnostic='Fault section Newton correction reached the minimum admissible speed.')
+PY
+for name in prescribed_solution_velocity_function_box ascii_data_boundary_velocity_residual_shell; do
+ t="$w/trace/$name"
+ mkdir "$t"
+ printf 'include %s/tests/%s.prm\nset Output directory = %s/output\n' "$PWD" "$name" "$t" > "$t/in.prm"
+ "$w/diagnostic/aspect-release" "$t/in.prm" > "$t/log" 2>&1 || tail "$t/log"
+done
+
+for n in 1 2; do
+  mkdir "$w/gate$n"
+  printf 'include %s/gate.prm\nset Additional shared libraries = %s\nset Output directory = %s/gate%s/output\n' "$w" "$lf" "$w" "$n" > "$w/gate$n/in.prm"
+  mpirun -np "$n" "$exe" "$w/gate$n/in.prm" > "$w/gate$n/log" 2>&1
+  PYTHONPATH="$lay" python3 - "$w/gate$n" <<'PY'
+import sys
+from pathlib import Path
+from check_review import check_projection_veto
+case=Path(sys.argv[1])
+check_projection_veto(case/'output',(case/'log').read_text())
+PY
+done
+python3 "$lay/check_review.py" "$exe" "$lf" "$w/review3"
+ctest --test-dir "$ct" -R '^layered_(fault_traction_step|moving_fault)$' --output-on-failure
+final=$w/final-tests
+configure_tests "$PWD" "$final" "$b" "$exe" > "$w/conf-final" 2>&1 || exit 1
+ctest --test-dir "$final" -N > "$w/inventory"
+"$exe" --test > "$w/unit" 2>&1; tail -3 "$w/unit"
+for name in scope ordinary off; do
+ case "$name" in scope) regex="$scope";; ordinary) regex="$ordinary";; off) regex="$off";; esac
+ ctest --test-dir "$final" -N -R "$regex" > "$w/$name-names"
+ ctest --test-dir "$final" -j1 --output-on-failure -R "$regex" > "$w/$name" 2>&1
+ tail -8 "$w/$name"
+done
+python3 "$g/ordinary.py" "$ct" "$ub/ctest" "$w/trace" > "$w/ordinary-audit"
+python3 "$g/ordinary.py" "$final" "$ub/ctest" "$w/trace" > "$w/ordinary-final"
+cmp "$w/ordinary-audit" "$w/ordinary-final"
+~~~
+
+The permanent test suite uses the benchmark drivers directly. Run the following from the final tree. The scoped formatter was run on the two changed C++ observers in a private copy with the checkout's indent script and astyle.rc.
+
+~~~bash
+build_probe "$cn" "$w/new-probe" 2
+build_probe "$ridge" "$w/ridge" 1
+probe=$w/new-probe/libmature_newton_probe.release.so
+python3 -u "$cn/check_prescribed.py" "$prefix" "$probe" "$bp3" "$lf" "$retry" "$w/prescribed-final" > "$w/prescribed-final.log" 2>&1
+python3 -u "$cn/check.py" "$prefix" "$probe" "$lf" "$retry" "$w/complete-newton" > "$w/complete-newton.log" 2>&1
+mkdir "$w/second"
+ridge_plugin=$w/ridge/libphase_ridge.release.so
+python3 -u "$ridge/check_pressure.py" "$exe" "$ridge_plugin" "$w/second/pressure" > "$w/second/pressure.log" 2>&1 && python3 -u "$ridge/check_pressure.py" "$exe" "$ridge_plugin" "$w/second/pressure-two" --ranks 2 --serial "$w/second/pressure" > "$w/second/pressure-two.log" 2>&1
+python3 -u "$ridge/check_pressure.py" "$exe" "$ridge_plugin" "$w/second/life" --lifecycle > "$w/second/life.log" 2>&1
+
+python3 -u "$ridge/check_stage_pressure.py" "$exe" "$ridge_plugin" "$retry" "$w/stage-final"
+mkdir "$w/final-test"
+python3 -B "$bs/midpoint_patch/check.py" "$sdk/aspect-release" "$sdk/hanging/libmature_midpoint_patch.release.so" "$w/final-test/hanging"
+bash "$e/stress-recovery/projection.sh" "$sdk" "$w/final-test/moments"
+bash "$e/stress-recovery/controls.sh" "$sdk" "$w/controls" > "$w/controls.log" 2>&1; echo controls=$?
+bash "$e/newton-iteration/replay.sh" "$sdk" "$w/after" "$phys/after/history/signed-continuous/output/restart/02" > "$w/replay.log" 2>&1 && python3 "$e/newton-iteration/verify.py" "$phys/after" "$w/after" > "$w/verify.log" 2>&1; echo replay=$?
+pf=$e/physical-fields
+python3 -B "$pf/run.py" "$sdk/aspect-release" "$sdk" "$phys/audit" "$w/temperature" > "$w/thermal.log" 2>&1 &&
+ python3 -B "$pf/temperature.py" "$w/temperature" >> "$w/thermal.log" 2>&1; echo temperature=$?
+python3 -B "$pf/observations.py" "$sdk/aspect-release" "$sdk" "$phys/audit" "$w/observations" > "$w/observations.log" 2>&1 &&
+ python3 -B "$pf/observations.py" "$w/observations" >> "$w/observations.log" 2>&1; echo observations=$?
+python3 -B "$pf/stress.py" "$sdk/aspect-release" "$sdk" "$phys/audit" "$phys/seed/case.prm" "$w/stress" > "$w/stress.log" 2>&1 &&
+ python3 -B "$pf/stress.py" "$w/stress" >> "$w/stress.log" 2>&1; echo stress=$?
+mkdir -p "$w/style"/{include,source,benchmarks,cookbooks,unit_tests,doc,tests,contrib/utilities}
+cp contrib/utilities/{indent,astyle.rc} "$w/style/contrib/utilities/"
+cp --parents "$cn/prescribed_speed_probe.cc" "$ridge/phase_ridge.cc" "$w/style"
+(cd "$w/style" && PATH=/opt/astyle/2.04/bin:$PATH bash contrib/utilities/indent)
+for file in "$cn/prescribed_speed_probe.cc" "$ridge/phase_ridge.cc"; do cmp "$file" "$w/style/$file"; done
+git diff --check "$tip"
+~~~
+
+## Disposable dependency experiment
+
+The first block exercises the starting test harness with the repaired stationary fixture to get a successful cache entry. The second block reconfigures the copy with the new rules and points the inherited source variable at an absent tree. Each unchanged repeat must retain the previous run stamp.
+
+~~~bash
+(
+mkdir "$w/disposable"
+git archive "$tip" tests benchmarks/fixed_fault benchmarks/layered_moving_fault benchmarks/phase_field_surface_energy benchmarks/explicit_dg_transport | tar -x -C "$w/disposable"
+export ASPECT_SOURCE_DIR=$w/disposable
+configure_tests "$w/disposable" "$w/deps" "$b" "$exe" > "$w/deps-conf" 2>&1 || { tail -8 "$w/deps-conf"; exit 1; }
+ctest --test-dir "$w/deps" -R '^(fixed_fault|postprocess/phase_field_surface_energy_at2)$' -j1 --output-on-failure > "$w/deps-initial" 2>&1
+for p0 in fixed_fault/fixed_fault.prm phase_field_surface_energy/affine.prm phase_field_surface_energy/check.py;do
+touch "$w/disposable/benchmarks/$p0"
+ctest --test-dir "$w/deps" -R '^(fixed_fault|postprocess/phase_field_surface_energy_at2)$' -j1 --output-on-failure >> "$w/deps-initial" 2>&1
+stat -c '%y %n' "$w/disposable/benchmarks/$p0" "$w/deps"/{output-fixed_fault,postprocess/output-phase_field_surface_energy_at2}/runs >> "$w/deps-initial"
+done
+tail -7 "$w/deps-initial"
+set -e
+cp tests/stationary_fault.sh "$w/disposable/tests/"
+cp -r "$bs/stationary-midpoint" "$w/disposable/$bs/"
+export ASPECT_SOURCE_DIR=$w/disposable
+for p0 in setup stationary.prm compare_snapshots.py stationary-midpoint/fault-1-0.txt;do
+if [[ $p0 != setup ]];then touch "$w/disposable/$bs/$p0"; fi
+ctest --test-dir "$w/deps" -R '^stationary_fault$' -j1 --output-on-failure >> "$w/deps-stationary" 2>&1
+stat -c '%y %n' "$w/deps/output-stationary_fault/runs" >> "$w/deps-stationary"
+done
+grep 'runs$' "$w/deps-stationary"
+)
+(
+set -e
+cp tests/CMakeLists.txt "$w/disposable/tests/"
+cp "$lay"/{projection_veto.prm,check_review.py,check.py} "$w/disposable/$lay"
+cp tests/layered_fault_traction_step.* "$w/disposable/tests/"
+export ASPECT_SOURCE_DIR=$w/absent
+configure_tests "$w/disposable" "$w/deps" "$b" "$exe" > "$w/deps-conf2" 2>&1
+verify_rerun () {
+ local test_name=$1 input directory="$w/deps/${1%/*}" prior current
+ shift
+ if [[ "$test_name" != */* ]];then directory="$w/deps";fi
+ local stamp="$directory/output-${test_name##*/}/runs"
+ for input in baseline "$@" unchanged;do
+   if [[ $input != baseline && $input != unchanged ]];then touch "$w/disposable/benchmarks/$input";fi
+   ctest --test-dir "$w/deps" -j1 --output-on-failure -R "^${test_name}$" >> "$w/deps-after" 2>&1 || return 1
+   current=$(stat -c '%y' "$stamp")
+   echo "$test_name $input $current" | tee -a "$w/stamps"
+   if [[ $input == unchanged ]]; then [[ $prior == $current ]] || return 1
+   else [[ $prior != $current ]] || return 1; fi
+   prior=$current
+ done
+}
+verify_rerun stationary_fault fixed_fault/stationary.prm fixed_fault/compare_snapshots.py fixed_fault/stationary-midpoint/fault-{0,1,2}-0.txt fixed_fault/fixed_fault.prm
+verify_rerun fixed_fault fixed_fault/fixed_fault.prm
+verify_rerun postprocess/phase_field_surface_energy_at2 phase_field_surface_energy/affine.prm phase_field_surface_energy/check.py
+verify_rerun layered_fault_traction_step layered_moving_fault/projection_veto.prm layered_moving_fault/check_review.py
+)
+~~~
+
+## Fresh install and failure propagation
+
+This build has ASPECT_INSTALL_EXAMPLES off. Install the core, copy the current example tree with the same cache exclusion as the top-level install rule and build the four required plugin targets against that exact build. Use the standalone plugin install components. The explicit DG target also installs a source copy under a nested benchmark path in standalone mode, so put the source beside the installed slab checker too. In this run a local MPI launcher waited for an available pair of slots and then executed `mpirun "$@"`. Sequential use needs no waiting.
+
+~~~bash
+(
+set -e
+dest=$w/install
+cmake --install "$b" --prefix "$dest" > "$w/installation.log" 2>&1
+cat > "$w/install.cmake" <<'CMAKE'
+file(COPY benchmarks/ DESTINATION "${prefix}/benchmarks" FILES_MATCHING PATTERN "*" PATTERN "__pycache__" EXCLUDE)
+CMAKE
+cmake -Dprefix="$dest" -P "$w/install.cmake" >> "$w/installation.log" 2>&1
+export OMPI_CXX=/usr/bin/g++
+for src in "$ridge" "$lay" "$p" benchmarks/explicit_dg_transport;do
+  work=$w/plugins/$src
+  cmake -S "$src" -B "$work" -DAspect_DIR="$b" -DCMAKE_INSTALL_PREFIX="$dest/$src" >> "$w/installation.log" 2>&1
+  cmake --build "$work" -j1 >> "$w/installation.log" 2>&1
+  cmake --install "$work" --component examples >> "$w/installation.log" 2>&1
+done
+find "$dest" -name '*.so'
+sha256sum "$dest/bin/aspect-release"
+cp tests/explicit_dg_compositions.cc "$dest/benchmarks/explicit_dg_transport/"
+bash "$dest/benchmarks/verify_phase_field_fault.sh" "$w/installed-output" mpirun
+)
+~~~
+
+The following mutations use only disposable copies. The shell stub tests exit propagation independently from the real installed run.
+
+~~~bash
+# Check the shell dispatch separately using only exit codes.
+bash -c 'python3() { case "$1" in */check_review.py|*/check_pressure.py) return 7;; esac; return 0; }; export -f python3; bash "$1" "$2"' bash "$w/install/benchmarks/verify_phase_field_fault.sh" "$w/dispatch-negative" > "$w/dispatch-negative.log" 2>&1
+test $? = 1 && test "$(grep -c '^Running' "$w/dispatch-negative.log")" = 7 && test "$(grep -c '^Failed verification' "$w/dispatch-negative.log")" = 2 || exit 1
+cat "$w/dispatch-negative.log"
+PYTHONPATH="$cn" python3 - "$w" <<'PY'
+from pathlib import Path
+from check import check_bound_release
+from check_prescribed import check_frames
+import numpy as np
+import shutil, sys
+root = Path(sys.argv[1])
+serial = root/'prescribed-final/newton/output'
+log = root/'prescribed-final/log-age/output'
+def reject(function):
+    try:
+        function()
+    except (AssertionError, ValueError) as e:
+        print(type(e).__name__, str(e).strip().splitlines()[0])
+        return
+    raise ValueError('Missed mutation')
+reject(lambda: check_frames(log,1,[0,1,2]))
+reject(lambda: check_frames(serial,1,[0,1,2],log_age=True))
+copy = root/'wrong-tangent'
+shutil.copytree(serial,copy)
+p=copy/'tangent-1.csv'
+values=np.genfromtxt(p,delimiter=',',skip_header=1)
+values[[1,5],2]=values[[5,1],2]
+np.savetxt(p,values,delimiter=',',header='row,column,tangent,centered',comments='')
+reject(lambda: check_frames(copy,1,[0,1,2]))
+copy=root/'wrong-reaction'
+shutil.copytree(root/'complete-newton/bound-release-1/output',copy)
+p=copy/'returned-0.csv'
+text=p.read_text().splitlines()
+row=text[1].split(',')
+row[2]=str(-float(row[2]))
+text[1]=','.join(row)
+p.write_text('\n'.join(text)+'\n')
+reject(lambda: check_bound_release(copy,1))
+PY
+~~~
+### Corner observation
+
+The first trial used the same five 60° vertices and unit box with zero horizontal origin. To isolate the change from the successful log-age deck, run from the source root with the final probe. The second calculation uses only the box and Q3 station rule. Parameterize the straight segment by vertical drop `s` in metres. The normal is $(\sqrt{.75},.5)$.
+
+~~~bash
+mkdir "$w/corner"
+cat > "$w/corner/case.prm" <<PRM
+include $w/prescribed-final/log-age/case.prm
+set Output directory = $w/corner/output
+subsection Geometry model
+  subsection Box
+    set Box origin X coordinate = 0
+  end
+end
+PRM
+"$exe" "$w/corner/case.prm" > "$w/corner/log" 2>&1
+python3 - "$w/corner/output/material-0-surface-0.csv" <<'PY'
+import numpy as np
+import sys
+z,w = np.polynomial.legendre.leggauss(3)
+s = (np.arange(4)[:,None]+(1+z)/2).ravel()/4
+x = s/np.sqrt(3)
+n = np.sqrt(.75)
+length = np.minimum((1-x)/n,2*s)+np.minimum(x/n,2*(1-s))
+N = np.maximum(0,1-4*abs(s[:,None]-np.arange(5)/4))
+M = N.T*np.tile(w,4)
+expected = np.linalg.solve(M@N,M@length)*.35*1.35/.65**2
+print(expected)
+np.testing.assert_allclose(np.genfromtxt(sys.argv[1],delimiter=',',names=True)['I_m'],expected,rtol=0,atol=1.e-13)
+PY
+~~~

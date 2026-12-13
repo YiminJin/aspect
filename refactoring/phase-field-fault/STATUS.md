@@ -1,5 +1,26 @@
 # Phase-field fault working record
 
+## Fault verification before the next solver change
+
+The reviewed and actual start was `bd47dfdaf3be646d52445b15994082565dc4af8f` on `experiment/nodal-cohesive-friction`. No tracked local differences. Untracked assignments, the supplied startup calculation, prior evidence and checkpoints were preserved. Production sources, parameters, solver tolerances and ordinary ASPECT comparison files are unchanged.
+
+| Local revision | Old assumption, independent check and result |
+|---|---|
+| `2bd540d0b` | The exponential stationary archive fails the lower initialization rate by 4.125e−5 m/s. Independent midpoint mechanics, DG transport and rotations agree at all three clocks to 8.35e−14, within the original 1e−8 relative and 1e−10 absolute bounds. One/two ranks and continuation agree exactly. |
+| `62c7723e4` | The old uniform load failed bulk convergence at 0.00150223. A localized face load gives 0.000827079 below 0.001 with rate agreement and a stress change of 0.467536 above 0.4. Early publication fails. Independent final work error 2.47e−15. Two transport legs also resolve the midpoint cropping and deformed-width discrepancies. |
+| `45eb3cd84` | The 10 s substitution failed affine and stage balance by 6.01e−6 and 0.00469. Pairing endpoint geometry with stage mechanics still failed by 0.00145 on the moving trace. Recording the stage and advancing both vertex ages passes 1e−8. Retry differed by one ulp in shear and dependent rates and ages. The test applies the eight-ulp shear budget to these dependent values and adds an exact initialization comparison. |
+| `bbf7ecb65` | Incoming ages gave 0.00261 relative mixed-row error. Midpoint free rows pass 1.01e−12 under stock and log interpolation. Signed reactions, both off-diagonal actions and actual release of IDs 2 and 3 pass. Reversed reaction, exchanged age rule and transposed bands fail. Separate rigid translation and DG inlet checks pass 2e−10 with Picard, Newton, reordered fields, MPI and checkpoint handoff. |
+| `2af244e78` | Nested inputs could leave successful test results cached. With the active test source root, all 11 individual dependency edits reran the intended tests and four unchanged repeats reused their results. |
+| `2645fc5cc` | The fresh installation passed all seven groups. Injecting two group failures in the shell dispatch still reached the last group and returned 1. |
+
+The [verification record](results/test-cleanup/README.md) gives the inventory, first failing equations, physical units, per-iteration decisions, negative controls and remaining limitations. The [commands](results/test-cleanup/REPRODUCE.md), [executable and plugin hashes](results/test-cleanup/sha256.txt) and [field comparisons](results/test-cleanup/ordinary.txt) belong to this entry. Begin with the stationary generator and the shared layered review. For the solver boundary read the section coupling header, the prescribed speed probe's post-nonlinear callback and the independent section sum in the coupled driver. The material owns the parent ages and the Simulator owns the acceptance decision. Only the probes and tests changed.
+
+Full suite 3,312 assertions in 81 cases passed. Release discovery 1,380 here and 1,368 on isolated ASPECT 3.1.0. The 13-test scope went from 10 to 12 passes. All twelve additions passed. All four continuous/DG/SUPG/boundary controls passed. Direct thermal, observation and stress checks on one and two ranks, hanging nodes, signed and linear-impedance work, rejection and restart passed. The 314-file replay differs only in four timing fields.
+
+**Open failures.** The five unchanged ordinary tests and the existing pressure test still fail their stored comparisons identically on clean upstream. Original translated shear has a negative upper driving moment of −0.310449735 Pa m before the first Picard bulk solve. No failed state published. A trace placed exactly at a corner can have a negative projected endpoint normal integral. The sharp translating signed profile retains four accuracy failures and two rank discrepancies. Details and reproducers are in the verification record.
+
+**Next action.** Review those limits separately before changing solver behavior. Use the current regressions for the next authorized increment.
+
 ## Physical velocity at ASPECT consumers and accepted fault stress
 
 The reviewed and actual start was `fe1c3b01605cb3bddbe80b6e709925484286698c` on `experiment/nodal-cohesive-friction`. No tracked local differences. Untracked planning files, prior output, inputs and checkpoints were preserved. The earlier consumer audit remains unchanged. The [measurements and profile](results/physical-fields/README.md) distinguish direct operator tests from written fields. The [exact commands and build identities](results/physical-fields/REPRODUCE.md) include the paired no-reference comparisons. One and two MPI ranks, one thread each, at most four local workers.
