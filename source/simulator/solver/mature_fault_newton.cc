@@ -139,10 +139,13 @@ namespace aspect::StokesSolver
     double bulk_norm = bulk_residual(x);
     work = 0.;
     section->add_slip_rhs(section->solve_rates(section->residual),work);
-    const double reference = std::max(bulk_norm,work.l2_norm());
+    const double slip_load_norm = work.l2_norm();
+    AssertThrow(std::isfinite(bulk_norm) && std::isfinite(slip_load_norm),ExcNonlinearSolverNoConvergence());
+    const double reference = std::max(bulk_norm,slip_load_norm);
     // A balanced, nonzero load limits the accuracy of b-Ax by cancellation.
     const double roundoff = 64.*std::numeric_limits<double>::epsilon();
     const double load_scale = std::hypot(assembled_rhs.block(0).l2_norm(),assembled_rhs.block(1).l2_norm());
+    AssertThrow(std::isfinite(load_scale),ExcNonlinearSolverNoConvergence());
     const double bulk_goal = std::max({std::numeric_limits<double>::min(),
                                        parameters.nonlinear_tolerance*reference, roundoff*load_scale
                                       });
@@ -172,6 +175,7 @@ namespace aspect::StokesSolver
       section->add_slip_rhs(section->solve_rates(section->residual),rhs);
       correction = 0.;
       const double rhs_norm = rhs.l2_norm();
+      AssertThrow(std::isfinite(rhs_norm),ExcNonlinearSolverNoConvergence());
       if (rhs_norm > 0.)
         {
           SolverControl linear_control(parameters.n_cheap_stokes_solver_steps + parameters.n_expensive_stokes_solver_steps,
@@ -198,13 +202,11 @@ namespace aspect::StokesSolver
                                                unused_cheap_control,linear_control);
         }
 
+      AssertThrow(std::isfinite(correction.l2_norm()),ExcNonlinearSolverNoConvergence());
       auto recovered = jacobian.section_action(correction);
       for (unsigned int i=0; i<rates.size(); ++i)
         recovered[i] += section->residual[i];
       rate_correction = section->solve_rates(std::move(recovered));
-      AssertThrow(std::all_of(rate_correction.begin(),rate_correction.end(),
-                              [](const double value) { return std::isfinite(value); }),
-                  ExcNonlinearSolverNoConvergence());
       return true;
     };
 
@@ -220,7 +222,12 @@ namespace aspect::StokesSolver
       trial = x;
       trial.add(fraction,correction);
       for (unsigned int i=0; i<rates.size(); ++i)
-        trial_rates[i] = std::max(fault.minimum_speed(),rates[i]+fraction*rate_correction[i]);
+        {
+          const double rate = rates[i]+fraction*rate_correction[i];
+          if (!std::isfinite(rate))
+            return std::nullopt;
+          trial_rates[i] = std::max(fault.minimum_speed(),rate);
+        }
       trial_section.reset();
       stokes_uses_trial_fields = true;
       install_bulk(trial);

@@ -106,6 +106,13 @@ namespace aspect
   {
     const auto rates_agree = [this](const std::vector<double> &a, const std::vector<double> &b)
     {
+      const auto finite = [](const double v)
+      {
+        return std::isfinite(v);
+      };
+      const bool valid = std::all_of(a.begin(),a.end(),finite) && std::all_of(b.begin(),b.end(),finite);
+      AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(valid),this->get_mpi_communicator()),
+                  ExcMessage("Nonfinite fault rate in the Picard convergence check."));
       unsigned int limiting=numbers::invalid_unsigned_int;
       double largest_change=0.;
       for (unsigned int j=0; j<a.size(); ++j)
@@ -165,9 +172,15 @@ namespace aspect
     material.stage_pressure = material.normal_stress.stage_pressure_function(material);
     rates_converged = false;
     trial_rates = initial_rates();
+    const bool valid = std::all_of(trial_rates.begin(),trial_rates.end(),[](const double rate)
+    {
+      return std::isfinite(rate);
+    });
+    AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(valid),this->get_mpi_communicator()),
+                ExcMessage("Nonfinite fault rate in incoming or prescribed data."));
     pending_contact_report.clear();
     if (const auto *observer = dynamic_cast<const FaultCompressionObserver<dim> *>(
-                                  FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager())))
+                                 FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager())))
       observer->discard_pending();
 
     const auto &dg = stress_element();
@@ -341,7 +354,7 @@ namespace aspect
       else
         this->get_pcout() << messages.str();
     };
-    bool locally_closed = true, locally_finite = true;
+    bool locally_closed = true, locally_finite = true, valid_balance = true;
     Point<dim> invalid_position;
     double invalid_pressure = 0.;
     for (const auto &cell : this->get_dof_handler().active_cell_iterators())
@@ -390,6 +403,8 @@ namespace aspect
               const Point<dim> position = material.active_section().trace.labels()[foot.first_vertex].position
                                           + (foot.xi*frame.length)*frame.tangent;
               const double compression = material.normal_compression(position,pressure[q],frame.normal*(stress*frame.normal));
+              valid_balance &= std::isfinite(transfer.chi) && std::isfinite(transfer.reference_speed) &&
+                               std::isfinite(foot.xi) && std::isfinite(fe.JxW(q));
               if (observer)
                 observer->native(x,cell->id(),q,compression,pressure[q],-frame.normal*(stress*frame.normal));
               if (!(std::isfinite(compression) && compression>0.))
@@ -427,6 +442,7 @@ namespace aspect
                                  compression,
                                  maxwell.shear_coefficient, compression
                                 });
+              valid_balance &= std::isfinite(samples.back().driving_shear) && std::isfinite(samples.back().stiffness);
               if (material.normal_filter_length>0.)
                 {
                   const auto &labels=material.active_section().trace.labels();
@@ -488,6 +504,8 @@ namespace aspect
             throw ExcNonlinearSolverNoConvergence();
           }
       }
+    AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(valid_balance),comm),
+                ExcMessage("Nonfinite fault section sample."));
     if (contact_report)
       record("accepted");
     if (!observer || contact_report)
@@ -618,6 +636,7 @@ namespace aspect
     std::vector<double> phase(section_rule.size());
     std::vector<Stress> strain_rate(section_rule.size()), physical(section_rule.size());
     double difference=0., scale=1.;
+    bool valid_projection = true;
     for (const auto &cell:this->get_dof_handler().active_cell_iterators())
       if (cell->is_locally_owned())
         {
@@ -649,14 +668,26 @@ namespace aspect
           frozen.stress.resize(parent.size());
           FETools::compute_projection_from_quadrature_points(stress_projection,strain_rate,frozen.strain_rate);
           FETools::compute_projection_from_quadrature_points(stress_projection,physical,frozen.stress);
-          if (compare_with_assembly)
-            for (unsigned int i=0; i<parent.size(); ++i)
-              {
-                scale=std::max(scale,frozen.stress[i].norm());
-                difference=std::max(difference,(assembled[i]-frozen.stress[i]).norm());
-              }
+          // Check each local coefficient before std::max can hide a NaN.
+          // The norm itself can overflow even when every component is finite.
+          for (unsigned int i=0; i<parent.size(); ++i)
+            {
+              const double magnitude = frozen.stress[i].norm();
+              valid_projection &= std::isfinite(magnitude) && std::isfinite(frozen.strain_rate[i].norm());
+              if (compare_with_assembly)
+                {
+                  const double change = (assembled[i]-frozen.stress[i]).norm();
+                  valid_projection &= std::isfinite(change);
+                  if (!valid_projection)
+                    continue;
+                  scale = std::max(scale,magnitude);
+                  difference = std::max(difference,change);
+                }
+            }
         }
     const auto comm=this->get_mpi_communicator();
+    AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(valid_projection),comm),
+                ExcMessage("Nonfinite interior fault projection or projection norm."));
     projected_rates=trial_rates;
     return compare_with_assembly ? Utilities::MPI::max(difference,comm)/Utilities::MPI::max(scale,comm) : 0.;
   }
@@ -791,7 +822,7 @@ namespace aspect
     if (material.record_section_tractions)
       {
         if (const auto *observer = dynamic_cast<const FaultCompressionObserver<dim> *>(
-                                      FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager())))
+                                     FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager())))
           observer->publish_pending();
         this->get_pcout() << pending_contact_report;
       }

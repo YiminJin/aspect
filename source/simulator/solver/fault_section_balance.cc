@@ -14,6 +14,47 @@ namespace aspect
 {
   namespace
   {
+    bool all_finite(const std::vector<double> &values)
+    {
+      return std::all_of(values.begin(),values.end(),[](const double value)
+      {
+        return std::isfinite(value);
+      });
+    }
+
+    bool finite_balance_response(const MaterialModel::Rheology::FaultTraction &resistance)
+    {
+      // Only resolved-pressure Newton also differentiates compression.
+      return std::isfinite(resistance.traction) && std::isfinite(resistance.speed_derivative) &&
+             std::isfinite(resistance.vertex_age_derivatives[0]) && std::isfinite(resistance.vertex_age_derivatives[1]);
+    }
+
+    // A prescribed rate still has a physical reaction. Check the complete
+    // replicated system before either solver masks rows or takes a maximum.
+    void sum_section_balance(const MPI_Comm       comm,
+                             const bool           valid_samples,
+                             std::vector<double> &residual,
+                             std::vector<double> &scale,
+                             std::vector<double> &diagonal,
+                             std::vector<double> &upper,
+                             std::vector<double> &lower)
+    {
+      AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(valid_samples),comm),
+                  ExcMessage("Nonfinite fault section sample or resistance derivative."));
+      for (auto *band :
+           {
+             &residual,&diagonal,&upper,&lower,&scale
+           })
+        Utilities::MPI::sum(*band,comm,*band);
+      for (unsigned int j=0; j<scale.size(); ++j)
+        {
+          AssertThrow(std::isfinite(residual[j]) && std::isfinite(scale[j]) && std::isfinite(diagonal[j]) &&
+                      (j==upper.size() || (std::isfinite(upper[j]) && std::isfinite(lower[j]))),
+                      ExcMessage("Nonfinite fault force balance at material vertex "+std::to_string(j)+"."));
+          AssertThrow(scale[j]>0.,ExcMessage("A material fault label has no resolved bulk support."));
+        }
+    }
+
     // Each Q8 sample contributes to its two adjacent Q1 labels. The no-flux
     // ends of the Helmholtz filter add no boundary term.
     template <int dim>
@@ -85,7 +126,8 @@ namespace aspect
     int info;
     Teuchos::LAPACK<int,double>().GTTRF(n,lower.data(),diagonal.data(),upper.data(),
                                         second_upper.data(),pivots.data(),&info);
-    AssertThrow(info == 0, ExcNonlinearSolverNoConvergence());
+    AssertThrow(info == 0 && all_finite(diagonal) && all_finite(upper) && all_finite(lower) && all_finite(second_upper),
+                ExcNonlinearSolverNoConvergence());
   }
 
   template <int dim>
@@ -96,6 +138,7 @@ namespace aspect
     Teuchos::LAPACK<int,double>().GTTRS('N',n,1,lower.data(),diagonal.data(),upper.data(),
                                         second_upper.data(),pivots.data(),rhs.data(),n,&info);
     AssertThrow(info == 0, ExcInternalError());
+    AssertThrow(all_finite(rhs), ExcNonlinearSolverNoConvergence());
   }
 
   // Prescribed and active vertices have zero increments. Their elimination
@@ -131,8 +174,13 @@ namespace aspect
            &diagonal,&upper,&rhs
          })
       Utilities::MPI::sum(*row,this->get_mpi_communicator(),*row);
+    AssertThrow(all_finite(diagonal) && all_finite(upper),ExcMessage("Nonfinite fault traction projection matrix."));
     factor_section_matrix(diagonal,upper);
     solve_factored_section(diagonal,upper,rhs);
+    // A nonfinite filtered contact follows the existing collective rejection
+    // and retry path in sample_bulk. Unfiltered outputs must be publishable.
+    if (length==0.)
+      AssertThrow(all_finite(rhs),ExcMessage("Nonfinite projected fault traction."));
     return rhs;
   }
 
@@ -172,9 +220,12 @@ namespace aspect
     const auto &trace = material.active_section().trace;
     const unsigned int n = trace.labels().size();
     AssertDimension(rates.size(),n);
-    for (const double v : rates)
-      AssertThrow(std::isfinite(v) && v>=material.minimum_speed,
-                  ExcMessage("Mature fault Newton trial rate below the admissible minimum."));
+    const bool admissible = std::all_of(rates.begin(),rates.end(),[this](const double rate)
+    {
+      return std::isfinite(rate) && rate>=material.minimum_speed;
+    });
+    AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(admissible),this->get_mpi_communicator()),
+                ExcMessage("Invalid mature fault Newton trial rate or rate below the admissible minimum."));
 
     SectionLinearization system(*this);
     system.residual.resize(n);
@@ -214,7 +265,7 @@ namespace aspect
 
     std::vector<types::global_dof_index> indices(fe.n_dofs_per_cell());
     unsigned int first = 0;
-    bool has_compression_slope = true;
+    bool valid_samples = true, has_compression_slope = true;
     for (const auto &sampled : support)
       {
         const auto &cell = sampled.cell;
@@ -255,10 +306,24 @@ namespace aspect
               point.stiffness
             };
             const double speed = point.transfer.rate(rates);
+            if (!std::isfinite(speed))
+              {
+                valid_samples = false;
+                continue;
+              }
             const auto resistance = material.friction->at_midpoint(foot,speed, {{rates[j],rates[j+1]}},
             .5*this->get_timestep(),point.compression);
+            if (!finite_balance_response(resistance))
+              {
+                valid_samples = false;
+                continue;
+              }
             point.add_balance(speed,resistance,system.residual,system.rates.diagonal,system.rates.upper,system.scale,&system.rates.lower);
-            has_compression_slope &= !resolved_pressure || std::isfinite(resistance.compression_derivative);
+            if (resolved_pressure && !std::isfinite(resistance.compression_derivative))
+              {
+                has_compression_slope = false;
+                continue;
+              }
 
             const double w = point.volume*point.transfer.chi;
             const double mu = resistance.compression_derivative;
@@ -302,18 +367,18 @@ namespace aspect
     const auto comm = this->get_mpi_communicator();
     AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(has_compression_slope),comm),
                 ExcMessage("Resolved-pressure Newton requires the fault law's derivative with respect to compression."));
-    for (auto *band :
-         {
-           &system.residual,&system.scale,&system.rates.diagonal,&system.rates.upper,&system.rates.lower
-         })
-      Utilities::MPI::sum(*band,comm,*band);
+    sum_section_balance(comm,valid_samples,system.residual,system.scale,
+                        system.rates.diagonal,system.rates.upper,system.rates.lower);
     if (filtered)
       {
         for (auto *band :
              {
                &system.filter_diagonal,&system.filter_upper,&system.friction_mass_diagonal,&system.friction_mass_upper
              })
-          Utilities::MPI::sum(*band,comm,*band);
+          {
+            Utilities::MPI::sum(*band,comm,*band);
+            AssertThrow(all_finite(*band),ExcMessage("Nonfinite fault compression filter band."));
+          }
         factor_section_matrix(system.filter_diagonal,system.filter_upper);
       }
 
@@ -324,12 +389,6 @@ namespace aspect
     system.free_rates = system.rates;
     for (unsigned int j=0; j<n; ++j)
       {
-        // The section arrays have been summed across ranks. Check before an
-        // inactive/active mask or std::max can discard a nonfinite residual.
-        AssertThrow(std::isfinite(system.residual[j]) && std::isfinite(system.scale[j]) &&
-                    std::isfinite(system.rates.diagonal[j]) && (j+1==n || (std::isfinite(system.rates.upper[j]) && std::isfinite(system.rates.lower[j]))),
-                    ExcMessage("Nonfinite coupled fault force balance at material vertex "+std::to_string(j)+"."));
-        AssertThrow(system.scale[j]>0.,ExcMessage("A material fault label has no resolved bulk support."));
         system.active[j] = rates[j]==material.minimum_speed && system.residual[j]<=0.;
         if (system.rate_correction_is_fixed(j))
           system.free_rates.fix_correction(j);
@@ -377,6 +436,7 @@ namespace aspect
   FaultStokesCoupling<dim>::SectionLinearization::solve_rates(std::vector<double> rhs) const
   {
     AssertDimension(rhs.size(),rates.diagonal.size());
+    AssertThrow(all_finite(rhs),ExcNonlinearSolverNoConvergence());
     for (unsigned int j=0; j<rhs.size(); ++j)
       if (rate_correction_is_fixed(j))
         rhs[j]=0.;
@@ -456,6 +516,7 @@ namespace aspect
 
     for (unsigned int iteration=0; iteration<100; ++iteration)
       {
+        bool valid_samples = true;
         std::vector<double> rhs(n), scale(n);
         typename SectionLinearization::RateMatrix matrix;
         matrix.diagonal.resize(n);
@@ -466,20 +527,26 @@ namespace aspect
             const auto &foot=point.transfer.foot;
             const double speed=point.transfer.rate(rates);
             const auto j = foot.first_vertex;
+            if (!std::isfinite(speed))
+              {
+                valid_samples = false;
+                continue;
+              }
             const auto resistance = material.friction->at_midpoint(foot,speed, {{rates[j],rates[j+1]}},
             .5*this->get_timestep(),point.compression);
+            if (!finite_balance_response(resistance))
+              {
+                valid_samples = false;
+                continue;
+              }
             point.add_balance(speed,resistance,rhs,matrix.diagonal,matrix.upper,scale,&matrix.lower);
           }
 
-        for (auto *row :
-             {
-               &rhs,&matrix.diagonal,&matrix.upper,&matrix.lower,&scale
-             })
-          Utilities::MPI::sum(*row,this->get_mpi_communicator(),*row);
+        sum_section_balance(this->get_mpi_communicator(),valid_samples,rhs,scale,
+                            matrix.diagonal,matrix.upper,matrix.lower);
         double residual = 0.;
         for (unsigned int j=0; j<n; ++j)
           {
-            AssertThrow(scale[j] > 0.,ExcMessage("A material fault label has no resolved bulk support."));
             if (prescribed[j].has_value())
               {
                 // The assembled imbalance is the reaction of the imposed rate.
@@ -506,6 +573,7 @@ namespace aspect
           }
         for (unsigned int j=0; j<n; ++j)
           rates[j] += fraction*rhs[j];
+        AssertThrow(all_finite(rates),ExcNonlinearSolverNoConvergence());
       }
     this->get_pcout() << "Fault Q1 section balance did not converge in 100 iterations." << std::endl;
     throw ExcNonlinearSolverNoConvergence();
