@@ -19,6 +19,7 @@
 */
 
 #include <aspect/postprocess/visualization/boundary_velocity_residual.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 
 #include <aspect/postprocess/boundary_velocity_residual_statistics.h>
 
@@ -79,12 +80,22 @@ namespace aspect
             cell_at_top_boundary = true;
 
         if (cell_at_top_boundary)
-          for (unsigned int q=0; q<computed_quantities.size(); ++q)
-            {
-              const Tensor<1,dim> data_velocity = boundary_velocity_residual_statistics.get_data_velocity(input_data.evaluation_points[q]);
-              for (unsigned int d = 0; d < dim; ++d)
-                computed_quantities[q](d) = data_velocity[d] - input_data.solution_values[q][d] * velocity_scaling_factor;
-            }
+          {
+            std::vector<Tensor<1,dim>> velocities(computed_quantities.size());
+            for (unsigned int q=0; q<velocities.size(); ++q)
+              for (unsigned int d=0; d<dim; ++d)
+                velocities[q][d] = input_data.solution_values[q][d];
+
+            if (const auto *loading = FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager()))
+              loading->add_velocity(input_data.evaluation_points, velocities);
+
+            for (unsigned int q=0; q<computed_quantities.size(); ++q)
+              {
+                const Tensor<1,dim> data_velocity = boundary_velocity_residual_statistics.get_data_velocity(input_data.evaluation_points[q]);
+                for (unsigned int d=0; d<dim; ++d)
+                  computed_quantities[q](d) = data_velocity[d] - velocities[q][d] * velocity_scaling_factor;
+              }
+          }
 
       }
 

@@ -19,6 +19,7 @@
 */
 
 #include <aspect/postprocess/mobility_statistics.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 
 #include <aspect/utilities.h>
 #include <aspect/geometry_model/interface.h>
@@ -36,6 +37,7 @@ namespace aspect
     MobilityStatistics<dim>::execute (TableHandler &statistics)
     {
       // create a quadrature formula for the velocity for the volume of cells
+      const auto *loading = FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager());
       const Quadrature<dim> &quadrature_formula = this->introspection().quadratures.velocities;
       const unsigned int n_q_points = quadrature_formula.size();
 
@@ -78,6 +80,8 @@ namespace aspect
             // extract velocities
             fe_values[this->introspection().extractors.velocities].get_function_values (this->get_solution(),
                                                                                         velocity_values);
+            if (loading)
+              loading->add_velocity(fe_values.get_quadrature_points(), velocity_values);
             for (unsigned int q = 0; q < n_q_points; ++q)
               {
                 local_velocity_square_integral += velocity_values[q].norm_square() *
@@ -92,6 +96,8 @@ namespace aspect
                   // extract velocities
                   fe_face_values[this->introspection().extractors.velocities].get_function_values (this->get_solution(),
                       surface_velocity_values);
+                  if (loading)
+                    loading->add_velocity(fe_face_values.get_quadrature_points(), surface_velocity_values);
 
                   // determine the squared velocity on the face
                   for (unsigned int q = 0; q < n_q_points_face; ++q)

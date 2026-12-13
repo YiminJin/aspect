@@ -21,6 +21,7 @@
 
 
 #include <aspect/postprocess/boundary_velocity_residual_statistics.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/utilities.h>
 #include <aspect/geometry_model/interface.h>
 
@@ -97,6 +98,7 @@ namespace aspect
     BoundaryVelocityResidualStatistics<dim>::execute (TableHandler &statistics)
     {
       // create a quadrature formula for the velocity.
+      const auto *loading = FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager());
       const Quadrature<dim-1> &quadrature_formula = this->introspection().face_quadratures.velocities;
 
       FEFaceValues<dim> fe_face_values (this->get_mapping(),
@@ -141,6 +143,8 @@ namespace aspect
 
                   fe_face_values[this->introspection().extractors.velocities].get_function_values (this->get_solution(),
                       velocities);
+                  if (loading)
+                    loading->add_velocity(fe_face_values.get_quadrature_points(), velocities);
 
                   // determine the max, min, and squared velocity residual on the face
                   // also determine the face area

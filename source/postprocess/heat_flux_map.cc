@@ -20,6 +20,7 @@
 
 
 #include <aspect/postprocess/heat_flux_map.h>
+#include <aspect/reconstructed_fault/loading_reference.h>
 #include <aspect/geometry_model/interface.h>
 #include <aspect/adiabatic_conditions/interface.h>
 #include <aspect/heating_model/interface.h>
@@ -43,6 +44,7 @@ namespace aspect
       {
         // Quadrature degree for assembling the consistent boundary flux equation, see Simulator::assemble_advection_system()
         // for a justification of the chosen quadrature degree.
+        const auto *loading = FaultLoadingReference<dim>::get(simulator_access.get_boundary_velocity_manager());
         const unsigned int quadrature_degree = simulator_access.get_parameters().temperature_degree
                                                +
                                                (simulator_access.get_parameters().stokes_velocity_degree+1)/2;
@@ -135,6 +137,8 @@ namespace aspect
             {
               fe_volume_values.reinit (cell);
               in.reinit(fe_volume_values, cell, simulator_access.introspection(), simulator_access.get_solution());
+              if (loading)
+                loading->add_to_thermal_inputs(simulator_access, in);
               simulator_access.get_material_model().evaluate(in, out);
 
               if (simulator_access.get_parameters().formulation_temperature_equation ==
@@ -259,6 +263,8 @@ namespace aspect
                            || robin_temperature_boundaries.find(boundary_id) != robin_temperature_boundaries.end())
                     {
                       face_in.reinit(fe_face_values, cell, simulator_access.introspection(), simulator_access.get_solution());
+                      if (loading)
+                        loading->add_to_thermal_inputs(simulator_access, face_in);
                       simulator_access.get_material_model().evaluate(face_in, face_out);
 
                       if (simulator_access.get_parameters().formulation_temperature_equation ==
@@ -339,6 +345,7 @@ namespace aspect
 
         // Quadrature degree for assembling the consistent boundary flux equation, see Simulator::assemble_advection_system()
         // for a justification of the chosen quadrature degree.
+        const auto *loading = FaultLoadingReference<dim>::get(simulator_access.get_boundary_velocity_manager());
         const unsigned int quadrature_degree = simulator_access.get_parameters().temperature_degree
                                                +
                                                (simulator_access.get_parameters().stokes_velocity_degree+1)/2;
@@ -423,6 +430,8 @@ namespace aspect
                     if (prescribed_heat_flux || non_tangential_velocity)
                       {
                         face_in.reinit(fe_face_values, cell, simulator_access.introspection(), simulator_access.get_solution());
+                        if (loading)
+                          loading->add_to_thermal_inputs(simulator_access, face_in);
                         simulator_access.get_material_model().evaluate(face_in, face_out);
 
                         if (simulator_access.get_parameters().formulation_temperature_equation ==
