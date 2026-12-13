@@ -1,5 +1,13 @@
 # Phase-field fault working record
 
+## Stage 1 · Transverse mechanics of a prescribed fault
+
+The tracked start on `experiment/nodal-cohesive-friction` was clean at `63b1d58d3`. Only the root instructions had changed since `b350de655`. Commit `a0a56603c` gives the [exact derivation](results/transverse-mechanics/DERIVATION.md) and two-layer calculation. This revision adds the [equation map, figure and findings](results/transverse-mechanics/README.md), test-only ASPECT probe, raw measurements and [commands](results/transverse-mechanics/REPRODUCE.md).
+
+At finite stiffness, uniform resolved shear and compatible incoming history give the same local and restricted solutions. An imposed 0.04 Pa jump gives identical integrated speeds and stresses but different local rates and work. Removing stiffness from the local law loses uniqueness under wall motion and solvability under the jump. The positive mature held root was 0.24 m/s. All 312 supplied exact comparisons, one- and two-rank operator checks, 3,422 serial assertions and existing signed and Picard controls met their expected outcomes. Each of three wrong operations was detected.
+
+Next action is author review of which transverse hypotheses merit a matched fixed-width FE comparison. No production or manuscript changes. The moving signed, translated Picard and pressure baselines remain open.
+
 ## Mature phase handoff and cohesive native strain
 
 Clean tracked start at `b67c17095b86d2f00658bc3f556016e16c0d6ef7` on `experiment/nodal-cohesive-friction`. Local planning files, outputs and checkpoints were preserved. The [verification report](results/phase-handoff-and-history/README.md) and [commands](results/phase-handoff-and-history/REPRODUCE.md) cover the four local commits.
