@@ -243,26 +243,32 @@ namespace aspect::GrowingFault
                       << " provisional_directions=" << provisional_directions << std::endl;
     });
     const auto &settings = sim.get_parameters();
-    const auto residual = [&](const Balance &ledger)
+    const auto convergence_test = [&](const Balance &diagnostics)
     {
-      return FaultNewton::Residual {ledger.mechanical, settings.nonlinear_tolerance, ledger.kkt, 1.e-7};
+      // L2 norm over free scaled velocity and pressure rows, and the
+      // maximum absolute projected gradient over Bernstein phase rows.
+      using Measure = FaultNewton::ConvergenceTest::Measure;
+      constexpr double projected_phase_tolerance = 1.e-7;
+      const auto free_mechanics = Measure {diagnostics.mechanical, settings.nonlinear_tolerance};
+      const auto projected_phase = Measure {diagnostics.kkt, projected_phase_tolerance};
+      return FaultNewton::ConvergenceTest {free_mechanics, projected_phase};
     };
 
     using Mode = FaultStageSystem::EvaluationMode;
     std::optional<FaultStageSystem::Evaluation> stage;
-    FaultNewton::Equations equations;
-    equations.evaluate_current = [&](const unsigned int iteration, const bool can_correct)
+    FaultNewton::Callbacks callbacks;
+    callbacks.evaluate_current = [&](const unsigned int iteration, const bool can_correct)
     {
       stage.emplace(system.assemble_stage(x, can_correct ? Mode::linearization : Mode::residual));
-      sim.get_pcout() << "   Midpoint iteration " << iteration << ", mechanics " << stage->ledger.mechanical
-                      << ", projected phase " << stage->ledger.kkt << std::endl;
-      return residual(stage->ledger);
+      sim.get_pcout() << "   Midpoint iteration " << iteration << ", mechanics " << stage->step_diagnostics.mechanical
+                      << ", projected phase " << stage->step_diagnostics.kkt << std::endl;
+      return convergence_test(stage->step_diagnostics);
     };
 
     bool first_hint = false, provisional = false;
     std::map<FaultStageSystem::Index,double> prescribed;
     FaultStageSystem::StageVector delta;
-    equations.compute_direction = [&](const unsigned int index)
+    callbacks.compute_direction = [&](const unsigned int index)
     {
       if (index == 0)
         {
@@ -302,7 +308,7 @@ namespace aspect::GrowingFault
     };
 
     FaultStageSystem::StageVector trial_fields, trial_residual(x.n_blocks()), best(x.n_blocks());
-    equations.evaluate_trial = [&](const double fraction) -> std::optional<FaultNewton::Residual>
+    callbacks.evaluate_trial = [&](const double fraction) -> std::optional<FaultNewton::ConvergenceTest>
     {
       // Hold the physical parent and curve geometry fixed; independent
       // Bernstein coefficients can meet or leave their obstacles together.
@@ -319,7 +325,7 @@ namespace aspect::GrowingFault
           auto physical = system.assemble_stage(trial_fields, Mode::residual);
           if (first_hint)
             trial_residual.swap(physical.residual);
-          return residual(physical.ledger);
+          return convergence_test(physical.step_diagnostics);
         }
       catch (const ExcNonlinearSolverNoConvergence &)
         {
@@ -329,7 +335,7 @@ namespace aspect::GrowingFault
     };
 
     FreePhaseRows best_free;
-    equations.save_best_trial = [&]()
+    callbacks.save_best_trial = [&]()
     {
       if (first_hint)
         {
@@ -342,7 +348,7 @@ namespace aspect::GrowingFault
       best.swap(trial_fields);
     };
 
-    equations.install_next_iterate = [&]()
+    callbacks.install_next_iterate = [&]()
     {
       x.swap(best);
       if (first_hint)
@@ -353,13 +359,13 @@ namespace aspect::GrowingFault
     // Require strict sufficient decrease, with up to twelve halvings.
     // The positive phase metric can supply a second direction when eligible.
     constexpr FaultNewton::Search search {12, 2, false};
-    const unsigned int corrections = FaultNewton::iterate(settings.max_nonlinear_iterations, search, equations, backtracks);
+    const unsigned int corrections = FaultNewton::iterate(settings.max_nonlinear_iterations, search, callbacks, backtracks);
 
     // Release the linearization before recovering the provisional endpoint
     // and checking its work and physical residuals at the converged fields.
     stage.reset();
     auto recovered = system.assemble_stage(x, Mode::candidate_recovery);
-    if (!residual(recovered.ledger).converged())
+    if (!convergence_test(recovered.step_diagnostics).converged())
       throw ExcNonlinearSolverNoConvergence();
 
     // Independently project the recovered native shear increments back to
@@ -388,7 +394,7 @@ namespace aspect::GrowingFault
     provider->stage_curve_endpoint(recovered.nodal_rates, recovered.nodal_stations, recovered.candidate);
     system.write_candidate_fields(x, solution);
     next = std::move(recovered.candidate);
-    balance = recovered.ledger;
+    balance = recovered.step_diagnostics;
     balance.iterations = corrections;
   }
 
@@ -470,12 +476,12 @@ namespace aspect::GrowingFault
       }
     AssertThrow(material.history().step + 1 == sim.get_timestep_number(), ExcMessage("Growing fault accepted parent clock mismatch."));
     History next;
-    Balance ledger;
+    Balance step_diagnostics;
     working_set.candidate.reset();
     bool used_hint = false;
     try
       {
-        solve_stage(sim, material, solution, next, ledger, &working_set, working_set.candidate, /*allow_prediction=*/true, used_hint);
+        solve_stage(sim, material, solution, next, step_diagnostics, &working_set, working_set.candidate, /*allow_prediction=*/true, used_hint);
       }
     catch (const ExcNonlinearSolverNoConvergence &)
       {
@@ -485,10 +491,10 @@ namespace aspect::GrowingFault
         working_set.candidate.reset();
         // A later nonlinear correction can fail even when the first linear
         // solve converged. Retry from the parent with both guesses disabled.
-        solve_stage(sim, material, solution, next, ledger, nullptr, working_set.candidate, /*allow_prediction=*/false, used_hint);
+        solve_stage(sim, material, solution, next, step_diagnostics, nullptr, working_set.candidate, /*allow_prediction=*/false, used_hint);
       }
-    fault.stage_cohesive_endpoint(std::move(next), ledger);
-    control.check(ledger.iterations, ledger.mechanical);
+    fault.stage_cohesive_endpoint(std::move(next), step_diagnostics);
+    control.check(step_diagnostics.iterations, step_diagnostics.mechanical);
     return control;
   }
 

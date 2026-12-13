@@ -186,6 +186,20 @@ TEST_CASE("Mature section support and relative force scale")
   REQUIRE_THROWS_WITH(assemble(point),Contains("Nonfinite fault force balance"));
 }
 
+TEST_CASE("Fault Newton tests absolute errors independently of trial ranking")
+{
+  using aspect::FaultNewton::ConvergenceTest;
+  const double epsilon = std::numeric_limits<double>::epsilon();
+  const auto exact = ConvergenceTest {{0., 0.}, {2., 2.}};
+  const auto small = ConvergenceTest {{epsilon, 0.}, {0., 2.}};
+  const auto invalid = ConvergenceTest {{0., 1.}, {std::numeric_limits<double>::quiet_NaN(), 2.}};
+  CHECK(exact.converged());
+  CHECK_FALSE(small.converged());
+  CHECK(small.merit() == exact.merit());
+  CHECK_FALSE(invalid.converged());
+  CHECK(invalid.merit() == std::numeric_limits<double>::infinity());
+}
+
 TEST_CASE("Fault Newton line search at its last permitted fraction")
 {
   using namespace aspect::FaultNewton;
@@ -195,38 +209,38 @@ TEST_CASE("Fault Newton line search at its last permitted fraction")
   {
     double state = 2., trial = 0.;
     unsigned int evaluations = 0, installed = 0, backtracks = 0;
-    Equations equations;
-    equations.evaluate_current = [&](unsigned int, bool)
+    Callbacks callbacks;
+    callbacks.evaluate_current = [&](unsigned int, bool)
     {
-      return Residual {state, 1., 0., 1.};
+      return ConvergenceTest {{state, 1.}, {0., 1.}};
     };
-    equations.compute_direction = [](unsigned int)
+    callbacks.compute_direction = [](unsigned int)
     {
       return true;
     };
-    equations.evaluate_trial = [&](const double alpha) -> std::optional<Residual>
+    callbacks.evaluate_trial = [&](const double alpha) -> std::optional<ConvergenceTest>
     {
       ++evaluations;
       if (!installed && alpha > std::ldexp(1., -static_cast<int>(search.max_halvings)))
         return std::nullopt;
       trial = installed ? 0. : state * (1. - 1.e-4 * alpha);
-      return Residual{trial, 1., 0., 1.};
+      return ConvergenceTest {{trial, 1.}, {0., 1.}};
     };
-    equations.install_next_iterate = [&]()
+    callbacks.install_next_iterate = [&]()
     {
       state = trial;
       ++installed;
     };
     if (search.inclusive_decrease)
       {
-        CHECK(iterate(2, search, equations, backtracks) == 2);
+        CHECK(iterate(2, search, callbacks, backtracks) == 2);
         CHECK(installed == 2);
         CHECK(state == 0.);
         CHECK(evaluations == search.max_halvings + 2);
       }
     else
       {
-        CHECK_THROWS_AS(iterate(2, search, equations, backtracks), aspect::ExcNonlinearSolverNoConvergence);
+        CHECK_THROWS_AS(iterate(2, search, callbacks, backtracks), aspect::ExcNonlinearSolverNoConvergence);
         CHECK(installed == 0);
         CHECK(state == 2.);
         CHECK(evaluations == search.max_halvings + 1);
@@ -244,31 +258,33 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
   unsigned int max_corrections = 1, backtracks = 0;
   std::vector<unsigned int> directions;
   std::vector<double> trials, installed;
-  Equations equations;
-  equations.evaluate_current = [&](const unsigned int iteration, const bool can_correct)
+  std::vector<bool> requested_jacobians;
+  Callbacks callbacks;
+  callbacks.evaluate_current = [&](const unsigned int iteration, const bool can_correct)
   {
     CHECK(iteration == installed.size());
     CHECK(can_correct == (iteration < max_corrections));
-    return Residual {field, 1., 0., 1.};
+    requested_jacobians.push_back(can_correct);
+    return ConvergenceTest {{field, 1.}, {0., 1.}};
   };
-  equations.compute_direction = [&](const unsigned int index)
+  callbacks.compute_direction = [&](const unsigned int index)
   {
     directions.push_back(index);
     return true;
   };
-  equations.evaluate_trial = [&](const double fraction) -> std::optional<Residual>
+  callbacks.evaluate_trial = [&](const double fraction) -> std::optional<ConvergenceTest>
   {
     trial = field + fraction * increment;
     trials.push_back(trial);
     if (trial < 0.)
       return std::nullopt;
-    return Residual {trial, 1., 0., 1.};
+    return ConvergenceTest {{trial, 1.}, {0., 1.}};
   };
-  equations.save_best_trial = [&]()
+  callbacks.save_best_trial = [&]()
   {
     saved = trial;
   };
-  equations.install_next_iterate = [&]()
+  callbacks.install_next_iterate = [&]()
   {
     field = saved;
     installed.push_back(field);
@@ -281,7 +297,7 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
   SECTION("An equilibrated initial field needs no correction")
   {
     field = 1.;
-    CHECK(iterate(max_corrections, search, equations, backtracks) == 0);
+    CHECK(iterate(max_corrections, search, callbacks, backtracks) == 0);
     CHECK(directions.empty());
     CHECK(trials.empty());
     CHECK(installed.empty());
@@ -289,16 +305,32 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
   }
   SECTION("The half step reaches equilibrium on the last correction")
   {
-    CHECK(iterate(max_corrections, search, equations, backtracks) == 1);
+    CHECK(iterate(max_corrections, search, callbacks, backtracks) == 1);
     CHECK(directions.size() == 1);
     CHECK(trials == std::vector<double>({-3., .5}));
     CHECK(installed == std::vector<double>({.5}));
     CHECK(backtracks == 1);
   }
+  SECTION("A finite full trial increases the error and the half step passes")
+  {
+    callbacks.evaluate_trial = [&](const double fraction) -> std::optional<ConvergenceTest>
+    {
+      CHECK(field == 4.);
+      trials.push_back(fraction);
+      trial = fraction == 1. ? 6. : .8;
+      return ConvergenceTest {{trial, 1.}, {0., 1.}};
+    };
+    CHECK(iterate(max_corrections, {12, 2, false}, callbacks, backtracks) == 1);
+    CHECK(directions == std::vector<unsigned int>({0}));
+    CHECK(trials == std::vector<double>({1., .5}));
+    CHECK(backtracks == 1);
+    CHECK(installed == std::vector<double>({.8}));
+    CHECK(requested_jacobians == std::vector<bool>({true, false}));
+  }
   SECTION("Exhausting all fractions preserves the retained field")
   {
     increment = -20.;
-    CHECK_THROWS_AS(iterate(max_corrections, search, equations, backtracks), aspect::ExcNonlinearSolverNoConvergence);
+    CHECK_THROWS_AS(iterate(max_corrections, search, callbacks, backtracks), aspect::ExcNonlinearSolverNoConvergence);
     CHECK(trials == std::vector<double>({-16., -6., -1.}));
     CHECK(installed.empty());
     CHECK(field == 4.);
@@ -307,19 +339,19 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
   SECTION("A correction beyond the budget is never attempted")
   {
     increment = -1.;
-    CHECK_THROWS_AS(iterate(max_corrections, search, equations, backtracks), aspect::ExcNonlinearSolverNoConvergence);
+    CHECK_THROWS_AS(iterate(max_corrections, search, callbacks, backtracks), aspect::ExcNonlinearSolverNoConvergence);
     CHECK(directions.size() == 1);
     CHECK(installed == std::vector<double>({3.}));
     CHECK(backtracks == 0);
   }
   SECTION("An unavailable direction leaves the alternative eligible")
   {
-    equations.compute_direction = [&](const unsigned int index)
+    callbacks.compute_direction = [&](const unsigned int index)
     {
       directions.push_back(index);
       return index == 1;
     };
-    CHECK(iterate(max_corrections, {12, 2, false}, equations, backtracks) == 1);
+    CHECK(iterate(max_corrections, {12, 2, false}, callbacks, backtracks) == 1);
     CHECK(directions == std::vector<unsigned int>({0, 1}));
     CHECK(installed == std::vector<double>({.5}));
     CHECK(backtracks == 1);
@@ -328,17 +360,33 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
   {
     max_corrections = 2;
     increment = -5.;
-    equations.compute_direction = [&](const unsigned int index)
+    callbacks.compute_direction = [&](const unsigned int index)
     {
       directions.push_back(index);
       if (!installed.empty())
         increment = -field;
       return true;
     };
-    CHECK(iterate(max_corrections, {12, 2, false}, equations, backtracks) == 2);
+    CHECK(iterate(max_corrections, {12, 2, false}, callbacks, backtracks) == 2);
     CHECK(directions == std::vector<unsigned int>({0, 0}));
     CHECK(installed == std::vector<double>({1.5, 0.}));
     CHECK(backtracks == 1);
+  }
+  SECTION("Exhausting the alternative preserves the qualifying quarter step")
+  {
+    max_corrections = 2;
+    field = 8.;
+    callbacks.compute_direction = [&](const unsigned int index)
+    {
+      directions.push_back(index);
+      increment = installed.empty() ? (index == 0 ? -24. : -40.) : -field;
+      return true;
+    };
+    CHECK(iterate(max_corrections, {2, 2, false}, callbacks, backtracks) == 2);
+    CHECK(directions == std::vector<unsigned int>({0, 1, 0}));
+    CHECK(trials == std::vector<double>({-16., -4., 2., -32., -12., -2., 0.}));
+    CHECK(installed == std::vector<double>({2., 0.}));
+    CHECK(backtracks == 4);
   }
   SECTION("Compare the first qualifying quarter step with a second direction")
   {
@@ -356,7 +404,7 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
 
     max_corrections = 2;
     field = 8.;
-    equations.compute_direction = [&](const unsigned int index)
+    callbacks.compute_direction = [&](const unsigned int index)
     {
       directions.push_back(index);
       // The first direction overshoots the admissible interval twice.
@@ -367,7 +415,7 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
         increment = -field;
       return true;
     };
-    CHECK(iterate(max_corrections, {12, 2, false}, equations, backtracks) == 2);
+    CHECK(iterate(max_corrections, {12, 2, false}, callbacks, backtracks) == 2);
     CHECK(directions == std::vector<unsigned int>({0, 1, 0}));
     CHECK(trials == std::vector<double>({-16., -4., 2., 8.+alternative, 0.}));
     CHECK(installed == std::vector<double>({expected, 0.}));

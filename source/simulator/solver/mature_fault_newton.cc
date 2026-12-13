@@ -150,22 +150,32 @@ namespace aspect::StokesSolver
                                        parameters.nonlinear_tolerance*reference, roundoff*load_scale
                                       });
     const double section_goal = std::max(roundoff,std::min(1.e-12,parameters.nonlinear_tolerance));
+    const auto convergence_test = [&](const double bulk_error, const double section_error)
+    {
+      using Measure = FaultNewton::ConvergenceTest::Measure;
+      const auto bulk_stokes = Measure {bulk_error, bulk_goal};
+      const auto free_section_force = Measure {section_error, section_goal};
+      return FaultNewton::ConvergenceTest {bulk_stokes, free_section_force};
+    };
+
     SolverControl control(parameters.max_nonlinear_iterations,1.);
-    FaultNewton::Equations equations;
-    equations.evaluate_current = [&](const unsigned int index, const bool)
+    // The retained Stokes load and section already match the fields.
+    // Trial evaluation rebuilds both, including the section tangent.
+    FaultNewton::Callbacks callbacks;
+    callbacks.evaluate_current = [&](const unsigned int index, const bool)
     {
       iteration = index;
       const double section_norm = section->norm();
-      const FaultNewton::Residual physical {bulk_norm, bulk_goal, section_norm, section_goal};
+      const auto test = convergence_test(bulk_norm, section_norm);
       sim.get_pcout() << "      Coupled fault Newton " << iteration << ": bulk " << bulk_norm
                       << " (target " << bulk_goal << "), section " << section_norm
                       << " (target " << section_goal << ")." << std::endl;
-      control.check(iteration,physical.merit());
-      return physical;
+      control.check(iteration,test.merit());
+      return test;
     };
 
     std::vector<double> rate_correction;
-    equations.compute_direction = [&](const unsigned int)
+    callbacks.compute_direction = [&](const unsigned int)
     {
       // Momentum residual = b(V)-Ax; section residual = driving-resistance.
       // G dx-K dV = -r, so the condensed right hand side includes B K^-1 r
@@ -215,7 +225,7 @@ namespace aspect::StokesSolver
     std::unique_ptr<FaultStokesCoupling<2>::SectionLinearization> trial_section;
     double trial_bulk = 0.;
     bool stokes_uses_trial_fields = false;
-    equations.evaluate_trial = [&](const double fraction) -> std::optional<FaultNewton::Residual>
+    callbacks.evaluate_trial = [&](const double fraction) -> std::optional<FaultNewton::ConvergenceTest>
     {
       // The Stokes assembly reads its physical fields and projected slip load
       // in place. Construct every trial from the retained iterate and rates.
@@ -237,7 +247,7 @@ namespace aspect::StokesSolver
           fault.set_trial_rates(iterate,trial_rates);
           assemble_rhs();
           trial_bulk = bulk_residual(trial);
-          return FaultNewton::Residual {trial_bulk, bulk_goal, trial_section->norm(), section_goal};
+          return convergence_test(trial_bulk, trial_section->norm());
         }
       catch (const ExcNonlinearSolverNoConvergence &)
         {
@@ -246,7 +256,7 @@ namespace aspect::StokesSolver
         }
     };
 
-    equations.install_next_iterate = [&]()
+    callbacks.install_next_iterate = [&]()
     {
       x = trial;
       rates.swap(trial_rates);
@@ -261,7 +271,7 @@ namespace aspect::StokesSolver
     unsigned int backtracks = 0;
     try
       {
-        FaultNewton::iterate(parameters.max_nonlinear_iterations, search, equations, backtracks);
+        FaultNewton::iterate(parameters.max_nonlinear_iterations, search, callbacks, backtracks);
       }
     catch (const ExcNonlinearSolverNoConvergence &)
       {

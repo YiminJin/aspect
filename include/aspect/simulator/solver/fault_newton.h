@@ -8,15 +8,23 @@
 namespace aspect::FaultNewton
 {
   /**
-   * The two physical residual norms and their own absolute stopping targets.
-   * The second norm measures section balance for a mature fault and the
-   * projected phase residual for a growing fault.
+   * Two scalar tests at one set of fields. Each formulation retains its
+   * signed equations for the correction and supplies just the measured
+   * errors and their absolute tolerances to the iteration.
    */
-  struct Residual
+  struct ConvergenceTest
   {
-    double mechanical, mechanical_target, secondary, secondary_target;
+    struct Measure
+    {
+      const double error, tolerance;
+    };
 
+    Measure mechanics; //!< Free bulk rows.
+    Measure secondary; //!< Free section force error (mature) or projected phase gradient (cohesive).
+
+    /** Both finite errors must satisfy their own absolute tolerances. */
     bool converged() const;
+    /** Largest scaled error for comparing trials in the line search. */
     double merit() const;
   };
 
@@ -28,17 +36,18 @@ namespace aspect::FaultNewton
     bool inclusive_decrease;
   };
 
-  /** Formulation operations for a single solve with fixed incoming history. */
-  struct Equations
+  /** Callbacks in execution order for a correction with fixed incoming history.
+   * Each direction can require several trial evaluations before installation. */
+  struct Callbacks
   {
     /** Evaluate the retained iterate. The last evaluation needs no Jacobian. */
-    std::function<Residual(unsigned int corrections, bool can_correct)> evaluate_current;
+    std::function<ConvergenceTest(unsigned int corrections, bool can_correct)> evaluate_current;
     /** Form the physical correction or an eligible alternative. Return false
      * if the formulation cannot supply this direction. */
     std::function<bool(unsigned int index)> compute_direction;
     /** Start from the retained fields for every fraction. An inadmissible
-     * trial returns no residual and may be retried at a shorter fraction. */
-    std::function<std::optional<Residual>(double fraction)> evaluate_trial;
+     * trial returns no test and may be retried at a shorter fraction. */
+    std::function<std::optional<ConvergenceTest>(double fraction)> evaluate_trial;
     /** Preserve the selected fields across further trials. A single-direction
      * search can leave them in the trial storage and omit this operation. */
     std::function<void()> save_best_trial;
@@ -54,7 +63,7 @@ namespace aspect::FaultNewton
    */
   unsigned int iterate(unsigned int     max_corrections,
                        Search           search,
-                       const Equations &equations,
+                       const Callbacks &callbacks,
                        unsigned int    &backtracks);
 }
 

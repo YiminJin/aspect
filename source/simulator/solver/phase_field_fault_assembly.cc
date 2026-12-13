@@ -616,7 +616,7 @@ namespace aspect::GrowingFault
               // Compare storage at each tensor's own phase before local production.
               const double transport = point.area * ((old.stress - accepted.stress) * (old.stress + accepted.stress) / (4.*G)
                                                      + (incoming_cohesive - maxwell.cohesive_energy(accepted.cohesive_strain, point.accepted_phase)));
-              auto &b = evaluation.ledger;
+              auto &b = evaluation.step_diagnostics;
               b.bulk += point.area * (endpoint_state.stress * endpoint_state.stress) / (4.*G);
               b.cohesive += point.area * cohesive;
               b.transport_energy += transport;
@@ -707,19 +707,20 @@ namespace aspect::GrowingFault
         };
         double incoming_energy = 0., transported = 0.;
         fracture.add_energy_and_change(incoming, accepted, Kf, incoming_energy, transported);
-        evaluation.ledger.transport_energy += transported;
-        evaluation.ledger.storage_change += transported;
+        evaluation.step_diagnostics.transport_energy += transported;
+        evaluation.step_diagnostics.storage_change += transported;
         fracture.add_energy_and_change([&](const Index i)
         {
           return solution_value(stage_fields, phase_begin + i);
         }, incoming,
-        Kf, evaluation.ledger.fracture, evaluation.ledger.storage_change);
+        Kf, evaluation.step_diagnostics.fracture, evaluation.step_diagnostics.storage_change);
       }
   }
 
   void FaultStageSystem::finish_residual(const StageVector &stage_fields, Evaluation &evaluation) const
   {
     finish_assembly(evaluation.residual);
+    auto &diagnostics = evaluation.step_diagnostics;
     // A direct factorization imports all rows. The distributed solve
     // counts each physical row exactly once, on its owner.
     const IndexSet &norm_rows = distributed ? owned : relevant;
@@ -735,13 +736,13 @@ namespace aspect::GrowingFault
           const double projected = PhaseField::projected_gradient(stage_fields[i], evaluation.residual[i],
                                                                   mass[i], lower[i], upper[i]);
           if (std::isfinite(evaluation.residual[i]) && std::isfinite(projected))
-            evaluation.ledger.kkt = std::max(evaluation.ledger.kkt, std::abs(projected));
+            diagnostics.kkt = std::max(diagnostics.kkt, std::abs(projected));
           else
-            evaluation.ledger.kkt = std::numeric_limits<double>::infinity();
+            diagnostics.kkt = std::numeric_limits<double>::infinity();
         }
-    evaluation.ledger.mechanical = std::sqrt(distributed ? Utilities::MPI::sum(squared, comm) : squared);
+    diagnostics.mechanical = std::sqrt(distributed ? Utilities::MPI::sum(squared, comm) : squared);
     if (distributed)
-      evaluation.ledger.kkt = Utilities::MPI::max(evaluation.ledger.kkt, comm);
+      diagnostics.kkt = Utilities::MPI::max(diagnostics.kkt, comm);
   }
 
   void FaultStageSystem::finish_candidate_recovery(const StageVector           &stage_fields,
@@ -752,7 +753,7 @@ namespace aspect::GrowingFault
   {
     const auto &parent = material.history();
     const IndexSet &norm_rows = distributed ? owned : relevant;
-    auto &b = evaluation.ledger;
+    auto &b = evaluation.step_diagnostics;
     for (auto *v :
          {
            &b.bulk, &b.cohesive, &b.transport_energy, &b.storage_change, &b.bulk_loss, &b.cohesive_loss, &b.adjoint_defect, &b.compliance_remainder, &b.fracture

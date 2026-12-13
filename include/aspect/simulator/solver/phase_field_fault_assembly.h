@@ -46,9 +46,11 @@ namespace aspect::GrowingFault
       };
       struct Evaluation
       {
-        StageVector residual;
+        StageVector residual; //!< Signed equations, including constrained rows used for reactions.
         Matrix jacobian; // Local element blocks and borders for the exact curve derivative.
-        Balance ledger;
+        /** finish_residual supplies both errors on every evaluation.
+         * Recovery adds full-step energies and work for the material. */
+        Balance step_diagnostics;
         History candidate;
         std::vector<Point<2>> nodal_stations; //!< Coordinates used for midpoint projection (m).
         dealii::Vector<double> nodal_rates; //!< Eliminated free curve rates (m/s) for the prescribed-curve pilot.

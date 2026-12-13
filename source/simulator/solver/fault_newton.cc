@@ -8,23 +8,24 @@
 
 namespace aspect::FaultNewton
 {
-  bool Residual::converged() const
+  bool ConvergenceTest::converged() const
   {
-    return std::isfinite(mechanical) && mechanical <= mechanical_target &&
-           std::isfinite(secondary) && secondary <= secondary_target;
+    return std::isfinite(mechanics.error) && mechanics.error <= mechanics.tolerance &&
+           std::isfinite(secondary.error) && secondary.error <= secondary.tolerance;
   }
 
-  double Residual::merit() const
+  double ConvergenceTest::merit() const
   {
-    if (!std::isfinite(mechanical) || !std::isfinite(secondary))
+    if (!std::isfinite(mechanics.error) || !std::isfinite(secondary.error))
       return std::numeric_limits<double>::infinity();
     // A zero target requires exact equilibrium. Use a finite scale only
     // when ranking trials for the line search.
-    const auto scale = [](const double target)
+    const auto scaled_error = [](const Measure &measure)
     {
-      return target > 0. ? target : std::numeric_limits<double>::epsilon();
+      const double scale = measure.tolerance > 0. ? measure.tolerance : std::numeric_limits<double>::epsilon();
+      return measure.error / scale;
     };
-    return std::max(mechanical / scale(mechanical_target), secondary / scale(secondary_target));
+    return std::max(scaled_error(mechanics), scaled_error(secondary));
   }
 
   namespace
@@ -36,7 +37,7 @@ namespace aspect::FaultNewton
       bool converged;
     };
 
-    std::optional<Trial> line_search(const Equations &equations,
+    std::optional<Trial> line_search(const Callbacks &callbacks,
                                      const Search     search,
                                      const double     current_merit,
                                      unsigned int    &backtracks)
@@ -44,12 +45,12 @@ namespace aspect::FaultNewton
       double fraction = 1.;
       for (unsigned int halvings = 0; ; ++halvings)
         {
-          if (const auto residual = equations.evaluate_trial(fraction))
+          if (const auto test = callbacks.evaluate_trial(fraction))
             {
-              const double merit = residual->merit();
+              const double merit = test->merit();
               const double threshold = (1. - 1.e-4 * fraction) * current_merit;
               const bool decreases = search.inclusive_decrease ? merit <= threshold : merit < threshold;
-              const bool converged = residual->converged();
+              const bool converged = test->converged();
               if (converged || (std::isfinite(merit) && decreases))
                 return Trial {fraction, merit, converged};
             }
@@ -64,14 +65,16 @@ namespace aspect::FaultNewton
 
   unsigned int iterate(const unsigned int max_corrections,
                        const Search       search,
-                       const Equations   &equations,
+                       const Callbacks   &callbacks,
                        unsigned int      &backtracks)
   {
-    Assert(search.max_directions == 1 || equations.save_best_trial, ExcInternalError());
+    Assert(search.max_directions == 1 || callbacks.save_best_trial, ExcInternalError());
+    // Only installation completes a correction. Even the last allowed
+    // correction gets a convergence check at the newly retained fields.
     for (unsigned int corrections = 0; ; ++corrections)
       {
         const bool can_correct = corrections < max_corrections;
-        const Residual current = equations.evaluate_current(corrections, can_correct);
+        const ConvergenceTest current = callbacks.evaluate_current(corrections, can_correct);
         if (current.converged())
           return corrections;
         AssertThrow(can_correct, ExcNonlinearSolverNoConvergence());
@@ -80,16 +83,16 @@ namespace aspect::FaultNewton
         std::optional<double> best_merit;
         for (unsigned int index = 0; index < search.max_directions; ++index)
           {
-            if (!equations.compute_direction(index))
+            if (!callbacks.compute_direction(index))
               continue;
-            const auto trial = line_search(equations, search, current_merit, backtracks);
+            const auto trial = line_search(callbacks, search, current_merit, backtracks);
             if (!trial)
               continue;
 
             if (!best_merit || trial->converged || trial->merit < *best_merit)
               {
-                if (equations.save_best_trial)
-                  equations.save_best_trial();
+                if (callbacks.save_best_trial)
+                  callbacks.save_best_trial();
                 best_merit = trial->merit;
               }
             // Compare an alternative after a qualifying step only if the
@@ -99,7 +102,7 @@ namespace aspect::FaultNewton
           }
 
         AssertThrow(best_merit, ExcNonlinearSolverNoConvergence());
-        equations.install_next_iterate();
+        callbacks.install_next_iterate();
       }
   }
 }
