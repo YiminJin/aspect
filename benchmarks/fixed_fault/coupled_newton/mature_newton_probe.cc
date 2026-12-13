@@ -167,7 +167,7 @@ namespace aspect
       const auto base_fields = ghosted(sim,base);
       const auto at_base = coupling.linearize_section_balance(base_fields,rates);
       double imbalance = 0.;
-      for (const auto value : at_base.residual)
+      for (const auto value : at_base.balance.residual)
         imbalance = std::max(imbalance,std::abs(value));
       AssertThrow(imbalance>1e-4, ExcMessage("The linearization must have a resolved nonzero fault residual."));
       const auto samples = coupling.sample_bulk(base_fields);
@@ -217,15 +217,15 @@ namespace aspect
               // Dropping that term instead gives zero first variation at every row.
               auto rhs = rate_action;
               for (unsigned int i=0; i<rhs.size(); ++i)
-                rhs[i] += system.residual[i];
+                rhs[i] += system.balance.residual[i];
               rate_direction = system.solve_rates(rhs);
             }
-          const auto stiffness = system.rate_tangent(rate_direction);
+          const auto stiffness = system.balance.rate_tangent(rate_direction);
           for (unsigned int i=0; i<rate_action.size(); ++i)
             {
               rate_action[i] -= stiffness[i];
               if (name=="recovered")
-                AssertThrow(std::abs(rate_action[i]+system.residual[i]) < 1.e-12*imbalance,
+                AssertThrow(std::abs(rate_action[i]+system.balance.residual[i]) < 1.e-12*imbalance,
                             ExcMessage("Recovered rate correction failed to cancel the nonzero section residual."));
             }
           auto bulk_action = bulk(sim,trial_fields,&dg);
@@ -242,7 +242,7 @@ namespace aspect
             for (unsigned int i=0; i<speed.size(); ++i)
               speed[i] += delta*rate_direction[i];
             coupling.set_trial_rates(fields,speed);
-            return Residual {coupling.linearize_section_balance(fields,speed).residual,bulk(sim,fields,nullptr)};
+            return Residual {coupling.linearize_section_balance(fields,speed).balance.residual,bulk(sim,fields,nullptr)};
           };
           const std::array<double,2> step_sizes = {{1e-3, 1e-4}};
           for (const double h : step_sizes)

@@ -138,7 +138,7 @@ namespace aspect::StokesSolver
     auto section = std::make_unique<FaultStokesCoupling<2>::SectionLinearization>(fault.linearize_section_balance(iterate,rates));
     double bulk_norm = bulk_residual(x);
     work = 0.;
-    section->add_slip_rhs(section->solve_rates(section->residual),work);
+    section->add_slip_rhs(section->solve_rates(section->balance.residual),work);
     const double slip_load_norm = work.l2_norm();
     AssertThrow(std::isfinite(bulk_norm) && std::isfinite(slip_load_norm),ExcNonlinearSolverNoConvergence());
     const double reference = std::max(bulk_norm,slip_load_norm);
@@ -172,7 +172,7 @@ namespace aspect::StokesSolver
       // even for an initial rate that does not equilibrate the section.
       CondensedStokes jacobian {matrix,*section,homogeneous,sim.get_pressure_scaling(),ghosted,work};
       BlockVector rhs(residual);
-      section->add_slip_rhs(section->solve_rates(section->residual),rhs);
+      section->add_slip_rhs(section->solve_rates(section->balance.residual),rhs);
       correction = 0.;
       const double rhs_norm = rhs.l2_norm();
       AssertThrow(std::isfinite(rhs_norm),ExcNonlinearSolverNoConvergence());
@@ -205,7 +205,7 @@ namespace aspect::StokesSolver
       AssertThrow(std::isfinite(correction.l2_norm()),ExcNonlinearSolverNoConvergence());
       auto recovered = jacobian.section_action(correction);
       for (unsigned int i=0; i<rates.size(); ++i)
-        recovered[i] += section->residual[i];
+        recovered[i] += section->balance.residual[i];
       rate_correction = section->solve_rates(std::move(recovered));
       return true;
     };

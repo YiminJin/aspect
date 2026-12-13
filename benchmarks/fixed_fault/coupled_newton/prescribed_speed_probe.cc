@@ -88,12 +88,12 @@ namespace aspect::MaterialModel
         auto plus = rates, minus = rates;
         plus[1] += h*direction[1];
         minus[1] -= h*direction[1];
-        const auto positive = this->coupling->linearize_section_balance(field,plus).residual;
-        const auto negative = this->coupling->linearize_section_balance(field,minus).residual;
+        const auto positive = this->coupling->linearize_section_balance(field,plus).balance.residual;
+        const auto negative = this->coupling->linearize_section_balance(field,minus).balance.residual;
         std::vector<double> difference(rates.size());
         for (unsigned int j=0; j<rates.size(); ++j)
           difference[j] = -(positive[j]-negative[j])/(2*h);
-        const auto tangent = system.rate_tangent(direction);
+        const auto tangent = system.balance.rate_tangent(direction);
         // Apply arbitrary forcing to the deep rows. Inverting this tangent
         // must recover the free perturbation and exactly zero deep increments.
         auto rhs = difference;
@@ -155,7 +155,7 @@ namespace aspect::MaterialModel
             std::ofstream file(this->get_output_directory()+"returned-"+step+".csv");
             file << "id,parent_age_s,balance_Pa_m,scale_Pa_m\n" << std::setprecision(17);
             for (unsigned int j=0; j<rates->size(); ++j)
-              file << j << ',' << this->label_ages()[j] << ',' << system.residual[j] << ',' << system.scale[j] << '\n';
+              file << j << ',' << this->label_ages()[j] << ',' << system.balance.residual[j] << ',' << system.balance.scale[j] << '\n';
             file.close();
             AssertThrow(file,ExcIO());
           }
@@ -174,13 +174,13 @@ namespace aspect::MaterialModel
           {
             std::vector<double> direction(rates->size());
             direction[column] = 1.;
-            const auto action = system.rate_tangent(direction);
+            const auto action = system.balance.rate_tangent(direction);
             constexpr double h = 1.e-6;
             auto plus = *rates, minus = *rates;
             plus[column] += h;
             minus[column] -= h;
-            const auto positive = this->coupling->linearize_section_balance(field,plus).residual;
-            const auto negative = this->coupling->linearize_section_balance(field,minus).residual;
+            const auto positive = this->coupling->linearize_section_balance(field,plus).balance.residual;
+            const auto negative = this->coupling->linearize_section_balance(field,minus).balance.residual;
             if (rank==0)
               for (unsigned int row=0; row<rates->size(); ++row)
                 file << row << ',' << column << ',' << action[row] << ',' << (negative[row]-positive[row])/(2*h) << '\n';

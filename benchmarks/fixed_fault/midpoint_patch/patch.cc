@@ -252,7 +252,7 @@ namespace aspect::MaterialModel
       Fields slip(partition.stokes_partitioning,comm);
       section.add_slip_rhs(dr,slip);
       tangent -= slip;
-      const auto Gd = section.bulk_to_fault(d), Kd = section.rate_tangent(dr);
+      const auto Gd = section.bulk_to_fault(d), Kd = section.balance.rate_tangent(dr);
       auto section_file = output(sim,"section");
       section_file << "station,tangent,centered_1e3,centered_1e4,reference\n";
       std::vector<std::vector<double>> centered;
@@ -270,8 +270,8 @@ namespace aspect::MaterialModel
             vp[j] += h*dr[j];
             vm[j] -= h*dr[j];
           }
-        const auto rp = fault.linearize_section_balance(gathered(plus),vp).residual;
-        const auto rm = fault.linearize_section_balance(gathered(minus),vm).residual;
+        const auto rp = fault.linearize_section_balance(gathered(plus),vp).balance.residual;
+        const auto rm = fault.linearize_section_balance(gathered(minus),vm).balance.residual;
         auto &fd = centered.emplace_back(rp);
         for (unsigned int j=0; j<rates.size(); ++j)
           fd[j] = (rp[j]-rm[j])/(2.*h);

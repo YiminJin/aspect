@@ -64,7 +64,7 @@ namespace aspect::MaterialModel
           {
             std::vector<double> direction(rates.size());
             direction[j] = rates[j];
-            const auto action = section.rate_tangent(direction);
+            const auto action = section.balance.rate_tangent(direction);
             const auto recovered = section.solve_rates(action);
             for (const double eps : perturbations)
               {
@@ -76,7 +76,7 @@ namespace aspect::MaterialModel
                 for (unsigned int i=0; i<rates.size(); ++i)
                   if (root)
                     out << j << ',' << i << ',' << eps << ',' << action[i] << ','
-                        << (low.residual[i]-high.residual[i])/(2.*eps) << ',' << recovered[i]-direction[i] << '\n';
+                        << (low.balance.residual[i]-high.balance.residual[i])/(2.*eps) << ',' << recovered[i]-direction[i] << '\n';
               }
           }
       }

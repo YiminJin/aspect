@@ -172,11 +172,24 @@ def section_balance(out, ranks, step, labels, parent, log_age=False):
     area = points["volume"]*points["chi"]
     half = .00625 if step else 0.
 
+    def mechanical_shear(speed):
+        return points["drive"]-points["stiffness"]*points["chi"]*(speed-points["reference"])
+
+    # The accepted shear coefficients solve a consistent Q1 mass problem.
+    # Damping (1 Pa s/m here) belongs to resistance only. On prescribed
+    # and locked rows the mechanical and resistance moments can differ.
+    projection = np.genfromtxt(out/f"tractions-{step}.csv", names=True, delimiter=",")
+    np.testing.assert_array_equal(projection["id"], range(5))
+    observed = weights.T @ (area*(weights @ projection["shear_Pa"]))
+    expected = weights.T @ (area*mechanical_shear(weights @ rates))
+    np.testing.assert_allclose(observed, expected, rtol=1e-12, atol=2e-14,
+                               err_msg=f"Mechanical shear moments (Pa m) at step {step}")
+
     def integrate(v, duration):
         vertices = age_at(parent, v, duration)
         age = np.exp(weights @ np.log(vertices)) if log_age else weights @ vertices
         speed = weights @ v
-        shear = points["drive"]-points["stiffness"]*points["chi"]*(speed-points["reference"])
+        shear = mechanical_shear(speed)
         strength = .025*points["compression"]*np.arcsinh(speed/.002*np.exp((.6+.015*np.log(age*.001/.008))/.025))+speed
         return weights.T @ (area*(shear-strength)), weights.T @ (area*np.maximum(abs(points["drive"]), abs(strength)))
 
@@ -185,6 +198,8 @@ def section_balance(out, ranks, step, labels, parent, log_age=False):
         raise ValueError("Invalid quadrature support or force")
     np.testing.assert_allclose(force, rows["balance_Pa_m"], rtol=1e-12, atol=2e-14)
     np.testing.assert_allclose(scale, rows["scale_Pa_m"], rtol=1e-12, atol=2e-14)
+    print(f"step {step} max defects (Pa m) in shear moments, forces and scales",
+          max(abs(observed-expected)), max(abs(force-rows["balance_Pa_m"])), max(abs(scale-rows["scale_Pa_m"])))
     if step and (out/f"tangent-{step}.csv").exists():
         stale, _ = integrate(rates, 0.)
         if max(abs(stale[:2])/scale[:2]) <= 1.01e-12:
@@ -194,11 +209,14 @@ def section_balance(out, ranks, step, labels, parent, log_age=False):
         np.testing.assert_array_equal(actions["row"], np.tile(range(5),2))
         tangent = actions["tangent"].reshape(2,5).T
         np.testing.assert_allclose(actions["tangent"], actions["centered"], rtol=1e-7, atol=2e-11)
-        h = 1.e-6
-        for col in range(2):
-            delta = h*np.eye(5)[col]
-            difference = (integrate(rates-delta, half)[0]-integrate(rates+delta, half)[0])/(2*h)
-            np.testing.assert_allclose(tangent[:,col], difference, rtol=1e-7, atol=2e-11)
+        for h in (1.e-5, 3.e-6, 1.e-6):
+            errors = []
+            for col in range(2):
+                delta = h*np.eye(5)[col]
+                difference = (integrate(rates-delta, half)[0]-integrate(rates+delta, half)[0])/(2*h)
+                np.testing.assert_allclose(tangent[:,col], difference, rtol=1e-7, atol=2e-11)
+                errors.append(max(abs(tangent[:,col]-difference)))
+            print(f"h={h:g} m/s independent column defects (Pa s)", *errors)
         if min(abs(tangent[0,1]),abs(tangent[1,0]),abs(tangent[2,1])) < 1e-4:
             raise ValueError("Missing adjacent or mixed-element rate action")
         print("K01, K10, K21", *[tangent[i,j] for i,j in ((0,1),(1,0),(2,1))],

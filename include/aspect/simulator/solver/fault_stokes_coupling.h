@@ -71,6 +71,8 @@ namespace aspect
           segment, left_vertex, right_vertex, constant_extension
         };
         GradientTrace gradient_trace = GradientTrace::segment;
+        /** Converged or trial mechanical shear (Pa), before subtracting resistance. */
+        double mechanical_shear(double speed) const;
         void add_balance(double speed,
                          const MaterialModel::Rheology::FaultTraction &resistance,
                          std::vector<double> &rhs,
@@ -80,6 +82,7 @@ namespace aspect
                          std::vector<double> *lower = nullptr) const;
       };
 
+      class SectionBalance;
       /** Q1 rate balance and its two bulk couplings on a fixed trial. */
       class SectionLinearization;
 
@@ -97,8 +100,9 @@ namespace aspect
       double minimum_speed() const;
 
       /** Consistent Q1 projections in Pa from the last accepted solution, in
-       * material ID order: raw compression, friction compression and shear
-       * including radiation damping. Empty unless explicitly requested. */
+       * material ID order: raw compression, friction compression and mechanical
+       * shear at the converged stage. Damping enters the resistance once.
+       * Prescribed speeds may carry reactions. Empty unless requested. */
       const std::array<std::vector<double>,3> &accepted_tractions() const
       {
         return section_tractions;
@@ -116,14 +120,34 @@ namespace aspect
     private:
       friend class MaterialModel::PhaseFieldFault<dim>;
       using Stress = SymmetricTensor<2,dim>;
+      // Unequal vertex ages or rates can give different off-diagonal entries.
+      struct RateMatrix
+      {
+          std::vector<double> diagonal, upper, lower;
+          void fix_correction(unsigned int vertex);
+          void factor();
+          void solve(std::vector<double> &rhs) const;
+        private:
+          std::vector<double> second_upper;
+          std::vector<int> pivots;
+      };
       struct SampledCell
       {
         typename DoFHandler<dim>::active_cell_iterator cell;
+        // Only supported points are retained. Their offsets in the compact
+        // point list need not equal the Q8 indices used by the Stokes maps.
         std::vector<unsigned int> quadrature_indices;
       };
       std::vector<BulkPoint> sample_bulk(const LinearAlgebra::BlockVector &iterate,
                                          std::vector<SampledCell>         *sampled_cells,
                                          std::string                      *contact_report = nullptr) const;
+      struct RawContact;
+      std::vector<BulkPoint> sample_owned_points(const LinearAlgebra::BlockVector &iterate,
+                                                 std::vector<SampledCell>         *sampled_cells,
+                                                 RawContact                       &contact) const;
+      void record_compression_probes(const LinearAlgebra::BlockVector &iterate,
+                                     const RawContact                 &contact,
+                                     const std::string                &outcome) const;
       bool allow_filtered_contact_closure = false;
       const FiniteElement<dim> &stress_element() const;
       std::vector<double> solve_rates(const LinearAlgebra::BlockVector &iterate) const;
@@ -180,6 +204,36 @@ namespace aspect
       FullMatrix<double> stress_projection; ///< Section samples to DGQ2 coefficients.
   };
 
+  /** Physical Q1 rows for a single mature rate trial with frozen bulk fields
+   * and accepted history. Picard and coupled Newton impose constraints only
+   * after summing the signed forces over all ranks. */
+  template <int dim>
+  class FaultStokesCoupling<dim>::SectionBalance
+  {
+    public:
+      explicit SectionBalance(unsigned int vertices);
+      /** Accumulate a local point at the physical half-duration (s). Return
+       * its response for the bulk derivative. Invalid samples are reported
+       * collectively by sum() before either solver can use the rows. */
+      std::optional<MaterialModel::Rheology::FaultTraction>
+      add_point(const BulkPoint                               &point,
+                const std::vector<double>                     &rates,
+                const MaterialModel::Rheology::FaultResistance &law,
+                double                                         half_duration);
+      /** Replicate and validate the original rows collectively by material ID. */
+      void sum(MPI_Comm comm);
+      /** K dV, the negative derivative of the unconstrained force balance. Local. */
+      std::vector<double> rate_tangent(const std::vector<double> &rate_direction) const;
+
+      std::vector<double> residual; ///< Mechanical shear minus resistance integrated against chi N_i (Pa m).
+      std::vector<double> scale;    ///< Integrated maximum of absolute driving shear and resistance (Pa m).
+
+    private:
+      friend class FaultStokesCoupling<dim>;
+      RateMatrix tangent; ///< Negative force derivative with respect to vertex rates (Pa s).
+      bool valid_samples = true;
+  };
+
   /**
    * Linearization on one boundary-spanning trace at fixed accepted stress,
    * age, phase, geometry and timestep. Residual and section coefficients
@@ -190,12 +244,10 @@ namespace aspect
   class FaultStokesCoupling<dim>::SectionLinearization
   {
     public:
-      std::vector<double> residual, scale; ///< Driving minus resistance, and traction scale (Pa m).
+      SectionBalance balance; ///< Unconstrained forces and rate tangent, including reactions.
       std::vector<bool> active; ///< Vertices at minimum speed with nonpositive driving residual.
       /** Maximum absolute free-row residual divided by the local traction scale. */
       double norm() const;
-      /** K dV, the negative derivative of the unconstrained force balance. Local. */
-      std::vector<double> rate_tangent(const std::vector<double> &rate_direction) const;
       /** Invert K on the free section rows. Prescribed speeds and active
        * lower bounds have zero correction. Local. */
       std::vector<double> solve_rates(std::vector<double> rhs) const;
@@ -209,7 +261,9 @@ namespace aspect
 
     private:
       friend class FaultStokesCoupling<dim>;
-      explicit SectionLinearization(const FaultStokesCoupling<dim> &coupling) : coupling(coupling) {}
+      SectionLinearization(const FaultStokesCoupling<dim> &coupling, const unsigned int vertices)
+        : balance(vertices), coupling(coupling)
+      {}
       bool rate_correction_is_fixed(unsigned int vertex) const;
       const FaultStokesCoupling<dim> &coupling;
       struct CellBlock
@@ -221,18 +275,7 @@ namespace aspect
         FullMatrix<double> shear, normal, load;
       };
       std::vector<CellBlock> cells;
-      // Unequal vertex ages or rates can give different off-diagonal entries.
-      struct RateMatrix
-      {
-          std::vector<double> diagonal, upper, lower;
-          void fix_correction(unsigned int vertex);
-          void factor();
-          void solve(std::vector<double> &rhs) const;
-        private:
-          std::vector<double> second_upper;
-          std::vector<int> pivots;
-      };
-      RateMatrix rates, free_rates;
+      RateMatrix free_rates;
       std::vector<double> filter_diagonal, filter_upper;
       std::vector<double> friction_mass_diagonal, friction_mass_upper;
   };

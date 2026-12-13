@@ -29,30 +29,16 @@ namespace aspect
              std::isfinite(resistance.vertex_age_derivatives[0]) && std::isfinite(resistance.vertex_age_derivatives[1]);
     }
 
-    // A prescribed rate still has a physical reaction. Check the complete
-    // replicated system before either solver masks rows or takes a maximum.
-    void sum_section_balance(const MPI_Comm       comm,
-                             const bool           valid_samples,
-                             std::vector<double> &residual,
-                             std::vector<double> &scale,
-                             std::vector<double> &diagonal,
-                             std::vector<double> &upper,
-                             std::vector<double> &lower)
+    template <typename IsFixed>
+    double free_row_norm(const std::vector<double> &residual,
+                         const std::vector<double> &scale,
+                         const IsFixed             &is_fixed)
     {
-      AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(valid_samples),comm),
-                  ExcMessage("Nonfinite fault section sample or resistance derivative."));
-      for (auto *band :
-           {
-             &residual,&diagonal,&upper,&lower,&scale
-           })
-        Utilities::MPI::sum(*band,comm,*band);
-      for (unsigned int j=0; j<scale.size(); ++j)
-        {
-          AssertThrow(std::isfinite(residual[j]) && std::isfinite(scale[j]) && std::isfinite(diagonal[j]) &&
-                      (j==upper.size() || (std::isfinite(upper[j]) && std::isfinite(lower[j]))),
-                      ExcMessage("Nonfinite fault force balance at material vertex "+std::to_string(j)+"."));
-          AssertThrow(scale[j]>0.,ExcMessage("A material fault label has no resolved bulk support."));
-        }
+      double largest = 0.;
+      for (unsigned int j=0; j<residual.size(); ++j)
+        if (!is_fixed(j))
+          largest = std::max(largest,std::abs(residual[j])/scale[j]);
+      return largest;
     }
 
     // Each Q8 sample contributes to its two adjacent Q1 labels. The no-flux
@@ -118,7 +104,7 @@ namespace aspect
   // Age feedback can make the section nonsymmetric or locally weakening.
   // Factor the three bands with adjacent-row pivoting in O(number of vertices).
   template <int dim>
-  void FaultStokesCoupling<dim>::SectionLinearization::RateMatrix::factor()
+  void FaultStokesCoupling<dim>::RateMatrix::factor()
   {
     const int n = diagonal.size();
     second_upper.resize(n-2);
@@ -131,7 +117,7 @@ namespace aspect
   }
 
   template <int dim>
-  void FaultStokesCoupling<dim>::SectionLinearization::RateMatrix::solve(std::vector<double> &rhs) const
+  void FaultStokesCoupling<dim>::RateMatrix::solve(std::vector<double> &rhs) const
   {
     const int n = diagonal.size();
     int info;
@@ -144,7 +130,7 @@ namespace aspect
   // Prescribed and active vertices have zero increments. Their elimination
   // leaves the other right-hand sides intact.
   template <int dim>
-  void FaultStokesCoupling<dim>::SectionLinearization::RateMatrix::fix_correction(const unsigned int vertex)
+  void FaultStokesCoupling<dim>::RateMatrix::fix_correction(const unsigned int vertex)
   {
     diagonal[vertex] = 1.;
     if (vertex > 0)
@@ -185,6 +171,12 @@ namespace aspect
   }
 
   template <int dim>
+  double FaultStokesCoupling<dim>::BulkPoint::mechanical_shear(const double speed) const
+  {
+    return driving_shear-stiffness*transfer.chi*(speed-transfer.reference_speed);
+  }
+
+  template <int dim>
   void FaultStokesCoupling<dim>::BulkPoint::add_balance(const double speed,
                                                         const MaterialModel::Rheology::FaultTraction &resistance,
                                                         std::vector<double> &rhs,
@@ -197,7 +189,7 @@ namespace aspect
     const auto N = transfer.foot.shape_values();
     // One chi enters local slip stress, another enters the virtual-work measure.
     const double slip_stiffness=stiffness*transfer.chi;
-    transfer.add_load(volume*(driving_shear-slip_stiffness*(speed-transfer.reference_speed)-resistance.traction),rhs);
+    transfer.add_load(volume*(mechanical_shear(speed)-resistance.traction),rhs);
     transfer.add_load(volume*std::max(std::abs(driving_shear),std::abs(resistance.traction)),scale);
     const double weight = volume*transfer.chi;
     const double tangent = weight*(slip_stiffness+resistance.speed_derivative);
@@ -209,6 +201,63 @@ namespace aspect
       (*lower)[j] += N[1]*(tangent*N[0]+weight*age[0]);
     else
       AssertThrow(age[0] == 0. && age[1] == 0., ExcMessage("The vertex age tangent requires both off-diagonal bands."));
+  }
+
+  template <int dim>
+  FaultStokesCoupling<dim>::SectionBalance::SectionBalance(const unsigned int vertices)
+    : residual(vertices), scale(vertices)
+  {
+    AssertThrow(vertices>=2,ExcMessage("A mature fault section needs at least two vertices."));
+    tangent.diagonal.resize(vertices);
+    tangent.upper.resize(vertices-1);
+    tangent.lower.resize(vertices-1);
+  }
+
+  template <int dim>
+  std::optional<MaterialModel::Rheology::FaultTraction>
+  FaultStokesCoupling<dim>::SectionBalance::add_point(const BulkPoint                               &point,
+                                                      const std::vector<double>                     &rates,
+                                                      const MaterialModel::Rheology::FaultResistance &law,
+                                                      const double                                   half_duration)
+  {
+    const auto &foot = point.transfer.foot;
+    const auto j = foot.first_vertex;
+    AssertDimension(rates.size(),residual.size());
+    AssertIndexRange(j+1,rates.size());
+    const double speed = point.transfer.rate(rates);
+    if (!std::isfinite(speed))
+      {
+        valid_samples = false;
+        return std::nullopt;
+      }
+    const std::array<double,2> vertex_rates = {{rates[j],rates[j+1]}};
+    const auto resistance = law.at_midpoint(foot,speed,vertex_rates,half_duration,point.compression);
+    if (!finite_balance_response(resistance))
+      {
+        valid_samples = false;
+        return std::nullopt;
+      }
+    point.add_balance(speed,resistance,residual,tangent.diagonal,tangent.upper,scale,&tangent.lower);
+    return resistance;
+  }
+
+  template <int dim>
+  void FaultStokesCoupling<dim>::SectionBalance::sum(const MPI_Comm comm)
+  {
+    AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(valid_samples),comm),
+                ExcMessage("Nonfinite fault section sample or resistance derivative."));
+    for (auto *band :
+         {
+           &residual,&tangent.diagonal,&tangent.upper,&tangent.lower,&scale
+         })
+      Utilities::MPI::sum(*band,comm,*band);
+    for (unsigned int j=0; j<scale.size(); ++j)
+      {
+        AssertThrow(std::isfinite(residual[j]) && std::isfinite(scale[j]) && std::isfinite(tangent.diagonal[j]) &&
+                    (j==tangent.upper.size() || (std::isfinite(tangent.upper[j]) && std::isfinite(tangent.lower[j]))),
+                    ExcMessage("Nonfinite fault force balance at material vertex "+std::to_string(j)+"."));
+        AssertThrow(scale[j]>0.,ExcMessage("A material fault label has no resolved bulk support."));
+      }
   }
 
   template <int dim>
@@ -227,12 +276,8 @@ namespace aspect
     AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(admissible),this->get_mpi_communicator()),
                 ExcMessage("Invalid mature fault Newton trial rate or rate below the admissible minimum."));
 
-    SectionLinearization system(*this);
-    system.residual.resize(n);
-    system.scale.resize(n);
-    system.rates.diagonal.resize(n);
-    system.rates.upper.resize(n-1);
-    system.rates.lower.resize(n-1);
+    SectionLinearization system(*this,n);
+    const double half_duration = .5*this->get_timestep();
     const bool resolved_pressure = !material.normal_stress.uses_adiabat();
     const bool filtered = resolved_pressure && material.normal_filter_length>0.;
     if (filtered)
@@ -265,7 +310,7 @@ namespace aspect
 
     std::vector<types::global_dof_index> indices(fe.n_dofs_per_cell());
     unsigned int first = 0;
-    bool valid_samples = true, has_compression_slope = true;
+    bool has_compression_slope = true;
     for (const auto &sampled : support)
       {
         const auto &cell = sampled.cell;
@@ -299,34 +344,23 @@ namespace aspect
             const auto q = sampled.quadrature_indices[k];
             const auto &foot = point.transfer.foot;
             const auto j = foot.first_vertex;
+            const auto resistance = system.balance.add_point(point,rates,*material.friction,half_duration);
+            if (!resistance)
+              continue;
+            const double mu = resistance->compression_derivative;
+            if (resolved_pressure && !std::isfinite(mu))
+              {
+                has_compression_slope = false;
+                continue;
+              }
+
             const auto &normal = trace.segment(j).normal;
             const auto slip_plane = material.active_section().profile.slip_plane(j);
             const MaterialModel::Rheology::FaultMaxwellStress maxwell
             {
               point.stiffness
             };
-            const double speed = point.transfer.rate(rates);
-            if (!std::isfinite(speed))
-              {
-                valid_samples = false;
-                continue;
-              }
-            const auto resistance = material.friction->at_midpoint(foot,speed, {{rates[j],rates[j+1]}},
-            .5*this->get_timestep(),point.compression);
-            if (!finite_balance_response(resistance))
-              {
-                valid_samples = false;
-                continue;
-              }
-            point.add_balance(speed,resistance,system.residual,system.rates.diagonal,system.rates.upper,system.scale,&system.rates.lower);
-            if (resolved_pressure && !std::isfinite(resistance.compression_derivative))
-              {
-                has_compression_slope = false;
-                continue;
-              }
-
             const double w = point.volume*point.transfer.chi;
-            const double mu = resistance.compression_derivative;
             const auto N = foot.shape_values();
             if (filtered)
               {
@@ -364,11 +398,11 @@ namespace aspect
                                                    stokes_fe[vel].symmetric_gradient(intro.stokes_dof_info[i].local_dof_index,s));
         first += count;
       }
+    AssertDimension(first,points.size());
     const auto comm = this->get_mpi_communicator();
     AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(has_compression_slope),comm),
                 ExcMessage("Resolved-pressure Newton requires the fault law's derivative with respect to compression."));
-    sum_section_balance(comm,valid_samples,system.residual,system.scale,
-                        system.rates.diagonal,system.rates.upper,system.rates.lower);
+    system.balance.sum(comm);
     if (filtered)
       {
         for (auto *band :
@@ -386,10 +420,10 @@ namespace aspect
     // Negative driving is balanced by a bound reaction; positive driving
     // releases this vertex at the next Newton linearization.
     system.active.resize(n);
-    system.free_rates = system.rates;
+    system.free_rates = system.balance.tangent;
     for (unsigned int j=0; j<n; ++j)
       {
-        system.active[j] = rates[j]==material.minimum_speed && system.residual[j]<=0.;
+        system.active[j] = rates[j]==material.minimum_speed && system.balance.residual[j]<=0.;
         if (system.rate_correction_is_fixed(j))
           system.free_rates.fix_correction(j);
       }
@@ -406,26 +440,25 @@ namespace aspect
   template <int dim>
   double FaultStokesCoupling<dim>::SectionLinearization::norm() const
   {
-    double largest = 0.;
-    for (unsigned int j=0; j<residual.size(); ++j)
-      if (!rate_correction_is_fixed(j))
-        largest = std::max(largest,std::abs(residual[j])/scale[j]);
-    return largest;
+    return free_row_norm(balance.residual,balance.scale,[this](const unsigned int j)
+    {
+      return rate_correction_is_fixed(j);
+    });
   }
 
   template <int dim>
   std::vector<double>
-  FaultStokesCoupling<dim>::SectionLinearization::rate_tangent(const std::vector<double> &direction) const
+  FaultStokesCoupling<dim>::SectionBalance::rate_tangent(const std::vector<double> &direction) const
   {
-    AssertDimension(direction.size(),rates.diagonal.size());
+    AssertDimension(direction.size(),tangent.diagonal.size());
     std::vector<double> row(direction.size());
     for (unsigned int j=0; j<row.size(); ++j)
       {
-        row[j] += rates.diagonal[j]*direction[j];
+        row[j] += tangent.diagonal[j]*direction[j];
         if (j+1<row.size())
           {
-            row[j] += rates.upper[j]*direction[j+1];
-            row[j+1] += rates.lower[j]*direction[j];
+            row[j] += tangent.upper[j]*direction[j+1];
+            row[j+1] += tangent.lower[j]*direction[j];
           }
       }
     return row;
@@ -435,7 +468,7 @@ namespace aspect
   std::vector<double>
   FaultStokesCoupling<dim>::SectionLinearization::solve_rates(std::vector<double> rhs) const
   {
-    AssertDimension(rhs.size(),rates.diagonal.size());
+    AssertDimension(rhs.size(),balance.residual.size());
     AssertThrow(all_finite(rhs),ExcNonlinearSolverNoConvergence());
     for (unsigned int j=0; j<rhs.size(); ++j)
       if (rate_correction_is_fixed(j))
@@ -448,7 +481,7 @@ namespace aspect
   std::vector<double>
   FaultStokesCoupling<dim>::SectionLinearization::bulk_to_fault(const LinearAlgebra::BlockVector &direction) const
   {
-    std::vector<double> row(rates.diagonal.size()), normal(rates.diagonal.size());
+    std::vector<double> row(balance.residual.size()), normal(balance.residual.size());
     for (const auto &block : cells)
       for (unsigned int i=0; i<block.dofs.size(); ++i)
         {
@@ -491,7 +524,7 @@ namespace aspect
   void FaultStokesCoupling<dim>::SectionLinearization::add_slip_rhs(const std::vector<double> &direction,
                                                                     LinearAlgebra::BlockVector &rhs) const
   {
-    AssertDimension(direction.size(),rates.diagonal.size());
+    AssertDimension(direction.size(),balance.residual.size());
     for (const auto &block : cells)
       {
         Vector<double> load(block.dofs.size());
@@ -510,55 +543,34 @@ namespace aspect
   std::vector<double> FaultStokesCoupling<dim>::solve_rates(const LinearAlgebra::BlockVector &iterate) const
   {
     const auto points = sample_bulk(iterate);
+    const double half_duration = .5*this->get_timestep();
     auto rates = initial_rates();
     const auto &prescribed = material.prescribed_slip_speeds();
     const unsigned int n = rates.size();
 
     for (unsigned int iteration=0; iteration<100; ++iteration)
       {
-        bool valid_samples = true;
-        std::vector<double> rhs(n), scale(n);
-        typename SectionLinearization::RateMatrix matrix;
-        matrix.diagonal.resize(n);
-        matrix.upper.resize(n-1);
-        matrix.lower.resize(n-1);
+        SectionBalance balance(n);
         for (const auto &point : points)
-          {
-            const auto &foot=point.transfer.foot;
-            const double speed=point.transfer.rate(rates);
-            const auto j = foot.first_vertex;
-            if (!std::isfinite(speed))
-              {
-                valid_samples = false;
-                continue;
-              }
-            const auto resistance = material.friction->at_midpoint(foot,speed, {{rates[j],rates[j+1]}},
-            .5*this->get_timestep(),point.compression);
-            if (!finite_balance_response(resistance))
-              {
-                valid_samples = false;
-                continue;
-              }
-            point.add_balance(speed,resistance,rhs,matrix.diagonal,matrix.upper,scale,&matrix.lower);
-          }
+          balance.add_point(point,rates,*material.friction,half_duration);
+        balance.sum(this->get_mpi_communicator());
 
-        sum_section_balance(this->get_mpi_communicator(),valid_samples,rhs,scale,
-                            matrix.diagonal,matrix.upper,matrix.lower);
-        double residual = 0.;
-        for (unsigned int j=0; j<n; ++j)
-          {
-            if (prescribed[j].has_value())
-              {
-                // The assembled imbalance is the reaction of the imposed rate.
-                matrix.fix_correction(j);
-                rhs[j] = 0.;
-              }
-            else
-              residual = std::max(residual,std::abs(rhs[j])/scale[j]);
-          }
-        if (residual <= 64.*std::numeric_limits<double>::epsilon())
+        const auto fixed = [&](const unsigned int j)
+        {
+          return prescribed[j].has_value();
+        };
+        if (free_row_norm(balance.residual,balance.scale,fixed) <= 64.*std::numeric_limits<double>::epsilon())
           return rates;
 
+        // At prescribed rates the original signed imbalance is the reaction.
+        auto &matrix = balance.tangent;
+        auto &rhs = balance.residual;
+        for (unsigned int j=0; j<n; ++j)
+          if (fixed(j))
+            {
+              matrix.fix_correction(j);
+              rhs[j] = 0.;
+            }
         matrix.factor();
         matrix.solve(rhs);
 
@@ -580,6 +592,9 @@ namespace aspect
   }
 
 #define INSTANTIATE(dim) \
+  template class FaultStokesCoupling<dim>::SectionBalance; \
+  template class FaultStokesCoupling<dim>::RateMatrix; \
+  template double FaultStokesCoupling<dim>::BulkPoint::mechanical_shear(double) const; \
   template class FaultStokesCoupling<dim>::SectionLinearization; \
   template void FaultStokesCoupling<dim>::BulkPoint::add_balance(double, const MaterialModel::Rheology::FaultTraction &, \
                                                                  std::vector<double> &, std::vector<double> &, std::vector<double> &, std::vector<double> &, std::vector<double> *) const; \

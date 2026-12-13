@@ -126,8 +126,9 @@ namespace aspect
         const std::vector<double> &label_ages() const;
 
         /** Accepted consistent Q1 tractions in Pa, ordered by material ID.
-         * The arrays contain raw compression, friction compression, and shear
-         * (including radiation damping). Read-only and noncollective. */
+         * The arrays contain raw compression, friction compression and mechanical
+         * shear at the converged stage. Resistance includes damping once and can
+         * differ from shear at prescribed rates. Read-only and noncollective. */
         const std::array<std::vector<double>,3> &section_tractions() const
         {
           require_accepted_trace();
