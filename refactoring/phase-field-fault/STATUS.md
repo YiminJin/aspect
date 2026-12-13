@@ -1,5 +1,92 @@
 # Phase-field fault working record
 
+## Correctness before structural changes
+
+The start on `experiment/nodal-cohesive-friction` was `f952519d88a22a98923d41adfee7668209d308c2`, with no tracked differences. The requested assignment was missing here. I used the matching local Downloads copy, which names this branch and exact baseline, and placed a copy at the requested location as untracked planning material. Existing untracked plans, experiments and checkpoints were kept separate. The baseline Release binary matched the preceding recovery review byte for byte. Its SHA-256 was `a7fac3ea0d5b192c4676a402b30a9a2bc85a39b91fb8f16e18870a59a124462c`. The final binary was `77109522213dabf254af3f84cd33a16471fa593638d5c1f4d6699ce48fa1ea23`. The old configured banner still says `75e6d9902`. Use the revisions and hashes below to identify these builds.
+
+| Local revision | Scope |
+|---|---|
+| `433928fc766ff6b7a3815f6c9f10ae6c48a79807` | Accept compression observations with their material state |
+| `935415dee4fd3fd3e36a80e37a0955a64ad60d2d` | Exclude invalid data from both mature convergence paths |
+| `6bfe0f30e709ff817e6562fd50065fd288a66289` | Bind cohesive state at the physical initial or saved time |
+| `7f3645cb89ce66c8877f3f9a3f263159de6b7bd0` | Check cohesive provider geometry and compression capability |
+| `Audit physical field consumers and record fault correctness checks` | Read-only assessment, supplemental controls and handoff |
+
+### Where to read the changes
+
+Start at the Simulator repeat decision and the material's existing acceptance callback. On a successful mature attempt `recover_endpoint` samples the converged midpoint before the recovery signal. After the repeat decision the material installs staged stress and phase. `accept_step` then promotes the measured tractions and material rates and publishes the observer record. The time manager and recovery observer can both still veto a trial. Neither reinstalls a parent nor resamples endpoint stress for output. The existing Simulator signals, ASPECT Stokes machinery and material callback already provide the scheduling. No release-core edit, specimen-specific Simulator hook, new production type or additional timestep driver was needed. All production edits are in this branch's fault code or balanced-loading plugin.
+
+```text
+include/aspect/simulator/solver/fault_compression_observer.h
+source/simulator/solver/fault_stokes_coupling.cc
+benchmarks/bp3_qd_thrust/historical_profile.cc
+benchmarks/bp3_qd_thrust/event_profiles.cc
+source/simulator/solver/fault_section_balance.cc
+source/simulator/solver/mature_fault_newton.cc
+include/aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h
+source/material_model/phase_field_fault/cohesive_curve_history.cc
+```
+
+### First failures and independent checks
+
+**1. Balanced compression.** On both layouts the old observer wrote 36 accepted rows instead of 27. Nine described the discarded attempt (step 1, endpoint 1 s, duration 1 s, parent 0 s) and the recovery callback already saw that attempt as accepted. The small balanced plugin relocates the probes, event threshold and three reporting indices in a private build. A recovery exception after measurement forced one repeat at 0.5 s. Independently the actual fault timestep manager recorded `retry_reason=slip`, fraction 1.2579577523002866e−7 at vertex 0 against 1.251e−7, and retried with 0.89502210860515219 s on one rank or 0.89502210860515263 s on two. Both reached 1 s at step 2. These are distinct from merely comparing final times.
+
+The new records consist of nine regions at each of steps 0, 1 and 2. The timestamp is the endpoint. Step zero measures inside acceptance with no elapsed time. At positive duration `tₘ = t_end − Δt/2`. For the imposed top traction `−2×10⁶ + 10⁴ tₘ` Pa and uniform initial in-plane normal stress +10⁵ Pa, `p ≈ 2.1×10⁶ − 10⁴ tₘ` Pa and `−n·τn ≈ −10⁵` Pa. The normal has components (√3/2, 1/2) up to sign. Both terms agreed at the recorded points within 10⁻⁴ Pa initially and 0.02 Pa during the small slip perturbation. The identity `C = 48×10⁶ + p − n·τn` held within 2×10⁻⁸ Pa. A region's winning bulk point, an off-rule probe and a projected vertex compression have different measures. The event consumer saw the matching nine rows and three station values within 0.02 Pa of 50 MPa minus 5000 Pa/s times the first duration.
+
+`prepare_parent` discards pending data on every attempt. Recovery saw only the previous accepted record until acceptance. Durations, parents, steps and physical records agreed with clean runs after excluding the expected one cut on the retried step. Accepted rates, tractions, age, slip, DG stresses and phase matched byte for byte on each layout. The resumed final observation and profile agreed, and recording off gave no observations and identical fields. Contact-enabled veto runs printed six accepted lines each (inside and outside, three accepted states). Excess prestress gave nine immediate rejected-raw rows and no accepted rows. Probe and winner reductions include ranks without a local winner. Filtered rejection and duplicate suppression for repeated invalid calls at identical step and duration were also traced in source. No separate filtered-failure injection was made.
+
+**2. False convergence.** For area `A`, transfer density χ (1/m) and Q1 test weight `Nᵢ`, the row sums `AχNᵢ [D − κχ(V − Vref) − R]` and its scale sums `AχNᵢ max(|D|, |R|)`, both in Pa m. With unit area, density, stiffness and speed, zero reference speed and 2 Pa drive at the center, resistance 1 or 0.5 Pa gave row/scale 0/1 or 0.25/1. NaN traction gave NaN/1. An unchecked maximum could stay zero.
+
+The original Release executable accepted bad traction on free and prescribed rows and a bad slope. In the two-rank control only rank 1 supplied bad data. At its first affected row (segment 1, vertex 1) force was NaN and scale 0.8175 Pa m. Picard accepted free rates 1 and 1 m/s. Newton already rejected the nonfinite reduced row at vertex 1. The private pre-fix build also accepted a bad vertex-age derivative, returned a published NaN at vertex 0 and passed invalid interior stress and a finite 10²⁵⁰ Pa component whose norm overflowed. An early age test hit the probe's own missing lower band. Suppressing that extra observer for this injection reproduced the actual solver behavior on the pre-fix executable. No production hook was added.
+
+Both solvers now reduce validity before proceeding, check reduced forces, scales and all tangent bands before masking, and check corrections and rates. The Picard veto checks both compared rates and each local projection norm before maxima. Invalid law data fail collectively. Failed numerical corrections retain nonlinear failure handling. Contact uses the existing rejection path. Across 24 focused runs, all 18 invalid cases stopped without publication and all six finite controls passed. The default NaN compression derivative is valid for Picard, including resolved pressure, and adiabatic Newton. Resolved-pressure Newton requires that derivative and rejected its absence before and after. The constitutive law substitution required no geometry or scheduling change.
+
+**Open scale ambiguity.** With `V = Vref = 1` m/s and zero drive and resistance, unit density still gives diagonal 0.25 and scale zero. Zero density gives diagonal and scale zero. Both encounter the same unresolved-support guard by inspection. The fixture measures the two pairs independently. There is no new normalization or extension of supported zero-load laws.
+
+**3. Cohesive clock.** At a fresh start of 0.02 s, the old accepted clock was zero and the first x coordinate was 0.613 instead of 0.6155 m. A restart provider that rejected any query before the checkpoint time exposed the unconditional zero-time query. `initialize_native_history` now reads the fresh Simulator time in seconds or decodes the saved step, time, law, positions and state first. The version and order of the checkpoint data are unchanged. The first geometry query on resume uses the saved accepted time even if the Simulator is already attempting the next endpoint.
+
+For labels `s = 0, 0.2, 0.5, 0.8` m the independent motion was `(0.613 + 0.125t, 0.197) + (s,s)/√2` m. Initial slip was zero and the 96 material ages interpolated the four seeds (0.08, 0.12, 0.20, 0.10) s. At 0.03 and 0.04 s the check uses both midpoint and endpoint coordinates, exported native projection coordinates, `Δsᵢ = Δt Vᵢ` and the exact constant-speed aging solution with decay `|ΣNᵢVᵢ|/Dc`. Position error was bounded by 5×10⁻¹⁶ m, slip by 10⁻¹⁵ m and age by 10⁻¹⁴ s. Nodes, native records, clocks and ages matched clean output byte for byte after a repeat and generation-02 continuation. Zero start and initial refinement from 128 to 512 cells also passed on both layouts.
+
+**4. Contract.** The old signed adiabatic input exported initial state and failed only at `curve_compression()`. The new guard checks initialized law capabilities before export. Signed prescribed compression and a pressure-independent linear dashpot with the adiabatic selection both advanced. Mature adiabatic Newton and the curved mature trace remained usable. The old geometry accepted a bend, a near-collinear backtrack and a provider using a wider box. It also wrote a step balance after a late bend and an endpoint bend. An exactly overlapping reversal already failed in the generic trace, so the isolated ordering test perturbs the reversed point by 10⁻¹⁵ m. The old restart caught the changed positions at a later identity check.
+
+The history's checked provider access uses the actual simulation box, stable vertex count, strictly positive edge projections on the endpoint chord and transverse distance ≤ 32ε(‖x₀‖ + chord length) in metres. It applies to setup, stage assembly, transport, reporting and restart. The inflow callback reuses one plane per sampled stage time. In 28 one/two-rank checks, invalid initial geometry and unsupported pressure failed before initial output. A changing count, late bend, endpoint bend and invalid restart failed before a positive-step balance. Horizontal, vertical, inclined and two instantaneously straight rotating initializations passed. Identities are ordered indices. A relabeling indistinguishable from physical motion cannot be detected from coordinates alone.
+
+The shear projection uses one plane P at an instant, with shear `2A:P` for Cartesian crack strain A, and endpoint `2Aₘ − A_parent`. Transport projects arriving strain increments on the receiving plane. This source inspection and the two initialization times do not qualify co-rotation of stored shear. No frame transport law or extra restriction on straight rotating providers was introduced.
+
+### Matched controls and limitations
+
+All runs used one thread per rank and at most four local workers. Fresh Release runs passed 3,312 assertions in 81 unit cases, the four scoped CTests and the ordinary feature-off `matrix_nonzeros_1` case. The first ordinary comparison included two Open MPI shared-memory CUDA warnings in screen output. Excluding that unused BTL and forcing fresh execution removed the difference. AStyle 2.04 ran on isolated copies of all touched C++ files with the checkout formatter. Unrelated pre-existing formatting differences were left alone. `git diff --check` passed.
+
+| Control | Work and residual | Outcome |
+|---|---|---|
+| Accelerating mature Newton, 60 s with 5 s ceiling | 38 corrections including initialization, 421 Stokes iterations. Last true bulk 6.78972e−7 ≤ 5e−4 and section 2.70839e−16 ≤ 1e−12 | 12 steps, no repeat. Centered tangent error 1.94e−9 |
+| Matched mature Picard | 26 iterations, 254 Stokes iterations | Maximum Newton differences 1.98e−6 Pa, 1.26e−14 m/s, 1.71e−9 s |
+| Mature repeat / clean | 43 / 40 corrections, 474 / 441 Stokes iterations | Same accepted trajectory on matching durations |
+| Prescribed Picard, full / damped | 6 / 5 corrections. Worst scaled free residual across layouts 2.65e−17 / 6.63e−18 ≤ 64ε. Maximum dense increment defect 1.30e−14 m/s ≤ 3e−12 | Prescribed reaction −0.0673189940482 to +0.00618973794291 Pa m |
+| Picard floor | Blocked fraction 0, reaction −0.466931272805 Pa m. Two simultaneous limits gave 0.757431876752 | Blocked case failed without acceptance. Shared fraction accepted |
+| Newton floor 0.12 m/s | Independent midpoint row maximum 9.435e−13 ≤ 1e−12. Locked reactions −0.012451 to −0.001079 Pa m | Free IDs {4}, {2,3,4}, {2,3,4} at 0, 12.5, 25 ms. Same label bytes on both builds |
+| Signed RSF, 16 × 8 distributed, two ranks | 2 corrections, 46 + 47 FGMRES. Worst true scaled residual 1.07162e−13 ≤ 8e−13 | Accepted with fixed phase. Direct and both signed senses on the stationary controls also passed |
+| Linear impedance, 32 × 16 | Work 0.384577403921 J/m. Native minus nodal magnitude ≤ 1.67e−16 J/m | Accepted on both layouts without ages |
+
+Newton replay matched 310 of 314 CSVs bytewise and four outside elapsed time. Signed retry, exhaustion without positive-step publication, previous checkpoint continuation and curved mature restart passed. All 30 hanging and 90 projection CSVs matched bytewise. Maximum coefficient errors were 1.61e−14 Pa for mature projection and 4.10e−11 Pa for the cohesive tests. Of 73 moving and stateless CSVs, 71 matched exactly and two differed only in elapsed time. No tolerances or reference data changed.
+
+**Existing failures, kept visible.**
+
+- The translated-shear Picard override reaches its minimum admissible speed. The older all-in-one driver stops there. Running the subsequent floor and tangent checks separately reproduced an older assumed active set that requires vertex 4 locked at step zero. Both builds give 0.1375617833855478 m/s there. The independent signed reactions and free balances above satisfy complementarity. The one/two-rank action tests, including the floor and prescribed-pressure directions, passed.
+- The original prescribed-speed probe uses incoming ages in its returned force. Both builds report relative free residuals 0.00256991 and 0.00260610 at step 1. A private copy advancing each vertex to the midpoint before interpolation gives ≤ 2.65e−13 for Newton and ≤ 9.76e−17 for Picard there. The constrained tangent discrepancy was 1.14e−12 and deep reactions ranged from +0.31731 to +0.63454 Pa m. Restart and repeat matched exactly. This check changed only the private probe.
+- The small translating clock input with direct factorization failed the original 8e−13 criterion on the starting build (condensed free residual 2.49636e−12 after three polishes). The same motion with distributed Krylov passed. The stationary small direct controls passed. A first unanchored stationary prestress experiment was roundoff-limited at nearly zero forcing. The reported diagnostic uses normal traction fixing pressure at 2 Pa, with true initial bulk residual 3.91443e−15 below 1.03239e−14.
+- The moving sharp profile still fails at `496_0:` point 0 with stage and recovered errors +680.831 and +752.692 Pa against 600 Pa. At `457_0:` row 3856 the slip and Maxwell terms are −17.65373 and +17.66485 Pa m against ∓17.03619 with tolerance 0.340724 Pa m. The native zz and xy rank comparisons still fail. No moving-knot or BP3 accuracy work was undertaken.
+
+### Read-only assessment and stop
+
+The physical-field audit reproduces omitted advection of a temperature gradient, omitted DG wall inflow, nonzero residuals for matching wall velocities and a missing uniform prestress in generic outputs. It distinguishes measured cases from source-only paths and proposes bounded repairs. General ASPECT consumers are unchanged. The next action is author review of those findings and the zero-scale ambiguity. No subsequent architectural group has started.
+
+```text
+refactoring/phase-field-fault/results/fault-correctness/CONSUMERS.md
+refactoring/phase-field-fault/results/fault-correctness/temperature.png
+refactoring/phase-field-fault/results/fault-correctness/REPRODUCE.md
+```
+
 ## Stress recovery through acceptance
 
 Started on `experiment/nodal-cohesive-friction` at `ec47a8736fe9715eabd905a921b2bf430b8718d8` with no tracked differences. Preserved the untracked assignments, experiments, outputs, checkpoints and the matching Release binary and plugins. The retained executable matched the Newton review executable byte for byte. Its SHA-256 is `84181c9d7d8167a12629dd984208381ad5d5e742c359f853a2dee3a95f4b3008`. The verified production binary has SHA-256 `a7fac3ea0d5b192c4676a402b30a9a2bc85a39b91fb8f16e18870a59a124462c`.
