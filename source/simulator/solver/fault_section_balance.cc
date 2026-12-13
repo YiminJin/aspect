@@ -224,6 +224,11 @@ namespace aspect
     const auto j = foot.first_vertex;
     AssertDimension(rates.size(),residual.size());
     AssertIndexRange(j+1,rates.size());
+    if (!point.has_valid_weight())
+      {
+        valid_weights = false;
+        return std::nullopt;
+      }
     const double speed = point.transfer.rate(rates);
     if (!std::isfinite(speed))
       {
@@ -242,22 +247,45 @@ namespace aspect
   }
 
   template <int dim>
-  void FaultStokesCoupling<dim>::SectionBalance::sum(const MPI_Comm comm)
+  void FaultStokesCoupling<dim>::SectionBalance::sum(const MPI_Comm comm, const std::vector<BulkPoint> &points)
   {
-    AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(valid_samples),comm),
-                ExcMessage("Nonfinite fault section sample or resistance derivative."));
+    const unsigned int local[] = {valid_weights,valid_samples};
+    unsigned int global[2];
+    Utilities::MPI::min(local,comm,global);
+    AssertThrow(global[0],ExcMessage("Invalid fault section quadrature weight."));
+    AssertThrow(global[1],ExcMessage("Nonfinite fault section sample or resistance derivative."));
     for (auto *band :
          {
            &residual,&tangent.diagonal,&tangent.upper,&tangent.lower,&scale
          })
       Utilities::MPI::sum(*band,comm,*band);
+    unsigned int unscaled = numbers::invalid_unsigned_int;
     for (unsigned int j=0; j<scale.size(); ++j)
       {
         AssertThrow(std::isfinite(residual[j]) && std::isfinite(scale[j]) && std::isfinite(tangent.diagonal[j]) &&
                     (j==tangent.upper.size() || (std::isfinite(tangent.upper[j]) && std::isfinite(tangent.lower[j]))),
                     ExcMessage("Nonfinite fault force balance at material vertex "+std::to_string(j)+"."));
-        AssertThrow(scale[j]>0.,ExcMessage("A material fault label has no resolved bulk support."));
+        if (scale[j]==0. && unscaled==numbers::invalid_unsigned_int)
+          unscaled = j;
       }
+
+    // With nonnegative weights a positive S already proves participation.
+    // The replicated scales put every rank on the same exceptional path.
+    // M_i = integral chi N_i dA (m) measures support, not matrix rank.
+    if (unscaled==numbers::invalid_unsigned_int)
+      return;
+    std::vector<double> support(scale.size());
+    for (const auto &point : points)
+      point.transfer.add_load(point.volume,support);
+    Utilities::MPI::sum(support,comm,support);
+    const double measure = support[unscaled];
+    AssertThrow(std::isfinite(measure),ExcMessage("Nonfinite fault section participation measure."));
+    std::ostringstream message;
+    message << std::setprecision(17) << "Fault section at material vertex " << unscaled
+            << (measure==0. ? " has no resolved bulk support." :
+                " has bulk support but zero force scale. Relative error is undefined.")
+            << " M=" << measure << " m, R=" << residual[unscaled] << " Pa m, S=" << scale[unscaled] << " Pa m.";
+    AssertThrow(false,ExcMessage(message.str()));
   }
 
   template <int dim>
@@ -402,7 +430,7 @@ namespace aspect
     const auto comm = this->get_mpi_communicator();
     AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(has_compression_slope),comm),
                 ExcMessage("Resolved-pressure Newton requires the fault law's derivative with respect to compression."));
-    system.balance.sum(comm);
+    system.balance.sum(comm,points);
     if (filtered)
       {
         for (auto *band :
@@ -553,7 +581,7 @@ namespace aspect
         SectionBalance balance(n);
         for (const auto &point : points)
           balance.add_point(point,rates,*material.friction,half_duration);
-        balance.sum(this->get_mpi_communicator());
+        balance.sum(this->get_mpi_communicator(),points);
 
         const auto fixed = [&](const unsigned int j)
         {

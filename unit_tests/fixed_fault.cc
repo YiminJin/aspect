@@ -39,6 +39,153 @@ TEST_CASE("Balanced mature slip produces exactly zero projected stress at plate 
   REQUIRE(std::abs(stress()[0][1]-shear) < 1.e-14*std::abs(shear));
 }
 
+TEST_CASE("Mature section support and relative force scale")
+{
+  using Coupling = aspect::FaultStokesCoupling<2>;
+  using namespace aspect::MaterialModel::Rheology;
+  class ConstantResistance : public FaultResistance
+  {
+    public:
+      explicit ConstantResistance(const double value) : value(value) {}
+      std::string name() const override
+      {
+        return "constant";
+      }
+      std::vector<double> parameters() const override
+      {
+        return {value};
+      }
+      FaultTraction at_speed(unsigned int, double, double, double) const override
+      {
+        return {value,0.,0.,{{0.,0.}}};
+      }
+    private:
+      const double value;
+  };
+
+  const auto comm = MPI_COMM_WORLD;
+  const auto rank = dealii::Utilities::MPI::this_mpi_process(comm);
+  const auto ranks = dealii::Utilities::MPI::n_mpi_processes(comm);
+  constexpr double tolerance = 32.*std::numeric_limits<double>::epsilon();
+  // Unit segment and transverse width. The two Gauss points integrate
+  // N_i and N_i N_j exactly. Test split ownership and an empty rank.
+  const bool split_points[] = {false,true};
+  for (const bool split : split_points)
+    {
+      if (split && ranks==1)
+        continue;
+      struct Trial
+      {
+        double drive, resistance, speed, reference, chi;
+        double force, scale;
+      };
+      const Trial trials[] =
+      {
+        // D, T (Pa), V, V_ref (m/s), chi (1/m), R and S (Pa m).
+        {2.,1.,1.,0.,1.,0.,1.},
+        {2.,.5,1.,0.,1.,.25,1.},
+        {0.,0.,1.,1.,1.,0.,0.},
+        {0.,0.,2.,1.,1.,-.5,0.},
+        {0.,0.,1.,1.,0.,0.,0.},
+        {1.e-18,0.,1.,1.,1.,5.e-19,5.e-19}
+      };
+      for (const auto &trial : trials)
+        {
+          CAPTURE(split, trial.drive, trial.resistance, trial.speed, trial.chi);
+          const ConstantResistance law(trial.resistance);
+          const std::vector<double> rates(2,trial.speed);
+          std::vector<Coupling::BulkPoint> points;
+          for (unsigned int q=0; q<2; ++q)
+            if (rank==(split ? q : 0))
+              {
+                const double xi = .5*(1.+(2.*q-1.)/std::sqrt(3.));
+                points.push_back({{{{0,xi},true},trial.chi,trial.reference},.5,trial.drive,1.,1.});
+              }
+          Coupling::SectionBalance rows(2);
+          for (const auto &point : points)
+            rows.add_point(point,rates,law,.5);
+          std::ostringstream message;
+          try
+            {
+              rows.sum(comm,points);
+            }
+          catch (const dealii::ExceptionBase &error)
+            {
+              error.print_info(message);
+            }
+          const std::string diagnostic = message.str();
+
+          const auto first = rows.rate_tangent({1.,0.});
+          const auto second = rows.rate_tangent({0.,1.});
+          // For chi = 1/m and kappa = 1 Pa s the integrals of N_i^2
+          // and N_0 N_1 are 1/3 and 1/6. With zero chi the matrix vanishes.
+          const double diagonal = trial.chi==0. ? 0. : 1./3.;
+          const double off_diagonal = trial.chi==0. ? 0. : 1./6.;
+          const double determinant = first[0]*second[1]-first[1]*second[0];
+          CHECK(std::abs(determinant-(trial.chi==0. ? 0. : 1./12.)) <= tolerance);
+          for (unsigned int i=0; i<2; ++i)
+            {
+              CHECK(std::abs(first[i]-(i==0 ? diagonal : off_diagonal)) <= tolerance);
+              CHECK(std::abs(second[i]-(i==1 ? diagonal : off_diagonal)) <= tolerance);
+              // Scale nonzero expectations themselves, including 5e-19 Pa m.
+              CHECK(std::abs(rows.residual[i]-trial.force) <= tolerance*(trial.force==0. ? 1. : std::abs(trial.force)));
+              CHECK(std::abs(rows.scale[i]-trial.scale) <= tolerance*(trial.scale==0. ? 1. : trial.scale));
+              if (trial.scale>0.)
+                CHECK(std::abs(std::abs(rows.residual[i])/rows.scale[i]-trial.force/trial.scale) <= tolerance);
+            }
+          if (trial.scale>0.)
+            CHECK(diagnostic.empty());
+          else
+            {
+              CHECK_THAT(diagnostic,Contains("material vertex 0"));
+              CHECK_THAT(diagnostic,Contains("S=0 Pa m"));
+              if (trial.chi==0.)
+                {
+                  CHECK_THAT(diagnostic,Contains("no resolved bulk support"));
+                  CHECK_THAT(diagnostic,Contains("M=0 m"));
+                }
+              else
+                {
+                  CHECK_THAT(diagnostic,Contains("zero force scale"));
+                  CHECK_THAT(diagnostic,Contains("M=0.5 m"));
+                  CHECK_THAT(diagnostic,Contains(trial.force==0. ? "R=0 Pa m" : "R=-0.5 Pa m"));
+                }
+            }
+        }
+    }
+
+  // Even one bad sample on the last rank invalidates the replicated rows.
+  // Neither a negative basis weight nor a NaN may masquerade as no support.
+  const ConstantResistance law(1.);
+  const std::vector<double> rates = {1.,1.,1.};
+  const auto assemble = [&](const Coupling::BulkPoint &sample)
+  {
+    Coupling::SectionBalance rows(3);
+    const std::vector<Coupling::BulkPoint> points = {sample};
+    rows.add_point(sample,rates,law,.5);
+    rows.sum(comm,points);
+  };
+  Coupling::BulkPoint point = {{{{0,.5},true},1.,0.},1.,2.,1.,1.};
+  // Only the first segment participates. Its single center gives a singular
+  // two-by-two submatrix, but both vertices have positive support.
+  REQUIRE_THROWS_WITH(assemble(point),Contains("material vertex 2") && Contains("no resolved bulk support"));
+  const double invalid_volumes[] = {-1.,std::numeric_limits<double>::quiet_NaN()};
+  for (const double invalid : invalid_volumes)
+    {
+      if (rank==ranks-1)
+        point.volume = invalid;
+      REQUIRE_THROWS_WITH(assemble(point),Contains("Invalid fault section quadrature weight"));
+    }
+  point.volume = 1.;
+  if (rank==ranks-1)
+    point.transfer.foot.xi = 1.5;
+  REQUIRE_THROWS_WITH(assemble(point),Contains("Invalid fault section quadrature weight"));
+  point.transfer.foot.xi = .5;
+  if (rank==ranks-1)
+    point.driving_shear = std::numeric_limits<double>::quiet_NaN();
+  REQUIRE_THROWS_WITH(assemble(point),Contains("Nonfinite fault force balance"));
+}
+
 TEST_CASE("Fault Newton line search at its last permitted fraction")
 {
   using namespace aspect::FaultNewton;

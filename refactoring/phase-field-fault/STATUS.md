@@ -1,5 +1,16 @@
 # Phase-field fault working record
 
+## Mature section balance and support diagnostics
+
+The reviewed revision `a3185379c4b57f66ff5147ffdcdf84b25a0f46af` was the clean tracked start on `experiment/nodal-cohesive-friction`. Local plans, results and checkpoints were preserved. [Commands and build layout](results/mature-section-balance/REPRODUCE.md) and [measurements, limits and reading order](results/mature-section-balance/README.md) cover both increments.
+
+1. `5f204fed67a850c09f71fe89e15036e09a09a117` separates owned sampling, contact and observations. `FaultStokesCoupling::SectionBalance` assembles the unmasked signed forces, scale and all three bands for Picard and Newton. The mixed benchmark checks the accepted mechanical shear mass moments and both free columns at three perturbations. The old zero-scale rejection was retained and reproduced with a full-rank tangent.
+2. This revision distinguishes invalid quadrature, missing support and a supported row with undefined relative error. The latter still rejects, including on constrained rows. The unloaded zero-impedance dashpot reaches that case in both solvers. The analytic regression covers two ownership layouts, invalid data on one rank and a positive scale of 5e−19 Pa m.
+
+The final Release executable passed 3,394 assertions in 82 cases, with 159 assertions per rank in the separate two-rank section test. All twelve added CTests and seven installed groups passed. The existing `pressure_constraint` failure matched the starting run. Both candidates matched all 667 physical exports, the selected solver traces and the measured sampling, friction and reduction counts. No ordinary ASPECT interface, solver tolerance, reference or input default changed.
+
+The next decision is whether supported zero and poorly resolved force scales warrant a different stopping criterion. A change would need to handle near-cancellation with the loading lift as well as the zero case. The corner projection, startup policy, cohesive mechanics, time integration, growth and application studies remain separate.
+
 ## Fault verification before the next solver change
 
 The reviewed and actual start was `bd47dfdaf3be646d52445b15994082565dc4af8f` on `experiment/nodal-cohesive-friction`. No tracked local differences. Untracked assignments, the supplied startup calculation, prior evidence and checkpoints were preserved. Production sources, parameters, solver tolerances and ordinary ASPECT comparison files are unchanged.

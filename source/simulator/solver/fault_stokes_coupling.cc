@@ -252,7 +252,8 @@ namespace aspect
   {
     std::optional<BoundingBox<dim>> region;
     const FaultCompressionObserver<dim> *observer = nullptr;
-    bool closed = true, finite = true, valid_balance = true;
+    bool closed = true, finite = true;
+    bool valid_weights = true, valid_balance = true;
     Point<dim> invalid_position;
     double invalid_pressure = 0.;
 
@@ -427,8 +428,8 @@ namespace aspect
                                  compression,
                                  maxwell.shear_coefficient, compression
                                 });
-              contact.valid_balance &= std::isfinite(transfer.chi) && std::isfinite(transfer.reference_speed) &&
-                                       std::isfinite(foot.xi) && std::isfinite(fe.JxW(q)) &&
+              contact.valid_weights &= samples.back().has_valid_weight();
+              contact.valid_balance &= std::isfinite(transfer.reference_speed) &&
                                        std::isfinite(samples.back().driving_shear) && std::isfinite(samples.back().stiffness);
 
               // Only a finite, prescribed pair in the designated region can
@@ -505,7 +506,13 @@ namespace aspect
     const auto comm = this->get_mpi_communicator();
     // The extrapolated Picard predictor can open an otherwise closed fault.
     // All ranks reject this trial before evaluating friction or staging rates.
-    if (!Utilities::MPI::min(static_cast<unsigned int>(contact.closed),comm))
+    // Invalid measures must not enter the contact projection or be mistaken
+    // for an open predictor that Picard can equilibrate.
+    const unsigned int local[] = {contact.valid_weights,contact.closed};
+    unsigned int global[2];
+    Utilities::MPI::min(local,comm,global);
+    AssertThrow(global[0],ExcMessage("Invalid fault section quadrature weight."));
+    if (!global[1])
       {
         if (!contact.observer || contact.observer->needs_record(false))
           contact.report(*this,samples,contact_report,"rejected-raw",false);

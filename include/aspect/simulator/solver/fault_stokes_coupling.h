@@ -71,6 +71,13 @@ namespace aspect
           segment, left_vertex, right_vertex, constant_extension
         };
         GradientTrace gradient_trace = GradientTrace::segment;
+        /** Each Q1 participation weight JxW chi N_i must be finite and nonnegative. */
+        bool has_valid_weight() const
+        {
+          const auto &foot = transfer.foot;
+          return volume>=0. && transfer.chi>=0. && std::isfinite(volume*transfer.chi) &&
+                 foot.xi>=0. && foot.xi<=1. && (foot.active || transfer.chi==0.);
+        }
         /** Converged or trial mechanical shear (Pa), before subtracting resistance. */
         double mechanical_shear(double speed) const;
         void add_balance(double speed,
@@ -220,8 +227,10 @@ namespace aspect
                 const std::vector<double>                     &rates,
                 const MaterialModel::Rheology::FaultResistance &law,
                 double                                         half_duration);
-      /** Replicate and validate the original rows collectively by material ID. */
-      void sum(MPI_Comm comm);
+      /** Replicate and validate the original rows collectively by material ID.
+       * Supply the same locally owned points used in add_point(). Only a
+       * vanishing global force scale needs their Q1 participation measures. */
+      void sum(MPI_Comm comm, const std::vector<BulkPoint> &points);
       /** K dV, the negative derivative of the unconstrained force balance. Local. */
       std::vector<double> rate_tangent(const std::vector<double> &rate_direction) const;
 
@@ -231,6 +240,7 @@ namespace aspect
     private:
       friend class FaultStokesCoupling<dim>;
       RateMatrix tangent; ///< Negative force derivative with respect to vertex rates (Pa s).
+      bool valid_weights = true;
       bool valid_samples = true;
   };
 
