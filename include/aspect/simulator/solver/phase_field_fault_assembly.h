@@ -10,15 +10,16 @@
 
 namespace aspect::GrowingFault
 {
-  /** Data for one attempt only. Shape gradients and weights are evaluated
-   * by ASPECT's mapping at the owned native material points, once per attempt.
-   * The stage vector is ordered by displacement increment h*v (m),
-   * pressure p/G (dimensionless), and midpoint Bernstein phase coefficients.
-   * Native history remains with the material until the simulator accepts a step. */
-  struct FaultStageSystem
+  /** Equations for one cohesive fault timestep attempt. ASPECT's mapping
+   * supplies gradients and weights at owned native points once per attempt.
+   * The incoming material state stays fixed throughout Newton and recovery. */
+  struct CohesiveFaultSystem
   {
       using Values = std::vector<double>;
-      using StageVector = dealii::LinearAlgebra::distributed::BlockVector<double>;
+      /** For h = Δt/2 the unknown blocks are h times midpoint velocity (m),
+       * midpoint pressure divided by G (dimensionless) and midpoint Bernstein
+       * damage coefficients. Corrections and residuals share this layout. */
+      using MidpointVector = dealii::LinearAlgebra::distributed::BlockVector<double>;
       using Matrix=PhaseField::FractureRows::Matrix;
       using Index=PhaseField::FractureRows::Index;
       struct Shape
@@ -44,29 +45,31 @@ namespace aspect::GrowingFault
         FullMatrix<double> pressure_divergence;
         std::vector<unsigned int> pressure_shapes, velocity_shapes;
       };
+      /** Equations at one set of midpoint fields. Only endpoint recovery
+       * fills the trial history and the curve data for the provider. */
       struct Evaluation
       {
-        StageVector residual; //!< Signed equations, including constrained rows used for reactions.
+        MidpointVector residual; //!< Signed equations, including constrained rows used for reactions.
         Matrix jacobian; // Local element blocks and borders for the exact curve derivative.
         /** finish_residual supplies both errors on every evaluation.
          * Recovery adds full-step energies and work for the material. */
         Balance step_diagnostics;
-        History candidate;
+        History trial_history; //!< Full-step endpoint at midpoint locations, before outgoing transport.
         std::vector<Point<2>> nodal_stations; //!< Coordinates used for midpoint projection (m).
-        dealii::Vector<double> nodal_rates; //!< Eliminated free curve rates (m/s) for the prescribed-curve pilot.
+        dealii::Vector<double> nodal_rates; //!< Signed midpoint slip rates at curve vertices (m/s).
       };
 
-      FaultStageSystem(const SimulatorAccess<2>         &simulator,
-                       const CohesiveCurveHistory<2>    &material,
-                       const LinearAlgebra::BlockVector &solution);
+      CohesiveFaultSystem(const SimulatorAccess<2>         &simulator,
+                          const CohesiveCurveHistory<2>    &material,
+                          const LinearAlgebra::BlockVector &solution);
       /** Allocate an initially zero vector with the three stage partitioners.
        * Ghost entries can receive contributions until finish_assembly(). */
-      StageVector stage_vector() const;
+      MidpointVector midpoint_vector() const;
       /** Sum contributions to their owners and refresh ghosts for evaluation. */
-      void finish_assembly(StageVector &values) const;
+      void finish_assembly(MidpointVector &values) const;
       /** Collectively restore physical values of dependent velocity and pressure
        * DoFs from their independent masters after updating stage fields. */
-      void distribute_hanging_values(StageVector &values) const;
+      void distribute_hanging_values(MidpointVector &values) const;
       /** Evaluate an operation on each locally owned native cell, then agree on
        * any error before the next reduction. The callback must be rank-local.
        * An inadmissible trial can be retried. Other material or input errors
@@ -74,12 +77,13 @@ namespace aspect::GrowingFault
       void evaluate_owned_cells(const std::function<void(const CellId &, const Cell &)> &evaluate) const;
       enum class EvaluationMode
       {
-        residual, linearization, candidate_recovery
+        residual, linearization, endpoint_recovery
       };
-      /** Collectively evaluate the physical rows at (h v, p/G, b). Linearization
-       * also assembles their tangent. Candidate recovery reconstructs endpoint
-       * fields and work at these stages from the immutable material parent. */
-      Evaluation assemble_stage(const StageVector &stage_fields, EvaluationMode mode) const;
+      /** Each collective evaluation eliminates vertex slip rates and
+       * tractions by solving the curve balance at the supplied fields.
+       * Linearization adds the tangent. Endpoint recovery reconstructs
+       * history and work over the full interval 2h from the same parent. */
+      Evaluation assemble(const MidpointVector &fields, EvaluationMode mode) const;
       /** Maximum scaled free-row residual of a delivered, lifted correction in
        * the condensed physical equations for either backend. */
       static constexpr double prescribed_row_tolerance = 8.e-13;
@@ -91,25 +95,25 @@ namespace aspect::GrowingFault
        * reconstructed hanging DoFs and updated ghosts. If requested, reaction
        * receives the unmasked r + J d on independent rows, including the
        * condensed curve response. All ranks must agree on requesting reaction. */
-      StageVector solve_prescribed_rows(const Evaluation             &evaluation,
-                                        const std::map<Index,double> &prescribed_increments,
-                                        StageVector                 *reaction = nullptr) const;
+      MidpointVector solve_prescribed_rows(const Evaluation             &evaluation,
+                                           const std::map<Index,double> &prescribed_increments,
+                                           MidpointVector               *reaction = nullptr) const;
       /** Classify all owned independent phase rows from the projected physical
        * gradient and supply bound-minus-current increments, together with the
        * wall and gauge increments. Exact projection ties bind and coincident
        * bounds always prescribe the unique feasible value. */
-      std::map<Index,double> prescribed_newton_increments(const StageVector &stage_fields,
-                                                          const StageVector &physical_residual) const;
+      std::map<Index,double> prescribed_newton_increments(const MidpointVector &fields,
+                                                          const MidpointVector &physical_residual) const;
       /** Project the incoming wall increments onto the discrete continuity
        * constraint using the uncoupled Maxwell Stokes metric. */
-      void restore_continuity(StageVector &stage_fields) const;
+      void restore_continuity(MidpointVector &fields) const;
       /** Substitute a positive phase search metric while retaining the exact
        * mechanics response to the resulting phase correction. */
       void use_phase_search_metric(Evaluation &evaluation) const;
-      /** Recover endpoint fields into the attempt's ASPECT solution vector, after
-       * collectively checking the bounds of the extrapolated phase polynomial. */
-      void write_candidate_fields(const StageVector          &stage_fields,
-                                  LinearAlgebra::BlockVector &solution) const;
+      /** Write midpoint velocity (m/s), midpoint pressure (Pa) and endpoint
+       * phase to the trial ASPECT solution after a collective bounds check. */
+      void write_trial_solution(const MidpointVector       &fields,
+                                LinearAlgebra::BlockVector &solution) const;
       const SimulatorAccess<2> &sim;
       const CohesiveCurveHistory<2> &material;
       MPI_Comm comm;
@@ -126,16 +130,16 @@ namespace aspect::GrowingFault
       std::vector<std::shared_ptr<const dealii::Utilities::MPI::Partitioner>> partitioners;
       PhaseField::FractureRows fracture;
       std::map<CellId,Cell> cells;
-      StageVector initial, lower, upper, mass;
+      MidpointVector initial_fields, lower, upper, mass;
       std::map<Index,double> fixed; //!< Physical prescriptions on independent DoFs, in stage units.
       /** Geometric Q2/Q1 interpolation for the locally relevant stage entries.
        * Each dependent DoF refers only to independent masters, including those
        * whose stage values are subsequently prescribed on the wall. */
       AffineConstraints<double> hanging_nodes;
     private:
-      void initialize_stage_fields();
+      void initialize_midpoint_fields();
       void initialize_geometric_constraints();
-      void impose_stage_constraints();
+      void impose_midpoint_constraints();
       void cache_native_shapes();
 
       struct PointTrial
@@ -153,31 +157,31 @@ namespace aspect::GrowingFault
         FullMatrix<double> traction_derivative; //!< Maps a bulk variation δb − δK f to δf (Pa).
       };
 
-      CellTrials gather_bulk_contributions(const StageVector           &stage_fields,
+      CellTrials gather_bulk_contributions(const MidpointVector        &fields,
                                            const MaterialFaultTrace<2> &curve,
                                            const Stress                &slip_plane,
                                            NodalCohesiveTransfer       &transfer) const;
       CurveSolution solve_curve_balance(const MaterialFaultTrace<2>   &curve,
                                         const NodalCohesiveTransfer &transfer) const;
-      void assemble_bulk_response(const StageVector   &stage_fields,
+      void assemble_bulk_response(const MidpointVector &fields,
                                   EvaluationMode       mode,
-                                  const Stress        &slip_plane,
-                                  const CellTrials    &trials,
-                                  const CurveSolution &solution,
-                                  Evaluation          &evaluation) const;
-      void finish_residual(const StageVector &stage_fields, Evaluation &evaluation) const;
-      void finish_candidate_recovery(const StageVector            &stage_fields,
-                                     const MaterialFaultTrace<2>  &curve,
-                                     const NodalCohesiveTransfer &transfer,
-                                     const CurveSolution          &solution,
-                                     Evaluation                   &evaluation) const;
+                                  const Stress         &slip_plane,
+                                  const CellTrials     &trials,
+                                  const CurveSolution  &solution,
+                                  Evaluation           &evaluation) const;
+      void finish_residual(const MidpointVector &fields, Evaluation &evaluation) const;
+      void finish_endpoint_recovery(const MidpointVector        &fields,
+                                    const MaterialFaultTrace<2> &curve,
+                                    const NodalCohesiveTransfer &transfer,
+                                    const CurveSolution         &solution,
+                                    Evaluation                  &evaluation) const;
 
       /** Compact index of a velocity, pressure or selected phase DoF. */
       Index stage_row(Index solution_row) const;
       /** Map a physical parent or prescribed value into the stage units. */
       double to_stage_units(Index row, double value) const;
-      /** Recover stage velocity (m/s), stage pressure (Pa), or endpoint phase. */
-      double solution_value(const StageVector &stage_fields, Index row) const;
+      /** Recover midpoint velocity (m/s), midpoint pressure (Pa), or endpoint phase. */
+      double solution_value(const MidpointVector &fields, Index row) const;
   };
 }
 #endif

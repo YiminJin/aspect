@@ -259,15 +259,15 @@ namespace aspect::MaterialModel
     private:
       // At the unperturbed trial use the same physical assembly as Newton.
       // The manufactured continuum solution is rigid velocity and constant
-      // stage stress. This test records its local and global discrete defects.
+      // midpoint stress. This test records its local and global discrete defects.
       void audit(const SimulatorAccess<2> &sim) const
       {
-        using System=GrowingFault::FaultStageSystem;
+        using System=GrowingFault::CohesiveFaultSystem;
         const auto &material=dynamic_cast<const PhaseFieldFault<2> &>(sim.get_material_model()).cohesive_history();
         System op(sim,material,sim.get_solution());
-        auto x=op.initial;
-        const auto base=op.assemble_stage(x,System::EvaluationMode::linearization);
-        const auto candidate=op.assemble_stage(x,System::EvaluationMode::candidate_recovery);
+        const auto &fields=op.initial_fields;
+        const auto base=op.assemble(fields,System::EvaluationMode::linearization);
+        const auto recovered=op.assemble(fields,System::EvaluationMode::endpoint_recovery);
         const unsigned int rank=Utilities::MPI::this_mpi_process(op.comm);
         std::ofstream out(sim.get_output_directory()+"trial-"+std::to_string(rank)+".csv");
         out<<"cell,q,x,y,area,phi,parent_tau,parent_a,rate,returned_tau,returned_a";
@@ -280,7 +280,7 @@ namespace aspect::MaterialModel
             {
               const auto &p=cell.points[q];
               const auto &old=this->cohesive_history().transported_parent(id)[q];
-              const auto &end=candidate.candidate.cells.at(id)[q];
+              const auto &end=recovered.trial_history.cells.at(id)[q];
               out << id<<','<<q<<','<<p.position[0]<<','<<p.position[1]<<','<<p.area<<','<<p.incoming_phase<<','<<old.stress *plane<<','
                   <<2.*(old.cohesive_strain*plane)<<','<<(end.signed_shear-old.signed_shear)/(2.*op.h)<<','
                   <<end.stress *plane<<','<<2.*(end.cohesive_strain*plane);
@@ -316,8 +316,8 @@ namespace aspect::MaterialModel
                   }
             }
 
-        auto direction=op.stage_vector(),action=op.stage_vector();
-        auto band=op.stage_vector();
+        auto direction=op.midpoint_vector(),action=op.midpoint_vector();
+        auto band=op.midpoint_vector();
         const auto &law = material.friction();
         const bool nonlinear = !law.linear_impedance();
         if (nonlinear)
@@ -347,7 +347,7 @@ namespace aspect::MaterialModel
         unsigned int resolved=0;
         for (const double eps : sweep)
           {
-            auto plus=x,minus=x;
+            auto plus=fields,minus=fields;
             for (const auto i:op.owned)
               {
                 plus[i]+=eps*direction[i];
@@ -355,8 +355,8 @@ namespace aspect::MaterialModel
               }
             plus.update_ghost_values();
             minus.update_ghost_values();
-            const auto rp=op.assemble_stage(plus,System::EvaluationMode::residual);
-            const auto rm=op.assemble_stage(minus,System::EvaluationMode::residual);
+            const auto rp=op.assemble(plus,System::EvaluationMode::residual);
+            const auto rm=op.assemble(minus,System::EvaluationMode::residual);
             double error=0.,scale=0.;
             for (const auto i:op.owned)
               if (i<op.nv && !op.fixed.count(i))
@@ -372,7 +372,7 @@ namespace aspect::MaterialModel
         AssertThrow(resolved>=2,ExcMessage("Condensed nodal momentum tangent mismatch."));
         if (nonlinear && rank==0)
           {
-            const auto &v=candidate.nodal_rates;
+            const auto &v=recovered.nodal_rates;
             Vector<double> dv(v.size()), Q, Qp, Qm, action(v.size());
             FullMatrix<double> H;
             const auto curve=curve_at(sim.get_time()-op.h);

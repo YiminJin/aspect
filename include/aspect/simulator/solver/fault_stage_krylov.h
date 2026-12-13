@@ -15,28 +15,28 @@ namespace aspect::GrowingFault
    * Distributed linearization at one growing-fault midpoint iterate.
    * Eliminate the increment of each converged border resistance from the
    * bordered tangent, retaining the two independent bulk/border derivatives.
-   * The physical rows use the stage units and numbering of FaultStageSystem.
+   * The physical rows use the stage units and numbering of CohesiveFaultSystem.
    * All operations are collective on the simulator communicator.
    */
   class FaultStageKrylov
   {
     public:
-      FaultStageKrylov(const FaultStageSystem             &system,
-                       const FaultStageSystem::Evaluation &evaluation);
+      FaultStageKrylov(const CohesiveFaultSystem             &system,
+                       const CohesiveFaultSystem::Evaluation &evaluation);
       ~FaultStageKrylov();
 
       /** Apply the condensed physical tangent before imposing the correction
        * constraints. The input and result include locally relevant ghosts. */
-      FaultStageSystem::StageVector apply(const FaultStageSystem::StageVector &direction) const;
+      CohesiveFaultSystem::MidpointVector apply(const CohesiveFaultSystem::MidpointVector &direction) const;
 
       /** Solve on the free rows for the supplied increments on locally owned
        * independent rows. Include all wall and pressure datum increments.
        * Return the physical correction with hanging coefficients reconstructed.
        * When requested, reaction receives the unmasked residual r + (A-BC)d
        * on the independent rows, with locally relevant ghosts. */
-      FaultStageSystem::StageVector solve_prescribed_rows(
-        const std::map<FaultStageSystem::Index,double> &prescribed_increments,
-        FaultStageSystem::StageVector                  *reaction = nullptr) const;
+      CohesiveFaultSystem::MidpointVector solve_prescribed_rows(
+        const std::map<CohesiveFaultSystem::Index,double> &prescribed_increments,
+        CohesiveFaultSystem::MidpointVector               *reaction = nullptr) const;
 
     private:
       std::unique_ptr<internal::CondensedFaultStageOperator> op;

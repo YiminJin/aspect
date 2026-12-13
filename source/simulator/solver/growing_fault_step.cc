@@ -12,20 +12,21 @@
 
 namespace aspect::GrowingFault
 {
-  std::map<FaultStageSystem::Index,double>
-  FaultStageSystem::prescribed_newton_increments(const StageVector &x, const StageVector &physical_residual) const
+  std::map<CohesiveFaultSystem::Index,double>
+  CohesiveFaultSystem::prescribed_newton_increments(const MidpointVector &fields,
+                                                    const MidpointVector &physical_residual) const
   {
     std::map<Index,double> increments;
     for (const Index i : owned)
       if (const auto wall_or_gauge = fixed.find(i); wall_or_gauge != fixed.end())
-        increments[i] = wall_or_gauge->second - x[i];
+        increments[i] = wall_or_gauge->second - fields[i];
       else if (i >= phase_begin)
         {
-          const double argument = x[i] - physical_residual[i] / mass[i];
+          const double argument = fields[i] - physical_residual[i] / mass[i];
           if (lower[i] == upper[i] || argument <= lower[i])
-            increments[i] = lower[i] - x[i];
+            increments[i] = lower[i] - fields[i];
           else if (argument >= upper[i])
-            increments[i] = upper[i] - x[i];
+            increments[i] = upper[i] - fields[i];
         }
     return increments;
   }
@@ -33,11 +34,11 @@ namespace aspect::GrowingFault
   // Solve the box-constrained phase model with H + diag(integral N_i).
   // This positive metric also applies when the physical CZM density is concave.
   static dealii::LinearAlgebra::distributed::Vector<double>
-  positive_phase_correction(const FaultStageSystem              &system,
-                            const FaultStageSystem::StageVector &stage,
-                            const FaultStageSystem::StageVector &residual)
+  positive_phase_correction(const CohesiveFaultSystem                 &system,
+                            const CohesiveFaultSystem::MidpointVector &fields,
+                            const CohesiveFaultSystem::MidpointVector &residual)
   {
-    using Index = FaultStageSystem::Index;
+    using Index = CohesiveFaultSystem::Index;
     using Iterator = PhaseField::FractureRows::Matrix::const_iterator;
     struct Row
     {
@@ -60,7 +61,7 @@ namespace aspect::GrowingFault
         for (; last != stiffness.end() && last->first.first == phase; ++last)
           row_norm += std::abs(last->second);
         rows.push_back({phase, first, last, mass, row_norm, residual[i],
-                        system.lower[i] - stage[i], system.upper[i] - stage[i]
+                        system.lower[i] - fields[i], system.upper[i] - fields[i]
                        });
       }
 
@@ -165,22 +166,22 @@ namespace aspect::GrowingFault
   // Set up a provisional first direction only when its prescribed rows
   // differ from the cold physical Newton system. The old free rows are a
   // guess for the positive phase model. A rejection restarts at the parent.
-  static bool initialize_phase_search(const FaultStageSystem              &system,
-                                      const FaultStageSystem::StageVector &x,
-                                      FaultStageSystem::Evaluation        &stage,
-                                      const PhaseWorkingSet             *history,
-                                      const bool                         allow_prediction,
-                                      std::map<FaultStageSystem::Index,double> &prescribed)
+  static bool predict_first_phase_direction(const CohesiveFaultSystem                   &system,
+                                            const CohesiveFaultSystem::MidpointVector   &fields,
+                                            CohesiveFaultSystem::Evaluation             &current_evaluation,
+                                            const PhaseWorkingSet                       &phase_guesses,
+                                            const bool                                  allow_prediction,
+                                            std::map<CohesiveFaultSystem::Index,double> &prescribed)
   {
-    using Index = FaultStageSystem::Index;
+    using Index = CohesiveFaultSystem::Index;
     auto &out = system.sim.get_pcout();
     out << "   First midpoint phase working set: ";
     const FreePhaseRows *hint = nullptr;
     std::optional<dealii::LinearAlgebra::distributed::Vector<double>> prediction;
-    if (history && history->accepted)
-      hint = history->select_hint(system.comm, out);
+    if (allow_prediction && phase_guesses.accepted)
+      hint = phase_guesses.select_hint(system.comm, out);
     else if (allow_prediction)
-      prediction = positive_phase_correction(system, x, stage.residual);
+      prediction = positive_phase_correction(system, fields, current_evaluation.residual);
     else
       out << "cold";
 
@@ -193,10 +194,10 @@ namespace aspect::GrowingFault
             if (prediction)
               {
                 increment = (*prediction)[i - system.phase_begin];
-                local_predicted_free += *increment > system.lower[i] - x[i] && *increment < system.upper[i] - x[i];
+                local_predicted_free += *increment > system.lower[i] - fields[i] && *increment < system.upper[i] - fields[i];
               }
             else if (system.lower[i] == system.upper[i] ||
-                     (!hint->count(i) && (x[i] == system.lower[i] || x[i] == system.upper[i])))
+                     (!hint->count(i) && (fields[i] == system.lower[i] || fields[i] == system.upper[i])))
               increment = 0.;
 
             const auto cold = prescribed.find(i);
@@ -217,31 +218,65 @@ namespace aspect::GrowingFault
     const Index changed = Utilities::MPI::sum(local_changed, system.comm);
     out << "   First midpoint hint changes " << changed << " phase rows." << std::endl;
     if (changed && hint)
-      system.use_phase_search_metric(stage);
+      system.use_phase_search_metric(current_evaluation);
     return changed > 0;
   }
 
-  static void solve_stage(const SimulatorAccess<2>      &sim,
-                          const CohesiveCurveHistory<2> &material,
-                          LinearAlgebra::BlockVector    &solution,
-                          History                       &next,
-                          Balance                       &balance,
-                          const PhaseWorkingSet         *history,
-                          std::optional<FreePhaseRows>  &candidate,
-                          const bool                     allow_prediction,
-                          bool                          &used_hint)
+  static void check_recovered_slip_moments(const CohesiveFaultSystem             &system,
+                                           const CohesiveFaultSystem::Evaluation &recovered)
+  {
+    // Independently project the recovered native shear increments back to
+    // the curve. Their moments must agree with the solved vertex rates.
+    const auto curve = system.material.curve_at(system.sim.get_time()-system.h);
+    NodalCohesiveTransfer recovered_shear(curve);
+    for (const auto &[id, cell] : system.cells)
+      for (unsigned int q=0; q<cell.points.size(); ++q)
+        {
+          const auto &point = cell.points[q];
+          const double incoming = system.material.transported_parent(id)[q].signed_shear;
+          const double endpoint = recovered.trial_history.cells.at(id)[q].signed_shear;
+          recovered_shear.add(curve.project(point.position), point.area, (endpoint-incoming)/(2.*system.h), 0.);
+        }
+    recovered_shear.sum(system.comm);
+    dealii::Vector<double> moments(recovered.nodal_rates.size());
+    recovered_shear.mass.vmult(moments, recovered.nodal_rates);
+    const double scale = moments.linfty_norm();
+    moments -= recovered_shear.load;
+    // The absolute allowance (m²/s) covers cancellation at zero slip rate.
+    // The relative part scales with the largest absolute moment of M V.
+    AssertThrow(moments.linfty_norm() <= 1.e-13 + 1.e-11*scale,
+                ExcMessage("Recovered nodal slip moments disagree with the native shear increments."));
+  }
+
+  static void solve_cohesive_mechanics(const SimulatorAccess<2>      &sim,
+                                       const CohesiveCurveHistory<2> &material,
+                                       LinearAlgebra::BlockVector    &solution,
+                                       PhaseWorkingSet               &phase_guesses,
+                                       const bool                    allow_prediction,
+                                       bool                          &attempt_used_prediction,
+                                       History                       &trial_history,
+                                       Balance                       &step_diagnostics)
   {
     TimerOutput::Scope timer(sim.get_computing_timer(), "Coupled midpoint fault");
-    FaultStageSystem system(sim, material, solution);
-    auto x = system.initial;
-    system.restore_continuity(x);
-    unsigned int directions = 0, prescribed_solves = 0, positive_directions = 0, provisional_directions = 0, backtracks = 0;
+
+    auto &candidate_free_phase_rows = phase_guesses.candidate;
+    candidate_free_phase_rows.reset();
+
+    // Keep the transported parent fixed. Only the midpoint fields change
+    // during Newton. The initial wall lift must satisfy discrete continuity.
+    CohesiveFaultSystem system(sim, material, solution);
+    auto fields = system.initial_fields;
+    system.restore_continuity(fields);
+
+    unsigned int directions = 0, prescribed_solves = 0, backtracks = 0;
+    unsigned int positive_directions = 0, provisional_directions = 0;
     ScopeExit report_newton_work([&]()
     {
       sim.get_pcout() << "   Growing Newton work: directions=" << directions << " prescribed_solves=" << prescribed_solves
                       << " positive_directions=" << positive_directions << " backtracks=" << backtracks
                       << " provisional_directions=" << provisional_directions << std::endl;
     });
+
     const auto &settings = sim.get_parameters();
     const auto convergence_test = [&](const Balance &diagnostics)
     {
@@ -254,42 +289,50 @@ namespace aspect::GrowingFault
       return FaultNewton::ConvergenceTest {free_mechanics, projected_phase};
     };
 
-    using Mode = FaultStageSystem::EvaluationMode;
-    std::optional<FaultStageSystem::Evaluation> stage;
+    using Mode = CohesiveFaultSystem::EvaluationMode;
+    std::optional<CohesiveFaultSystem::Evaluation> current_evaluation;
     FaultNewton::Callbacks callbacks;
     callbacks.evaluate_current = [&](const unsigned int iteration, const bool can_correct)
     {
-      stage.emplace(system.assemble_stage(x, can_correct ? Mode::linearization : Mode::residual));
-      sim.get_pcout() << "   Midpoint iteration " << iteration << ", mechanics " << stage->step_diagnostics.mechanical
-                      << ", projected phase " << stage->step_diagnostics.kkt << std::endl;
-      return convergence_test(stage->step_diagnostics);
+      const auto mode = can_correct ? Mode::linearization : Mode::residual;
+      current_evaluation.emplace(system.assemble(fields, mode));
+      const auto &diagnostics = current_evaluation->step_diagnostics;
+      sim.get_pcout() << "   Midpoint iteration " << iteration << ", mechanics " << diagnostics.mechanical
+                      << ", projected phase " << diagnostics.kkt << std::endl;
+      return convergence_test(diagnostics);
     };
 
-    bool first_hint = false, provisional = false;
-    std::map<FaultStageSystem::Index,double> prescribed;
-    FaultStageSystem::StageVector delta;
+    // Only evolving phase can use a prediction or a second direction.
+    // A cold retry still records the first correction's free rows for reuse.
+    const bool reuse_phase_rows = !material.phase_is_fixed() && settings.reuse_growing_fault_free_phase_coefficients;
+    bool track_free_phase_rows = false;
+    bool direction_is_predicted = false;
+    std::map<CohesiveFaultSystem::Index,double> prescribed;
+    CohesiveFaultSystem::MidpointVector correction;
     callbacks.compute_direction = [&](const unsigned int index)
     {
       if (index == 0)
         {
-          prescribed = system.prescribed_newton_increments(x, stage->residual);
-          first_hint = !material.phase_is_fixed() && directions == 0 && settings.reuse_growing_fault_free_phase_coefficients;
-          provisional = first_hint && initialize_phase_search(system, x, *stage, history, allow_prediction, prescribed);
-          if (provisional)
+          prescribed = system.prescribed_newton_increments(fields, current_evaluation->residual);
+          track_free_phase_rows = reuse_phase_rows && directions == 0;
+          direction_is_predicted = track_free_phase_rows &&
+                                   predict_first_phase_direction(system, fields, *current_evaluation,
+                                                                 phase_guesses, allow_prediction, prescribed);
+          if (direction_is_predicted)
             {
-              used_hint = true;
+              attempt_used_prediction = true;
               ++provisional_directions;
               ++positive_directions;
             }
         }
       else
         {
-          if (provisional || material.phase_is_fixed())
+          if (direction_is_predicted || material.phase_is_fixed())
             return false;
           ++positive_directions;
           // Lift the feasible phase direction through the physical mechanical
           // and curve equations in one prescribed-row solve.
-          const auto phase_step = positive_phase_correction(system, x, stage->residual);
+          const auto phase_step = positive_phase_correction(system, fields, current_evaluation->residual);
           for (const auto i : system.owned)
             if (i >= system.phase_begin)
               prescribed[i] = phase_step[i - system.phase_begin];
@@ -298,7 +341,7 @@ namespace aspect::GrowingFault
       ++prescribed_solves;
       try
         {
-          delta = system.solve_prescribed_rows(*stage, prescribed);
+          correction = system.solve_prescribed_rows(*current_evaluation, prescribed);
           return true;
         }
       catch (const ExcNonlinearSolverNoConvergence &)
@@ -307,25 +350,26 @@ namespace aspect::GrowingFault
         }
     };
 
-    FaultStageSystem::StageVector trial_fields, trial_residual(x.n_blocks()), best(x.n_blocks());
+    CohesiveFaultSystem::MidpointVector trial_fields, trial_residual(fields.n_blocks());
+    CohesiveFaultSystem::MidpointVector best_fields(fields.n_blocks());
     callbacks.evaluate_trial = [&](const double fraction) -> std::optional<FaultNewton::ConvergenceTest>
     {
-      // Hold the physical parent and curve geometry fixed; independent
-      // Bernstein coefficients can meet or leave their obstacles together.
-      trial_fields = x;
+      // Rebuild every fraction from the retained fields, including after a
+      // rejected full trial. Project the independent Bernstein coefficients.
+      trial_fields = fields;
       for (const auto i : system.owned)
         {
-          trial_fields[i] = x[i] + fraction * delta[i];
+          trial_fields[i] = fields[i] + fraction * correction[i];
           if (i >= system.phase_begin)
             trial_fields[i] = std::clamp(trial_fields[i], system.lower[i], system.upper[i]);
         }
       trial_fields.update_ghost_values();
       try
         {
-          auto physical = system.assemble_stage(trial_fields, Mode::residual);
-          if (first_hint)
-            trial_residual.swap(physical.residual);
-          return convergence_test(physical.step_diagnostics);
+          auto trial_evaluation = system.assemble(trial_fields, Mode::residual);
+          if (track_free_phase_rows)
+            trial_residual.swap(trial_evaluation.residual);
+          return convergence_test(trial_evaluation.step_diagnostics);
         }
       catch (const ExcNonlinearSolverNoConvergence &)
         {
@@ -334,26 +378,28 @@ namespace aspect::GrowingFault
         }
     };
 
-    FreePhaseRows best_free;
+    // Preserve the qualifying fields and their matching row classification
+    // before another direction can overwrite the trial storage.
+    FreePhaseRows best_free_phase_rows;
     callbacks.save_best_trial = [&]()
     {
-      if (first_hint)
+      if (track_free_phase_rows)
         {
           const auto classified = system.prescribed_newton_increments(trial_fields, trial_residual);
-          best_free.clear();
+          best_free_phase_rows.clear();
           for (const auto i : system.owned)
             if (i >= system.phase_begin && !classified.count(i))
-              best_free.insert(i);
+              best_free_phase_rows.insert(i);
         }
-      best.swap(trial_fields);
+      best_fields.swap(trial_fields);
     };
 
     callbacks.install_next_iterate = [&]()
     {
-      x.swap(best);
-      if (first_hint)
-        candidate = std::move(best_free);
-      stage.reset();
+      fields.swap(best_fields);
+      if (track_free_phase_rows)
+        candidate_free_phase_rows = std::move(best_free_phase_rows);
+      current_evaluation.reset();
     };
 
     // Require strict sufficient decrease, with up to twelve halvings.
@@ -361,41 +407,24 @@ namespace aspect::GrowingFault
     constexpr FaultNewton::Search search {12, 2, false};
     const unsigned int corrections = FaultNewton::iterate(settings.max_nonlinear_iterations, search, callbacks, backtracks);
 
-    // Release the linearization before recovering the provisional endpoint
-    // and checking its work and physical residuals at the converged fields.
-    stage.reset();
-    auto recovered = system.assemble_stage(x, Mode::candidate_recovery);
+    // Recover the full interval from the same parent at the converged
+    // midpoint. Recheck both errors on the evaluation that supplies the work.
+    current_evaluation.reset();
+    auto recovered = system.assemble(fields, Mode::endpoint_recovery);
     if (!convergence_test(recovered.step_diagnostics).converged())
       throw ExcNonlinearSolverNoConvergence();
 
-    // Independently project the recovered native shear increments back to
-    // the curve. Their moments must agree with the solved vertex rates.
-    const auto *provider = prescribed_cohesive_curve(sim);
-    const auto curve = material.curve_at(sim.get_time()-system.h);
-    NodalCohesiveTransfer recovered_shear(curve);
-    for (const auto &[id, cell] : system.cells)
-      for (unsigned int q=0; q<cell.points.size(); ++q)
-        {
-          const auto &point = cell.points[q];
-          const double incoming = material.transported_parent(id)[q].signed_shear;
-          const double endpoint = recovered.candidate.cells.at(id)[q].signed_shear;
-          recovered_shear.add(curve.project(point.position), point.area, (endpoint-incoming)/(2.*system.h), 0.);
-        }
-    recovered_shear.sum(system.comm);
-    dealii::Vector<double> moments(recovered.nodal_rates.size());
-    recovered_shear.mass.vmult(moments, recovered.nodal_rates);
-    const double scale = moments.linfty_norm();
-    moments -= recovered_shear.load;
-    // The absolute budget resolves zero rate at cancellation of finite
-    // nodal tractions (m^2/s). The relative part scales with the load.
-    AssertThrow(moments.linfty_norm() <= 1.e-13 + 1.e-11*scale,
-                ExcMessage("Published nodal slip moments disagree with the native shear increments."));
+    check_recovered_slip_moments(system, recovered);
 
-    provider->stage_curve_endpoint(recovered.nodal_rates, recovered.nodal_stations, recovered.candidate);
-    system.write_candidate_fields(x, solution);
-    next = std::move(recovered.candidate);
-    balance = recovered.step_diagnostics;
-    balance.iterations = corrections;
+    // The provider needs the raw endpoint at midpoint locations before
+    // outgoing transport. It holds this sample for accepted-step diagnostics.
+    // A repeat replaces the pending sample without publishing it.
+    const auto *provider = prescribed_cohesive_curve(sim);
+    provider->stage_curve_endpoint(recovered.nodal_rates, recovered.nodal_stations, recovered.trial_history);
+    system.write_trial_solution(fields, solution);
+    trial_history = std::move(recovered.trial_history);
+    step_diagnostics = recovered.step_diagnostics;
+    step_diagnostics.iterations = corrections;
   }
 
   template <int dim>
@@ -474,26 +503,29 @@ namespace aspect::GrowingFault
         control.check(0, 0.);
         return control;
       }
+
     AssertThrow(material.history().step + 1 == sim.get_timestep_number(), ExcMessage("Growing fault accepted parent clock mismatch."));
-    History next;
+    History trial_history;
     Balance step_diagnostics;
-    working_set.candidate.reset();
-    bool used_hint = false;
+    bool attempt_used_prediction = false;
     try
       {
-        solve_stage(sim, material, solution, next, step_diagnostics, &working_set, working_set.candidate, /*allow_prediction=*/true, used_hint);
+        solve_cohesive_mechanics(sim, material, solution, working_set, /*allow_prediction=*/true,
+                                 attempt_used_prediction, trial_history, step_diagnostics);
       }
     catch (const ExcNonlinearSolverNoConvergence &)
       {
-        if (!used_hint)
+        if (!attempt_used_prediction)
           throw;
         sim.get_pcout() << "   Hinted midpoint solve failed; retrying cold at the same timestep." << std::endl;
-        working_set.candidate.reset();
-        // A later nonlinear correction can fail even when the first linear
-        // solve converged. Retry from the parent with both guesses disabled.
-        solve_stage(sim, material, solution, next, step_diagnostics, nullptr, working_set.candidate, /*allow_prediction=*/false, used_hint);
+        // A later correction can fail after a successful prediction.
+        // Restart at the same physical parent without either phase guess.
+        solve_cohesive_mechanics(sim, material, solution, working_set, /*allow_prediction=*/false,
+                                 attempt_used_prediction, trial_history, step_diagnostics);
       }
-    fault.stage_cohesive_endpoint(std::move(next), step_diagnostics);
+
+    // Outgoing transport and the Simulator's repeat decision still follow.
+    fault.stage_cohesive_endpoint(std::move(trial_history), step_diagnostics);
     control.check(step_diagnostics.iterations, step_diagnostics.mechanical);
     return control;
   }

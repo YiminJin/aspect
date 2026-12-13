@@ -1,5 +1,13 @@
 # Phase-field fault working record
 
+## Fault Newton convergence and cohesive solve order
+
+The tracked start on `experiment/nodal-cohesive-friction` was clean at `b76836edd6b3e2c616a888f1eb100ef3be179ec5`. Local plans, outputs and checkpoints were preserved. Commit `6b105bcb289ffd5107ca443705eedc813cd66ae5` paired the two formulation-specific measures with their tolerances and tested the shared callbacks. This revision follows the supplied curve through `advance_step`, `solve_cohesive_mechanics`, `CohesiveFaultSystem::assemble`, the recovered slip-moment check and provisional handoff. Only timestep acceptance advances material history.
+
+The [reading order and measurements](results/fault-solver-readability/README.md) and [commands](results/fault-solver-readability/REPRODUCE.md) cover both commits. Each passed 3,422 assertions in 83 unit cases and 12 of 13 scoped CTests. The historical `pressure_constraint` difference was unchanged. In each replay 310 of 314 CSVs matched byte for byte, four differed only in elapsed time and all 38 decision logs agreed. Rejection, retry and pre-change restart checks passed. All 334 supplementary mature CSVs matched the retained baseline. The supported cohesive runs used frozen damage. Backtracking and failed alternative selection were exercised in the real driver with deterministic callbacks.
+
+Next action is review of the two local commits. Evolving damage remains disabled. Any change to the provider callback name needs a separate plugin API decision.
+
 ## Mature section balance and support diagnostics
 
 The reviewed revision `a3185379c4b57f66ff5147ffdcdf84b25a0f46af` was the clean tracked start on `experiment/nodal-cohesive-friction`. Local plans, results and checkpoints were preserved. [Commands and build layout](results/mature-section-balance/REPRODUCE.md) and [measurements, limits and reading order](results/mature-section-balance/README.md) cover both increments.

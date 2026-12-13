@@ -28,7 +28,7 @@ namespace aspect::GrowingFault
     // If x = P y interpolates a hanging DoF from independent coefficients y,
     // the shapes on this cell become N P. The same shapes thus assemble
     // P^T R, P^T J P, both curve borders, and reactions on prescribed masters.
-    void apply_hanging_node_interpolation(FaultStageSystem::Cell            &cell,
+    void apply_hanging_node_interpolation(CohesiveFaultSystem::Cell       &cell,
                                           const AffineConstraints<double> &hanging_nodes)
     {
       const auto is_dependent = [&](const auto row)
@@ -38,7 +38,7 @@ namespace aspect::GrowingFault
       if (std::none_of(cell.indices.begin(), cell.indices.end(), is_dependent))
         return;
 
-      using Index = FaultStageSystem::Index;
+      using Index = CohesiveFaultSystem::Index;
       std::map<Index,std::vector<std::pair<unsigned int,double>>> terms;
       for (unsigned int j = 0; j < cell.indices.size(); ++j)
         {
@@ -55,7 +55,7 @@ namespace aspect::GrowingFault
         cell.indices.push_back(term.first);
       for (auto &point : cell.points)
         {
-          std::vector<FaultStageSystem::Shape> shapes;
+          std::vector<CohesiveFaultSystem::Shape> shapes;
           shapes.reserve(terms.size());
           for (const auto &term : terms)
             {
@@ -72,9 +72,9 @@ namespace aspect::GrowingFault
         }
     }
 
-    void cache_pressure_divergence(FaultStageSystem::Cell       &cell,
-                                   const FaultStageSystem::Index nv,
-                                   const FaultStageSystem::Index phase_begin)
+    void cache_pressure_divergence(CohesiveFaultSystem::Cell        &cell,
+                                   const CohesiveFaultSystem::Index nv,
+                                   const CohesiveFaultSystem::Index phase_begin)
     {
       for (unsigned int j=0; j<cell.indices.size(); ++j)
         if (cell.indices[j]<nv)
@@ -102,7 +102,7 @@ namespace aspect::GrowingFault
     // Use the same native cell integral for B and its transpose, including
     // on wall/gauge masters. The linear solver imposes those values later.
     template <typename Operation>
-    void for_each_pressure_velocity_entry(const FaultStageSystem::Cell &cell, const Operation &operation)
+    void for_each_pressure_velocity_entry(const CohesiveFaultSystem::Cell &cell, const Operation &operation)
     {
       for (unsigned int i=0; i<cell.pressure_shapes.size(); ++i)
         for (unsigned int j=0; j<cell.velocity_shapes.size(); ++j)
@@ -115,12 +115,12 @@ namespace aspect::GrowingFault
 
   }
 
-  FaultStageSystem::StageVector FaultStageSystem::stage_vector() const
+  CohesiveFaultSystem::MidpointVector CohesiveFaultSystem::midpoint_vector() const
   {
-    return StageVector(partitioners);
+    return MidpointVector(partitioners);
   }
 
-  void FaultStageSystem::finish_assembly(StageVector &values) const
+  void CohesiveFaultSystem::finish_assembly(MidpointVector &values) const
   {
     if (distributed)
       values.compress(VectorOperation::add);
@@ -138,7 +138,7 @@ namespace aspect::GrowingFault
     values.update_ghost_values();
   }
 
-  void FaultStageSystem::distribute_hanging_values(StageVector &values) const
+  void CohesiveFaultSystem::distribute_hanging_values(MidpointVector &values) const
   {
     // deal.II imports the independent masters, including those on a remote
     // rank. Its reconstruction writes the owners; refresh the stage ghosts.
@@ -147,7 +147,7 @@ namespace aspect::GrowingFault
     values.update_ghost_values();
   }
 
-  void FaultStageSystem::initialize_geometric_constraints()
+  void CohesiveFaultSystem::initialize_geometric_constraints()
   {
     hanging_nodes.reinit(owned, relevant);
     if (sim.get_triangulation().has_hanging_nodes())
@@ -168,9 +168,9 @@ namespace aspect::GrowingFault
     hanging_nodes.close();
   }
 
-  FaultStageSystem::FaultStageSystem(const SimulatorAccess<2>         &simulator,
-                                     const CohesiveCurveHistory<2>    &m,
-                                     const LinearAlgebra::BlockVector &solution)
+  CohesiveFaultSystem::CohesiveFaultSystem(const SimulatorAccess<2>         &simulator,
+                                           const CohesiveCurveHistory<2>    &m,
+                                           const LinearAlgebra::BlockVector &solution)
     : sim(simulator),
       material(m),
       comm(sim.get_mpi_communicator()),
@@ -198,18 +198,18 @@ namespace aspect::GrowingFault
                     << (distributed ? "distributed Krylov" : "UMFPACK direct factorization (separate velocity and pressure blocks)")
                     << ", bordered size " << n + friction_dofs
                     << ", MPI ranks " << Utilities::MPI::n_mpi_processes(comm) << std::endl;
-    initialize_stage_fields();
+    initialize_midpoint_fields();
     initialize_geometric_constraints();
-    impose_stage_constraints();
+    impose_midpoint_constraints();
     cache_native_shapes();
   }
 
-  FaultStageSystem::Index FaultStageSystem::stage_row(const Index solution_row) const
+  CohesiveFaultSystem::Index CohesiveFaultSystem::stage_row(const Index solution_row) const
   {
     return solution_row < phase_begin ? solution_row : phase_begin + (solution_row - solution_phase_begin);
   }
 
-  double FaultStageSystem::to_stage_units(const Index row, const double value) const
+  double CohesiveFaultSystem::to_stage_units(const Index row, const double value) const
   {
     if (row < nv)
       return h * value;
@@ -218,16 +218,16 @@ namespace aspect::GrowingFault
     return value;
   }
 
-  double FaultStageSystem::solution_value(const StageVector &x, const Index row) const
+  double CohesiveFaultSystem::solution_value(const MidpointVector &fields, const Index row) const
   {
     if (row < nv)
-      return x[row] / h;
+      return fields[row] / h;
     if (row < phase_begin)
-      return G * x[row];
-    return 2. * x[row] - lower[row];
+      return G * fields[row];
+    return 2. * fields[row] - lower[row];
   }
 
-  void FaultStageSystem::initialize_stage_fields()
+  void CohesiveFaultSystem::initialize_midpoint_fields()
   {
     const auto &intro = sim.introspection();
     const auto &old = material.incoming_phase_field();
@@ -243,17 +243,17 @@ namespace aspect::GrowingFault
         partitioners.push_back(std::make_shared<dealii::Utilities::MPI::Partitioner>(block_owned, block_relevant, comm));
         stage_begin += block_owned.size();
       }
-    initial = stage_vector();
+    initial_fields = midpoint_vector();
     for (const unsigned int block : blocks)
       {
         const Index begin = stage_row(old.get_block_indices().block_start(block));
         const double scale = to_stage_units(begin, 1.);
         for (const Index i : intro.index_sets.system_partitioning[block])
-          initial[begin + i] = scale * old.block(block)[i];
+          initial_fields[begin + i] = scale * old.block(block)[i];
       }
-    initial.update_ghost_values();
-    lower = initial;
-    upper = initial;
+    initial_fields.update_ghost_values();
+    lower = initial_fields;
+    upper = initial_fields;
     unsigned int infeasible = 0;
     for (const auto i : intro.index_sets.system_partitioning[phase_block])
       {
@@ -264,13 +264,13 @@ namespace aspect::GrowingFault
       }
     AssertThrow(!Utilities::MPI::max(infeasible, comm), ExcMessage("Infeasible incoming Bernstein obstacle in growing fault."));
     upper.update_ghost_values();
-    mass = stage_vector();
+    mass = midpoint_vector();
     for (const auto &[row, value] : fracture.mass)
       mass[phase_begin + row] = value;
     finish_assembly(mass);
   }
 
-  void FaultStageSystem::impose_stage_constraints()
+  void CohesiveFaultSystem::impose_midpoint_constraints()
   {
     const auto &intro = sim.introspection();
     const auto constraints = sim.get_stage_stokes_constraints(TimeStepping::StepInterval(sim).midpoint());
@@ -319,12 +319,12 @@ namespace aspect::GrowingFault
           owned_constraints.emplace(gauge_index, 0.);
       }
     const auto datum = owned_constraints.lower_bound(nv);
-    const double gauge = Utilities::MPI::sum(datum == owned_constraints.end() ? 0. : initial[datum->first] - datum->second, comm);
+    const double gauge = Utilities::MPI::sum(datum == owned_constraints.end() ? 0. : initial_fields[datum->first] - datum->second, comm);
     for (const auto i : intro.index_sets.system_partitioning[1])
-      initial[nv + i] -= gauge;
+      initial_fields[nv + i] -= gauge;
     for (const auto &[i, v] : owned_constraints)
-      initial[i] = v;
-    distribute_hanging_values(initial);
+      initial_fields[i] = v;
+    distribute_hanging_values(initial_fields);
     if (distributed)
       fixed = std::move(owned_constraints);
     else
@@ -332,7 +332,7 @@ namespace aspect::GrowingFault
         fixed.merge(part);
   }
 
-  void FaultStageSystem::cache_native_shapes()
+  void CohesiveFaultSystem::cache_native_shapes()
   {
     const auto &intro = sim.introspection();
     const auto &fe = sim.get_fe();
@@ -368,7 +368,7 @@ namespace aspect::GrowingFault
                                      });
                   if (ids[j] < nv)
                     {
-                      const double term = p.area * p.shapes.back().div * (initial[ids[j]] / h);
+                      const double term = p.area * p.shapes.back().div * (initial_fields[ids[j]] / h);
                       flux += term;
                       flux_scale += std::abs(term);
                     }
@@ -400,7 +400,7 @@ namespace aspect::GrowingFault
     }
   }
 
-  void FaultStageSystem::evaluate_owned_cells(const std::function<void(const CellId &, const Cell &)> &evaluate) const
+  void CohesiveFaultSystem::evaluate_owned_cells(const std::function<void(const CellId &, const Cell &)> &evaluate) const
   {
     // A configuration error takes precedence if different owners encounter
     // different failures; agree on one reporting rank before broadcasting.
@@ -446,29 +446,29 @@ namespace aspect::GrowingFault
       }
   }
 
-  FaultStageSystem::Evaluation FaultStageSystem::assemble_stage(const StageVector &stage_fields,
-                                                                const EvaluationMode mode) const
+  CohesiveFaultSystem::Evaluation
+  CohesiveFaultSystem::assemble(const MidpointVector &fields, const EvaluationMode mode) const
   {
     const auto curve = material.curve_at(sim.get_time()-h);
     const Stress slip_plane = PrescribedCohesiveCurve::plane(curve);
     NodalCohesiveTransfer transfer(curve);
     Evaluation evaluation;
-    evaluation.residual = stage_vector();
+    evaluation.residual = midpoint_vector();
 
-    const auto trials = gather_bulk_contributions(stage_fields, curve, slip_plane, transfer);
+    const auto trials = gather_bulk_contributions(fields, curve, slip_plane, transfer);
     const auto solution = solve_curve_balance(curve, transfer);
-    assemble_bulk_response(stage_fields, mode, slip_plane, trials, solution, evaluation);
-    finish_residual(stage_fields, evaluation);
-    if (mode == EvaluationMode::candidate_recovery)
-      finish_candidate_recovery(stage_fields, curve, transfer, solution, evaluation);
+    assemble_bulk_response(fields, mode, slip_plane, trials, solution, evaluation);
+    finish_residual(fields, evaluation);
+    if (mode == EvaluationMode::endpoint_recovery)
+      finish_endpoint_recovery(fields, curve, transfer, solution, evaluation);
     return evaluation;
   }
 
-  FaultStageSystem::CellTrials
-  FaultStageSystem::gather_bulk_contributions(const StageVector           &stage_fields,
-                                              const MaterialFaultTrace<2> &curve,
-                                              const Stress                &slip_plane,
-                                              NodalCohesiveTransfer       &transfer) const
+  CohesiveFaultSystem::CellTrials
+  CohesiveFaultSystem::gather_bulk_contributions(const MidpointVector        &fields,
+                                                 const MaterialFaultTrace<2> &curve,
+                                                 const Stress                &slip_plane,
+                                                 NodalCohesiveTransfer       &transfer) const
   {
     const auto &maxwell = material.maxwell();
     CellTrials trials;
@@ -477,7 +477,7 @@ namespace aspect::GrowingFault
       // Pressure now acts through the cached mixed block. Still reject a
       // nonfinite trial on its owning cell before a prescribed row can mask it.
       for (const auto p : cell.pressure_shapes)
-        AssertThrow(std::isfinite(stage_fields[cell.indices[p]]), ExcNonlinearSolverNoConvergence());
+        AssertThrow(std::isfinite(fields[cell.indices[p]]), ExcNonlinearSolverNoConvergence());
       auto &states = trials[id];
       for (unsigned int q = 0; q < cell.points.size(); ++q)
         {
@@ -487,7 +487,7 @@ namespace aspect::GrowingFault
           double divergence = 0.;
           for (unsigned int j = 0; j < cell.indices.size(); ++j)
             {
-              const double v = stage_fields[cell.indices[j]];
+              const double v = fields[cell.indices[j]];
               trial.strain_increment += v * point.shapes[j].strain;
               divergence += v * point.shapes[j].div;
               if (cell.indices[j] >= phase_begin)
@@ -511,9 +511,9 @@ namespace aspect::GrowingFault
     return trials;
   }
 
-  FaultStageSystem::CurveSolution
-  FaultStageSystem::solve_curve_balance(const MaterialFaultTrace<2>  &curve,
-                                        const NodalCohesiveTransfer &transfer) const
+  CohesiveFaultSystem::CurveSolution
+  CohesiveFaultSystem::solve_curve_balance(const MaterialFaultTrace<2> &curve,
+                                           const NodalCohesiveTransfer &transfer) const
   {
     // Eliminate the vertex rates V and tractions f from M V + K f = b
     // and M f = Q(V). The field Jacobian needs the implicit traction response.
@@ -543,15 +543,15 @@ namespace aspect::GrowingFault
     return solution;
   }
 
-  void FaultStageSystem::assemble_bulk_response(const StageVector   &stage_fields,
-                                                const EvaluationMode mode,
-                                                const Stress        &slip_plane,
-                                                const CellTrials    &trials,
-                                                const CurveSolution &solution,
-                                                Evaluation          &evaluation) const
+  void CohesiveFaultSystem::assemble_bulk_response(const MidpointVector &fields,
+                                                   const EvaluationMode mode,
+                                                   const Stress         &slip_plane,
+                                                   const CellTrials     &trials,
+                                                   const CurveSolution  &solution,
+                                                   Evaluation           &evaluation) const
   {
     const bool tangent = mode == EvaluationMode::linearization;
-    const bool recover = mode == EvaluationMode::candidate_recovery;
+    const bool recover = mode == EvaluationMode::endpoint_recovery;
     const auto &maxwell = material.maxwell();
     const auto &parent = material.history();
     evaluate_owned_cells([&](const CellId &id, const Cell &cell)
@@ -563,8 +563,8 @@ namespace aspect::GrowingFault
       std::vector<double> slip_load(size), slip_test(size);
       for_each_pressure_velocity_entry(cell,[&](const Index p, const Index u, const double entry)
       {
-        evaluation.residual[p] += entry * stage_fields[u];
-        evaluation.residual[u] += entry * stage_fields[p];
+        evaluation.residual[p] += entry * fields[u];
+        evaluation.residual[u] += entry * fields[p];
         if (tangent)
           {
             evaluation.jacobian[ {p,u}] += entry;
@@ -584,7 +584,7 @@ namespace aspect::GrowingFault
                                                  : CohesiveMaxwell::ResponseMode::physical);
           if (recover)
             {
-              // The converged stage lies halfway between the transported parcel
+              // The converged midpoint lies halfway between the transported parcel
               // and the candidate endpoint for both native tensors.
               using MaterialModel::Rheology::MaxwellStageCoefficients;
               PointHistory endpoint_state {{
@@ -598,7 +598,7 @@ namespace aspect::GrowingFault
               AssertThrow(finite_tensor(endpoint_state.stress) && finite_tensor(endpoint_state.cohesive_strain)
                           && std::isfinite(endpoint_state.signed_shear) && std::isfinite(endpoint_state.absolute_shear),
                           ExcNonlinearSolverNoConvergence());
-              evaluation.candidate.cells[id].push_back(endpoint_state);
+              evaluation.trial_history.cells[id].push_back(endpoint_state);
               // An inadmissible immutable phase is a history/input error. An
               // inadmissible trial endpoint below remains a recoverable failure.
               try
@@ -693,7 +693,7 @@ namespace aspect::GrowingFault
             if (block(i, j) != 0.)
               evaluation.jacobian[ {cell.indices[i], cell.indices[j]}] += block(i, j);
     });
-    fracture.add_residual_and_tangent(stage_fields.block(2), evaluation.residual.block(2),
+    fracture.add_residual_and_tangent(fields.block(2), evaluation.residual.block(2),
                                       tangent ? &evaluation.jacobian : nullptr, phase_begin);
     if (recover)
       {
@@ -711,13 +711,13 @@ namespace aspect::GrowingFault
         evaluation.step_diagnostics.storage_change += transported;
         fracture.add_energy_and_change([&](const Index i)
         {
-          return solution_value(stage_fields, phase_begin + i);
+          return solution_value(fields, phase_begin + i);
         }, incoming,
         Kf, evaluation.step_diagnostics.fracture, evaluation.step_diagnostics.storage_change);
       }
   }
 
-  void FaultStageSystem::finish_residual(const StageVector &stage_fields, Evaluation &evaluation) const
+  void CohesiveFaultSystem::finish_residual(const MidpointVector &fields, Evaluation &evaluation) const
   {
     finish_assembly(evaluation.residual);
     auto &diagnostics = evaluation.step_diagnostics;
@@ -733,7 +733,7 @@ namespace aspect::GrowingFault
         }
       else
         {
-          const double projected = PhaseField::projected_gradient(stage_fields[i], evaluation.residual[i],
+          const double projected = PhaseField::projected_gradient(fields[i], evaluation.residual[i],
                                                                   mass[i], lower[i], upper[i]);
           if (std::isfinite(evaluation.residual[i]) && std::isfinite(projected))
             diagnostics.kkt = std::max(diagnostics.kkt, std::abs(projected));
@@ -745,11 +745,11 @@ namespace aspect::GrowingFault
       diagnostics.kkt = Utilities::MPI::max(diagnostics.kkt, comm);
   }
 
-  void FaultStageSystem::finish_candidate_recovery(const StageVector           &stage_fields,
-                                                   const MaterialFaultTrace<2> &curve,
-                                                   const NodalCohesiveTransfer &transfer,
-                                                   const CurveSolution         &solution,
-                                                   Evaluation                  &evaluation) const
+  void CohesiveFaultSystem::finish_endpoint_recovery(const MidpointVector        &fields,
+                                                     const MaterialFaultTrace<2> &curve,
+                                                     const NodalCohesiveTransfer &transfer,
+                                                     const CurveSolution         &solution,
+                                                     Evaluation                  &evaluation) const
   {
     const auto &parent = material.history();
     const IndexSet &norm_rows = distributed ? owned : relevant;
@@ -763,7 +763,7 @@ namespace aspect::GrowingFault
     transfer.mass.vmult(moments,solution.rates);
     b.friction_work=2.*h*(solution.tractions*moments);
     const double signed_work_roundoff=1.e-11*std::max(1.e-12,std::abs(b.friction_work));
-    auto &curve_history = evaluation.candidate;
+    auto &curve_history = evaluation.trial_history;
     curve_history.vertex_rates.assign(solution.rates.begin(), solution.rates.end());
     curve_history.vertex_tractions.assign(solution.tractions.begin(), solution.tractions.end());
     curve_history.vertex_slip = parent.vertex_slip;
@@ -780,7 +780,7 @@ namespace aspect::GrowingFault
       if (i < nv) b.prescribed_velocity_work += 2.*G * v * evaluation.residual[i];
     for (const auto i : norm_rows)
       if (i >= phase_begin)
-        b.phase_work += Kf * (solution_value(stage_fields, i) - lower[i]) * evaluation.residual[i];
+        b.phase_work += Kf * (solution_value(fields, i) - lower[i]) * evaluation.residual[i];
     if (distributed)
       {
         b.prescribed_velocity_work = Utilities::MPI::sum(b.prescribed_velocity_work, comm);
@@ -792,33 +792,33 @@ namespace aspect::GrowingFault
               b.friction_work, b.compliance_remainder, b.phase_work, b.storage_change, b.transport_energy
     })
     AssertThrow(std::isfinite(value), ExcNonlinearSolverNoConvergence());
-    evaluation.candidate.step = parent.step + 1;
-    evaluation.candidate.time = sim.get_time();
+    evaluation.trial_history.step = parent.step + 1;
+    evaluation.trial_history.time = sim.get_time();
   }
 
-  void FaultStageSystem::restore_continuity(StageVector &x) const
+  void CohesiveFaultSystem::restore_continuity(MidpointVector &fields) const
   {
     Evaluation projection;
-    projection.residual = stage_vector();
-    // The midpoint wall values are already imposed on x. Measure the actual
+    projection.residual = midpoint_vector();
+    // The fields already satisfy the midpoint wall values. Measure the actual
     // weak divergence in every independent Q1 pressure row, including the
     // omitted gauge row. Its integration scale uses the unsigned terms of
     // the same mapped integral, before their cancellation.
-    const auto assemble_continuity_residual = [&](StageVector &residual, const char *stage)
+    const auto assemble_continuity_residual = [&](MidpointVector &residual, const char *stage)
     {
-      auto scale = stage_vector();
+      auto scale = midpoint_vector();
       residual = 0.;
       for (const auto &[id, cell] : cells)
         {
           for_each_pressure_velocity_entry(cell,[&](const Index p, const Index u, const double entry)
           {
-            residual[p] += entry * x[u];
+            residual[p] += entry * fields[u];
           });
           for (const auto &point : cell.points)
             {
               double absolute_sum = 0.;
               for (const auto j : cell.velocity_shapes)
-                absolute_sum += std::abs(point.shapes[j].div * x[cell.indices[j]]);
+                absolute_sum += std::abs(point.shapes[j].div * fields[cell.indices[j]]);
               for (const auto i : cell.pressure_shapes)
                 scale[cell.indices[i]] += std::abs(point.area * point.shapes[i].pressure) * absolute_sum;
             }
@@ -872,17 +872,17 @@ namespace aspect::GrowingFault
       if (i >= phase_begin)
         prescribed[i] = 0.;
       else if (const auto wall_or_gauge = fixed.find(i); wall_or_gauge != fixed.end())
-        prescribed[i] = wall_or_gauge->second - x[i];
+        prescribed[i] = wall_or_gauge->second - fields[i];
     const auto delta = solve_prescribed_rows(projection, prescribed);
     for (const Index i : owned)
       if (i < phase_begin)
-        x[i] += delta[i];
-    x.update_ghost_values();
+        fields[i] += delta[i];
+    fields.update_ghost_values();
     // Report the projection defect; the coupled physical residual controls acceptance.
     (void)assemble_continuity_residual(projection.residual, "after");
   }
 
-  void FaultStageSystem::use_phase_search_metric(Evaluation &e) const
+  void CohesiveFaultSystem::use_phase_search_metric(Evaluation &e) const
   {
     // Keep the coupled mechanics tangent and replace the physical phase rows
     // by the same SIPG plus lumped mass used for the projected correction.
@@ -896,15 +896,15 @@ namespace aspect::GrowingFault
       e.jacobian[ {phase_begin + i, phase_begin + i}] += value;
   }
 
-  void FaultStageSystem::write_candidate_fields(const StageVector          &x,
-                                                LinearAlgebra::BlockVector &solution) const
+  void CohesiveFaultSystem::write_trial_solution(const MidpointVector       &fields,
+                                                 LinearAlgebra::BlockVector &solution) const
   {
     const auto &intro = sim.introspection();
     const auto c = intro.component_indices.compositional_fields[field];
     std::vector<Index> ids(sim.get_fe().n_dofs_per_cell());
     unsigned int invalid = 0;
     for (const Index i : owned)
-      invalid |= !std::isfinite(solution_value(x, i));
+      invalid |= !std::isfinite(solution_value(fields, i));
     for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
       if (cell->is_locally_owned())
         {
@@ -913,8 +913,8 @@ namespace aspect::GrowingFault
           for (unsigned int j = 0; j < patch.size(); ++j)
             {
               const auto i = stage_row(ids[sim.get_fe().component_to_system_index(c, j)]);
-              patch[j] = solution_value(x, i);
-              invalid |= x[i] < lower[i] || x[i] > upper[i];
+              patch[j] = solution_value(fields, i);
+              invalid |= fields[i] < lower[i] || fields[i] > upper[i];
             }
           const auto bounds = PhaseField::enclosure<2>(patch);
           const double tolerance = 128.*std::numeric_limits<double>::epsilon();
@@ -929,7 +929,7 @@ namespace aspect::GrowingFault
       LinearAlgebra::Vector values(intro.index_sets.system_partitioning[block], comm);
       const Index begin = solution.get_block_indices().block_start(block);
       for (const auto j : values.locally_owned_elements())
-        values[j] = solution_value(x, stage_row(begin + j));
+        values[j] = solution_value(fields, stage_row(begin + j));
       values.compress(VectorOperation::insert);
       solution.block(block) = values;
     }

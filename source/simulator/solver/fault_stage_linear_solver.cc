@@ -11,16 +11,16 @@ namespace aspect::GrowingFault
 {
   namespace
   {
-    using Index = FaultStageSystem::Index;
+    using Index = CohesiveFaultSystem::Index;
     using PrescribedRows = std::map<Index,double>;
 
     // Rank-zero bordered linearization [A B; C I] for one prescribed solve.
     class DirectStageCorrection
     {
       public:
-        DirectStageCorrection(const FaultStageSystem                      &system,
-                              const FaultStageSystem::Evaluation          &evaluation,
-                              const std::vector<FaultStageSystem::Matrix> &parts)
+        DirectStageCorrection(const CohesiveFaultSystem                      &system,
+                              const CohesiveFaultSystem::Evaluation          &evaluation,
+                              const std::vector<CohesiveFaultSystem::Matrix> &parts)
           : n(system.n),
             rows(n + system.friction_dofs),
             G(system.G),
@@ -98,9 +98,9 @@ namespace aspect::GrowingFault
         // Evaluate the unmasked r + (A-BC)d and the physical lift separately.
         // Extra precision keeps cancellation in the border reconstruction from
         // dominating the check for a large resistance and a small free load.
-        double check_condensed_residual(const PrescribedRows     &prescribed,
-                                        FaultStageSystem::Values  *reaction,
-                                        const ConditionalOStream &out)
+        double check_condensed_residual(const PrescribedRows        &prescribed,
+                                        CohesiveFaultSystem::Values *reaction,
+                                        const ConditionalOStream    &out)
         {
           std::vector<long double> border(rows - n), border_lift(rows - n);
           for (const auto &[ij, value] : entries)
@@ -149,9 +149,9 @@ namespace aspect::GrowingFault
           const double error = rhs.l2_norm();
           AssertThrow(std::isfinite(scale) && std::isfinite(error), ExcNonlinearSolverNoConvergence());
           const double relative = scale > 0. ? error / scale : error;
-          if (relative > FaultStageSystem::prescribed_row_tolerance)
+          if (relative > CohesiveFaultSystem::prescribed_row_tolerance)
             {
-              const double row_budget = FaultStageSystem::prescribed_row_tolerance * (scale > 0. ? scale : 1.);
+              const double row_budget = CohesiveFaultSystem::prescribed_row_tolerance * (scale > 0. ? scale : 1.);
               for (Index i = 0; i < n; ++i)
                 if (std::abs(physical[i]) > row_budget && !prescribed.count(i))
                   {
@@ -175,13 +175,13 @@ namespace aspect::GrowingFault
 
         const Index n, rows;
         const double G;
-        const FaultStageSystem::StageVector &residual;
+        const CohesiveFaultSystem::MidpointVector &residual;
         dealii::Vector<double> result;
         unsigned int factorizations = 0;
         double max_relative_residual = 0.;
 
       private:
-        FaultStageSystem::Matrix entries;
+        CohesiveFaultSystem::Matrix entries;
         SparsityPattern sparsity;
         SparseMatrix<double> matrix;
         SparseDirectUMFPACK direct;
@@ -189,15 +189,16 @@ namespace aspect::GrowingFault
     };
 
     // Propagate a rank-zero factorization failure before broadcasting fields.
-    FaultStageSystem::StageVector solve_direct_correction(const FaultStageSystem             &system,
-                                                        const FaultStageSystem::Evaluation &evaluation,
-                                                        const PrescribedRows             &owned_increments,
-                                                        FaultStageSystem::StageVector      *reaction)
+    CohesiveFaultSystem::MidpointVector
+    solve_direct_correction(const CohesiveFaultSystem             &system,
+                            const CohesiveFaultSystem::Evaluation &evaluation,
+                            const PrescribedRows                  &owned_increments,
+                            CohesiveFaultSystem::MidpointVector   *reaction)
     {
       const double setup_start = MPI_Wtime();
       const auto parts = Utilities::MPI::gather(system.comm, evaluation.jacobian);
       const auto increments = Utilities::MPI::gather(system.comm, owned_increments);
-      FaultStageSystem::Values update(system.n), gradient;
+      CohesiveFaultSystem::Values update(system.n), gradient;
       std::pair<std::string,bool> failure;
       if (Utilities::MPI::this_mpi_process(system.comm) == 0)
         try
@@ -210,7 +211,7 @@ namespace aspect::GrowingFault
             direct.solve_prescribed_rows(prescribed);
             double final_relative = direct.check_condensed_residual(prescribed, reaction ? &gradient : nullptr, system.sim.get_pcout());
             unsigned int refinements = 0;
-            while (final_relative > FaultStageSystem::prescribed_row_tolerance && std::isfinite(final_relative) && refinements < 3)
+            while (final_relative > CohesiveFaultSystem::prescribed_row_tolerance && std::isfinite(final_relative) && refinements < 3)
               {
                 direct.refine_condensed_result(prescribed);
                 final_relative = direct.check_condensed_residual(prescribed, reaction ? &gradient : nullptr, system.sim.get_pcout());
@@ -222,7 +223,7 @@ namespace aspect::GrowingFault
                                    << " (border force scaled by G), final condensed free residual "
                                    << final_relative << ", residual polishes " << refinements << ", setup " << solve_start - setup_start
                                    << " s, solve " << MPI_Wtime() - solve_start << " s" << std::endl;
-            AssertThrow(std::isfinite(final_relative) && final_relative <= FaultStageSystem::prescribed_row_tolerance,
+            AssertThrow(std::isfinite(final_relative) && final_relative <= CohesiveFaultSystem::prescribed_row_tolerance,
                         ExcNonlinearSolverNoConvergence());
             std::copy_n(direct.result.begin(), system.n, update.begin());
           }
@@ -246,14 +247,14 @@ namespace aspect::GrowingFault
         }
       AssertThrow(failure.first.empty(), ExcMessage("Sparse midpoint correction failed: " + failure.first));
       update = Utilities::MPI::broadcast(system.comm, update);
-      auto correction = system.stage_vector();
+      auto correction = system.midpoint_vector();
       for (const Index i : system.owned)
         correction[i] = update[i];
       system.distribute_hanging_values(correction);
       if (reaction)
         {
           gradient = Utilities::MPI::broadcast(system.comm, gradient);
-          *reaction = system.stage_vector();
+          *reaction = system.midpoint_vector();
           for (const Index i : system.owned)
             (*reaction)[i] = gradient[i];
           reaction->update_ghost_values();
@@ -262,9 +263,10 @@ namespace aspect::GrowingFault
     }
   }
 
-  FaultStageSystem::StageVector FaultStageSystem::solve_prescribed_rows(const Evaluation             &evaluation,
-                                                                    const std::map<Index,double> &prescribed_increments,
-                                                                    StageVector                 *reaction) const
+  CohesiveFaultSystem::MidpointVector
+  CohesiveFaultSystem::solve_prescribed_rows(const Evaluation             &evaluation,
+                                             const std::map<Index,double> &prescribed_increments,
+                                             MidpointVector               *reaction) const
   {
     if (distributed)
       return FaultStageKrylov(*this, evaluation).solve_prescribed_rows(prescribed_increments, reaction);
@@ -274,15 +276,15 @@ namespace aspect::GrowingFault
 
   namespace
   {
-    using Matrix = FaultStageSystem::Matrix;
-    using StageVector = FaultStageSystem::StageVector;
+    using Matrix = CohesiveFaultSystem::Matrix;
+    using MidpointVector = CohesiveFaultSystem::MidpointVector;
     using Vector = LinearAlgebra::Vector;
     using BlockVector = LinearAlgebra::BlockVector;
 
     // Store the two border derivatives on the owners of the physical rows.
     // In particular, the rank that owns one scalar border resistance never
     // receives a list of all bulk DoFs contributing to that border.
-    Matrix collect_owned_rows(const FaultStageSystem &system, const Matrix &local)
+    Matrix collect_owned_rows(const CohesiveFaultSystem &system, const Matrix &local)
     {
       const Index n = system.n, n_friction_rows = system.friction_dofs;
       IndexSet remote(n);
@@ -361,8 +363,8 @@ namespace aspect::GrowingFault
     // one owner. Agree on that failure before any rank enters the next
     // Arnoldi product or norm. The outer simulator may retry the duration.
     template <typename Operation>
-    void apply_local_inverse_collectively(const FaultStageSystem &system,
-                                          const Operation      &operation)
+    void apply_local_inverse_collectively(const CohesiveFaultSystem &system,
+                                          const Operation           &operation)
     {
       std::string error;
       try
@@ -389,8 +391,8 @@ namespace aspect::GrowingFault
 
   struct internal::CondensedFaultStageOperator
   {
-    const FaultStageSystem &system;
-    const FaultStageSystem::Evaluation &evaluation;
+    const CohesiveFaultSystem &system;
+    const CohesiveFaultSystem::Evaluation &evaluation;
     const std::vector<IndexSet> partition;
     LinearAlgebra::BlockSparseMatrix bulk;
     LinearAlgebra::SparseMatrix velocity_metric;
@@ -406,7 +408,7 @@ namespace aspect::GrowingFault
     const double setup_start = MPI_Wtime();
     double setup_seconds;
 
-    CondensedFaultStageOperator(const FaultStageSystem &s, const FaultStageSystem::Evaluation &e)
+    CondensedFaultStageOperator(const CohesiveFaultSystem &s, const CohesiveFaultSystem::Evaluation &e)
       : system(s),
         evaluation(e),
         partition {s.owned.get_view(0, s.nv),
@@ -460,7 +462,7 @@ namespace aspect::GrowingFault
 
       // The stage velocity metric is 2 B eps(v):eps(u). Its Schur mass
       // therefore carries 1/(2 B); pressure is already scaled by G.
-      auto mass = s.stage_vector();
+      auto mass = s.midpoint_vector();
       for (const auto &[id, cell] : s.cells)
         for (const auto &point : cell.points)
           for (unsigned int j = 0; j < cell.indices.size(); ++j)
@@ -475,22 +477,22 @@ namespace aspect::GrowingFault
       setup_seconds = MPI_Wtime() - setup_start;
     }
 
-    BlockVector owned_copy(const StageVector &stage) const
+    BlockVector owned_copy(const MidpointVector &ghosted) const
     {
       BlockVector v(partition,system.comm);
       for (const Index i : system.owned)
-        v[i] = stage[i];
+        v[i] = ghosted[i];
       v.compress(VectorOperation::insert);
       return v;
     }
 
-    StageVector stage_copy(const BlockVector &v) const
+    MidpointVector ghosted_copy(const BlockVector &v) const
     {
-      auto stage = system.stage_vector();
+      auto ghosted = system.midpoint_vector();
       for (const Index i : system.owned)
-        stage[i] = v[i];
-      stage.update_ghost_values();
-      return stage;
+        ghosted[i] = v[i];
+      ghosted.update_ghost_values();
+      return ghosted;
     }
 
     void apply(BlockVector &dst, const BlockVector &src) const
@@ -529,7 +531,7 @@ namespace aspect::GrowingFault
     }
 
     const CondensedFaultStageOperator &op;
-    const FaultStageSystem &s = op.system;
+    const CohesiveFaultSystem &s = op.system;
     const std::vector<IndexSet> &partition = op.partition;
     BlockVector result {partition,s.comm}, masked {partition,s.comm}, load {partition,s.comm};
     BlockVector product {partition,s.comm}, lift {partition,s.comm};
@@ -542,7 +544,7 @@ namespace aspect::GrowingFault
     unsigned int max_basis, iterations = 0, solves = 0, polishes = 0;
     double physical_scale = 0., largest_true_relative_residual = 0.;
     std::array<double,3> max_free_residual = {};
-    static constexpr double relative_tolerance = FaultStageSystem::prescribed_row_tolerance;
+    static constexpr double relative_tolerance = CohesiveFaultSystem::prescribed_row_tolerance;
     const double start = MPI_Wtime();
 
     const BlockVector &solve_prescribed_rows(const std::map<Index,double> &fixed);
@@ -627,7 +629,7 @@ namespace aspect::GrowingFault
     };
 
     const std::array<unsigned int,3> restart = {{70,280,max_basis}};
-    auto bound_mask = s.stage_vector();
+    auto bound_mask = s.midpoint_vector();
     Index local_free = partition[2].n_elements();
     for (const auto &[i, value] : fixed)
       if (i >= s.phase_begin)
@@ -774,9 +776,9 @@ namespace aspect::GrowingFault
                       << ", residual polishes " << polishes << ", setup " << setup << " s, solve " << solve_time << " s" << std::endl;
   }
 
-  FaultStageSystem::StageVector
+  CohesiveFaultSystem::MidpointVector
   FaultStageKrylov::solve_prescribed_rows(const std::map<Index,double> &prescribed_increments,
-                                        StageVector                  *reaction) const
+                                          MidpointVector               *reaction) const
   {
     const auto &s = op->system;
     std::map<Index,double> fixed = prescribed_increments;
@@ -787,25 +789,26 @@ namespace aspect::GrowingFault
     const auto &result = linear.solve_prescribed_rows(fixed);
     const auto &gradient = linear.reaction(fixed);
     if (reaction)
-      *reaction = op->stage_copy(gradient);
+      *reaction = op->ghosted_copy(gradient);
     linear.report();
-    auto correction = op->stage_copy(result);
+    auto correction = op->ghosted_copy(result);
     s.distribute_hanging_values(correction);
     return correction;
   }
 
-  FaultStageKrylov::FaultStageKrylov(const FaultStageSystem             &system,
-                                     const FaultStageSystem::Evaluation &evaluation)
+  FaultStageKrylov::FaultStageKrylov(const CohesiveFaultSystem             &system,
+                                     const CohesiveFaultSystem::Evaluation &evaluation)
     : op(std::make_unique<internal::CondensedFaultStageOperator>(system,evaluation))
   {}
 
   FaultStageKrylov::~FaultStageKrylov() = default;
 
-  FaultStageSystem::StageVector FaultStageKrylov::apply(const FaultStageSystem::StageVector &direction) const
+  CohesiveFaultSystem::MidpointVector
+  FaultStageKrylov::apply(const CohesiveFaultSystem::MidpointVector &direction) const
   {
     auto src = op->owned_copy(direction);
     BlockVector dst(op->partition,op->system.comm);
     op->apply(dst,src);
-    return op->stage_copy(dst);
+    return op->ghosted_copy(dst);
   }
 }
