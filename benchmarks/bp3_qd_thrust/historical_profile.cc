@@ -335,17 +335,21 @@ namespace aspect
                      << this->get_time()-previous_dt << ' ' << cuts << ' ' << names[i] << ' '
                      << Utilities::MPI::broadcast(comm,local.str(),owner) << '\n';
             }
-          if (rank==0)
-            {
-              std::ofstream out(this->get_output_directory()+"bp3-compression.txt",std::ios::app);
-              if (out.tellp()==0)
-                out << "outcome step time_s dt_s parent_s cuts region cell q x_m y_m raw_Pa pressure_Pa minus_tau_nn_Pa\n";
-              out << record.str();
-              out.close();
-              output_ok=out.good();
-            }
-          AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(output_ok),comm),ExcMessage("Could not write BP3 compression observations."));
-          if (accepted) last_record=record.str();
+          if (accepted)
+            pending_record=record.str();
+          else
+            append_record(record.str());
+        }
+
+        void discard_pending() const override
+        {
+          pending_record.clear();
+        }
+
+        void publish_pending() const override
+        {
+          append_record(pending_record);
+          last_record=std::move(pending_record);
         }
 
         void validate_trace(const MaterialFaultTrace<dim> &trace,const int sense) const override
@@ -382,6 +386,22 @@ namespace aspect
         std::string accepted_compression() const override {return last_record;}
 
       private:
+        void append_record(const std::string &record) const
+        {
+          const auto comm=this->get_mpi_communicator();
+          bool output_ok=true;
+          if (Utilities::MPI::this_mpi_process(comm)==0)
+            {
+              std::ofstream out(this->get_output_directory()+"bp3-compression.txt",std::ios::app);
+              if (out.tellp()==0)
+                out << "outcome step time_s dt_s parent_s cuts region cell q x_m y_m raw_Pa pressure_Pa minus_tau_nn_Pa\n";
+              out << record;
+              out.close();
+              output_ok=out.good();
+            }
+          AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(output_ok),comm),ExcMessage("Could not write BP3 compression observations."));
+        }
+
         struct Measurement
         {
           bool valid=false;
@@ -398,11 +418,10 @@ namespace aspect
           if (!m.valid || priority<m.priority) m={true,priority,raw,p,d,cell,q,x};
         }
         mutable std::array<Measurement,9> minima;
-        mutable std::string last_record;
+        mutable std::string pending_record, last_record;
         mutable unsigned int step=numbers::invalid_unsigned_int,cuts=0;
         mutable double previous_dt=-1.;
         mutable std::pair<unsigned int,double> rejected={numbers::invalid_unsigned_int,-1.};
-        mutable bool output_ok=true;
         double surface_height=0.;
         Point<dim> junction;
         BoundingBox<dim> patch;

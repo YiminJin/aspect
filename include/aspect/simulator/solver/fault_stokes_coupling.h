@@ -123,7 +123,7 @@ namespace aspect
       };
       std::vector<BulkPoint> sample_bulk(const LinearAlgebra::BlockVector &iterate,
                                          std::vector<SampledCell>         *sampled_cells,
-                                         bool                              publishing = false) const;
+                                         std::string                      *contact_report = nullptr) const;
       bool allow_filtered_contact_closure = false;
       const FiniteElement<dim> &stress_element() const;
       std::vector<double> solve_rates(const LinearAlgebra::BlockVector &iterate) const;
@@ -131,6 +131,7 @@ namespace aspect
       void check_convergence(const LinearAlgebra::BlockVector &solution, bool &converged);
       Transport::CellStress recover_endpoint(const LinearAlgebra::BlockVector &solution);
       std::array<std::vector<double>,3> trial_tractions;
+      std::string pending_contact_report; ///< Midpoint closure diagnostics awaiting step acceptance.
       void measure_section_tractions(const LinearAlgebra::BlockVector &solution);
       void accept_step(LinearAlgebra::BlockVector &solution);
       // The material owns both the physical parameters and the accepted curve.

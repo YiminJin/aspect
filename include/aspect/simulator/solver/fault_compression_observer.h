@@ -8,12 +8,17 @@
 namespace aspect
 {
   /** Optional monitor implemented by the loading provider. Native samples
-   * are rank-local. finish() is collective and runs on publication or failure.
+   * are rank-local. finish() collectively stages a successful midpoint observation
+   * or immediately records a rejection. The step clock identifies the endpoint.
    * Off-quadrature probes use exactly the same iterate and relaxed parent. */
   template <int dim> class FaultCompressionObserver
   {
     public:
       virtual ~FaultCompressionObserver() = default;
+      /** Clear any unaccepted observations before rebuilding the attempt. */
+      virtual void discard_pending() const = 0;
+      /** Publish the staged observation collectively after material promotion. */
+      virtual void publish_pending() const = 0;
       virtual void begin_evaluation() const = 0;
       virtual void native(const Point<dim> &, const CellId &, unsigned int,
                           double raw, double pressure, double minus_tau_nn) const = 0;

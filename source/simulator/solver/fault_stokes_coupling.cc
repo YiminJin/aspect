@@ -165,6 +165,10 @@ namespace aspect
     material.stage_pressure = material.normal_stress.stage_pressure_function(material);
     rates_converged = false;
     trial_rates = initial_rates();
+    pending_contact_report.clear();
+    if (const auto *observer = dynamic_cast<const FaultCompressionObserver<dim> *>(
+                                  FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager())))
+      observer->discard_pending();
 
     const auto &dg = stress_element();
     FEValues<dim> fe(this->get_mapping(),this->get_fe(),section_rule,update_values | update_gradients | update_quadrature_points);
@@ -232,7 +236,7 @@ namespace aspect
   std::vector<typename FaultStokesCoupling<dim>::BulkPoint>
   FaultStokesCoupling<dim>::sample_bulk(const LinearAlgebra::BlockVector &iterate,
                                         std::vector<SampledCell>         *sampled_cells,
-                                        const bool                        publishing) const
+                                        std::string                      *contact_report) const
   {
     FEValues<dim> fe(this->get_mapping(),this->get_fe(),section_rule,update_values | update_gradients | update_quadrature_points | update_JxW_values);
     std::vector<Stress> strain_rate(section_rule.size());
@@ -271,7 +275,7 @@ namespace aspect
       observer->begin_evaluation();
     const auto record = [&](const std::string &outcome)
     {
-      if (!observer || !observer->needs_record(publishing))
+      if (!observer || !observer->needs_record(outcome=="accepted"))
         return;
       const auto points=observer->probe_positions();
       const auto &profile=material.mechanical_phase_profile();
@@ -301,15 +305,16 @@ namespace aspect
     {
       if (!region)
         return;
+      std::ostringstream messages;
       for (unsigned int inside=0; inside<2; ++inside)
         {
           const auto &e = worst[inside];
           const unsigned int count = Utilities::MPI::sum(e.count,comm);
           if (count == 0)
             {
-              if (publishing)
-                this->get_pcout() << "Fault contact closure " << outcome << " t_s=" << this->get_time()
-                                  << " inside=" << inside << " raw_violations=0" << std::endl;
+              if (contact_report)
+                messages << "Fault contact closure " << outcome << " t_s=" << this->get_time()
+                         << " inside=" << inside << " raw_violations=0" << std::endl;
               continue;
             }
           const double priority = !e.count ? std::numeric_limits<double>::infinity() :
@@ -329,8 +334,12 @@ namespace aspect
               if (filtered)
                 line << " filtered_Pa=" << samples[e.index].compression;
             }
-          this->get_pcout() << Utilities::MPI::broadcast(comm,line.str(),winner) << std::endl;
+          messages << Utilities::MPI::broadcast(comm,line.str(),winner) << '\n';
         }
+      if (contact_report && std::string(outcome)=="accepted")
+        *contact_report = messages.str();
+      else
+        this->get_pcout() << messages.str();
     };
     bool locally_closed = true, locally_finite = true;
     Point<dim> invalid_position;
@@ -479,10 +488,10 @@ namespace aspect
             throw ExcNonlinearSolverNoConvergence();
           }
       }
-    if (publishing)
+    if (contact_report)
       record("accepted");
-    if (!observer || publishing)
-      report(publishing ? "accepted" : "trial",material.normal_filter_length>0.);
+    if (!observer || contact_report)
+      report(contact_report ? "accepted" : "trial",material.normal_filter_length>0.);
     return samples;
   }
 
@@ -657,7 +666,7 @@ namespace aspect
   {
     if (material.record_section_tractions)
       {
-        const auto points = sample_bulk(solution,nullptr,true);
+        const auto points = sample_bulk(solution,nullptr,&pending_contact_report);
         trial_tractions[0] = project_traction(points,0.,[](const BulkPoint &p)
         {
           return p.raw_compression;
@@ -776,6 +785,16 @@ namespace aspect
       measure_section_tractions(solution);
     section_tractions = trial_tractions;
     material.accept_section_rates(trial_rates,dt);
+
+    // Both recovery and the timestep manager can veto an already sampled
+    // midpoint. Only this notification identifies the accepted observation.
+    if (material.record_section_tractions)
+      {
+        if (const auto *observer = dynamic_cast<const FaultCompressionObserver<dim> *>(
+                                      FaultLoadingReference<dim>::get(this->get_boundary_velocity_manager())))
+          observer->publish_pending();
+        this->get_pcout() << pending_contact_report;
+      }
   }
 
   template <int dim>
