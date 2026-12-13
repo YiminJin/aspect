@@ -41,6 +41,22 @@ Among candidates that meet those conditions:
 
 Name public operations so the caller can tell which entity they change and which data they use. Define project-specific quantities in the owning header. Preserve the user's uncommitted sources, configurations, outputs and checkpoints. Pin the actual implementation baseline, including relevant local changes. The historical donor, if present, is read-only evidence. Use separate destinations for baseline and candidate runs.
 
+### Mathematical consistency and scientific traceability
+
+- Treat the mathematical framework as an independently maintained specification. Never infer that an implemented equation is scientifically accepted merely because it exists in production code.
+
+- Before changing a constitutive law, identify its governing equations, physical assumptions, independent variables, stored energy, dissipation, and limiting cases. Distinguish physical assumptions from numerical approximations and implementation choices.
+
+- Maintain explicit correspondence between the mathematical framework, manuscript, implementation and independent verification cases. Report discrepancies before attempting to reconcile them.
+
+- Distinguish author-approved decisions, proposed formulations and unresolved scientific questions. Never silently promote a proposal into an accepted modeling assumption.
+
+- Treat solver unification as an architectural objective. Establish mathematical equivalence independently wherever equivalence is claimed.
+
+- Prefer the simplest formulation that satisfies the physical and numerical requirements. Explain why a simpler alternative fails before introducing additional mathematical or software complexity.
+
+- Write derivations and implementations so that the scientific author can reconstruct the reasoning without relying on conversation history.
+
 ### How to make a change
 
 - For a solver-unification task, trace both production routes and their callers across the branch. Keep the ownership review branch-wide and limit implementation to the increment assigned by the author.
