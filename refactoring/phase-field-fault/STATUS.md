@@ -1,5 +1,9 @@
 # Phase-field fault working record
 
+## Stage 4C · Selected Newton trial
+
+From c5a7a9e8a, production commit e15225580 retains both convergence measures with the installed fields in FaultNewton::iterate. Cohesive recovery still verifies the endpoint. Mature loading and section balance, physical history, pressure timing and acceptance are unchanged. [Commands and verification](results/overnight-4b-to-6/4c/README.md) cover 3490 assertions, 98 byte-identical trajectory files, both linear backends and 12/13 scoped CTests with the known pressure_constraint difference. The translated Picard floor and sharp moving failures remain. Next isolate the cross-rank correction discrepancy before considering any transport change. [Overnight report](results/overnight-4b-to-6/README.md) separates private experiments from the verified solver change.
+
 ## Stage 4A · Mechanical equations and translation reference
 
 Started at reviewed `299b9d62f46764fdf2a1476d8ea2b788e07de0ee` with no tracked differences. Commit `d0148d719` records the [working equations](IMPLEMENTATION.md#working-equations-for-fixed-frame-sections) and adds two normal Catch cases. This revision adds the [review and figure](results/equation-contracts/README.md), [translation measurements](results/equation-contracts/TRANSLATION.md) and [exact commands](results/equation-contracts/REPRODUCE.md). Run `bash "$g/mechanics.sh" "$w"` then `bash "$g/translation.sh" "$w"` from the root in the documented matched environment. One thread per rank, one and two ranks.
