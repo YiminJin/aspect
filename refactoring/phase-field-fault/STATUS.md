@@ -1,5 +1,9 @@
 # Phase-field fault working record
 
+## Stage 7 · First activation on a prescribed plane
+
+From `77d4e19bf`, private tests `dd8b64ff5`, `031ae2de7` and `350f5636b` cover intact history, matched section equilibrium and one coupled local step. [Scientific review and figure](results/first-activation/README.md) and [exact commands](results/first-activation/REPRODUCE.md) include the independent companion comparison, 86 unit cases and 30 one/two-rank replays. Equal frozen line speeds gave opposite intact row signs. Local L activated the upper .25 m and preserved the lower intact plateau. Finite R needs a redistribution and power law for changing profiles. The production freeze remains. Next compare a resolved shear layer and specify resistance at first activation. Separately fix the [zero-phase energy guard underflow](results/first-activation/INTACT.md) exposed at nonzero shear 10⁻²⁰⁰.
+
 ## Stage 4C · Selected Newton trial
 
 From c5a7a9e8a, production commit e15225580 retains both convergence measures with the installed fields in FaultNewton::iterate. Cohesive recovery still verifies the endpoint. Mature loading and section balance, physical history, pressure timing and acceptance are unchanged. [Commands and verification](results/overnight-4b-to-6/4c/README.md) cover 3490 assertions, 98 byte-identical trajectory files, both linear backends and 12/13 scoped CTests with the known pressure_constraint difference. The translated Picard floor and sharp moving failures remain. Next isolate the cross-rank correction discrepancy before considering any transport change. [Overnight report](results/overnight-4b-to-6/README.md) separates private experiments from the verified solver change.

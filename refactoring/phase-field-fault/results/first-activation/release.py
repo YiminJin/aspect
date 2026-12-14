@@ -24,7 +24,7 @@ def solve(s,initial,delta=600.,sign=1):
         worst = int(np.argmax(abs(projected(s,state))))
         log.append((iteration,test,mid[-1],state["V"],min(r),worst,mid[worst],r[worst],
                     max(abs(np.diff(mid.reshape(-1,3)[:,[0,-1]].ravel())[1::2])),sum(mid==s.upper)))
-        if test < 1.e-9:
+        if test < 5.e-10:
             return state,log
         # Primal-dual classification on a local stiffness scale, then
         # solve the unreplaced residual on the complement.

@@ -4,7 +4,9 @@
 
 Take the x-constant periodic mode of a 2 × 1 m rectangle. The line is at y=.5 m. All integrals here are per metre along the line and unit out-of-plane thickness. The shear dyad is P = sym(eₓ⊗eᵧ). Thus A = aP and τ = 2tP in simple shear. Normal velocity and divergence vanish, pressure is constant with gauge zero, and pressure power is zero. There is no advective step. [Section.evaluate](section.py) solves the wall problem for both laws. Its inputs are the two specified wall speeds and the body force. The stress target appears only in [verification](frozen.py).
 
-For transverse interval width l, the velocity gradient has modes 1 and ξ on each interval (−1 ≤ ξ ≤ 1). Their primitive from the lower wall is the continuous Q2 velocity. Let bₓ be body force, L the upper wall traction, and V the signed line speed. Test with both gradient modes p and impose the upper velocity W separately.
+For the [intact-limit material](INTACT.md), use z=y−.5 m, tₙ=200 Pa, aₙ=0, Δt=.5 s and β=10⁵ Pa s/m. The seed is max(1−4|z|,0)²/16 and r=clamp(8z−1,0,1), with z in metres. The lower wall is fixed. For Δ=0 and 600 Pa prescribe upper wall speeds .0014620054391117042 and .0024050851362321656 m/s respectively. Apply bₓ=−8Δ Pa/m (Δ numeric in Pa) only on .125<z<.25. Use zero normal velocities, natural phase boundaries and the same signed resistance across the entire section.
+
+For transverse interval width l, the velocity gradient has modes 1 and ξ on each interval (−1 ≤ ξ ≤ 1). Their primitive from the lower wall is the continuous Q2 velocity. Let L denote the upper wall traction in the first equation and V the signed line speed. Test with both gradient modes p and impose the upper velocity W separately.
 
 ~~~text
 ∫ p(z)[t(z) − L − ∫_z^.5 bₓ(s) ds] dz = 0,     ∫ g dz = W.
@@ -29,6 +31,8 @@ For the exact continuum solution equilibrium implies t′=−bₓ. The wall cond
 | Ramp R |408.51844|599.64|.00553|0|591.10|.040861|
 
 The rms uses the full unit thickness. The shear ranges sample positive support at Gauss points, so they approach 600 Pa from below. [Frozen results](frozen.csv) separate the discrete line residual V−∫q, the point residual r=t−f−Gaₘ/H and ∫χr. The latter vanishes for R. The former point residual is the shape constraint reaction. In L the rate discrepancy is exactly H(t−t̄)/κ for this parent. Replacing the compatible L endpoint by a normalized shape at equal net shear would remove 2I Varχ(t)/G=.00054977 J/m² on the ramp. The factor 2 follows from reflection with aₙ=0. This variance and the reaction are resolved effects. Both upper wall works approach 1.20254 J/m², while body work differs (−.34470 L, −.34539 R). The bulk and spring loss, endpoint storage and line work are independently calculated for both. The restricted spring loss agrees upon integration because ∫χr=0 at frozen shape.
+
+Over all frozen cases the absolute rate projection error was at most 4.34e−19 m/s. The physical defect was below 3.84e−15 J/m², the integrated compliance remainder below 6.31e−17 J/m² and obstacle work exactly zero. These [work checks](RELEASE.md#work-and-obstacle-pairing) use the endpoint energy in the actual transverse field.
 
 ## Which row moves first?
 

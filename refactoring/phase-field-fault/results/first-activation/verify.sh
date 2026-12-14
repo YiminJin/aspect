@@ -20,3 +20,4 @@ if [[ -f "$reference" ]]; then
   python3 -B "$reference" > "$out/companion.txt"
   python3 -B "$g/compare.py" "$reference" "$out"
 fi
+python3 -B "$g/plot.py" "$out"
