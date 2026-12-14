@@ -1,5 +1,13 @@
 # Phase-field fault working record
 
+## Stage 4A · Mechanical equations and translation reference
+
+Started at reviewed `299b9d62f46764fdf2a1476d8ea2b788e07de0ee` with no tracked differences. Commit `d0148d719` records the [working equations](IMPLEMENTATION.md#working-equations-for-fixed-frame-sections) and adds two normal Catch cases. This revision adds the [review and figure](results/equation-contracts/README.md), [translation measurements](results/equation-contracts/TRANSLATION.md) and [exact commands](results/equation-contracts/REPRODUCE.md). Run `bash "$g/mechanics.sh" "$w"` then `bash "$g/translation.sh" "$w"` from the root in the documented matched environment. One thread per rank, one and two ranks.
+
+The forced L patch gave .204 m/s and .05192 J/m², R0 .275 m/s. Both friction pairings passed. The [mechanical checks](results/equation-contracts/MECHANICS.md) passed 85 Catch cases and matched 98 CSVs between executables. Scoped CTest stayed 12/13 with the original pressure discrepancy. Translated mature Picard still reaches the minimum speed.
+
+The moving checker failed the rigid and recovered peaks and the two knot terms on both layouts. Common correction eliminated all MPI violations. Bounded overlap reduced incoming rigid error from 680.831 to 124.358 Pa and met both knot targets. On the original coupled recovered parent its outgoing peak was 760.113 Pa. The separate prescribed rigid two-leg replay finished at 104.796 Pa. The ten retained tables matched across runs excluding timing. Next review the proposed shared boundary and a separate coupled two-leg experiment. No change to production, baselines, tolerances, manuscript or accepted model.
+
 ## Stage 3 · Moving profiles and stored shear
 
 Started at the reviewed `bf776375b` with clean tracked sources. Commit `8a3377628` checks parcel and section work, rigid motion, prescribed crossings and the equilibrated shape cycle. The [decision table and figure](results/moving-profiles/README.md), [production diagnosis](results/moving-profiles/SHARP.md), [entry counterexample](results/moving-profiles/ENTRY.md) and [commands and costs](results/moving-profiles/REPRODUCE.md) complete the investigation.
