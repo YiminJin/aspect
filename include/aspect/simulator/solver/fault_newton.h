@@ -16,7 +16,7 @@ namespace aspect::FaultNewton
   {
     struct Measure
     {
-      const double error, tolerance;
+      double error, tolerance;
     };
 
     Measure mechanics; //!< Free bulk rows.
@@ -40,8 +40,11 @@ namespace aspect::FaultNewton
    * Each direction can require several trial evaluations before installation. */
   struct Callbacks
   {
-    /** Evaluate the retained iterate. The last evaluation needs no Jacobian. */
-    std::function<ConvergenceTest(unsigned int corrections, bool can_correct)> evaluate_current;
+    /** Evaluate the initial fields, forming a Jacobian if needed. */
+    std::function<ConvergenceTest(bool can_correct)> evaluate_initial;
+    /** Report both errors at the initial fields and after each installation.
+     * The selected trial test must describe the installed fields exactly. */
+    std::function<void(unsigned int corrections, const ConvergenceTest &test)> report_iteration;
     /** Form the physical correction or an eligible alternative. Return false
      * if the formulation cannot supply this direction. */
     std::function<bool(unsigned int index)> compute_direction;

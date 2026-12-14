@@ -292,14 +292,16 @@ namespace aspect::GrowingFault
     using Mode = CohesiveFaultSystem::EvaluationMode;
     std::optional<CohesiveFaultSystem::Evaluation> current_evaluation;
     FaultNewton::Callbacks callbacks;
-    callbacks.evaluate_current = [&](const unsigned int iteration, const bool can_correct)
+    callbacks.evaluate_initial = [&](const bool can_correct)
     {
       const auto mode = can_correct ? Mode::linearization : Mode::residual;
       current_evaluation.emplace(system.assemble(fields, mode));
-      const auto &diagnostics = current_evaluation->step_diagnostics;
-      sim.get_pcout() << "   Midpoint iteration " << iteration << ", mechanics " << diagnostics.mechanical
-                      << ", projected phase " << diagnostics.kkt << std::endl;
-      return convergence_test(diagnostics);
+      return convergence_test(current_evaluation->step_diagnostics);
+    };
+    callbacks.report_iteration = [&](const unsigned int iteration, const FaultNewton::ConvergenceTest &test)
+    {
+      sim.get_pcout() << "   Midpoint iteration " << iteration << ", mechanics " << test.mechanics.error
+                      << ", projected phase " << test.secondary.error << std::endl;
     };
 
     // Only evolving phase can use a prediction or a second direction.
@@ -313,6 +315,10 @@ namespace aspect::GrowingFault
     {
       if (index == 0)
         {
+          // A selected residual-only trial needs its tangent only if another
+          // correction is necessary. Recovery still checks the physical rows.
+          if (!current_evaluation)
+            current_evaluation.emplace(system.assemble(fields, Mode::linearization));
           prescribed = system.prescribed_newton_increments(fields, current_evaluation->residual);
           track_free_phase_rows = reuse_phase_rows && directions == 0;
           direction_is_predicted = track_free_phase_rows &&

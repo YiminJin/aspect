@@ -415,6 +415,65 @@ TEST_CASE("Fault Newton tests absolute errors independently of trial ranking")
   CHECK(invalid.merit() == std::numeric_limits<double>::infinity());
 }
 
+TEST_CASE("Fault Newton keeps both errors of the selected trial")
+{
+  using namespace aspect::FaultNewton;
+  // The first direction qualifies at a quarter step. A second valid
+  // direction has smaller bulk error but larger section error. Its trial
+  // overwrites scratch storage, so retaining only the last test is wrong.
+  double retained = 0., trial = 0., saved = 0.;
+  unsigned int direction = 0, evaluations = 0, backtracks = 0;
+  std::vector<double> primary, secondary;
+  Callbacks callbacks;
+  callbacks.evaluate_initial = [&](bool)
+  {
+    ++evaluations;
+    return ConvergenceTest {{8.,1.}, {8.,1.}};
+  };
+  callbacks.report_iteration = [&](const unsigned int iteration, const ConvergenceTest &test)
+  {
+    CHECK(iteration == primary.size());
+    CHECK(test.mechanics.error == 8.-retained);
+    primary.push_back(test.mechanics.error);
+    secondary.push_back(test.secondary.error);
+  };
+  callbacks.compute_direction = [&](const unsigned int index)
+  {
+    direction = index;
+    return true;
+  };
+  callbacks.evaluate_trial = [&](const double fraction) -> std::optional<ConvergenceTest>
+  {
+    if (retained == 6.5)
+      {
+        trial = 8.;
+        return ConvergenceTest {{0.,1.}, {0.,1.}};
+      }
+    if (direction == 1)
+      {
+        trial = 7.;
+        return ConvergenceTest {{1.,1.}, {3.,1.}};
+      }
+    trial = 26.*fraction;
+    if (trial > 8.)
+      return std::nullopt;
+    return ConvergenceTest {{1.5,1.}, {2.,1.}};
+  };
+  callbacks.save_best_trial = [&]()
+  {
+    saved = trial;
+  };
+  callbacks.install_next_iterate = [&]()
+  {
+    retained = saved;
+  };
+  CHECK(iterate(2, {2,2,false}, callbacks, backtracks) == 2);
+  CHECK(backtracks == 2);
+  CHECK(primary == std::vector<double>({8.,1.5,0.}));
+  CHECK(secondary == std::vector<double>({8.,2.,0.}));
+  CHECK(evaluations == 1);
+}
+
 TEST_CASE("Fault Newton line search at its last permitted fraction")
 {
   using namespace aspect::FaultNewton;
@@ -425,7 +484,7 @@ TEST_CASE("Fault Newton line search at its last permitted fraction")
     double state = 2., trial = 0.;
     unsigned int evaluations = 0, installed = 0, backtracks = 0;
     Callbacks callbacks;
-    callbacks.evaluate_current = [&](unsigned int, bool)
+    callbacks.evaluate_initial = [&](bool)
     {
       return ConvergenceTest {{state, 1.}, {0., 1.}};
     };
@@ -475,10 +534,9 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
   std::vector<double> trials, installed;
   std::vector<bool> requested_jacobians;
   Callbacks callbacks;
-  callbacks.evaluate_current = [&](const unsigned int iteration, const bool can_correct)
+  callbacks.evaluate_initial = [&](const bool can_correct)
   {
-    CHECK(iteration == installed.size());
-    CHECK(can_correct == (iteration < max_corrections));
+    CHECK(can_correct == (max_corrections > 0));
     requested_jacobians.push_back(can_correct);
     return ConvergenceTest {{field, 1.}, {0., 1.}};
   };
@@ -540,7 +598,7 @@ TEST_CASE("Fault Newton retains the current fields until a trial qualifies")
     CHECK(trials == std::vector<double>({1., .5}));
     CHECK(backtracks == 1);
     CHECK(installed == std::vector<double>({.8}));
-    CHECK(requested_jacobians == std::vector<bool>({true, false}));
+    CHECK(requested_jacobians == std::vector<bool>({true}));
   }
   SECTION("Exhausting all fractions preserves the retained field")
   {

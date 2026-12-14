@@ -33,8 +33,8 @@ namespace aspect::FaultNewton
     // The formulation retains the trial fields and their residual or working set.
     struct Trial
     {
-      double fraction, merit;
-      bool converged;
+      double fraction;
+      ConvergenceTest test;
     };
 
     std::optional<Trial> line_search(const Callbacks &callbacks,
@@ -50,9 +50,8 @@ namespace aspect::FaultNewton
               const double merit = test->merit();
               const double threshold = (1. - 1.e-4 * fraction) * current_merit;
               const bool decreases = search.inclusive_decrease ? merit <= threshold : merit < threshold;
-              const bool converged = test->converged();
-              if (converged || (std::isfinite(merit) && decreases))
-                return Trial {fraction, merit, converged};
+              if (test->converged() || (std::isfinite(merit) && decreases))
+                return Trial {fraction, *test};
             }
 
           if (halvings == search.max_halvings)
@@ -69,18 +68,22 @@ namespace aspect::FaultNewton
                        unsigned int      &backtracks)
   {
     Assert(search.max_directions == 1 || callbacks.save_best_trial, ExcInternalError());
+    // Keep the selected test with its fields. A later direction can overwrite
+    // the trial storage without improving the selected correction.
+    ConvergenceTest current = callbacks.evaluate_initial(max_corrections > 0);
     // Only installation completes a correction. Even the last allowed
     // correction gets a convergence check at the newly retained fields.
     for (unsigned int corrections = 0; ; ++corrections)
       {
         const bool can_correct = corrections < max_corrections;
-        const ConvergenceTest current = callbacks.evaluate_current(corrections, can_correct);
+        if (callbacks.report_iteration)
+          callbacks.report_iteration(corrections,current);
         if (current.converged())
           return corrections;
         AssertThrow(can_correct, ExcNonlinearSolverNoConvergence());
 
         const double current_merit = current.merit();
-        std::optional<double> best_merit;
+        std::optional<ConvergenceTest> best;
         for (unsigned int index = 0; index < search.max_directions; ++index)
           {
             if (!callbacks.compute_direction(index))
@@ -89,20 +92,21 @@ namespace aspect::FaultNewton
             if (!trial)
               continue;
 
-            if (!best_merit || trial->converged || trial->merit < *best_merit)
+            if (!best || trial->test.converged() || trial->test.merit() < best->merit())
               {
                 if (callbacks.save_best_trial)
                   callbacks.save_best_trial();
-                best_merit = trial->merit;
+                best = trial->test;
               }
             // Compare an alternative after a qualifying step only if the
             // correction needed more than one halving and has yet to converge.
-            if (trial->converged || trial->fraction >= .5)
+            if (trial->test.converged() || trial->fraction >= .5)
               break;
           }
 
-        AssertThrow(best_merit, ExcNonlinearSolverNoConvergence());
+        AssertThrow(best, ExcNonlinearSolverNoConvergence());
         callbacks.install_next_iterate();
+        current = *best;
       }
   }
 }

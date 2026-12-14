@@ -136,7 +136,7 @@ namespace aspect::StokesSolver
       return residual.l2_norm();
     };
     auto section = std::make_unique<FaultStokesCoupling<2>::SectionLinearization>(fault.linearize_section_balance(iterate,rates));
-    double bulk_norm = bulk_residual(x);
+    const double bulk_norm = bulk_residual(x);
     work = 0.;
     section->add_slip_rhs(section->solve_rates(section->balance.residual),work);
     const double slip_load_norm = work.l2_norm();
@@ -162,16 +162,17 @@ namespace aspect::StokesSolver
     // The retained Stokes load and section already match the fields.
     // Trial evaluation rebuilds both, including the section tangent.
     FaultNewton::Callbacks callbacks;
-    callbacks.evaluate_current = [&](const unsigned int index, const bool)
+    callbacks.evaluate_initial = [&](const bool)
+    {
+      return convergence_test(bulk_norm, section->norm());
+    };
+    callbacks.report_iteration = [&](const unsigned int index, const FaultNewton::ConvergenceTest &test)
     {
       iteration = index;
-      const double section_norm = section->norm();
-      const auto test = convergence_test(bulk_norm, section_norm);
-      sim.get_pcout() << "      Coupled fault Newton " << iteration << ": bulk " << bulk_norm
-                      << " (target " << bulk_goal << "), section " << section_norm
+      sim.get_pcout() << "      Coupled fault Newton " << iteration << ": bulk " << test.mechanics.error
+                      << " (target " << bulk_goal << "), section " << test.secondary.error
                       << " (target " << section_goal << ")." << std::endl;
       control.check(iteration,test.merit());
-      return test;
     };
 
     std::vector<double> rate_correction;
@@ -223,7 +224,6 @@ namespace aspect::StokesSolver
     BlockVector trial(x);
     std::vector<double> trial_rates(rates.size());
     std::unique_ptr<FaultStokesCoupling<2>::SectionLinearization> trial_section;
-    double trial_bulk = 0.;
     bool stokes_uses_trial_fields = false;
     callbacks.evaluate_trial = [&](const double fraction) -> std::optional<FaultNewton::ConvergenceTest>
     {
@@ -246,7 +246,7 @@ namespace aspect::StokesSolver
           trial_section = std::make_unique<FaultStokesCoupling<2>::SectionLinearization>(fault.linearize_section_balance(iterate,trial_rates));
           fault.set_trial_rates(iterate,trial_rates);
           assemble_rhs();
-          trial_bulk = bulk_residual(trial);
+          const double trial_bulk = bulk_residual(trial);
           return convergence_test(trial_bulk, trial_section->norm());
         }
       catch (const ExcNonlinearSolverNoConvergence &)
@@ -261,7 +261,6 @@ namespace aspect::StokesSolver
       x = trial;
       rates.swap(trial_rates);
       section = std::move(trial_section);
-      bulk_norm = trial_bulk;
       stokes_uses_trial_fields = false;
     };
 
