@@ -23,6 +23,7 @@ class Kernel:
         _, R = np.linalg.qr(np.sqrt(self.mu)[:,None]*legvander(x, degree))
         self.transform = np.linalg.inv(R)*np.sign(R[0,0])
         # Integrate only y<x and include the transposed triangle.
+        self.inner,self.weights,self.F = x,w,F
         X = np.repeat(self.x, order)
         Y = (-a+.5*(self.x+a)[:,None]*(1+x)).ravel()
         self.left, self.right = self.basis(X), self.basis(Y)
@@ -45,6 +46,22 @@ class Kernel:
         lower = self.left.T@((self.area*values)[:,None]*self.right)
         return lower+lower.T
 
+    def symmetry(self,s):
+        # Different nested integration from the triangle matrix. Apply T
+        # directly to two functions and pair in both orders with dmu.
+        def trial(x):
+            return np.array([1+x,x**3-x+2*x**2])
+        x = self.x[:,None]
+        image = np.zeros((2,len(x)))
+        for edge in (-self.edge,self.edge):
+            step = (edge-x)/2
+            y = x+step*(1+self.inner)
+            u = s*abs(x-y)
+            kernel = self.F(y)*(1-u)*np.exp(-u)
+            image += (trial(y)*kernel*abs(step))@self.weights
+        product = (trial(self.x)*self.mu)@image.T
+        return abs(product[0,1]-product[1,0])
+
     def solve(self,s,rho):
         u = s*self.distance
         # Integrate the change from the rank-one constant kernel directly.
@@ -53,7 +70,8 @@ class Kernel:
         linear = T[0,0]
         T[0,0] += 1
         least = np.linalg.eigvalsh(T)[0]
-        assert least>=-1.e-13
+        asymmetry = self.symmetry(s)
+        assert least>=-1.e-13 and asymmetry<1.e-13
         A = np.eye(len(T))+rho*T
         v = np.linalg.solve(A[1:,1:],-A[1:,0])
         coefficients = np.r_[1.,v]
@@ -78,7 +96,7 @@ class Kernel:
             gap=gap,subtraction_defect=C_R-C_L-gap,first_R=-linear/s,
             first_L=(-linear+gap/rho)/s,second_R=second,gap_scaled=gap/(rho*s)**2,
             rms=rms,rms_scaled=rms/(rho*s),signed_relative_error=relative_shape,
-            M1=self.M1,M2=self.M2,J=self.J,min_eigen=least)
+            M1=self.M1,M2=self.M2,J=self.J,min_eigen=least,asymmetry=asymmetry)
 
 
 def midpoint_box(s):

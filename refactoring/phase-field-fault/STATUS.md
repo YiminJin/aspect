@@ -1,5 +1,9 @@
 # Phase-field fault working record
 
+## Stage 8 · Thin-fault limit
+
+From `32e36d36b`, local verification commits `621ab94bd`, `f834ad7de`, `2c51d62b2` and `6ae7cb19a` cover the kernel, mixed harmonic FE, slab and moving history. [Predictions and figure](results/thin-fault-limit/README.md) and [commands and costs](results/thin-fault-limit/REPRODUCE.md) include the companion, normal tests and one/two-rank C++ replays. All nine resolved FE resistance gaps are positive, with maximum measured relative error .069% and change estimate 1.58%. Local rate error is first order for the frozen profile. Isostress requires control of transverse stress variation. A changing normalized profile can retain finite redistribution at exact isostress. Keep production frozen. Next establish the near-tip gradient and exchange assumptions and use compatible initial equilibrium for any transient qualification. The concentrated test's reflected endpoint imbalance persists under time refinement.
+
 ## Stage 7 · First activation on a prescribed plane
 
 From `77d4e19bf`, private tests `dd8b64ff5`, `031ae2de7` and `350f5636b` cover intact history, matched section equilibrium and one coupled local step. [Scientific review and figure](results/first-activation/README.md) and [exact commands](results/first-activation/REPRODUCE.md) include the independent companion comparison, 86 unit cases and 30 one/two-rank replays. Equal frozen line speeds gave opposite intact row signs. Local L activated the upper .25 m and preserved the lower intact plateau. Finite R needs a redistribution and power law for changing profiles. The production freeze remains. Next compare a resolved shear layer and specify resistance at first activation. Separately fix the [zero-phase energy guard underflow](results/first-activation/INTACT.md) exposed at nonzero shear 10⁻²⁰⁰.
