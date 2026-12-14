@@ -32,6 +32,8 @@ def depart(native, motion, periodic=False):
         result[:, j] = np.roll(result[:, j], -shift, axis=0)
         if not periodic and shift < 0:
             result[:-shift, j] = 0.
+        elif not periodic and shift > 0:
+            result[-shift:, j] = 0.
     return result
 
 
