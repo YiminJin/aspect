@@ -33,3 +33,7 @@ Started 2026-12-14 07:53 UTC, reserve from 14:23, deadline 14:53 UTC. Clean trac
 08:17 · Verified Newton commit e15225580. BP3 two-rank sequence running. Next Stage 6 private plugin via `bash "$g/6/build.sh" "$w"`, replay manufactured stages against actual fracture and projected rows. About 7 GiB free.
 
 08:20 · 5 all standard cases and restart passed. Initial station shear is not spatially constant to 1 mPa. Inspect tensor contributions via `python3 "$g/5/observe.py" "$w"` then `bash "$g/5/run.sh" "$w" tensor` and rerun check.py. Stage 6 fixture rows assembled by `bash "$g/6/rows.sh" "$w" assemble` on 3 meshes.
+
+08:24 · Tensor observations explain the initial BP3 correction, 101704 samples/clock. Coarsest 4-row phase mesh masks the unadjusted seed residual (minimum +.1 normalized), negative at 8 and 16. Include 32 rows. Next `bash "$g/6/rows.sh" "$w" assemble 32`, section.py, rows.sh replay, section.py verify.
+
+08:28 · 5 passed. Free and split clocks identical through 9686.470258 s, mixed minimum 49997551.108 Pa, no cuts. Stage 6 replay of 60 states passed. On the uniform saturated field use an absolute quadratic roundoff scale for cancelling SIPG terms. Next review numerical tables, plots and reproduction scripts.
