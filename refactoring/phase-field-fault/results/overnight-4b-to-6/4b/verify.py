@@ -135,6 +135,10 @@ def summary(root, out):
                         row[r["quantity"]] = r["value"]
                 row["physical_failures"] = " | ".join(r["quantity"] for r in records if not int(r["passed"]))
                 assert bool(row["code"]) == bool(row["physical_failures"] or failed)
+        with (case/"output/balance-0001.csv").open() as stream:
+            ledger = next(csv.DictReader(stream))
+        for key in ("bulk", "cohesive", "fracture", "transport_energy", "projection_energy", "outgoing_transport_energy"):
+            row[key] = ledger[key]
         results.append(row)
     write(out/"cases.csv", results)
 
