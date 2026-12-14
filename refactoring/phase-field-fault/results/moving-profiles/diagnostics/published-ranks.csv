@@ -1,0 +1,3 @@
+records,column,max_abs_difference,identity,one,two,abs_tolerance,rel_tolerance,violations,first_violation
+points-0001-r*.csv,tauzz,1.1417796486057341e-08,1_0:/12,0.00020357201447041007,0.000203560596673924,1e-08,3e-11,6,1_0:/2
+points-0001-r*.csv,tauxy,2.594631024160736e-08,1_0:/23,-0.0006874097578627893,-0.0006874357041730309,1e-08,3e-11,30,1_0:/1

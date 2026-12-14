@@ -1,0 +1,4 @@
+case,duration,accepted,corrections,krylov,first,last
+clean,0.005,1,2,118,2.10304e-05,3.11338e-16
+veto,0.01,0,1,59,2.13539e-05,2.13121e-12
+veto,0.005,1,2,118,2.10304e-05,3.11338e-16

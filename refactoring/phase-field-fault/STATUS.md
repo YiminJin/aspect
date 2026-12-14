@@ -1,5 +1,13 @@
 # Phase-field fault working record
 
+## Stage 3 · Moving profiles and stored shear
+
+Started at the reviewed `bf776375b` with clean tracked sources. Commit `8a3377628` checks parcel and section work, rigid motion, prescribed crossings and the equilibrated shape cycle. The [decision table and figure](results/moving-profiles/README.md), [production diagnosis](results/moving-profiles/SHARP.md), [entry counterexample](results/moving-profiles/ENTRY.md) and [commands and costs](results/moving-profiles/REPRODUCE.md) complete the investigation.
+
+At maximum asymmetry L and R store .01493476 and .01395518 J/m². R transfers .003559 J/m² internally despite zero net exchange. Keep finite-stiffness local shear as the working reference. A prescribed crossing still needs a carrier, an entry condition and exchange work. The 64 × 32 signed translation fails at 680.831 and 752.692 Pa and on both knot terms. The incoming phase bound amplifies the edge error. The separate zz and xy rank differences already exceed tolerance before stress projection. Short retry matched a clean step. All 83 unit cases and both L/R0 operator layouts passed. Twelve of 13 scoped CTests passed with the existing pressure mismatch unchanged. The mature translated Picard floor remains open.
+
+Stop for author review. Next independent check is bounded conservative translation at the same receivers and work gates. No production, baseline, manuscript or accepted theory change.
+
 ## Stage 2 · Stationary sections in coupled equilibrium
 
 Clean tracked start at `29b7b5037` on `experiment/nodal-cohesive-friction`. Commit `e35a1e2c6` checks the periodic Q2/Q1 patch against Stage 1, diagnoses zero point stiffness and tests the bounded and clipped profiles. This revision adds the [decision table](results/stationary-sections/README.md), [measurements](results/stationary-sections/MEASUREMENTS.md), [commands](results/stationary-sections/REPRODUCE.md) and [theory proposal](results/stationary-sections/PROPOSED_THEORY.md).
