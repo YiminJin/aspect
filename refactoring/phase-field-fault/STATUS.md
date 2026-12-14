@@ -1,5 +1,14 @@
 # Phase-field fault working record
 
+## Stage 9B · Elastic cohesive section
+
+From `51915d976`, private commits `d261457e0`, `9e22d4cd9`, `597b2ae5a` and `9e2ba57a1` cover fixed-slip DG equilibrium, actual stationary C++ rows and the independent loading controls. All ten finite states passed on 2,048 cells. Between peak phases .90 and .95 the inner region gained .751716 mm while the outer region lost .429763 mm with nondecreasing damage. Coarse meshes can satisfy the obstacle while missing the shear radius. Wall control folds for L=2 m. The homogeneous tie at 51.14 MPa is separate from the intact threshold. The 86 unit cases, two-rank focused tests and all 12 operator replays passed. Keep growth frozen. Next review local shear redistribution and a compatible transient protocol.
+
+```text
+refactoring/phase-field-fault/results/cohesive-section/README.md
+refactoring/phase-field-fault/results/cohesive-section/REPRODUCE.md
+```
+
 ## Stage 8 · Thin-fault limit
 
 From `32e36d36b`, local verification commits `621ab94bd`, `f834ad7de`, `2c51d62b2` and `6ae7cb19a` cover the kernel, mixed harmonic FE, slab and moving history. [Predictions and figure](results/thin-fault-limit/README.md) and [commands and costs](results/thin-fault-limit/REPRODUCE.md) include the companion, normal tests and one/two-rank C++ replays. All nine resolved FE resistance gaps are positive, with maximum measured relative error .069% and change estimate 1.58%. Local rate error is first order for the frozen profile. Isostress requires control of transverse stress variation. A changing normalized profile can retain finite redistribution at exact isostress. Keep production frozen. Next establish the near-tip gradient and exchange assumptions and use compatible initial equilibrium for any transient qualification. The concentrated test's reflected endpoint imbalance persists under time refinement.
