@@ -1,0 +1,30 @@
+D        t/c           u           B          x50          S       work
+0.050  0.92710507  0.07074012  1.83552620  0.46540983  0.03531246  0.06810422
+0.250  0.67082039  0.41180474  1.90549818  0.39957068  0.19897140  0.33709491
+0.500  0.40824829  0.99344961  1.96181397  0.30061800  0.44130240  0.64408945
+0.750  0.18898224  1.82561550  1.99131345  0.17651960  0.71171787  0.88422232
+0.900  0.07254763  2.54692356  1.99869187  0.08178244  0.88307138  0.97545800
+0.950  0.03580574  2.86887735  1.99968005  0.04399864  0.94130587  0.99266701
+0.990  0.00708881  3.20600699  1.99998744  0.00960833  0.98822715  0.99959054
+0.999  0.00070728  3.31468463  1.99999987  0.00099378  0.99882198  0.99999419
+Largest discrepancy in profiles, slip, traction and surface energy 1.6786572132332367e-12
+Work at order  32 = 0.9999999999913
+Work at order  64 = 1.0000000000000
+Work at order 128 = 1.0000000000000
+Work at order 256 = 1.0000000000000
+Terminal slip 3.3321622036187746 initial scaled loading compliance 0.9075928217133469
+D=.90 to .95 signed local redistribution
+crossing, gain, outer, net 0.07625149847101152 0.7517162782098206 -0.42976248458917254 0.321953793620648
+wall lambda, energy coefficient, reference 0.5 0.8302886925979887 0.8302886828225071
+wall lambda, energy coefficient, reference 1.2 -0.249199304597149 -0.24919929854664136
+wall lambda, energy coefficient, reference 6.7734375 -0.883658615065939 -0.8836586212594034
+m, contact d, trial stress, threshold quadratic coefficient 0.4429065744 0.6649871633697377 0.6016105669248198 -2.5570934256
+m, contact d, trial stress, threshold quadratic coefficient 1.0 0.4142135623730949 0.8104654523743626 -2.0
+m, contact d, trial stress, threshold quadratic coefficient 2.0 0.15470053837925168 0.9634330440022852 -1.0
+m, contact d, trial stress, threshold quadratic coefficient 3.0 0.0 1.0 0.0
+m, contact d, trial stress, threshold quadratic coefficient 6.0 0.0 1.0 3.0
+m, contact d, trial stress, threshold quadratic coefficient 12.0 0.0 1.0 9.0
+Inferred historical GII, c, L, ell at m=3, Uc, x50 at D=.95 (SI)
+10000.0 85000000.0 0.0369088812 0.0092272203 0.0003920190827786793 0.002749914717369545
+Uniform equal-energy stress (Pa) 51136898.1886097
+All continuum checks passed. No loading path or production solver tested.
