@@ -21,6 +21,34 @@ python3 "$p/check_finite_slip.py" "$run/plus" 0 "$run/check" --rsf
 
 The distributed correction solves the condensed, lifted system with flexible GMRES. Its block Schur preconditioner uses ASPECT’s inexact BiCGStab velocity solve with a local ILU preconditioner and a 5% inner relative residual target. The full free-row residual is recomputed after Arnoldi and again after restoring the prescribed increments, with an acceptance tolerance of $8\times10^{-13}$ in scaled stage units.
 
+### Working equations for fixed-frame sections
+
+These are the [matched mechanical checks](results/equation-contracts/MECHANICS.md). Take a straight section, uniform material, zero lift and a positive duration. At $t_n+h$ use the incoming parcel values (subscript $n$) throughout the solve. Let $P=\mathrm{sym}(s\otimes n)$ with unit tangent and normal, $P:P=1/2$, $h=\Delta t/2$ (s), $B=(1+hG/\eta)^{-1}$ and $\kappa=GBh$ (Pa s). The material Maxwell update with shear modulus $G$ (Pa) and viscosity $\eta$ (Pa s) is
+
+$$
+\tau^*=B\tau_n+2\kappa\,\mathrm{dev}_3 D(u_m),\quad T=\tau^*:P,\quad
+\tau_m=\tau^*-2\kappa qP,\quad t=\tau_m:P,\quad \tau_{end}=2\tau_m-\tau_n .
+$$
+
+Here $q$ is engineering shear rate (1/s). Include $zz$ in stress contractions. With physical pressure $p_m$ (Pa), the momentum row is $\int (\tau_m:D(v)-p_m\nabla\cdot v)\,dA$ minus applied work, with continuity $-\int r\nabla\cdot u_m\,dA$. For a fixed parent use $\delta\tau_m=2\kappa(\mathrm{dev}_3D(\delta u)-P\delta q)$. The cohesive assembly uses $hu_m,p_m/G$ and divides momentum by $G$. Mature Stokes moves the known stress offset to the load. Keep physical signs when undoing scaling and forming corrections.
+
+**L, finite stiffness.** Freeze damage production and carry phase with the rock. At native points [CohesiveMaxwell](../../source/material_model/rheology/cohesive_maxwell.cc) uses $H=1/g(\phi)-1$, $F=H/(1+H)$ and dimensionless Cartesian strain $A$, with $a=2A:P$. For $0<H<\infty$,
+
+$$
+q=F(T-f)/\kappa-(1-F)a_n/h,\quad a_m=B(a_n+hq),\quad
+t-f=G a_m/H,\quad A_{end}=2A_m-A_n .
+$$
+
+Keep the compensated evaluation near balance. Intact material requires zero $A$ and has zero slip and storage. Stored energy density is $G A:A/H$ (J/m³), equal to $Ga^2/(2H)$ for $A=aP$. Bulk and spring losses per second per volume are $\tau_m:\tau_m/(2\eta)$ and $2G^2 A_m:A_m/(\eta H)$. A single section slip loses information about stored energy.
+
+With Q1 column $N$ at the same foot, [NodalCohesiveTransfer](../../include/aspect/reconstructed_fault/nodal_cohesive_transfer.h) uses line mass $M=\int NN^T ds$ (m), $MV=\int Nq\,dA$ and $f=N^T f_{\rm nodes}$ (Pa). Thus the rate row is $MV-b+K f_{\rm nodes}=0$ (m²/s), where $b$ uses $q$ at zero resistance and $K=\int NN^T F/\kappa\,dA$. The resistance row is $M f_{\rm nodes}-Q(V)=0$ (Pa m), with $Q,Q'$ [evaluated at stations](#follow-a-trial-through-acceptance). At fixed phase use $\delta q=F(\delta T-\delta f)/\kappa$ and $M\delta f_{\rm nodes}=Q'\delta V$. The assembly eliminates this response. Neither a pointwise transverse identity nor uniform $t$ follows. Counter-slip is allowed.
+
+**R0, prescribed mature trace.** Initialize without a spring, spring loss or $A$. Use finite normalized $\chi$ (1/m), $q=\chi N^TV$ and $\delta q=\chi N^T\delta V$. Use the [actual force row, lift and constraints](#read-a-mature-section-row) and [trace geometry](#prescribe-a-curved-mature-fault-and-its-slip-sense). At each foot evaluate resistance with positive speed (m/s), midpoint **vertex** ages and positive compression. Resolved compression is background plus $p_m-n\cdot\tau^*n$ with the selected filter where applicable, or use the prescribed stage datum. Keep the corresponding pressure, stress and age derivatives. The load subtracts the slip stress at speed relative to the lift. Physical friction uses the full speed.
+
+For $f=\beta N^TV$ with $\beta$ in Pa s/m the friction power $\int f q\,dA$ is $\beta V^TMV$ for L. R0 uses $\int NN^T\chi\,dA$ in place of $M$ unless the discrete masses agree. This is W per metre out of plane. Total slip power uses $t$ in place of $f$. See [recovery and publication](#follow-the-stress-from-convergence-to-acceptance) for the second leg, veto and restart.
+
+**Limits.** Uniform resolved shear is a special solution. Finite R is a [research comparison](results/stationary-sections/PROPOSED_THEORY.md). There is no conversion from loaded L to R0. The moving sharp case fails verification. New or lost support, unknown inflow, rock crossing fixed spatial damage and rotation of stored shear remain open.
+
 ### Follow a trial through acceptance
 
 Start at [Simulator::solve_coupled_fault_newton](../../source/simulator/solver_schemes.cc#L861). For a supplied curve follow [advance_step](../../source/simulator/solver/growing_fault_step.cc#L469) into [solve_cohesive_mechanics](../../source/simulator/solver/growing_fault_step.cc#L251). Read its [callbacks](../../include/aspect/simulator/solver/fault_newton.h#L41) alongside the [shared Newton loop](../../source/simulator/solver/fault_newton.cc#L66).

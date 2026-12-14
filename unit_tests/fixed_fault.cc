@@ -4,10 +4,12 @@
 */
 #include "common.h"
 #include <aspect/adiabatic_conditions/interface.h>
+#include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/material_model/rheology/fault_maxwell.h>
 #include <aspect/material_model/rheology/friction_normal_stress.h>
 #include <aspect/material_model/rheology/rate_and_state_friction.h>
 #include <aspect/reconstructed_fault/material_fault_trace.h>
+#include <aspect/reconstructed_fault/nodal_cohesive_transfer.h>
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/fault_newton.h>
 #include <aspect/simulator/solver/fault_stokes_coupling.h>
@@ -184,6 +186,219 @@ TEST_CASE("Mature section support and relative force scale")
   if (rank==ranks-1)
     point.driving_shear = std::numeric_limits<double>::quiet_NaN();
   REQUIRE_THROWS_WITH(assemble(point),Contains("Nonfinite fault force balance"));
+}
+
+TEST_CASE("Finite cohesive layers retain shear that is invisible to the section slip")
+{
+  using namespace aspect::GrowingFault;
+  // Two 1 m layers. H = (1,3), B = .8, kappa = 2 Pa s, unit impedance.
+  const CohesiveMaxwell law
+  {
+    10.,10.,1.
+  };
+  using Stage = aspect::MaterialModel::Rheology::MaxwellStageCoefficients;
+  Stress plane;
+  plane[0][1] = .5;
+  Stress oblique = .02*plane;
+  oblique[0][0] = .03;
+  oblique[1][1] = -.03;
+  CHECK(std::abs(law.cohesive_energy(oblique,.5)-10.*(.0002+.0018)/3.) < 1.e-10);
+
+  struct Patch
+  {
+    double parent[2], gradient[2], rate[2], shear[2];
+    double speed, work, excess;
+  };
+  const Patch patches[] =
+  {
+    // Compatible wall motion, imposed shear jump, incompatible history.
+    {{.005,.015}, {.100,.200}, {.050,.150}, {.340,.340}, .200,.051,0.},
+    {{.005,.015}, {.074,.226}, {.036,.168}, {.316,.356}, .204,.05192,.00024},
+    {{.006,.014}, {.096,.204}, {.046,.154}, {.340,.340}, .200,.051,1./150000}
+  };
+  for (const auto &patch : patches)
+    {
+      double speed = 0., work = 0., stored = 0., recoverable_slip = 0.;
+      for (unsigned int i=0; i<2; ++i)
+        {
+          const double phase = i==0 ? 1./3. : .5;
+          const MaxwellState old
+          {
+            .60*plane,patch.parent[i]*plane
+          };
+          const auto point = law.response(old,.25*patch.gradient[i]*plane,phase,.25,plane,patch.speed);
+          const auto end = Stage::endpoint(old.cohesive_strain,point.cohesive_strain);
+          const auto stress = Stage::endpoint(old.stress,point.stress);
+          CHECK(std::abs(stress*plane-(2.*patch.shear[i]-.3)) < 1.e-10);
+          const double a = 2.*(end*plane);
+          CHECK(std::abs(point.rate-patch.rate[i]) < 1.e-10);
+          CHECK(std::abs(point.stress*plane-patch.shear[i]) < 1.e-10);
+          CHECK(std::abs(a-(1.6*(patch.parent[i]+.25*patch.rate[i])-patch.parent[i])) < 1.e-10);
+          CHECK(std::abs(law.cohesive_energy(end,phase)-5.*a*a/(1.+2.*i)) < 1.e-10);
+          speed += point.rate;
+          work += .5*(point.stress*plane)*patch.gradient[i];
+          stored += law.cohesive_energy(end,phase);
+          recoverable_slip += a;
+        }
+      // Total work includes the internal traction at the moving interface.
+      CHECK(std::abs(speed-patch.speed) < 1.e-10);
+      CHECK(std::abs(work-patch.work) < 1.e-10);
+      CHECK(std::abs(stored-10.*recoverable_slip*recoverable_slip/8.-patch.excess) < 1.e-10);
+    }
+}
+
+TEST_CASE("Cohesive and mature sections pair friction with the same physical area")
+{
+  using namespace aspect;
+  using namespace aspect::GrowingFault;
+  using namespace aspect::MaterialModel::Rheology;
+  using Coupling = FaultStokesCoupling<2>;
+  class UnitDashpot : public FaultResistance
+  {
+    public:
+      std::string name() const override
+      {
+        return "unit dashpot";
+      }
+      std::vector<double> parameters() const override
+      {
+        return {1.};
+      }
+      FaultTraction at_speed(unsigned int, double, double speed, double) const override
+      {
+        return {speed,1.,0.};
+      }
+  };
+  const UnitDashpot resistance;
+  const CohesiveMaxwell law
+  {
+    10.,10.,1.
+  };
+  const std::vector<Point<2>> vertices = {{0.,1.},{1.,1.}};
+  MaterialFaultTrace<2> curve, spanning;
+  curve.initialize({-1.,0.}, {3.,2.},vertices,.1,1.,true);
+  spanning.initialize({0.,0.}, {1.,2.},vertices,.1,1.);
+  const auto plane = PrescribedCohesiveCurve::plane(curve);
+  FaultPhaseProfile<2> profile(spanning);
+  profile.restore_completed_integrals(1., {4.,4.});
+
+  // Same unit segment, two unit thicknesses, no lift. Each MPI owner
+  // contributes its layer to both operators. The line mass is replicated.
+  struct Sample
+  {
+    Point<2> x;
+    double area, phase, gradient, parent;
+  };
+  const auto comm = MPI_COMM_WORLD;
+  const auto rank = dealii::Utilities::MPI::this_mpi_process(comm);
+  const auto ranks = dealii::Utilities::MPI::n_mpi_processes(comm);
+  const QGauss<1> rule(2);
+  std::vector<Sample> samples;
+  for (unsigned int i=0; i<2; ++i)
+    if (i%ranks == rank)
+      for (unsigned int j=0; j<rule.size(); ++j)
+        {
+          const Sample layer =
+          {
+            {rule.point(j)[0],i+.5},rule.weight(j),
+            i==0 ? 1./3. : .5,
+            i==0 ? .074 : .226,
+            i==0 ? .005 : .015
+          };
+          samples.push_back(layer);
+        }
+  if (ranks<=2)
+    CHECK(!samples.empty());
+
+  // Integral of the square of the affine speed, independent of the
+  // assembled mass. A lumped pairing must fail for nonconstant V.
+  const auto check_power = [&](const double left, const double right, const double local)
+  {
+    const double exact = (left*left+left*right+right*right)/3.;
+    CHECK(std::abs(dealii::Utilities::MPI::sum(local,comm)-exact) < 1.e-10);
+    if (std::abs(left-right)>.01)
+      CHECK(std::abs(.5*(left*left+right*right)-exact) > 1.e-5);
+  };
+  // Adding 1.3*d to both gradients increases integrated q by d
+  // for this forced patch. The last case reverses the signed line rate.
+  const double slopes[] = {0.,.18,.42};
+  for (const double slope : slopes)
+    {
+      const auto response = [&](const Sample &point, const double traction)
+      {
+        const double gradient = point.gradient+1.3*slope*(2.*point.x[0]-1.);
+        return law.response({.60*plane,point.parent*plane},.25*gradient*plane,point.phase,.25,plane,traction);
+      };
+      NodalCohesiveTransfer transfer(curve);
+      for (const auto &point : samples)
+        {
+          const auto free = response(point,0.);
+          transfer.add(curve.project(point.x),point.area,free.rate,free.fraction/2.);
+        }
+      transfer.sum(comm);
+      dealii::Vector<double> rates(2);
+      transfer.inverse_rate_operator(1.).vmult(rates,transfer.load);
+      CHECK(std::abs(rates[0]-(.204-slope)) < 1.e-10);
+      CHECK(std::abs(rates[1]-(.204+slope)) < 1.e-10);
+      double power = 0.;
+      for (const auto &point : samples)
+        {
+          const double f = curve.project(point.x).interpolate(rates[0],rates[1]);
+          const auto stage = response(point,f);
+          power += point.area*f*stage.rate;
+          if (slope==.18 && point.x[0]<.5 && point.x[1]<1.)
+            CHECK(stage.rate<0.);
+        }
+      check_power(rates[0],rates[1],power);
+    }
+
+  // Separately initialized mature fault. The forced solution has
+  // q=(.06875,.20625) and t=(.245,.285), without a spring.
+  std::vector<Coupling::BulkPoint> points;
+  for (const auto &point : samples)
+    points.push_back({profile.sample(point.x,point.phase),point.area,point.x[1]<1. ? .3825 : .6975,1.,2.});
+  const auto balance = [&](const std::vector<double> &rates)
+  {
+    double power = 0.;
+    Coupling::SectionBalance rows(2);
+    for (const auto &point : points)
+      {
+        const auto traction = rows.add_point(point,rates,resistance,.25);
+        const double speed = point.transfer.rate(rates);
+        const double q = profile.slip_gradient(point.transfer,speed)[0][1];
+        power += point.volume*traction.value().traction*q;
+      }
+    rows.sum(comm,points);
+    check_power(rates[0],rates[1],power);
+    return rows;
+  };
+  for (const auto &point : points)
+    {
+      const bool lower = point.driving_shear<.5;
+      const double q = profile.slip_gradient(point.transfer,.275)[0][1];
+      CHECK(std::abs(q-(lower ? .06875 : .20625)) < 1.e-10);
+      CHECK(std::abs(point.mechanical_shear(.275)-(lower ? .245 : .285)) < 1.e-10);
+    }
+  const auto equilibrium = balance({.275,.275});
+  for (const double force : equilibrium.residual)
+    CHECK(std::abs(force) < 1.e-10);
+  balance({.024,.384});
+  // Hold the left vertex. The right force vanishes, the left is a
+  // reaction. Differentiate both original rows also at an unsolved trial.
+  const auto held = balance({.235,.295});
+  CHECK(std::abs(held.residual[0]-.0225) < 1.e-10);
+  CHECK(std::abs(held.residual[1]) < 1.e-10);
+  const auto trial = balance({.235,.265});
+  CHECK(std::abs(trial.residual[1]) > .01);
+  const auto action = trial.rate_tangent({-.4,.7});
+  const double steps[] = {1./64,1./256,1./1024};
+  for (const double step : steps)
+    {
+      const auto plus = balance({.235-.4*step,.265+.7*step});
+      const auto minus = balance({.235+.4*step,.265-.7*step});
+      for (unsigned int i=0; i<2; ++i)
+        CHECK(std::abs(action[i]+(plus.residual[i]-minus.residual[i])/(2.*step)) < 1.e-10);
+    }
 }
 
 TEST_CASE("Fault Newton tests absolute errors independently of trial ranking")
