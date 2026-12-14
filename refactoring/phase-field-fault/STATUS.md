@@ -1,5 +1,13 @@
 # Phase-field fault working record
 
+## Stage 2 · Stationary sections in coupled equilibrium
+
+Clean tracked start at `29b7b5037` on `experiment/nodal-cohesive-friction`. Commit `e35a1e2c6` checks the periodic Q2/Q1 patch against Stage 1, diagnoses zero point stiffness and tests the bounded and clipped profiles. This revision adds the [decision table](results/stationary-sections/README.md), [measurements](results/stationary-sections/MEASUREMENTS.md), [commands](results/stationary-sections/REPRODUCE.md) and [theory proposal](results/stationary-sections/PROPOSED_THEORY.md).
+
+The uniform controls converge to the 1-D solution. Under the wave load, the four-time maximum cohesive energy differences were .001003 and .000278 J/m² at half-widths .5 and .25 m, both above the separate resolution changes. The line speed, accumulated slip and localized-load comparisons remain unresolved. The 95 smooth runs checked 4,976 physical midpoints. The one- and two-rank production replays and focused ASPECT tests passed. No production, manuscript or accepted theory changes.
+
+Next action is author review of the stationary assumptions and required accuracy by observable. The smallest additional slip check would isolate the line and time errors under the wave load. Moving profiles and unknown exterior conditions remain open.
+
 ## Stage 1 · Transverse mechanics of a prescribed fault
 
 The tracked start on `experiment/nodal-cohesive-friction` was clean at `63b1d58d3`. Only the root instructions had changed since `b350de655`. Commit `a0a56603c` gives the [exact derivation](results/transverse-mechanics/DERIVATION.md) and two-layer calculation. This revision adds the [equation map, figure and findings](results/transverse-mechanics/README.md), test-only ASPECT probe, raw measurements and [commands](results/transverse-mechanics/REPRODUCE.md).
