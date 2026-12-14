@@ -42,6 +42,10 @@ EOF
 }
 if [[ $2 == harmonic ]]; then
   run_probe harmonics 8 .25 harmonics
+elif [[ $2 == accepted ]]; then
+  for n in 32 64; do
+    run_probe "accepted-0.25-$n" "$n" .25 slab
+  done
 else
   for ell in 0.25 0.125; do
     for n in 32 64; do
