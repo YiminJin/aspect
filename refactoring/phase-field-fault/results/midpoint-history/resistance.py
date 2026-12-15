@@ -151,5 +151,21 @@ def compare(slab,out):
     save(out,"friction_steps",detail)
 
 
+def mesh_check(folder,out):
+    slab = Slab(folder,"base-1024","Q2")
+    rows = []
+    for law in ("linear","signed"):
+        for du in (.1,.0125):
+            for n in (4,64):
+                loaded,steps = run(slab,law,du,n)
+                rows.append(dict(cells=slab.s.cells,law=law,du=du,n=n,
+                                 travel=sum(r["travel"] for r in steps[-n:]),
+                                 local=sum(r["local"] for r in steps[-n:]),
+                                 age=steps[-1]["age"],U=steps[-1]["U"]))
+    save(out,"resistance_mesh",rows)
+
+
 if __name__=="__main__":
-    compare(Slab(Path(sys.argv[1]),"fine-2048","Q2"),Path(sys.argv[2]))
+    folder,out = map(Path,sys.argv[1:3])
+    compare(Slab(folder,"fine-2048","Q2"),out)
+    mesh_check(folder,out)
