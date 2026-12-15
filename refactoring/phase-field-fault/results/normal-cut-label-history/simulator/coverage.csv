@@ -1,0 +1,3 @@
+case,cuts,formed_splits,points_by_rank
+split,48,32,448 640 448
+split-negative,48,32,448 640 448
