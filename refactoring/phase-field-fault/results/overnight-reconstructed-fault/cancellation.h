@@ -107,16 +107,19 @@ struct CurveSolution
   bool success=false;
 };
 
-// Scale the one independent slow coordinate. On the first immobile
+// Test simple elimination and a further change of scale. On the first immobile
 // segment the original row 2 V0 + V1 = 0 is exact. The other unknowns
 // remain rates. No station or force is pinned. db[0]=0 in the test.
 template<class Integrate>
-CurveSolution rescaled(const NodalCohesiveTransfer &op, const Integrate &integrate,
-                       const Values &load_variation)
+CurveSolution eliminate_immobile_row(const NodalCohesiveTransfer &op,
+                                     const Integrate             &integrate,
+                                     const Values                &load_variation,
+                                     const bool                   rescale)
 {
   CurveSolution solution;
   auto &v=solution.v;
   const double scale=2.e-6*std::exp(-.75/.0137);
+  const double fast_unit=rescale ? 1.e-6 : 1.;
   Matrix inverse(op.mass);
   inverse.gauss_jordan();
   Values rhs(4),moments(4);
@@ -124,10 +127,10 @@ CurveSolution rescaled(const NodalCohesiveTransfer &op, const Integrate &integra
   auto evaluate=[&](const Values &coordinates)
   {
     ++solution.evaluations;
-    v[1]=scale*std::sinh(coordinates[0]);
+    v[1]=rescale ? scale*std::sinh(coordinates[0]) : coordinates[0];
     v[0]=-.5*v[1];
-    v[2]=1.e-6*coordinates[1];
-    v[3]=1.e-6*coordinates[2];
+    v[2]=fast_unit*coordinates[1];
+    v[3]=fast_unit*coordinates[2];
     integrate(v,moments,slope);
     inverse.vmult(solution.f,moments);
     op.mass.vmult(rhs,v);
@@ -136,20 +139,20 @@ CurveSolution rescaled(const NodalCohesiveTransfer &op, const Integrate &integra
     return rhs.linfty_norm();
   };
   Values x(3),trial(3),correction(3),reduced(3);
-  x[1]=x[2]=std::copysign(1.,op.load[3]);
+  x[1]=x[2]=std::copysign(1.e-6/fast_unit,op.load[3]);
   for (unsigned int iteration=0; iteration<40; ++iteration)
     {
       const double residual=evaluate(x);
       inverse.mmult(derivative,slope);
       op.mobility.mmult(jacobian,derivative);
       jacobian.add(1.,op.mass);
-      const double dv=scale*std::cosh(x[0]);
+      const double dv=rescale ? scale*std::cosh(x[0]) : 1.;
       Matrix system(3);
       for (unsigned int i=0; i<3; ++i)
         {
           system(i,0)=dv*(jacobian(i+1,1)-.5*jacobian(i+1,0));
           for (unsigned int j=1; j<=2; ++j)
-            system(i,j)=1.e-6*jacobian(i+1,j+1);
+            system(i,j)=fast_unit*jacobian(i+1,j+1);
           reduced[i]=rhs[i+1];
         }
       system.gauss_jordan();
@@ -161,8 +164,8 @@ CurveSolution rescaled(const NodalCohesiveTransfer &op, const Integrate &integra
           Values direction(4);
           direction[1]=dv*correction[0];
           direction[0]=-.5*direction[1];
-          direction[2]=1.e-6*correction[1];
-          direction[3]=1.e-6*correction[2];
+          direction[2]=fast_unit*correction[1];
+          direction[3]=fast_unit*correction[2];
           derivative.vmult(solution.tangent,direction);
           solution.success=true;
           return solution;
@@ -173,7 +176,7 @@ CurveSolution rescaled(const NodalCohesiveTransfer &op, const Integrate &integra
         {
           trial=x;
           trial.add(-alpha,correction);
-          if (std::abs(trial[0])<120. && evaluate(trial)<residual)
+          if ((!rescale || std::abs(trial[0])<120.) && evaluate(trial)<residual)
             {
               x=trial;
               improved=true;
@@ -240,11 +243,11 @@ void matrix_cases(const MPI_Comm comm)
       db[2]=-.43*op.load.linfty_norm();
       db[3]=op.load.linfty_norm();
       const auto original=op.load;
-      auto record=[&](const CurveSolution &state,const bool scaled,const double perturbation)
+      auto record=[&](const CurveSolution &state,const unsigned int method,const double perturbation)
       {
         if (rank!=0)
           return;
-        file<<id<<' '<<scaled<<' '<<perturbation<<' '<<state.success<<' '<<state.evaluations;
+        file<<id<<' '<<method<<' '<<perturbation<<' '<<state.success<<' '<<state.evaluations;
         for (const auto &array:
         {
           op.load,db,target,state.v,state.f,state.tangent
@@ -280,9 +283,12 @@ void matrix_cases(const MPI_Comm comm)
           {
             state.success=false;
           }
-        record(state,false,delta);
+        record(state,0,delta);
         if (mixed)
-          record(rescaled(op,integrate,db),true,delta);
+          {
+            record(eliminate_immobile_row(op,integrate,db,true),1,delta);
+            record(eliminate_immobile_row(op,integrate,db,false),2,delta);
+          }
       }
     }
 }

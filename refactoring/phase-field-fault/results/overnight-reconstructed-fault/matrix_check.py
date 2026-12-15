@@ -47,7 +47,7 @@ def solve(b,K,target,db):
         D=inverse*H
         J=M+K*D
         if maximum(residual)<real("1.e-60"):
-            return v,f,D*mp.lu_solve(J,db),mp.norm(J,mp.inf)*mp.norm(J**-1,mp.inf)
+            return v,f,D*mp.lu_solve(J,db),mp.mnorm(J,mp.inf)*mp.mnorm(J**-1,mp.inf)
         v-=mp.lu_solve(J,residual)
     raise ArithmeticError("Independent physical solve failed")
 
@@ -73,14 +73,35 @@ def process(table,ranks):
                     expected[i,k]+=mu/(3 if i==k else 6)
         assert maximum(K-expected)<1.e-14*maximum(expected)+mp.eps
         exact_v,exact_f,derivative,condition=solve(b,K,target,db)
-        for scaled in sorted(set(cases[:,1])):
-            states=cases[cases[:,1]==scaled]
+        assert set(cases[:,1]) == ({0,1,2} if problem>=2 else {0})
+        for method in sorted(set(cases[:,1])):
+            name=("original","scaled","eliminated")[int(method)]
+            states=cases[cases[:,1]==method]
             assert len(states)==5
             state=states[0]
             v,f,tangent=[mp.matrix(a) for a in np.split(state[17:29],3)]
             Q,H=integrate(v)
             D=inverse*H
-            at_trial=D*mp.lu_solve(M+K*D,db)
+            jacobian=M+K*D
+            direction=mp.lu_solve(jacobian,db)
+            at_trial=D*direction
+            if state[3] and problem>=2:
+                # At one fixed iterate round the exact tangent matrices once.
+                # Test direct solution and exact row elimination separately from
+                # the C++ solver's explicit inverse and nonlinear stopping rule.
+                J,P,rhs=[np.array(y.tolist(),float) for y in (jacobian,D,db)]
+                full=np.linalg.solve(J,rhs)
+                reduced=np.column_stack([J[1:,1]-.5*J[1:,0],J[1:,2:]])
+                short=np.linalg.solve(reduced,rhs[1:])
+                lifted=np.vstack([-.5*short[0],short])
+                difference=compare(mp.matrix(P@lifted),at_trial)
+                assert difference<1
+                diagnostics.append(dict(ranks=ranks,case=problem,method=name,
+                    cond_inf=float(mp.mnorm(jacobian,mp.inf)*mp.mnorm(jacobian**-1,mp.inf)),
+                    slow_rate=float(direction[1]),full_defect=float(2*full[0,0]+full[1,0]),
+                    returned_Pa=float(tangent[0]),exact_Pa=float(at_trial[0]),
+                    double_solve_Pa=float((P@full)[0,0]),reduced_Pa=float((P@lifted)[0,0]),
+                    reduced_ratio=difference))
             residual=M*v+K*f-b
             law=M*f-Q
             tol=real("1.e-12")*maximum(b)
@@ -107,7 +128,7 @@ def process(table,ranks):
                 fine=(states[3,21:25]-states[4,21:25])/1.e-5
                 fd=float(max(abs((4*fine-coarse)/3-state[25:29]))/max(1.,max(abs(state[25:29]))))
             accepted = success and compare(f,exact_f)<1 and compare(v,exact_v)<1 and compare(tangent,derivative)<1 and fd<1.e-7
-            if scaled or problem<2:
+            if method or problem<2:
                 assert accepted
                 assert compare(f,exact_f)<1 and compare(v,exact_v)<1
                 assert compare(tangent,derivative)<1, (problem,compare(tangent,derivative))
@@ -118,10 +139,10 @@ def process(table,ranks):
                 if problem==4:
                     assert drive(local_f)>1>drive(friction(local_v))
                     assert raw<0 and sample_raw<0
-            rows.append(dict(ranks=ranks,case=problem,scaled=int(scaled),converged=int(success),
+            rows.append(dict(ranks=ranks,case=problem,method=name,converged=int(success),
                              qualified=int(accepted),evaluations=int(state[4]),balance=float(maximum(residual)),
                              tolerance=float(tol),law=float(maximum(law)),
-                             condition_max_entry=float(condition),rate_error=float(maximum(v-exact_v)),
+                             condition_inf=float(condition),rate_error=float(maximum(v-exact_v)),
                              force_error=float(maximum(f-exact_f)),force_ratio=compare(f,exact_f),
                              local_f=float(local_f),reference_f=float(correct),local_v=float(local_v),
                              local_R=float(friction(local_v)),reference_v=float((exact_v[0]+exact_v[1])/2),
@@ -137,10 +158,12 @@ def process(table,ranks):
     return rows
 
 
+diagnostics=[]
 rows=[]
 for ranks in (1,2):
     table=np.loadtxt(root/f"reaction/cancel-8-{ranks}/matrix.txt")
     rows+=process(table,ranks)
 save(root/"measure/matrix.csv",rows)
-for row in rows[:12]:
-    print(*(row[k] for k in ("case","scaled","converged","balance","law","force_error","local_f","raw","fd_relative")))
+save(root/"measure/tangent.csv",diagnostics)
+for row in rows[:17]:
+    print(*(row[k] for k in ("case","method","converged","balance","law","force_error","local_f","raw","fd_relative")))
