@@ -1,5 +1,32 @@
 # Phase-field fault working record
 
+## Stage 12D · One physical midpoint age field
+
+**Keep the interpolated station midpoint age on the private fixed elastic band.** At 55 and 110 MPa the noncollocated peak mechanical slip order rises from one to two. The 55 MPa Simulator with 0.5/512 s ceiling and joint 0.25 Dc cap reaches 0.5 s with 816 acceptances, three rejects and 0.005359 µm peak slip error for 634 CPU seconds. Old 0.10 Dc costs 1,076 CPU seconds for 0.007700 µm peak error and better RMS and age accuracy. New 0.10 Dc gives 0.002483 µm in 1,438 acceptances and seven rejects for 1,184 CPU seconds. The session server interrupted both 0.10 launchers. ASPECT and rank timers survived, with normal end-time logs and complete accepted-state audits. No launcher exit codes were recovered for that pair.
+
+```text
+refactoring/phase-field-fault/results/normal-cut-midpoint-age/README.md
+refactoring/phase-field-fault/results/normal-cut-midpoint-age/midpoint.h
+refactoring/phase-field-fault/results/normal-cut-midpoint-age/assemble.py
+refactoring/phase-field-fault/results/normal-cut-midpoint-age/controller.cc
+refactoring/phase-field-fault/results/normal-cut-midpoint-age/time.png
+refactoring/phase-field-fault/results/normal-cut-midpoint-age/space.png
+```
+
+Baseline `5f6d31478`. Private trial `0d0f2def8`, independent studies `8aa700bea`, Simulator verification `c0e97f430`. Every trial displacement supplies the station shear increment. Its returned speed advances the sampled age and its derivative enters the cut force row. The controller uses actual cut and station speeds before acceptance. Material acceptance alone publishes age and elastic inventory. Projected rates miss four violations in five acceptances on the restart control. Work and local corruption, centered differences, rollback, restart, repartition, collocation, 3,490 unit assertions and the two-rank mature startup passed. All production equations and gates remain unchanged.
+
+Reproduce from the checkout root with the Release SDK and one numerical thread per rank, at most four workers. The first invocation needs a fresh scratch path. The second reviews the retained runs.
+
+```sh
+g=refactoring/phase-field-fault/results/normal-cut-midpoint-age
+bash "$g/verify.sh" /tmp/stage12d-review
+bash "$g/verify.sh" /tmp/rf12d-5f6d31478 review
+git diff --check 5f6d31478 HEAD
+git diff --name-only 5f6d31478 HEAD
+```
+
+**Next bounded test.** At matched physical times vary bulk spacing, cut quadrature and station spacing independently. The Q4 extrapolated reaction jump reaches 6.624 MPa against 0.097 MPa from passive stations. Q8 reduces the polynomial jump while increasing the local age-sampling discrepancy. Keep the joint controller and duration ceiling during that study. General Maxwell history, growth and BP3 extrapolation remain open.
+
 ## Stage 12C · Elastic history at material stations
 
 **Carry I−U alongside the existing age in the fixed elastic band.** On the 55 MPa N=16 Q4 / 256-station mesh the reconstructed rule gives 13,438 µm integrated slip versus 8.89 µm from inventory at a station influencing cut age. Carrying the station difference keeps the peak time-limit discrepancy below 10⁻⁶ µm. Common-line age RMS error against a finer collocated solution drops from 83.15 to 11.20 ms. Mechanical reaction RMS increases from 375 to 384 kPa, within the observed spatial sensitivity. The method remains private.
