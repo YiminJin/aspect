@@ -92,6 +92,14 @@ def process(table,ranks):
             def row(force):
                 return 60_000*mp.fsum(q*4*x*(1-x)*(1-drive((1-x)*force[0]+x*force[1])) for x,q in sites)
             raw,physical=row(f),row(exact_f)
+            # Inspect the same Q(V) samples before and after line projection.
+            # This is a work and row diagnostic only. Do not feed any of
+            # these values back to the solve or re-evaluate a returned sum.
+            sample_raw=60_000*mp.fsum(
+                q*4*x*(1-x)*(1-drive(friction((1-x)*v[0]+x*v[1]))) for x,q in sites)
+            section_power=mp.fsum(
+                q*((1-x)*v[0]+x*v[1])*((1-x)*f[0]+x*f[1]) for x,q in sites)
+            power_defect=mp.fdot(v,law)
             success=bool(state[3])
             fd=np.nan
             if np.all(states[:,3]):
@@ -106,6 +114,10 @@ def process(table,ranks):
                 assert maximum(residual)<=tol+mp.eps and compare(M*f,Q)<1
                 assert fd<1.e-7
                 assert raw*physical>=0
+                assert abs(power_defect)<1.e-10
+                if problem==4:
+                    assert drive(local_f)>1>drive(friction(local_v))
+                    assert raw<0 and sample_raw<0
             rows.append(dict(ranks=ranks,case=problem,scaled=int(scaled),converged=int(success),
                              qualified=int(accepted),evaluations=int(state[4]),balance=float(maximum(residual)),
                              tolerance=float(tol),law=float(maximum(law)),
@@ -114,7 +126,10 @@ def process(table,ranks):
                              local_f=float(local_f),reference_f=float(correct),local_v=float(local_v),
                              local_R=float(friction(local_v)),reference_v=float((exact_v[0]+exact_v[1])/2),
                              slow=float(v[1]),fast=float(v[3]),raw=float(raw),reference_raw=float(physical),
-                             local_raw=float(40000*(1-drive(friction(local_v)))),fd_relative=fd,
+                             point_margin=float(1-drive(local_f)),law_margin=float(1-drive(friction(local_v))),
+                             station_raw=float(sample_raw),rest_raw=float(40000*(1-drive(real(0)))),
+                             section_power=float(section_power),work_gap=float(power_defect),
+                             fd_relative=fd,
                              tangent_ratio=compare(tangent,derivative) if success else np.nan,
                              tangent_at_trial=compare(tangent,at_trial) if success else np.nan,
                              slow_force_slope=float(tangent[0]) if success else np.nan,
