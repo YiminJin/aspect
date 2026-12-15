@@ -1,5 +1,15 @@
 # Phase-field fault working record
 
+## Stage 10D · Front inside a line element
+
+From `d1be8a9d8`, private commits `379e2490b`, `a7d331776` and `1e6abf5bf` check exact moments, local transverse integration and the C++ section balance. At z=.75 m the unsplit drive is .628191 versus 1.249135 locally. Eight columns preserve the stationary samples but the off-grid extension reverses 11 of 99 tests. Identical samples can require opposite decisions between columns. All 54 ordinary MPI comparisons passed. Six of 12 prescribed cancellation controls reversed the row. Positive mobility restored the sign. All 86 serial and 12 two-rank unit cases passed. Keep L, A and frozen growth. Resolve material station sampling and signed cancellation separately. Compatible stress and strain storage remains Stage 11.
+
+```text
+refactoring/phase-field-fault/results/front-transfer/README.md
+refactoring/phase-field-fault/results/front-transfer/REPRODUCE.md
+refactoring/phase-field-fault/results/front-transfer/drive.png
+```
+
 ## Stage 10B · Entry and frictional age
 
 From `59fe85c29`, private commits `3b49db741`, `4e9801164` and `0403741aa` isolate both line projections, verify the common reaction and compare M with an independent event-resolved reference. The supported stationary drive changes from 1.249135 to .871876. One bisection restores the fixed test's sign. The moving test still reverses at h=1/128 m. The supplied curve stays frozen. After 100 s at 125 MPa the A peak gain drops from 4.922587 to .00078024 MPa with delayed aging. B has yet to form. All 384 operator comparisons, 35 schedules at four M levels, 86 serial and 12 two-rank unit cases passed. Five failed small-slip starts retained. Treat motion below 1 pm as continuum evidence. Keep L and the freeze. Review compatible stress and strain recovery next.
