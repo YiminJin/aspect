@@ -1,0 +1,20 @@
+N=48, 55 MPa. First instrumentation, before aligning the collocated probe measure.
+time, count, load error (m), capacity error (m/Pa), endpoint error (m)
+0.25 144 1.9842091880514016e-19 3.3391041463974132e-27 7.5466151676840032e-20
+ranks, elapsed (s), exit code
+1 76.21479 1
+wall (s), user (s), system (s), RSS (KiB)
+75.72970773399902 19.16685 0.260563 914464
+   Midpoint continuity before projection: residual 0 m^2, unsigned assembly scale 0 m^2.
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 0 (border force scaled by G), final condensed free residual 0, residual polishes 0, setup 1.70701 s, solve 0.386708 s
+   Midpoint iteration 0, mechanics 0.000590419, projected phase 0
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.04727e-12 (border force scaled by G), final condensed free residual 7.76338e-16, residual polishes 1, setup 5.83879 s, solve 17.3109 s
+   Midpoint iteration 1, mechanics 4.51344e-07, projected phase 0
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.3329e-12 (border force scaled by G), final condensed free residual 1.48297e-15, residual polishes 1, setup 6.81 s, solve 12.6533 s
+   Midpoint iteration 2, mechanics 9.42841e-10, projected phase 0
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.27055e-07 (border force scaled by G), final condensed free residual 4.06124e-15, residual polishes 1, setup 6.48145 s, solve 15.5324 s
+   Midpoint iteration 3, mechanics 5.77093e-15, projected phase 0
+   Growing Newton work: directions=3 prescribed_solves=3 positive_directions=0 backtracks=0 provisional_directions=0
+Exception 'ExcMessage("Direct section disagrees with native integration.")' on rank 0 on processing:
+    load_error<1.e-16 && capacity_error<1.e-28 && endpoint_error<2.e-16
+    Direct section disagrees with native integration.
