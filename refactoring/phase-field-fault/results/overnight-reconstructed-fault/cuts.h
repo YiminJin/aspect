@@ -158,6 +158,10 @@ void cuts(const SimulatorAccess<2> &sim,const MPI_Comm comm)
   // station clocks. All other queries are stateless operator probes.
   const bool advance=std::ifstream("sequence").good();
   const auto &labels=parent.curve_stations();
+  // Optionally query every interior interval before evaluating its two
+  // neighbors on this step. Only the material labels advance history.
+  const bool between=std::ifstream("between").good();
+  unsigned int interval=0;
   std::vector<double> rates;
   std::ofstream ages;
   if (advance && out.is_open())
@@ -165,7 +169,14 @@ void cuts(const SimulatorAccess<2> &sim,const MPI_Comm comm)
   Query q;
   while (input>>q.angle>>q.shift>>q.front>>q.amplitude>>q.position>>q.perturbation>>q.order)
     {
-      if (advance)
+      const bool sample=between && interval+1<labels.size();
+      if (sample)
+        {
+          AssertThrow(advance && labels[interval].xi<q.position && q.position<labels[interval+1].xi,
+                      ExcInternalError());
+          ++interval;
+        }
+      else if (advance)
         {
           const double s=labels.at(rates.size()).xi;
           AssertThrow(std::abs(s-q.position)<1.e-14,ExcInternalError());
@@ -189,7 +200,7 @@ void cuts(const SimulatorAccess<2> &sim,const MPI_Comm comm)
       const double age=active ? parent_age(parent,q.position) : 0.;
       const auto solution=active ? balance(stage_law,age,half_duration,moments[1],moments[2]) : Balance {};
       const double v=solution.rate, f=solution.force, df=solution.derivative*moments[3];
-      if (advance)
+      if (advance && !sample)
         {
           const auto repeated=parent.at_signed_rate(rates.size(),v,half_duration,pressure);
           AssertThrow(repeated.traction==f,ExcInternalError());
@@ -236,7 +247,8 @@ void cuts(const SimulatorAccess<2> &sim,const MPI_Comm comm)
                 ages<<std::setprecision(17)<<parent.ages_in_seconds()[i]<<'\n';
             }
           rates.clear();
+          interval=0;
         }
     }
-  AssertThrow(rates.empty(),ExcInternalError());
+  AssertThrow(rates.empty() && interval==0,ExcInternalError());
 }

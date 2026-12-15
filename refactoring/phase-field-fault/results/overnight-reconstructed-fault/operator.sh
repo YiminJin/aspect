@@ -25,6 +25,7 @@ mkdir "$case"
 if [[ $2 == sequence ]]; then
   cp "$w/sequence" "$case/queries"
   touch "$case/sequence"
+  if [[ -f $w/between ]]; then touch "$case/between"; fi
 elif [[ $2 == receivers ]]; then
   cp "$w/receivers-$n" "$case/queries"
 elif [[ $2 == cuts ]]; then
