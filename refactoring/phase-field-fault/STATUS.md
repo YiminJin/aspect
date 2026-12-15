@@ -1,5 +1,30 @@
 # Phase-field fault working record
 
+## Stage 12B · Signed work near rest
+
+Private Release study on `7fe33af2d`. Commits `72b6e51c8`, `df597a3ce` and `f5571fcae` capture the primitive reference, carry the wide point response through Newton and accepted shear history, and verify the bounded experiment. No production, tolerance, Stage 12 or mature changes. Start with the decision table, then the local return and native recovery.
+
+```text
+refactoring/phase-field-fault/results/normal-cut-signed-work/README.md
+refactoring/phase-field-fault/results/normal-cut-signed-work/arithmetic.h
+refactoring/phase-field-fault/results/normal-cut-signed-work/precision.h
+refactoring/phase-field-fault/results/normal-cut-signed-work/histories.png
+refactoring/phase-field-fault/results/normal-cut-signed-work/verify.sh
+```
+
+The original slow defect was 7.480×10⁻¹⁵ J/m against 2.128×10⁻²³ allowed. Replaying the identical iterate with binary128 leaves 3.40×10⁻³² J/m. The actual private solve accepts both the clean and shortened step with identical native states, ages, travel and work. Bad weight and force fail work. A zero-mean corruption fails independent point balance. The three-rank run splits all 48 cuts. The original and repaired executables differ beyond the SI gate on 22 near-zero N=64 traction entries. All matched signed returns pass. The 96 one-sided margins remain resolved and only one of eight shrinking straddles resolves. Private unit tests passed 3,490 assertions in 86 cases. The two-rank mature startup matched byte for byte.
+
+Next investigate evolving elastic inventory at material labels. At 55 MPa with 32 steps one station reaches 0.073 s versus 1.301 s using the same FE increments and incoming ages with a direct off-grid reaction. Time accuracy remains open. Thirteen paths stopped during direct continuity projection before the next Newton iteration. The report separates those failures from the completed 2, 4, 8 and 16 step paths at both loads.
+
+The measured scratch root was `/tmp/rf12b-7fe33af2d`. Stage 12 controls were fresh. Its existing mesh results supplied additional old outputs. One thread per rank, at most four local workers. The following commands reproduce the review on those results and run the complete recipe in an absent destination.
+
+```bash
+g=refactoring/phase-field-fault/results/normal-cut-signed-work
+ARCHIVE=/tmp/rf12-977309566/suite bash "$g/verify.sh" /tmp/rf12b-7fe33af2d reference review
+bash "$g/verify.sh" /tmp/rf12b-new
+git diff --check 7fe33af2d HEAD
+```
+
 ## Straight nonuniform normal cuts in global Newton
 
 Private Release experiment on `977309566`. Commits `495581a14` and `0332fbf76` assemble the paired normal-cut return and verify it in the coupled Simulator path. Explicit geometry, local L, signed A, equilibrium M and separate R0 remain in place. Native stationary history and the ages at fixed material labels survive shorter retry and restart, including a change of partition. Installed code is unchanged.
