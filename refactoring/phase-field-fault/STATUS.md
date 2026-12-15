@@ -1,5 +1,16 @@
 # Phase-field fault working record
 
+## Stage 11 · Reconstructed fault mechanics
+
+Private controls from `86b650309` through `122a0e379`. Compatible stationary publication reduced two-step local motion from 7.616 nm to 5.40×10⁻¹⁹ m. Six elastic signed Simulator steps on two meshes matched independent equilibrium with a solenoidal initial guess and tighter diagnostic Newton input. The original second-step comparison and the refined distributed solve still fail. Restart and a shorter retry matched. The rigid affine translation closed the measured inlet and outlet strips.
+
+At N=128 normal cuts passed all 1,992 resolved point signs. Three of eight shrinking tests failed. Exact immobile-row elimination repaired the mixed tangent but left 6.61 MPa of projected neighboring friction. The 45° rank control passed with pressure accumulated per cell. The fresh mature 60° crop matched through 9,686.470 s. Units and 12/13 scoped integration tests passed. The pressure statistics discrepancy reproduced on the baseline. No installed changes. Review the cut return and material age resolution before attempting nonuniform coupled mechanics.
+
+```text
+refactoring/phase-field-fault/results/overnight-reconstructed-fault/README.md
+refactoring/phase-field-fault/results/overnight-reconstructed-fault/verify.sh
+```
+
 ## Transverse rate and state · independent diagnostics
 
 From `2a81420f3`, `db99add53` checks frozen columns, reduced oblique sections and archived August increments. The two-layer speed contrast matched the supplied oracle within 9.25×10⁻¹². Exact normalization permits different histories. At 8 yr, K=G/I and a half-cell shift gave 1.904 and .096 nm/s against U=1 nm/s. The shared age removes that mode. In 72 runs the largest wall slip defect after elastic subtraction was 2.39×10⁻¹³ m. Center histories were mesh sensitive. The 40 rotation cases showed second-order convergence, with a maximum work-pairing defect of 2.09×10⁻¹⁶ W/m. Strong oblique Q1 constraints locked. No production change or relaxation of the Stage 10D limits.

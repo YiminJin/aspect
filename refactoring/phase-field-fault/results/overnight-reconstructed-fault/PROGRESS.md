@@ -1,27 +1,26 @@
-# Overnight checkpoint
+# Stage 11 · Overnight checkpoints
 
-Start 2026-12-15 00:35:59 PST, deadline 07:35:59 PST. HEAD 86b6503099526048b9cd4eb30cd03d613df7778e on experiment/nodal-cohesive-friction. No staged or tracked edits. 131 untracked files including the assignment (porcelain SHA256 57f2eb435032167e749117d4bad807a434481c70ee98eaf5ce50193344042858). No compatible-history directory. ASPECT source, headers, tests and benchmarks unchanged from 77d4e19bf. Release hash 45396fb8ab742a25cf8576a045bf99e256a08e975d10b24f2797b6a07325ea3a. Reuse Stage 10D Release objects and handoff SDK. 24 GiB available RAM, 15 GiB free on /tmp, 2.8 GiB free on worktree volume. Scratch /tmp/rf11-86b650309. One writer, at most four workers including builds, one numerical thread per rank. No cluster or publication.
+2026-12-15 PST. Start 00:35:59, deadline 07:35:59. Actual and reviewed HEAD `86b6503099526048b9cd4eb30cd03d613df7778e` on `experiment/nodal-cohesive-friction`. No tracked or staged changes. The 131 untracked files included the assignment. SHA-256 of `git status --porcelain -uall` was `57f2eb435032167e749117d4bad807a434481c70ee98eaf5ce50193344042858`. No compatible-history directory. Sources, headers, tests and benchmarks unchanged from `77d4e19bf`. Stage 10D Release SHA-256 `45396fb8ab742a25cf8576a045bf99e256a08e975d10b24f2797b6a07325ea3a`. At launch 24 GiB RAM available, 15 GiB free in /tmp and 2.8 GiB on the worktree volume. One writer, ≤4 local workers including builds, one numerical thread per rank. MPI required local sockets. No cluster or publication.
 
-00:38. Fresh 128-layer initial solution, Stage 9D fixture and BP3 observer built. BP3 baseline underway in baseline/. Local MPI requires host sockets. Use the fresh replay instructions in README.md.
+| PST | Checkpoint |
+|---|---|
+| 00:38 | First fresh slab, 9D fixture, BP3 observer and baseline started under `/tmp/rf11-86b650309`. |
+| 00:46 | Reproduced 9D legs, publication and exchange. Reduced C++ section passed 128 and 256. Compatible stationary pair and restart passed. |
+| 00:57 | Integrated signed recovery and station read. Original step two exceeded the stress comparison. Tighter diagnostic input passed with two corrections. Retry and restart matched. |
+| 01:05 | Reproduced 10D and oblique locking. Corrected the weak-work failure. Kept near-zero FE differences and unresolved signs. |
+| 01:12 | Completed 80-decimal scalar and mixed line checks. Scaled rates fixed the tangent while leaving projection leakage. |
+| 01:27 | Resolved the oblique integral discrepancy. Rigid translation passed under the distributed solver. Direct failed row 6. Per-cell pressure accumulation cleared the 45° discrepancy. |
+| 01:41 | Six-step signed refinement passed with the private direct lift. Both ordinary fine projections and the second distributed correction with the lift failed. Started fresh replay under `/tmp/rf11-replay-2e397603c`. |
+| 01:45–01:52 | Resolved the shrinking test integration, checked between-label queries on evolving ages and bracketed moving and fixed crossings. Three of eight finest shrinking signs remained wrong. |
+| 02:04 | Plain elimination passed all mixed cases. The 66 trajectory records agreed except for timing and RSS. |
+| 02:07–02:12 | After a live shell edit caused an EOF parsing failure, repeated all four final section groups with a fixed driver under `/tmp/rf11-fixed-driver`. Exit 0, identical 16 tables. |
+| 02:14 | Second BP3 pass reproduced station, compression and refinement data. Interleaved times reversed order. |
+| 02:17 | Fresh CTest again gave 12/13 with the known pressure discrepancy. |
+| 02:19 | All five control groups passed. Unmodified pressure failure confirmed. Long shell had recorded every requested group before reading the live edit and attempting to recreate the baseline directory. Final review run separately, exit 0. All 27 CSV tables matched apart from timing and memory. Both figures identical. |
+| 02:25 | Clean Release setup with the final driver matched all four objects and binary. Original controls and units passed. All processes finished before the deadline. |
 
-00:46. Stage 9D publication, legs and exchange tables reproduced byte for byte. Stage 10D rerun complete, 86 serial and 12 two-rank unit cases. Fresh balanced BP3 passed. The reduced C++ slab solved 128/256 cells with checkpointed U, wall and age including both signs, two holds and unload/reload. Maximum stress moment 4.73e−13 Pa. The private stationary Z holds completed with matching serial reload and a two-rank pair. Combined relink started.
+The completed checks, grouped commands, scoped commit IDs, adverse controls and proposed next nonuniform coupled test are in the morning review. The original approval boundary remains unchanged. No installed equation, tolerance, input, reference output or checkpoint was edited.
 
-00:57. Private stationary relinks and signed comparison complete. Original nonlinear settings give a second-step stress error 2.18 times the comparison gate. One additional Newton correction requested through the existing input (1e−17) reduces it to 9.65e−12 Pa. Both settings preserved, including cost and the shorter retry. BP3 candidate profiles and compression files byte-identical to fresh controls. Recheck with publication_check.py, inventory.py and bp.sh in new destinations. Inventory inversion fails on missing or ill-conditioned support. Next test straight oblique cuts and cancellation.
-
-01:05. Replayed the identical-sample, unsplit, translated, cancellation and strong oblique controls. First cut probe exceeded the work tolerance. The compensated moment and tighter scalar solve pass matched work and MPI. The 16-cell oblique test retains a tiny signed load discrepancy against independent FE interpolation. Fixed and moving virgin cells passed. Narrow tests and the coarse point signs do not all pass. Script order is queries.py, operator.sh, cut_check.py and receivers.py (see rerun). Next check the scalar and full consistent near-rest systems.
-
-01:12. Scalar balances and consistent mixed probes completed on one and two local ranks. The independent four-rate solve confirms the two-rank false confidence in the stock tangent, despite passing nonlinear rows. The slow-coordinate test solve passes the original rows and directional derivatives. It still passes neighboring friction to the immobile interval. The rank diagnostic relink is underway. Next run the translating compatible control.
-
-01:27. Followed the small oblique loads with independent 80-decimal direct and by-parts integration. Eight of nine distinct cuts cancel to precision, one has a genuine opposite-sign FE residual. The sequential clock probe passed two rests and reversal on both layouts. Two rigid steps under distributed Krylov closed the departure strips. Direct row 6 failed at near-zero load and remains open. Pressure accumulation within each 45° cell alone removed the 32 initial continuity-load differences and all failure counts. Identical serial pressure reference mismatch on both builds, 12/13 scoped tests and all five additional control groups passed. Next assemble the review and replay recipe.
-
-01:42. Original fine-grid projection failed the 8e−13 solve tolerance on both backends. A pressure-compatible initial guess passed the distributed continuity check. The second distributed correction still missed by 0.57%. Direct with the identical continuity guard completed six steps on both grids. Maximum stress error 7.59e−10 Pa. One incoming cohesive strain differed by one ULP after zero-displacement transfer. Both accumulated shears and stress matched bitwise. Recheck with cycle_check.py. Starting the complete fresh replay of the grouped recipe.
-
-01:45. Split the adverse narrow test at every projected bulk vertex and both strip edges. At N=128 the Q4 to Q12 difference was at most 8.58e−16 J/m for the shrinking receiver, yet three of eight signs were wrong. At the same resolution all eight original 12.5 mm receivers cleared the measured envelope. The moving threshold outruns spatial accuracy when the test shrinks. No production gate changed.
-
-01:48. During eight prescribed loads at 23°, querying each of 31 open intervals before visiting its real material labels left every station result and accepted age file identical on one and two ranks. Piecewise linear interpolation passed the independent balance. Withholding an existing interior label for diagnosis can give a 1.222 s age error at N=128. Extra mechanical sampling does not establish that the station spacing resolves the history.
-
-01:49. Integrated the existing Q(V) samples against the virgin receiver instead of assigning the center value to its whole area. On mixed case 4 the center changes sign under projection but both actual integrals stay negative. The scaled solve still passes the two original equations, derivative and power checks.
-
-01:52. Two FE subdivisions of each original front bracket on both layouts reduced measurement half ranges to 7.63 and 38.15 nm. At N=128 the moving error was 9.47 µm, compared with 37.9 µm under the coarse interpolation. Using only adjacent meshes to estimate a sign margin qualified 1992 of 2000 queries with no wrong signs. The other eight remain outside that estimate.
-
-02:04. Fixed-iterate tangent diagnosis on the two-rank mixed case gave a 4.72×10¹⁷ condition number. Enforcing the immobile row exactly was sufficient even with rates in SI throughout. All ten additional solves passed, with 18.2 evaluations on average compared to 11 under scaling. The existing scalar and mixed C++ records were unchanged. Rebuilding the entire cut series with this last control. The fresh trajectory replay matched all 66 rows apart from cost and RSS.
+```text
+refactoring/phase-field-fault/results/overnight-reconstructed-fault/README.md
+```
