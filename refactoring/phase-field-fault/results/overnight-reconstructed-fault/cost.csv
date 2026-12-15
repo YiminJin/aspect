@@ -1,0 +1,5 @@
+run,ranks,seconds,child_peak_KiB
+baseline-1,2,17.297919,303940
+candidate-1,2,15.695506,304536
+candidate-2,2,16.249660,304672
+baseline-2,2,16.046962,304180

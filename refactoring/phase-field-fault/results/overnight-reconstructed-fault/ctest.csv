@@ -1,0 +1,14 @@
+case,outcome,seconds
+dg_stress_spin_order,Passed,14.48
+dg_stress_transport,Passed,17.28
+explicit_dg_compositions,Passed,14.12
+explicit_dg_phase,Passed,6.66
+explicit_dg_phase_statistics,Passed,6.65
+explicit_dg_slabs,Passed,7.33
+fixed_fault,Passed,17.00
+layered_fault_traction_step,Passed,16.89
+layered_moving_fault,Passed,8.85
+phase_field_model_without_reporter,Passed,14.69
+pressure_constraint,Failed,13.65
+stationary_fault,Passed,16.73
+postprocess/phase_field_surface_energy_at2,Passed,6.86
