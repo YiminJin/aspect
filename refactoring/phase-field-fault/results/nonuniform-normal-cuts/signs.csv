@@ -1,0 +1,25 @@
+group,front,span,tests,correct,resolved,max_quadrature_J_m
+strong cut,support,fixed,8,8,8,6.66133814775e-16
+strong cut,support,shrinking,8,8,8,4.57966997658e-15
+strong cut,reference_speed,fixed,8,8,8,6.85113743515e-10
+strong cut,reference_speed,shrinking,8,8,8,8.41637870508e-10
+strong cut,damage,fixed,8,8,8,9.43689570931e-16
+strong cut,damage,shrinking,8,8,8,4.25007251614e-16
+strong cut,straddle,fixed,4,4,3,2.16840434497e-16
+strong cut,straddle,shrinking,4,4,1,4.40619762898e-16
+mild cut,support,fixed,8,8,8,6.66133814775e-16
+mild cut,support,shrinking,8,8,8,4.4408920985e-15
+mild cut,reference_speed,fixed,8,8,8,3.10862446895e-15
+mild cut,reference_speed,shrinking,8,8,8,2.56461518688e-14
+mild cut,damage,fixed,8,8,8,4.4408920985e-16
+mild cut,damage,shrinking,8,8,8,1.70002900646e-16
+mild cut,straddle,fixed,4,4,3,3.40005801291e-16
+mild cut,straddle,shrinking,4,4,0,3.17942287081e-16
+strong nodal,support,fixed,8,8,8,1.33226762955e-15
+strong nodal,support,shrinking,8,8,8,7.16093850883e-15
+strong nodal,reference_speed,fixed,8,8,8,8.25859380882e-11
+strong nodal,reference_speed,shrinking,8,8,8,2.9487523534e-10
+strong nodal,damage,fixed,8,4,0,1.11022302463e-15
+strong nodal,damage,shrinking,8,4,0,6.85562717706e-15
+strong nodal,straddle,fixed,4,4,0,4.4408920985e-16
+strong nodal,straddle,shrinking,4,4,0,1.91513471748e-15

@@ -1,5 +1,28 @@
 # Phase-field fault working record
 
+## Straight nonuniform normal cuts in global Newton
+
+Private Release experiment on `977309566`. Commits `495581a14` and `0332fbf76` assemble the paired normal-cut return and verify it in the coupled Simulator path. Explicit geometry, local L, signed A, equilibrium M and separate R0 remain in place. Native stationary history and the ages at fixed material labels survive shorter retry and restart, including a change of partition. Installed code is unchanged.
+
+At fixed eight-edge geometry and 256 labels, increasing the mesh from 16 to 64 columns reduced the 110 MPa cut traction RMS error from 186 to 3.20 kPa. The nodal space retained 5.12 MPa RMS error at 64 columns. All 96 one-sided cut damage variations resolved their sign at both widths. Only one of eight shrinking tests straddling the damage zero resolved its margin. Independent variation of line order and station spacing confirmed that age and mechanical work need separate resolution checks. Among 56 final jobs 45 succeeded, seven failed Newton and four hit the work gate. The 86-case unit suite passed all 3,490 assertions. The two-rank mature BP3 outputs matched through 9,686.470258 s. Keep the slow-step work gate and investigate cancellation of native residual rates before extending support.
+
+```text
+refactoring/phase-field-fault/results/nonuniform-normal-cuts/README.md
+refactoring/phase-field-fault/results/nonuniform-normal-cuts/normal_cut.h
+refactoring/phase-field-fault/results/nonuniform-normal-cuts/verify.sh
+```
+
+The measured scratch root was `/tmp/rf12-977309566`. Final case groups were `labels controls mesh nodal cross ranks`. The review command below was executed against the saved suite. The report gives the fresh build and control sequence. A fresh rebuild of the three private units and material plugin against the same base reproduced both selected numerical exports exactly.
+
+```bash
+g=refactoring/phase-field-fault/results/nonuniform-normal-cuts
+w=/tmp/rf12-977309566
+bash "$g/verify.sh" "$w/suite" review
+python3 "$g/checks.py" "$w/suite"
+python3 "$g/summary.py" "$w/suite"
+python3 "$g/figure.py"
+```
+
 ## Stage 11 · Reconstructed fault mechanics
 
 Private controls from `86b650309` through `122a0e379`. Compatible stationary publication reduced two-step local motion from 7.616 nm to 5.40×10⁻¹⁹ m. Six elastic signed Simulator steps on two meshes matched independent equilibrium with a solenoidal initial guess and tighter diagnostic Newton input. The original second-step comparison and the refined distributed solve still fail. Restart and a shorter retry matched. The rigid affine translation closed the measured inlet and outlet strips.
