@@ -154,11 +154,25 @@ void cuts(const SimulatorAccess<2> &sim,const MPI_Comm comm)
       for (const auto &label:parent.curve_stations())
         std::ofstream("labels.txt",std::ios::app)<<std::setprecision(17)<<label.xi<<' '<<label.weight<<'\n';
     }
+  // A separate sequence of prescribed loads advances only the real
+  // station clocks. All other queries are stateless operator probes.
+  const bool advance=std::ifstream("sequence").good();
+  const auto &labels=parent.curve_stations();
+  std::vector<double> rates;
+  std::ofstream ages;
+  if (advance && out.is_open())
+    ages.open("ages.txt");
   Query q;
   while (input>>q.angle>>q.shift>>q.front>>q.amplitude>>q.position>>q.perturbation>>q.order)
     {
+      if (advance)
+        {
+          const double s=labels.at(rates.size()).xi;
+          AssertThrow(std::abs(s-q.position)<1.e-14,ExcInternalError());
+          q.position=s;
+        }
       const auto column=grid.column(q);
-      std::array<long double,5> local{};
+      std::array<long double,5> local {};
       for (const auto &p:column)
         {
           const auto stage=material.response(p.old,p.strain,p.phase,half_duration,p.plane,0.);
@@ -175,6 +189,12 @@ void cuts(const SimulatorAccess<2> &sim,const MPI_Comm comm)
       const double age=active ? parent_age(parent,q.position) : 0.;
       const auto solution=active ? balance(stage_law,age,half_duration,moments[1],moments[2]) : Balance {};
       const double v=solution.rate, f=solution.force, df=solution.derivative*moments[3];
+      if (advance)
+        {
+          const auto repeated=parent.at_signed_rate(rates.size(),v,half_duration,pressure);
+          AssertThrow(repeated.traction==f,ExcInternalError());
+          rates.push_back(v);
+        }
       std::vector<double> weak(8);
       for (const auto &p:column)
         {
@@ -207,5 +227,16 @@ void cuts(const SimulatorAccess<2> &sim,const MPI_Comm comm)
             out<<' '<<value;
           out<<'\n';
         }
+      if (advance && rates.size()==labels.size())
+        {
+          for (unsigned int i=0; i<rates.size(); ++i)
+            {
+              parent.accept_rate(i,rates[i],2.*half_duration);
+              if (ages.is_open())
+                ages<<std::setprecision(17)<<parent.ages_in_seconds()[i]<<'\n';
+            }
+          rates.clear();
+        }
     }
+  AssertThrow(rates.empty(),ExcInternalError());
 }

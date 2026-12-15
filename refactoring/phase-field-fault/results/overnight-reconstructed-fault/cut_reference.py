@@ -43,15 +43,16 @@ def advance(v, age, dt):
     return age+dt if x==0. else age*np.exp(-x)-dt*np.expm1(-x)/x
 
 
-def reference(b, capacity, s):
-    age = 1+.25*s
+def reference(b, capacity, s, age=None):
+    if age is None:
+        age = 1+.25*s
     if not b:
         return 0.,0.,age+2*h
     def resistance(y):
         theta = advance(np.exp(y),age,h)
         return 70.e6*.0137*np.arcsinh(np.exp(y+(.75+.01*np.log(theta))/.0137)/2.e-6)+4203173.4*np.exp(y)
 
-    y = brentq(lambda y: np.exp(y)+capacity*resistance(y)-abs(b),-185.,np.log(abs(b))+1,
+    y = brentq(lambda y: np.exp(y)+capacity*resistance(y)-abs(b),min(-185.,np.log(abs(b))-120.),np.log(abs(b))+1,
                xtol=1.e-14,rtol=1.e-15)
     return np.copysign(np.exp(y),b), np.copysign(resistance(y),b), advance(np.exp(y),age,2*h)
 

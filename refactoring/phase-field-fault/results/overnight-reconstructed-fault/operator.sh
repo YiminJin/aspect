@@ -22,7 +22,10 @@ n=$3
 ranks=$4
 case=$w/$2-$n-$ranks
 mkdir "$case"
-if [[ $2 == receivers ]]; then
+if [[ $2 == sequence ]]; then
+  cp "$w/sequence" "$case/queries"
+  touch "$case/sequence"
+elif [[ $2 == receivers ]]; then
   cp "$w/receivers-$n" "$case/queries"
 elif [[ $2 == cuts ]]; then
   cp "$w/queries-$n" "$case/queries"
