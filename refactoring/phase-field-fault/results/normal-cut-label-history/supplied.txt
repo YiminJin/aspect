@@ -1,0 +1,70 @@
+
+Station history interpolated
+Archive replay max errors, Pa, m/s, s 0.008820329355785361 7.10581616658601e-13 1.1038921859940487e-10
+32-step integrated line work (J/m) 665.4722819972864
+Stations with nonzero weight in cut ages 96
+Adaptive max |V| in mm/s, cuts, all stations, stations used at cuts [  1.48496868 973.28366394 665.14804412]
+At peak |V|, t, x, max age weight, age, reaction, weights, cut reactions
+All stations (np.float64(0.23070000000000002), np.float64(0.6879653532441694), np.float64(0.0), np.float64(1.0274496740389026e-06), np.float64(60.16208358642873), array([ 1.46394854, -0.71256142,  0.34691468, -0.09830179]), array([56.83784573, 42.8229351 , 25.5388253 , 14.15456715]))
+Stations used at cuts (np.float64(0.22870000000000001), np.float64(0.43524766707129303), np.float64(0.3431142971315959), np.float64(1.5034243826669908e-06), np.float64(58.768343531082735), array([-0.04618214,  0.16505527, -0.35594295,  1.23706982]), array([17.84545281, 28.90210799, 44.99300033, 57.26190996]))
+Adaptive integrated line work (J/m) 666.7917740261255
+Radau cross-check
+Stations with nonzero weight in cut ages 96
+Adaptive max |V| in mm/s, cuts, all stations, stations used at cuts [  1.4847949  973.28366168 665.14804397]
+At peak |V|, t, x, max age weight, age, reaction, weights, cut reactions
+All stations (np.float64(0.23070000000000002), np.float64(0.6879653532441694), np.float64(0.0), np.float64(1.0274496753524396e-06), np.float64(60.16208357558196), array([ 1.46394854, -0.71256142,  0.34691468, -0.09830179]), array([56.83784572, 42.8229351 , 25.5388253 , 14.15456715]))
+Stations used at cuts (np.float64(0.22870000000000001), np.float64(0.43524766707129303), np.float64(0.3431142971315959), np.float64(1.5034243834005402e-06), np.float64(58.76834353059769), array([-0.04618214,  0.16505527, -0.35594295,  1.23706982]), array([17.84545281, 28.90210799, 44.99300033, 57.26190996]))
+Max BDF vs Radau slip difference, µm, on 1025 samples 4.5681751714710117e-07
+1024 midpoint steps, max speed in mm/s, cuts 1.265593, labels 19.268811
+Peak step endpoint, x, incoming cut forces, extrapolated force (0.23095703125, np.float64(0.6879653532441694), array([56.81359393, 42.77902254, 25.51297141, 14.14057505]), np.float64(60.150276954104385))
+N, Q 16 8
+1024 midpoint steps, max speed in mm/s, cuts 1.264834, labels 7.743135
+Peak step endpoint, x, incoming cut forces, extrapolated force (0.22216796875, np.float64(0.6879653532441694), array([56.74598637, 53.79072274, 46.15501465, 37.09517864, 28.12144705,
+       20.44566451, 14.83653666, 11.65452716]), np.float64(56.85924687245931))
+N, Q 32 4
+1024 midpoint steps, max speed in mm/s, cuts 1.246826, labels 12.749048
+Peak step endpoint, x, incoming cut forces, extrapolated force (0.208984375, np.float64(0.6870346467558306), array([54.02971117, 54.08978195, 53.92890568, 57.00851355]), np.float64(58.28777083057088))
+N, Q 32 8
+1024 midpoint steps, max speed in mm/s, cuts 2.179788, labels 6.452584
+Peak step endpoint, x, incoming cut forces, extrapolated force (0.171875, np.float64(0.4626941252832541), array([46.94072683, 48.60582775, 51.28175547, 54.49383532, 57.33636573,
+       57.24492924, 54.09472991, 53.66608108]), np.float64(56.42648211495814))
+
+Station history own
+32-step integrated line work (J/m) 665.5996828700665
+Stations with nonzero weight in cut ages 96
+Adaptive max |V| in mm/s, cuts, all stations, stations used at cuts [1.23377989 1.24383669 1.24383669]
+At peak |V|, t, x, max age weight, age, reaction, weights, cut reactions
+All stations (np.float64(0.14075000000000001), np.float64(0.622747667071293), np.float64(0.3431142971315845), np.float64(0.005620358884372305), np.float64(55.71206801801975), array([-0.04618214,  0.16505527, -0.35594295,  1.23706982]), array([54.36392122, 54.41487087, 54.82753662, 55.58986952]))
+Stations used at cuts (np.float64(0.14075000000000001), np.float64(0.622747667071293), np.float64(0.3431142971315845), np.float64(0.005620358884372305), np.float64(55.71206801801975), array([-0.04618214,  0.16505527, -0.35594295,  1.23706982]), array([54.36392122, 54.41487087, 54.82753662, 55.58986952]))
+Adaptive integrated line work (J/m) 668.0499350418985
+Radau cross-check
+Stations with nonzero weight in cut ages 96
+Adaptive max |V| in mm/s, cuts, all stations, stations used at cuts [1.2337601  1.24383669 1.24383669]
+At peak |V|, t, x, max age weight, age, reaction, weights, cut reactions
+All stations (np.float64(0.14075000000000001), np.float64(0.622747667071293), np.float64(0.3431142971315845), np.float64(0.005620358855117175), np.float64(55.71206801388492), array([-0.04618214,  0.16505527, -0.35594295,  1.23706982]), array([54.36392121, 54.41487086, 54.82753661, 55.58986951]))
+Stations used at cuts (np.float64(0.14075000000000001), np.float64(0.622747667071293), np.float64(0.3431142971315845), np.float64(0.005620358855117175), np.float64(55.71206801388492), array([-0.04618214,  0.16505527, -0.35594295,  1.23706982]), array([54.36392121, 54.41487086, 54.82753661, 55.58986951]))
+Max BDF vs Radau slip difference, µm, on 1025 samples 3.318397645557525e-07
+1024 midpoint steps, max speed in mm/s, cuts 1.229319, labels 1.243534
+Peak step endpoint, x, incoming cut forces, extrapolated force (0.14111328125, np.float64(0.622747667071293), array([54.40710049, 54.45987505, 54.89778933, 55.68352698]), np.float64(55.820182668387964))
+N, Q 16 8
+1024 midpoint steps, max speed in mm/s, cuts 1.216919, labels 1.233332
+Peak step endpoint, x, incoming cut forces, extrapolated force (0.14111328125, np.float64(0.622747667071293), array([54.39536191, 54.40013486, 54.4168002 , 54.51469198, 54.74401431,
+       55.1293943 , 55.5624747 , 56.34674254]), np.float64(56.11763467187026))
+N, Q 32 4
+1024 midpoint steps, max speed in mm/s, cuts 1.227946, labels 1.250043
+Peak step endpoint, x, incoming cut forces, extrapolated force (0.14208984375, np.float64(0.5004653532441694), array([55.7565621 , 54.62904043, 54.11447439, 54.00674097]), np.float64(56.110378143804056))
+N, Q 32 8
+1024 midpoint steps, max speed in mm/s, cuts 1.247239, labels 1.250340
+Peak step endpoint, x, incoming cut forces, extrapolated force (0.142578125, np.float64(0.5004653532441694), array([55.69245592, 55.2639769 , 54.71227145, 54.29622089, 54.08913344,
+       54.00201439, 53.96060746, 53.951611  ]), np.float64(55.7202543404586))
+
+Cut 31 at 0.6206605097 m. Time (s), archive slip (µm), errors (µm)
+[[ 1.25000000e-01  2.53372251e-03 -9.80880670e-03 -9.80880798e-03]
+ [ 1.40625000e-01  2.22363674e+00 -3.60817511e+00 -3.58515901e+00]
+ [ 1.56250000e-01  1.91569138e+01  4.73992610e+00  4.74973479e+00]
+ [ 1.71875000e-01  1.97832348e+01 -1.60372001e+00 -1.60138483e+00]
+ [ 1.87500000e-01  2.95828947e+01  1.29745878e+00  1.31436053e+00]
+ [ 2.03125000e-01  3.41569929e+01 -1.03860706e+00 -1.03458504e+00]
+ [ 2.18750000e-01  4.29853357e+01  8.82860909e-01  8.84165165e-01]
+ [ 2.34375000e-01  4.83106997e+01 -7.05909213e-01 -7.06183747e-01]
+ [ 2.50000000e-01  5.65320870e+01  5.99661575e-01  6.00115843e-01]]
