@@ -1,0 +1,46 @@
+Stage 12C and control, accepted 16-step record (cmp passed)
+edb4cbfa4338e6577c94195f8991bc36386e920990c1fd3e2c2aa4d5162c5d15  accepted.txt
+One rank, private Release executable
+All tests passed (3490 assertions in 86 test cases)
+Two ranks, R0 to 1 s (cmp against Stage 12C passed for each file)
+f8460a2c45fd442a858214117f8ae582a631336fabfede87220a20c3c71ad497  fault-profile-0000000.txt
+ecb17b524549275cacac9c86576fd3ec643c0196d7719fdaaca7f061949dcffe  fault-profile-0000001.txt
+24c88bf6bcb783f17193b1b92721b29ced3a93f07eb95a81ecfc0b3e4e22f214  bp3-compression.txt
+89a3db8195480f644a774d576cacf084add420753620d07090195c9cd0e35195  bp3-mesh.txt
+Detached single-rank timers in seconds for wall, user, system and KiB for peak RSS
+joint10-old
+-- Total wallclock time elapsed including restarts: 144s
+-- Total wallclock time elapsed including restarts: 367s
+-- Total wallclock time elapsed including restarts: 536s
+-- Total wallclock time elapsed including restarts: 706s
+-- Total wallclock time elapsed including restarts: 876s
+-- Total wallclock time elapsed including restarts: 1045s
+-- Total wallclock time elapsed including restarts: 1211s
+-- Total wallclock time elapsed including restarts: 1377s
+-- Total wallclock time elapsed including restarts: 1545s
+-- Total wallclock time elapsed including restarts: 1711s
+-- Total wallclock time elapsed including restarts: 1872s
+-- Total wallclock time elapsed including restarts: 2033s
+-- Total wallclock time elapsed including restarts: 2130s
+-- Total wallclock time elapsed including restarts: 2223s
+Termination requested by criterion: end time
+-- Total wallclock time elapsed including restarts: 2.3e+03s
+2282.4197910210005 1062.474204 13.788693 306896
+joint10-new
+-- Total wallclock time elapsed including restarts: 155s
+-- Total wallclock time elapsed including restarts: 391s
+-- Total wallclock time elapsed including restarts: 579s
+-- Total wallclock time elapsed including restarts: 767s
+-- Total wallclock time elapsed including restarts: 957s
+-- Total wallclock time elapsed including restarts: 1142s
+-- Total wallclock time elapsed including restarts: 1327s
+-- Total wallclock time elapsed including restarts: 1514s
+-- Total wallclock time elapsed including restarts: 1698s
+-- Total wallclock time elapsed including restarts: 1877s
+-- Total wallclock time elapsed including restarts: 2056s
+-- Total wallclock time elapsed including restarts: 2235s
+-- Total wallclock time elapsed including restarts: 2309s
+-- Total wallclock time elapsed including restarts: 2358s
+Termination requested by criterion: end time
+-- Total wallclock time elapsed including restarts: 2.4e+03s
+2389.6162733870005 1170.842568 13.17672 287728
