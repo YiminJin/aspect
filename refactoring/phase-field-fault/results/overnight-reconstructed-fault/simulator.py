@@ -13,7 +13,7 @@ root = Path(sys.argv[1]).resolve()
 work = root/"coupled"
 
 
-def fixture():
+def fixture(cells=128, cycle=False):
     work.mkdir()
     text = (root/"sims/frozen.cc").read_text()
     text = text.replace("static const auto values = []()", "static const auto traces = []()")
@@ -24,6 +24,12 @@ def fixture():
           const auto pair = this->get_timestep()<.2 ? 2 : 0;
           const double *values = traces.data()+(ordinal+pair)*(2*layers+1);
           const unsigned int k = layer(p[1]);""")
+    if cycle:
+        text=text.replace("layers = 256", f"layers = {2*cells}")
+        text=text.replace("4*(2*layers+1)", "6*(2*layers+1)")
+        text=text.replace("this->get_timestep_number()==2 ? 1 : 0",
+                          "std::max(1u,this->get_timestep_number())-1")
+        text=text.replace("this->get_timestep()<.2 ? 2 : 0","0")
     text = text.replace("*(time<=.25 ? 1. : -1.)", "")
     text = text.replace('std::ofstream out("step-', '''std::ofstream state("ages-"+std::to_string(this->get_timestep_number())+"-"+std::to_string(rank)+".txt");
           for (const double value:material.friction().ages_in_seconds())
@@ -39,10 +45,11 @@ def fixture():
     subprocess.run(["bash",work/"simulator.sh",work,"build"],check=True)
 
 
-def inputs(case, name, profile, audit):
-    folder = root/f"{profile}-128"
-    state = np.loadtxt(folder/"states",max_rows=256*13).reshape(256,13,3)
-    phase = np.loadtxt(folder/"input",skiprows=1,max_rows=256)
+def inputs(case, name, profile, audit, cells):
+    folder = root/f"{profile}-{cells}"
+    layers=2*cells
+    state = np.loadtxt(folder/"states",max_rows=layers*13).reshape(layers,13,3)
+    phase = np.loadtxt(folder/"input",skiprows=1,max_rows=layers)
     age = np.loadtxt(folder/"summary")[0,5]
     native = state[:,:8,2]
     x, weights = np.polynomial.legendre.leggauss(8)
@@ -59,8 +66,10 @@ def inputs(case, name, profile, audit):
         (case/"equilibrium").touch()
     if name not in ("projection","storage","recovery"):
         (case/"stations").touch()
-    np.savetxt(case/"side.txt",np.vstack([np.loadtxt(path/"side")[:2] for path in
-                                          [folder,root/"retry-1"]]))
+    side=np.loadtxt(folder/"side")
+    if name!="cycle":
+        side=np.vstack([side[:2],np.loadtxt(root/"retry-1"/"side")[:2]])
+    np.savetxt(case/"side.txt",side)
     deck = (root/"sims/signed/twin/hold.prm").read_text()
     deck = deck.replace(str(root/"sims/signed/operator"),str(work/"operator"))
     deck = deck.replace((root/"sims/signed/age.txt").read_text().strip(),str(age))
@@ -89,19 +98,29 @@ subsection Checkpointing
   set Resume checkpoint = 2
 end
 """
+    if name=="cycle":
+        deck=deck.replace("Y repetitions = 256",f"Y repetitions = {layers}")
+        deck=deck.replace("End time = .5","End time = 1.5").replace("End step = 2","End step = 6")
     (case/"hold.prm").write_text(deck)
 
 
-def run(name):
-    case=work/name
+def run(name,cells=128,control=None):
+    case=work/(control or name)
     case.mkdir()
     audit=name.startswith("audit-")
     name=name.removeprefix("audit-")
-    inputs(case,name,"reverse" if name=="reverse" else "signed",audit)
+    inputs(case,name,"reverse" if name=="reverse" else "signed",audit,cells)
+    if control=="uniform":
+        deck=case/"hold.prm"
+        deck.write_text(deck.read_text().replace("X repetitions = 2","X repetitions = 4"))
+    if control in ("distributed","lift"):
+        deck=case/"hold.prm"
+        deck.write_text(deck.read_text().replace("linear solver = direct","linear solver = distributed Krylov"))
     ranks=2 if name=="pair" else 1
+    binary=root/(control if control in ("lift","direct-lift") else "combined")/"aspect-release"
     start=time.monotonic()
     with (case/"run.log").open("w") as output:
-        status=subprocess.run(["mpirun","-np",str(ranks),root/"combined/aspect-release","hold.prm"],
+        status=subprocess.run(["mpirun","-np",str(ranks),binary,"hold.prm"],
                               cwd=case,stdout=output,stderr=subprocess.STDOUT,timeout=300)
     duration=time.monotonic()-start
     print(name,ranks,duration,status.returncode,flush=True)
@@ -111,7 +130,16 @@ def run(name):
 
 
 for mode in sys.argv[2:]:
-    if mode=="build":
+    if mode.startswith("cycle-"):
+        cells=int(mode.split("-")[-1])
+        work=root/mode
+        fixture(cells,True)
+        run("audit-cycle",cells)
+    elif mode.startswith(("distributed-","uniform-","lift-","direct-lift-")):
+        cells=int(mode.split("-")[-1])
+        work=root/f"cycle-{cells}"
+        run("audit-cycle",cells,mode.rsplit("-",1)[0])
+    elif mode=="build":
         fixture()
     else:
         run(mode)
