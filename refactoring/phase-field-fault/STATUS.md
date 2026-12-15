@@ -1,5 +1,16 @@
 # Phase-field fault working record
 
+## Stage 10B · Entry and frictional age
+
+From `59fe85c29`, private commits `3b49db741`, `4e9801164` and `0403741aa` isolate both line projections, verify the common reaction and compare M with an independent event-resolved reference. The supported stationary drive changes from 1.249135 to .871876. One bisection restores the fixed test's sign. The moving test still reverses at h=1/128 m. The supplied curve stays frozen. After 100 s at 125 MPa the A peak gain drops from 4.922587 to .00078024 MPa with delayed aging. B has yet to form. All 384 operator comparisons, 35 schedules at four M levels, 86 serial and 12 two-rank unit cases passed. Five failed small-slip starts retained. Treat motion below 1 pm as continuum evidence. Keep L and the freeze. Review compatible stress and strain recovery next.
+
+```text
+refactoring/phase-field-fault/results/entry-and-state/README.md
+refactoring/phase-field-fault/results/entry-and-state/REPRODUCE.md
+refactoring/phase-field-fault/results/entry-and-state/front.png
+refactoring/phase-field-fault/results/entry-and-state/holds.png
+```
+
 ## Stage 9D · Endpoint equilibrium
 
 From `f6df3b342`, private commits `c351f5ae9`, `9a9120726` and `0da5a2f09` cover compatible growth, M and TR, actual operators and frozen Simulator publication. All 216 elastic hold comparisons were quiet. Both methods converged during signed relaxation and the short growing reversal. At matched scalar accuracy M used 2,688 implicit solves and TR used 17,538. The original second step includes genuine outflow. Projected compatible stress still induced 3.819 nm local motion at zero velocity on 128 cells. All 28 operator replays, three restart twins, 86 unit cases and 12 two-rank cases passed. Prefer M for further private testing. Keep L and production growth frozen. Review compatible history publication and boundary sampling separately from Stage 10B.
