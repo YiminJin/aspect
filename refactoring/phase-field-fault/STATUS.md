@@ -1,5 +1,31 @@
 # Phase-field fault working record
 
+## Stage 12C · Elastic history at material stations
+
+**Carry I−U alongside the existing age in the fixed elastic band.** On the 55 MPa N=16 Q4 / 256-station mesh the reconstructed rule gives 13,438 µm integrated slip versus 8.89 µm from inventory at a station influencing cut age. Carrying the station difference keeps the peak time-limit discrepancy below 10⁻⁶ µm. Common-line age RMS error against a finer collocated solution drops from 83.15 to 11.20 ms. Mechanical reaction RMS increases from 375 to 384 kPa, within the observed spatial sensitivity. The method remains private.
+
+```text
+refactoring/phase-field-fault/results/normal-cut-label-history/README.md
+refactoring/phase-field-fault/results/normal-cut-label-history/stations.h
+refactoring/phase-field-fault/results/normal-cut-label-history/build.py
+refactoring/phase-field-fault/results/normal-cut-label-history/time/time.png
+refactoring/phase-field-fault/results/normal-cut-label-history/space/spatial.png
+refactoring/phase-field-fault/results/normal-cut-label-history/verify.sh
+```
+
+Baseline `bcf9bb892`. Local commits `4922088c0` (projection and derivation), `ce841902e` (time reference), `3ac8c4bd8` (private station operator), `951924a21` (space) and `367a39609` (Simulator audit). The converged Q2 displacement supplies the station shear increment at recovery. Material acceptance publishes the trial inventory with age. Both forced retries and serial restart agree byte for byte. Split cuts and repartition agree on physical fields. All 13 previously interrupted paths completed from fresh starts with a feasible zero velocity guess. Some warm and cold exports differ beyond the SI comparison threshold. The study retains those differences and the first N=48 mapped-measure diagnostic. All original solver gates remain active. All 96 one-sided damage margins resolve and one of eight shrinking straddles resolves. R0 startup is unchanged and the private executable passes 3,490 unit assertions in 86 cases.
+
+Reproduce from the root in a fresh directory with the private Release SDK. Omit STAGE12B to rebuild the baseline. One numerical thread per rank, one to three MPI ranks per case, at most four simultaneous workers. The results directory documents the optional reference, the individual stages and all CPU measurements.
+
+```bash
+g=refactoring/phase-field-fault/results/normal-cut-label-history
+STAGE12B=/tmp/rf12b-7fe33af2d/candidate bash "$g/verify.sh" /tmp/stage12c-review
+git diff --check bcf9bb892 HEAD
+git diff --name-only bcf9bb892 HEAD
+```
+
+**Next bounded test.** Keep the existing midpoint method. At 55 MPa verify joint cut and station slip control plus a timestep ceiling in the private Simulator through 0.5 s. The reduced carried solution has 4.750 µm peak mechanical slip error in 32 steps and 0.00770 µm at 0.10 Dc and 0.5/512 s. The latter required 1,438 accepted and seven rejected attempts. Measure matched accuracy and cost before making a production decision.
+
 ## Stage 12B · Signed work near rest
 
 Private Release study on `7fe33af2d`. Commits `72b6e51c8`, `df597a3ce` and `f5571fcae` capture the primitive reference, carry the wide point response through Newton and accepted shear history, and verify the bounded experiment. No production, tolerance, Stage 12 or mature changes. Start with the decision table, then the local return and native recovery.
