@@ -1,5 +1,26 @@
 # Phase-field fault working record
 
+## Transverse rate and state · independent diagnostics
+
+From `2a81420f3`, `db99add53` checks frozen columns, reduced oblique sections and archived August increments. The two-layer speed contrast matched the supplied oracle within 9.25×10⁻¹². Exact normalization permits different histories. At 8 yr, K=G/I and a half-cell shift gave 1.904 and .096 nm/s against U=1 nm/s. The shared age removes that mode. In 72 runs the largest wall slip defect after elastic subtraction was 2.39×10⁻¹³ m. Center histories were mesh sensitive. The 40 rotation cases showed second-order convergence, with a maximum work-pairing defect of 2.09×10⁻¹⁶ W/m. Strong oblique Q1 constraints locked. No production change or relaxation of the Stage 10D limits.
+
+The August 20 sampled particle history gave median restoring slope .16223 MPa/m far from steady sliding. Its initial stored cohesive force represents a different shear after division by H. The logs and pressure switch disagree. Check the precise historical executable and startup convention before any attribution. Retain one age per formed section. Material station transfer, cancellation and formation remain open.
+
+```text
+refactoring/phase-field-fault/results/transverse-rsf/README.md
+refactoring/phase-field-fault/results/transverse-rsf/AUGUST.md
+refactoring/phase-field-fault/results/transverse-rsf/sliding.png
+refactoring/phase-field-fault/results/transverse-rsf/rotation.png
+```
+
+Single process, one thread, 78.84 s including archive checks. The archive argument is optional. The replay used the unmodified supplied oracle. Compared all retained figures, tables and logs byte for byte.
+
+```sh
+p=refactoring/phase-field-fault/results/transverse-rsf
+time bash "$p/run.sh" /tmp/transverse-rsf-2a81420f3/confirmed "$HOME/Documents/tmp/aspect/pf_rsf/bp3"
+for file in "$p"/*.csv "$p"/*.png "$p"/*.txt; do cmp "$file" "/tmp/transverse-rsf-2a81420f3/confirmed/$(basename "$file")"; done
+```
+
 ## Stage 10D · Front inside a line element
 
 From `d1be8a9d8`, private commits `379e2490b`, `a7d331776` and `1e6abf5bf` check exact moments, local transverse integration and the C++ section balance. At z=.75 m the unsplit drive is .628191 versus 1.249135 locally. Eight columns preserve the stationary samples but the off-grid extension reverses 11 of 99 tests. Identical samples can require opposite decisions between columns. All 54 ordinary MPI comparisons passed. Six of 12 prescribed cancellation controls reversed the row. Positive mobility restored the sign. All 86 serial and 12 two-rank unit cases passed. Keep L, A and frozen growth. Resolve material station sampling and signed cancellation separately. Compatible stress and strain storage remains Stage 11.
