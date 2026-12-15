@@ -1,0 +1,24 @@
+sim/trial/run.log:   Growing Krylov failed on prescribed solve 1, true relative residual 3.68736e-12, required 8e-13
+sim/direct/run.log:   First condensed free row exceeding the norm budget: 2519, r + (A - BC)d = -4.40123e-21, budget 3.56996e-21
+sim/direct/run.log:   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 5.59625e-12 (border force scaled by G), final condensed free residual 2.03099e-12, residual polishes 3, setup 0.254287 s, solve 0.0661789 s
+law/rejected/run.log:Exception 'ExcMessage("Signed curve RSF requires rate strengthening.")' on rank 0 on processing:
+law/rejected/run.log:    law.direct_effect>law.evolution_effect
+law/rejected/run.log:    Signed curve RSF requires rate strengthening.
+clean/sim/twin/run.log:   DG physical stress transport: 0 SSPRK3 substeps, wall time 0.0192606 s.
+clean/sim/twin/run.log:   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.41215e-12 (border force scaled by G), final condensed free residual 5.88951e-13, residual polishes 1, setup 0.235885 s, solve 0.0455403 s
+clean/sim/twin/run.log:   Midpoint iteration 0, mechanics 5.2223e-06, projected phase 0
+clean/sim/twin/run.log:   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 8.35845e-16 (border force scaled by G), final condensed free residual 3.83507e-16, residual polishes 0, setup 0.650976 s, solve 0.0872335 s
+clean/sim/twin/run.log:   Midpoint iteration 1, mechanics 2.34451e-20, projected phase 0
+clean/sim/twin/run.log:   DG physical stress transport: 0 SSPRK3 substeps, wall time 0.0131154 s.
+clean/sim/twin/run.log:   DG physical stress transport: 1 SSPRK3 substeps, wall time 0.0186622 s.
+clean/sim/twin/run.log:   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.55802e-12 (border force scaled by G), final condensed free residual 4.94596e-13, residual polishes 1, setup 0.232458 s, solve 0.0445069 s
+clean/sim/twin/run.log:   Midpoint iteration 0, mechanics 1.04445e-05, projected phase 0
+clean/sim/twin/run.log:   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.88851e-16 (border force scaled by G), final condensed free residual 4.0509e-16, residual polishes 0, setup 0.649351 s, solve 0.094094 s
+clean/sim/twin/run.log:   Midpoint iteration 1, mechanics 2.47363e-20, projected phase 0
+clean/sim/twin/run.log:   DG physical stress transport: 1 SSPRK3 substeps, wall time 0.0182937 s.
+clean/law/signed/run.log:   DG physical stress transport: 0 SSPRK3 substeps, wall time 0.0183841 s.
+clean/law/signed/run.log:   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.74419e-12 (border force scaled by G), final condensed free residual 6.31751e-13, residual polishes 1, setup 0.233557 s, solve 0.0481114 s
+clean/law/signed/run.log:   Midpoint iteration 0, mechanics 2.92644e-05, projected phase 0
+clean/law/signed/run.log:   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.73237e-16 (border force scaled by G), final condensed free residual 2.71944e-16, residual polishes 0, setup 0.655937 s, solve 0.0987555 s
+clean/law/signed/run.log:   Midpoint iteration 1, mechanics 9.25069e-17, projected phase 0
+clean/law/signed/run.log:   DG physical stress transport: 0 SSPRK3 substeps, wall time 0.0128005 s.
