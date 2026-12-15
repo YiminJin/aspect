@@ -1,0 +1,7 @@
+# Overnight checkpoint
+
+Start 2026-12-15 00:35:59 PST, deadline 07:35:59 PST. HEAD 86b6503099526048b9cd4eb30cd03d613df7778e on experiment/nodal-cohesive-friction. No staged or tracked edits. 131 untracked files including the assignment (porcelain SHA256 57f2eb435032167e749117d4bad807a434481c70ee98eaf5ce50193344042858). No compatible-history directory. ASPECT source, headers, tests and benchmarks unchanged from 77d4e19bf. Release hash 45396fb8ab742a25cf8576a045bf99e256a08e975d10b24f2797b6a07325ea3a. Reuse Stage 10D Release objects and handoff SDK. 24 GiB available RAM, 15 GiB free on /tmp, 2.8 GiB free on worktree volume. Scratch /tmp/rf11-86b650309. One writer, at most four workers including builds, one numerical thread per rank. No cluster or publication.
+
+00:38. Fresh 128-layer initial solution, Stage 9D fixture and BP3 observer built. BP3 baseline underway in baseline/. Local MPI requires host sockets. Use the fresh replay instructions in README.md.
+
+00:46. Stage 9D publication, legs and exchange tables reproduced byte for byte. Stage 10D rerun complete, 86 serial and 12 two-rank unit cases. Fresh balanced BP3 passed. The reduced C++ slab solved 128/256 cells with checkpointed U, wall and age including both signs, two holds and unload/reload. Maximum stress moment 4.73e−13 Pa. The private stationary Z holds completed with matching serial reload and a two-rank pair. Combined relink started.
