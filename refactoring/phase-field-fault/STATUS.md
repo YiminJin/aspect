@@ -1,5 +1,15 @@
 # Phase-field fault working record
 
+## Stage 9D · Endpoint equilibrium
+
+From `f6df3b342`, private commits `c351f5ae9`, `9a9120726` and `0da5a2f09` cover compatible growth, M and TR, actual operators and frozen Simulator publication. All 216 elastic hold comparisons were quiet. Both methods converged during signed relaxation and the short growing reversal. At matched scalar accuracy M used 2,688 implicit solves and TR used 17,538. The original second step includes genuine outflow. Projected compatible stress still induced 3.819 nm local motion at zero velocity on 128 cells. All 28 operator replays, three restart twins, 86 unit cases and 12 two-rank cases passed. Prefer M for further private testing. Keep L and production growth frozen. Review compatible history publication and boundary sampling separately from Stage 10B.
+
+```text
+refactoring/phase-field-fault/results/endpoint-equilibrium/README.md
+refactoring/phase-field-fault/results/endpoint-equilibrium/REPRODUCE.md
+refactoring/phase-field-fault/results/endpoint-equilibrium/holds.png
+```
+
 ## Stage 9C · Midpoint shear history
 
 From `56d0d7945`, private commits `77b84c28c`, `14a5ccdd3`, `133a8f4b7`, `4fa51bde6` and `73c970a8f` test compatible growth, unloading and a one-second hold. All 16 reduced comparisons and 56 C++ replays passed. At Δu=.1 the first Q2 wall increment was −88.022 nm. The endpoint error reverses without decay at fixed phase. Refining the hold alone increases station travel. With signed friction, refining both unload and hold changed final age from 2.869154 to 2.908773 s. Retention failed near the edge on 4,096 cells. In the injected frozen Simulator the second published state departed from stationary mechanics when transport ran. Restart reproduced that state byte for byte. All 86 unit cases and 12 focused two-rank tests passed. Keep L and growth frozen. Review the transport discrepancy separately from the next Stage 10B spatial transfer test.
