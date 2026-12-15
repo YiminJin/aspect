@@ -1,5 +1,15 @@
 # Phase-field fault working record
 
+## Stage 9C · Midpoint shear history
+
+From `56d0d7945`, private commits `77b84c28c`, `14a5ccdd3`, `133a8f4b7`, `4fa51bde6` and `73c970a8f` test compatible growth, unloading and a one-second hold. All 16 reduced comparisons and 56 C++ replays passed. At Δu=.1 the first Q2 wall increment was −88.022 nm. The endpoint error reverses without decay at fixed phase. Refining the hold alone increases station travel. With signed friction, refining both unload and hold changed final age from 2.869154 to 2.908773 s. Retention failed near the edge on 4,096 cells. In the injected frozen Simulator the second published state departed from stationary mechanics when transport ran. Restart reproduced that state byte for byte. All 86 unit cases and 12 focused two-rank tests passed. Keep L and growth frozen. Review the transport discrepancy separately from the next Stage 10B spatial transfer test.
+
+```text
+refactoring/phase-field-fault/results/midpoint-history/README.md
+refactoring/phase-field-fault/results/midpoint-history/REPRODUCE.md
+refactoring/phase-field-fault/results/midpoint-history/hold.png
+```
+
 ## Stage 9B · Elastic cohesive section
 
 From `51915d976`, private commits `d261457e0`, `9e22d4cd9`, `597b2ae5a` and `9e2ba57a1` cover fixed-slip DG equilibrium, actual stationary C++ rows and the independent loading controls. All ten finite states passed on 2,048 cells. Between peak phases .90 and .95 the inner region gained .751716 mm while the outer region lost .429763 mm with nondecreasing damage. Coarse meshes can satisfy the obstacle while missing the shear radius. Wall control folds for L=2 m. The homogeneous tie at 51.14 MPa is separate from the intact threshold. The 86 unit cases, two-rank focused tests and all 12 operator replays passed. Keep growth frozen. Next review local shear redistribution and a compatible transient protocol.
