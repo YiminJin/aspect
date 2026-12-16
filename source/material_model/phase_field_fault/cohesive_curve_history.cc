@@ -2,6 +2,7 @@
 #include <aspect/material_model/phase_field_fault/stress_fields.h>
 #include <aspect/phase_field/fracture_rows.h>
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
+#include <aspect/material_model/phase_field_fault/stationary_section.h>
 #include <aspect/material_model/phase_field_fault/cohesive_curve_history.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
 #include <aspect/geometry_model/box.h>
@@ -188,6 +189,16 @@ namespace aspect::GrowingFault
     const auto &origin = box.get_origin();
     const auto upper = origin + box.get_extents();
     const auto &first = vertices.front().position;
+    // Only an explicitly extruded section has contacts. Do not relax the
+    // interior check for a sharp band or a transported cohesive curve.
+    if (stationary && provider->stationary_band().section)
+      {
+        const double center=(origin[1]+upper[1])/2;
+        AssertThrow(vertices.size()==2 && first==Point<2>(origin[0],center) &&
+                    vertices.back().position==Point<2>(upper[0],center),
+                    ExcMessage("A solved section requires two horizontal contacts spanning the box center."));
+        return curve;
+      }
     const auto chord = vertices.back().position-first;
     const double length = chord.norm();
     AssertThrow(std::isfinite(length) && length>0.,ExcMessage("Prescribed cohesive curve needs distinct endpoints."));
@@ -231,20 +242,9 @@ namespace aspect::GrowingFault
             auto &initial=accepted.stationary.emplace();
             const auto data=prescribed_cohesive_curve(simulator)->stationary_band();
             accepted.time=simulator.get_time();
-            layout=std::make_unique<StationaryLayout>(simulator,curve_at(accepted.time),data,point_law,initial);
             const auto &law = dynamic_cast<const MaterialModel::Rheology::CurveRateState &>(*resistance_law).cut_law();
-            if (law.direct_effect <= law.evolution_effect)
-              {
-                // The complete interior band has constant F. The largest
-                // weighted compliance including bulk feedback is at most
-                // c/(1-F), with c in m/Pa. This must also cover Newton
-                // trials outside the accepted travel budget.
-                const SectionNumber fraction = point_law.degradation(data.phase).fraction();
-                const auto compliance = fraction * 2. * data.half_width / point_law.G;
-                AssertThrow(compliance * curve_compression() * law.evolution_effect < (1.-fraction) * law.slip_distance,
-                            ExcMessage("Neutral or weakening stationary cuts require c * compression * b < (1-F) * Dc "
-                                       "with c = F * full band width / shear modulus."));
-              }
+            layout=std::make_unique<StationaryLayout>(simulator,curve_at(accepted.time),data,point_law,law,
+                                                       curve_compression(),initial);
             if (!checkpoint_bytes.empty())
               {
                 initial.restore(checkpoint_bytes,layout->signature(checkpoint_parameters()),accepted.step,accepted.time,last_balance);
@@ -1262,7 +1262,7 @@ namespace aspect::GrowingFault
   {
     if constexpr (dim==2)
       {
-        // Conservative constant DG output. Neither stress nor phase here
+        // Conservative DG output. Neither stress nor phase here
         // supplies the next native return at the fitted points.
         const auto &intro=simulator.introspection();
         const auto &fe=simulator.get_fe();
@@ -1277,7 +1277,18 @@ namespace aspect::GrowingFault
               cell->get_dof_indices(ids);
               for (unsigned int j=0; j<ids.size(); ++j)
                 if (fe.system_to_component_index(j).first==component)
-                  phase[ids[j]-begin]=layout->mean_phase.at(cell->id());
+                  {
+                    double value=layout->mean_phase.at(cell->id());
+                    if (const auto &section=layout->band.section)
+                      {
+                        // Tensor Bernstein ordering is x-fastest. Publish the
+                        // actual normal polynomial, retaining wide traces in
+                        // the immutable reference for mechanics and restart.
+                        const auto row=layout->samples.at(cell->id()).front().segment;
+                        value=double(section->cells.at(row).phase.at(fe.system_to_component_index(j).second/3));
+                      }
+                    phase[ids[j]-begin]=value;
+                  }
             }
         phase.compress(VectorOperation::insert);
         fields.block(block)=phase;

@@ -4,6 +4,35 @@
 
 namespace aspect
 {
+  StationaryCuts::StationaryCuts(const Grid &lines, const Quadrature<1> &normal_rule)
+  {
+    const auto &x=lines[0], &y=lines[1];
+    AssertThrow(x.size()>=2 && y.size()>=2,ExcMessage("An aligned section needs a Cartesian grid."));
+    const QGauss<1> along(8), across(4);
+    AssertThrow(normal_rule.size()==across.size(),ExcMessage("An aligned section requires Q4 in each normal cell."));
+    for (unsigned int q=0; q<across.size(); ++q)
+      AssertThrow(std::abs(normal_rule.point(q)[0]-across.point(q)[0])<1.e-15 &&
+                  std::abs(normal_rule.weight(q)-across.weight(q))<1.e-15,
+                  ExcMessage("The section coordinates or weights differ from ordered Q4."));
+
+    for (unsigned int i=0; i+1<x.size(); ++i)
+      for (unsigned int p=0; p<along.size(); ++p)
+        {
+          const unsigned int cut=cuts.size();
+          const double width=x[i+1]-x[i], xi=along.point(p)[0];
+          AssertThrow(width>0,ExcMessage("Invalid section column width."));
+          cuts.push_back({Point<2>(x[i]+width*xi,(y.front()+y.back())/2),width*along.weight(p)});
+          for (unsigned int j=0; j+1<y.size(); ++j)
+            {
+              const double height=y[j+1]-y[j];
+              AssertThrow(height>0,ExcMessage("Invalid section cell height."));
+              auto &points=samples[{{x[i],y[j]}}];
+              for (unsigned int q=0; q<normal_rule.size(); ++q)
+                points.push_back({cut,j,n_samples++,Point<2>(xi,normal_rule.point(q)[0]),height*normal_rule.weight(q)});
+            }
+        }
+  }
+
   StationaryCuts::StationaryCuts(const Point<2> &first,
                                  const Point<2> &last,
                                  const double    half_width,

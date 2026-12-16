@@ -444,7 +444,10 @@ namespace aspect::GrowingFault
                         const auto value=values[intro.extractors.velocities].value(local[i],q);
                         data.midpoint_load[i]+=p.area*(stage*value)/G;
                         data.endpoint_load[i]+=p.area*(end*value)/G;
-                        data.initial_load[i]+=p.area*(2.*layout->band.initial_shear/G)*(layout->plane*test);
+                        // Solved sections carry a nonconstant native stress.
+                        // Their reference load uses the fitted shear tests.
+                        if (!layout->band.section)
+                          data.initial_load[i]+=p.area*(2.*layout->band.initial_shear/G)*(layout->plane*test);
                         for (unsigned int j=0; j<local.size(); ++j)
                           if (data.indices[j]<nv)
                             data.elasticity(i,j)+=p.area*Assemblers::viscous_strain_rate_work(B,test,p.shapes[j].strain);

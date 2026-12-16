@@ -129,13 +129,38 @@ namespace aspect::GrowingFault
               const double ds=layout.rule.cuts[point.cut].ds;
               const double dr=native.JxW(q)/ds;
               invalid |= !(dr>0 && std::abs(dr/point.dr-1)<2.e-13);
-              CutSample sample {point.cut,dr,Values(count)};
+              CutSample sample {point.cut,layout.band.section ? point.dr : dr,Values(count)};
               for (const auto j : data.velocity_shapes)
-                sample.gamma[j]=2.*(tangent*(native[velocity].symmetric_gradient(local[j],q)*normal));
+                {
+                  sample.gamma[j]=2.*(tangent*(native[velocity].symmetric_gradient(local[j],q)*normal));
+                  if (layout.band.section)
+                    data.initial_load[j]+=double(point.reference.stress/G*ds*point.dr*sample.gamma[j]);
+                }
               data.cut_points.push_back(std::move(sample));
             }
         }
     AssertThrow(!Utilities::MPI::max(invalid,comm),ExcMessage("Stationary sample measure differs from ds dr."));
+    if (layout.band.section && material.history().step==0)
+      {
+        // For the horizontal section the x and y velocity rows test
+        // d_r v_s and d_s v_r separately. Include cell interfaces and
+        // exclude only the prescribed walls from the equilibrium check.
+        auto load=midpoint_vector();
+        for (const auto &entry : cells)
+          {
+            const auto &cell=entry.second;
+            for (const auto j : cell.velocity_shapes)
+              load[cell.indices[j]]+=cell.initial_load[j];
+          }
+        finish_assembly(load);
+        double squared=0.;
+        for (const auto row : owned)
+          if (row<nv && !fixed.count(row))
+            squared+=load[row]*load[row];
+        const double residual=std::sqrt(Utilities::MPI::sum(squared,comm));
+        sim.get_pcout() << "   Solved section initial free residual " << residual << " m" << std::endl;
+        AssertThrow(residual<2.e-12,ExcMessage("The native reference violates initial equilibrium."));
+      }
   }
 
   namespace
@@ -202,6 +227,8 @@ namespace aspect::GrowingFault
               elastic+=cell.elasticity(i,j)*next.fields[j];
             residual[rows[i]]+=elastic+cell.initial_load[i]-cell.endpoint_load[i];
             intact_energy+=.5*system.G*next.fields[i]*elastic;
+            if (system.material.stationary_layout()->band.section)
+              intact_energy+=system.G*next.fields[i]*cell.initial_load[i];
             body_work+=2.*system.G*fields[rows[i]]*cell.midpoint_load[i];
           }
         for (unsigned int i=0; i<cell.pressure_shapes.size(); ++i)
@@ -220,7 +247,8 @@ namespace aspect::GrowingFault
               next.mean_stress+=2.*system.G*point.area*next.fields[j]*point.shapes[j].strain;
           }
         const auto &layout=*system.material.stationary_layout();
-        next.mean_stress+=2.*layout.band.initial_shear*area*layout.plane;
+        if (!layout.band.section)
+          next.mean_stress+=2.*layout.band.initial_shear*area*layout.plane;
       }
 
       void recover_sample(const System                  &system,
@@ -258,6 +286,8 @@ namespace aspect::GrowingFault
         const auto intact=reference.stress+G*total_strain;
         integrals[1]+=area*(state.stress-intact)*(state.stress+intact)/(2*G);
         integrals[2]+=area*reference.storage_change(G,state.shear);
+        if (layout.band.section)
+          next.mean_stress+=double(2*area*reference.stress)*layout.plane;
         next.mean_stress-=double(2*area*G*(state.shear-reference.shear))*layout.plane;
       }
 

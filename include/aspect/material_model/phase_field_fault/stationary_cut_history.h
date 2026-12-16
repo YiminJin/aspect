@@ -10,9 +10,10 @@
 namespace aspect::GrowingFault
 {
   using MaterialModel::Rheology::SectionNumber;
+  struct StationarySection;
 
   /**
-   * Sharp, uniform band with a balanced initial shear (Pa). The provider
+   * By default a sharp band with balanced initial shear (Pa). The provider
    * supplies age in seconds at physical points. Force density (N/m^3) is
    * defined on the entire domain and is piecewise linear in time between
    * step boundaries. The signature identifies the prescribed loading.
@@ -23,6 +24,9 @@ namespace aspect::GrowingFault
     std::function<double(const Point<2> &)> initial_age;
     std::function<Tensor<1,2>(const Point<2> &,double)> body_force;
     std::vector<double> loading_parameters;
+    /** A solved normal section selects a full horizontal extrusion. It
+     * supplies the initial phase, stress, histories and clock itself. */
+    std::shared_ptr<const StationarySection> section = nullptr;
   };
 
   struct Balance;
@@ -132,11 +136,13 @@ namespace aspect::GrowingFault
    * quadrature never interpolates the ragged sample vectors. */
   struct StationaryLayout
   {
-    StationaryLayout(const SimulatorAccess<2>   &sim,
-                     const MaterialFaultTrace<2> &curve,
-                     const StationaryBand         &band,
-                     const CohesiveMaxwell        &law,
-                     StationaryState              &initial);
+    StationaryLayout(const SimulatorAccess<2>                          &sim,
+                     const MaterialFaultTrace<2>                       &curve,
+                     const StationaryBand                               &band,
+                     const CohesiveMaxwell                              &law,
+                     const MaterialModel::Rheology::RateAndStateFriction &friction,
+                     double                                              compression,
+                     StationaryState                                    &initial);
 
     struct Sample : StationaryCuts::Sample
     {

@@ -1,0 +1,128 @@
+set Additional shared libraries = ./libsection_strip.release.so
+# Matched stationary section, elapsed time from transfer. Times and lengths are in seconds and metres.
+set Dimension = 2
+set End time = 0.0126953125
+set Use years instead of seconds = false
+set Nonlinear solver scheme = single Advection, iterated Newton Stokes
+set Max nonlinear iterations = 80
+set Nonlinear solver failure strategy = abort program
+set Nonlinear solver tolerance = 1e-13
+set Maximum time step = 0.000244140625
+set Maximum first time step = 0.000244140625
+set Maximum relative increase in time step = 35
+set Pressure normalization = no
+set Output directory = out
+subsection Geometry model
+ set Model name = box
+ subsection Box
+  set X extent = 1
+  set Y extent = 0.5
+  set X repetitions = 8
+  set Y repetitions = 32
+ end
+end
+subsection Gravity model
+ set Model name = vertical
+ subsection Vertical
+  set Magnitude = 0
+ end
+end
+subsection Temperature field
+ set Temperature method = static
+end
+subsection Initial temperature model
+ set List of model names = function
+ subsection Function
+  set Function expression = 293
+ end
+end
+subsection Compositional fields
+ set Number of fields = 4
+ set Names of fields = stress_xx, stress_yy, stress_xy, phase_field
+ set Types of fields = stress, stress, stress, phase field
+ set Compositional field methods = explicit DG SSPRK3, explicit DG SSPRK3, explicit DG SSPRK3, midpoint fault phase
+end
+subsection Discretization
+ set Composition polynomial degree = 2
+ set Use discontinuous composition discretization = true
+end
+subsection Boundary composition model
+  set Fixed composition boundary indicators = bottom, top
+  set List of model names = function
+  subsection Function
+    set Function expression = 0; 0; 0; 0
+  end
+end
+
+subsection Initial composition model
+ set List of model names = function
+ subsection Function
+  set Variable names = x,y
+  set Function expression = 0;0;0;0
+ end
+end
+
+subsection Material model
+ set Model name = extruded section
+ subsection Phase field fault
+  set Cohesive integration = stationary elastic cuts
+  set Fix cohesive phase = true
+  set Shear modulus = 26666666666.666668
+  set Cohesion = 85e6
+  set Prescribed fault compression = 70e6
+  set Resistance law = signed curve rate and state
+  set Reference friction coefficient = 0.75
+  set Direct effect = 0.0137
+  set Evolution effect = 0.01
+  set Reference speed = 1e-6
+  set Slip distance = 1e-6
+  set Radiation damping = 4203173.4
+ end
+end
+subsection Extruded section
+ set Section = section.in
+ set Hold = false
+ set Test retry = false
+ set Half steps = false
+end
+subsection Phase field
+ set Crack geometry = AT1
+ set Phase composition = phase_field
+ # Gc/(8/3 ell) = 60 kPa
+ set Fracture energy = 10000
+ set Length scale = 0.0625
+end
+subsection Mesh refinement
+ set Initial global refinement = 0
+ set Initial adaptive refinement = 0
+ set Time steps between mesh refinement = 0
+end
+subsection Boundary velocity model
+ set Prescribed velocity boundary indicators = left:function, right:function, bottom:function, top:function
+ subsection Function
+  set Variable names = x,y,t
+  set Function expression = 0;0
+ end
+end
+subsection Solver parameters
+ set Growing fault linear solver = direct
+ subsection Stokes solver parameters
+  set Stokes solver type = block AMG
+ end
+end
+subsection Time stepping
+ set List of model names = fault RSF, strip clock
+ subsection Fault RSF
+  set Maximum slip fraction = 0.25
+  set Proposal safety factor = 0.85
+  set Maximum logarithmic state change = 0
+  set Report timestep limits = true
+ end
+end
+subsection Checkpointing
+ set Steps between checkpoint = 33
+ set Number of checkpoints to keep = 4
+end
+subsection Postprocess
+ set List of postprocessors =
+end

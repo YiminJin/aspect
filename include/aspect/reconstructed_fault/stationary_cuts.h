@@ -4,6 +4,7 @@
 
 #include <aspect/global.h>
 #include <deal.II/base/point.h>
+#include <deal.II/base/quadrature.h>
 #include <map>
 
 namespace aspect
@@ -33,6 +34,10 @@ namespace aspect
                    const Point<2> &last,
                    double          half_width,
                    const Grid     &lines);
+
+    /** Horizontal extrusion across the entire box, with the supplied
+     * normal cell rule on [0,1]. Segment j is the j-th row from below. */
+    StationaryCuts(const Grid &lines, const Quadrature<1> &normal_rule);
 
     std::vector<Cut> cuts;
     /** Lower left corner in metres to the samples owned by that cell.

@@ -1,6 +1,7 @@
 /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
 #include <aspect/material_model/phase_field_fault/cohesive_curve_history.h>
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
+#include <aspect/material_model/phase_field_fault/stationary_section.h>
 #include <sstream>
 
 namespace aspect::GrowingFault
@@ -35,6 +36,26 @@ namespace aspect::GrowingFault
                   ExcMessage("Stationary cuts require a fixed Cartesian product mesh."));
       return lines;
     }
+
+    StationaryCuts section_cuts(const StationaryCuts::Grid &lines, const StationaryBand &band)
+    {
+      const auto &s=*band.section;
+      const auto &y=lines[1];
+      AssertThrow(s.cells.size()+1==y.size() && double(s.origin)==-band.half_width &&
+                  2*band.half_width==y.back()-y.front(),
+                  ExcMessage("The solved section must include the full normal interval."));
+      for (unsigned int j=1; j<y.size(); ++j)
+        AssertThrow(y[j]-y[j-1]==double(s.width),ExcMessage("Section and Cartesian normal cell edges differ."));
+
+      std::vector<Point<1>> normal;
+      std::vector<double> weights;
+      for (const auto &point : s.rule)
+        {
+          normal.emplace_back(double((1+point.xi)/2));
+          weights.push_back(double(point.dr/s.width));
+        }
+      return StationaryCuts(lines,Quadrature<1>(normal,weights));
+    }
   }
 
   // Validate the actual physical sampling rule before binding any
@@ -45,38 +66,74 @@ namespace aspect::GrowingFault
     aspect::oarchive archive(stream);
     archive << parameters << vertices << lines[0] << lines[1]
             << band.half_width << band.phase << band.initial_shear << band.loading_parameters;
+    if (band.section)
+      archive << band.section->signature(parameters);
     for (const auto &cut : rule.cuts)
-      archive << cut.position << cut.ds << band.initial_age(cut.position);
+      archive << cut.position << cut.ds << (band.section ? double(band.section->age) : band.initial_age(cut.position));
     for (const auto &[corner,points] : rule.samples)
       for (const auto &point : points)
         archive << corner[0] << corner[1] << point.cut << point.segment << point.index << point.unit << point.dr;
     return stream.str();
   }
 
-  StationaryLayout::StationaryLayout(const SimulatorAccess<2>    &sim,
-                                     const MaterialFaultTrace<2> &curve,
-                                     const StationaryBand         &data,
-                                     const CohesiveMaxwell        &law,
-                                     StationaryState              &initial)
+  StationaryLayout::StationaryLayout(const SimulatorAccess<2>                          &sim,
+                                     const MaterialFaultTrace<2>                       &curve,
+                                     const StationaryBand                               &data,
+                                     const CohesiveMaxwell                              &law,
+                                     const MaterialModel::Rheology::RateAndStateFriction &friction,
+                                     const double                                        compression,
+                                     StationaryState                                    &initial)
     : band(data),
       plane(PrescribedCohesiveCurve::plane(curve)),
       lines(grid_lines(sim)),
-      rule(curve.labels().front().position,curve.labels().back().position,band.half_width,lines)
+      rule(band.section ? section_cuts(lines,band) :
+           StationaryCuts(curve.labels().front().position,curve.labels().back().position,band.half_width,lines))
   {
-    const SectionNumber fraction=law.degradation(band.phase).fraction();
-    const SectionNumber initial_strain=fraction*band.initial_shear/((1-fraction)*law.G);
-    const StationaryReference reference{band.phase,fraction,band.initial_shear,initial_strain};
-    AssertThrow(fraction>0 && fraction<1 && std::isfinite(law.G) && std::isfinite(double(initial_strain)) &&
-                band.initial_age && band.body_force,
-                ExcMessage("A stationary band needs finite positive stiffness, age and body force data."));
     for (const auto &label : curve.labels())
       vertices.push_back(label.position);
     check_geometry(curve,band);
-    for (const auto &cut : rule.cuts)
+    AssertThrow(band.body_force,ExcMessage("Stationary cuts require whole-domain body force data."));
+
+    StationaryReference sharp{};
+    StationaryState normal;
+    if (band.section)
       {
-        const double age=band.initial_age(cut.position);
-        AssertThrow(std::isfinite(age) && age>0,ExcMessage("A stationary cut requires positive initial age in seconds."));
-        initial.stations.push_back({age});
+        const auto &s=*band.section;
+        const auto &energy=sim.get_parameters().surface_energy_model;
+        const double density=energy.fracture_energy/(energy.geometry.normalization()*energy.length_scale);
+        AssertThrow(energy.geometry.name()=="AT1" && double(s.length_scale)==energy.length_scale &&
+                    double(s.modulus)==law.G && std::abs(double(s.magnitude)/law.m-1)<1.e-14 &&
+                    std::abs(double(s.density)/density-1)<1.e-14 &&
+                    double(s.penalty)==9*sim.get_parameters().phase_discontinuous_penalty,
+                    ExcMessage("The solved section and ASPECT phase calibration differ."));
+        // The replicated one-dimensional obstacle and moment checks precede
+        // binding any physical cells. Each cut inherits the same counters.
+        normal=s.initialize(complete_index_set(s.cells.size()),friction,compression,1.e-10,5.e-10);
+        initial.stations.assign(rule.cuts.size(),normal.stations.front());
+      }
+    else
+      {
+        const SectionNumber fraction=law.degradation(band.phase).fraction();
+        const SectionNumber initial_strain=fraction*band.initial_shear/((1-fraction)*law.G);
+        sharp={band.phase,fraction,band.initial_shear,initial_strain};
+        AssertThrow(fraction>0 && fraction<1 && std::isfinite(law.G) && std::isfinite(double(initial_strain)) &&
+                    band.initial_age,
+                    ExcMessage("A stationary band needs finite positive stiffness, age and body force data."));
+        if (friction.direct_effect<=friction.evolution_effect)
+          {
+            // Constant F on the complete sharp band. Its integrated upper
+            // bound is c/(1-F), including trials outside the travel budget.
+            const auto compliance=fraction*2.*band.half_width/law.G;
+            AssertThrow(compliance*compression*friction.evolution_effect<(1.-fraction)*friction.slip_distance,
+                        ExcMessage("Neutral or weakening stationary cuts require c * compression * b < (1-F) * Dc "
+                                   "with c = F * full band width / shear modulus."));
+          }
+        for (const auto &cut : rule.cuts)
+          {
+            const double age=band.initial_age(cut.position);
+            AssertThrow(std::isfinite(age) && age>0,ExcMessage("A stationary cut requires positive initial age in seconds."));
+            initial.stations.push_back({age});
+          }
       }
     unsigned int count=0;
     const auto &fe=sim.get_fe();
@@ -88,21 +145,35 @@ namespace aspect::GrowingFault
           const auto id=cell->id();
           auto &state=initial.cells[id];
           state.fields.resize(n_fields);
-          state.mean_stress=2*band.initial_shear*plane;
           auto &points=samples[id];
           const auto &corner=cell->vertex(0);
           const auto found=rule.samples.find({{corner[0],corner[1]}});
+          double area=0;
+          SectionNumber phase_integral=0, stress_integral=0;
           if (found!=rule.samples.end())
             for (const auto &point : found->second)
-              points.push_back({point,reference});
+              {
+                const double weight=point.dr*rule.cuts[point.cut].ds;
+                area+=weight;
+                if (band.section)
+                  {
+                    const auto q=point.index%band.section->rule.size();
+                    const auto reference=band.section->reference(point.segment,q);
+                    points.push_back({point,reference});
+                    state.samples.push_back(normal.cells.at(CellId(point.segment,{})).samples.at(q));
+                    phase_integral+=weight*reference.phase;
+                    stress_integral+=weight*reference.stress;
+                  }
+                else
+                  {
+                    points.push_back({point,sharp});
+                    state.samples.push_back({sharp.stress,sharp.shear});
+                  }
+              }
           count+=points.size();
-          double area=0;
-          for (const auto &point : points)
-            {
-              area+=point.dr*rule.cuts[point.cut].ds;
-              state.samples.push_back({point.reference.stress,point.reference.shear});
-            }
-          mean_phase[id]=band.phase*area/cell->measure();
+          mean_phase[id]=band.section ? double(phase_integral/cell->measure()) : band.phase*area/cell->measure();
+          const double shear=band.section ? double(stress_integral/cell->measure()) : band.initial_shear;
+          state.mean_stress=2*shear*plane;
         }
     AssertThrow(Utilities::MPI::sum(count,sim.get_mpi_communicator())==rule.n_samples,
                 ExcMessage("Stationary sample ownership mismatch."));
@@ -113,7 +184,7 @@ namespace aspect::GrowingFault
   void StationaryLayout::check_geometry(const MaterialFaultTrace<2> &curve, const StationaryBand &current) const
   {
     AssertThrow(vertices.size()==curve.labels().size() && current.half_width==band.half_width &&
-                current.phase==band.phase && current.initial_shear==band.initial_shear &&
+                current.phase==band.phase && current.initial_shear==band.initial_shear && current.section==band.section &&
                 current.loading_parameters==band.loading_parameters,
                 ExcMessage("Stationary band support and material data must stay fixed."));
     for (unsigned int j=0; j<vertices.size(); ++j)
