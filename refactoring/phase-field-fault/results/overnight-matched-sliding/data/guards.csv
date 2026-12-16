@@ -1,0 +1,11 @@
+case,rejected_for,seconds
+altered-phase,checkpoint layout,1.2669001729991578
+altered-previous,checkpoint layout,1.2163619369994194
+altered-rule,ordered Q4,1.2159561589996883
+bad-bound,integrated compliance bound,1.2159994670000742
+bad-calibration,phase calibration differ,1.2664991100000407
+bad-geometry,two horizontal contacts,1.2663115359991934
+bad-missing,missing or out of order,0.8155303949997688
+bad-order,missing or out of order,0.7651507830005357
+bad-rule,ordered Q4,1.2170362560000285
+bad-weights,ordered Q4,1.267185654000059

@@ -49,6 +49,17 @@ def launch(root, args):
         prm += "\nset Resume computation = true\nsubsection Checkpointing\n set Resume checkpoint = 1\nend\n"
     if args.exports:
         prm = change(prm,"List of postprocessors","phase field fault history")
+    if args.split_after is not None:
+        # A second ordinary run can explicitly resolve a flagged interval.
+        # Keep all acceptance decisions with ASPECT's original plugins.
+        prm = prm.replace("fault RSF, strip clock","fault RSF, strip clock, function")
+        prm += f"""
+subsection Time stepping
+  subsection Function
+    set Function expression = if(time>={args.split_after*D},{D/2},{D})
+  end
+end
+"""
     section = (root/"input"/f"{args.n}.strip").read_text().splitlines()
     if args.invalid:
         corrupt(args.invalid,section)
@@ -114,6 +125,7 @@ if __name__=="__main__":
     parser.add_argument("--n",type=int,default=4)
     parser.add_argument("--a",type=float,default=.0137)
     parser.add_argument("--split",type=int,default=4)
+    parser.add_argument("--split-after",type=float,help="Time in D after which to cap the replay at D/2")
     parser.add_argument("--end",type=float,default=13)
     parser.add_argument("--ranks",type=int,default=1)
     parser.add_argument("--restart")
