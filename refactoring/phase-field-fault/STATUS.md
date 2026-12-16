@@ -1,4 +1,25 @@
 # Phase-field fault working record
+## Stage 15C · Stationary transverse profiles
+
+**Implement a prescribed, frozen, partially damaged profile next. Keep the sharp example for verification.** Started at the reviewed `112a29c4e395bf94886713dd12cf6267852aafd4` with a clean tracked tree and 149 pre-existing untracked entries. Local research only. Derivation, independent fitted assembly and native audit `6c234165f`. Histories, comparisons and figure `02ffc0bd6`. Production and acceptance criteria are unchanged.
+
+All six elastic and 22 transient pilot comparisons pass. The independent N=32 mixed and native replay covers 832 steps per profile at D/64. The largest endpoint norm is 7.60×10⁻¹⁷ m or less. Across 172 prescribed histories, 14 exceed the travel budget and remain flagged. At N=96 and D/128, a=.009, the flat, taper and second-moment control give 19.67299, 222.42427 and 11.52903 J/m despite equal ∫F. Sampling a nonuniform shear field drives most of the contrast. Elastic redistribution and age feedback amplify it.
+
+On the fitted reference, N=96→128 changes total work by at most 0.132% across all six original cases. Local peak speeds and the strengthening taper's peak time need further resolution. At N=64 and D/32 the archived Cartesian sharp work still exceeds the aligned results by 7.24% and 6.44%. A frozen implementation should resolve the native profile, initialize compatible shear and verify weighting, projection, energy and the discrete compliance bound before comparison. No extension to a fully damaged core or growth is implied.
+
+Up to four local processes, one numerical thread each. Exact commands for the supplied comparisons, independent calculations, additional resolution and replay, plus costs and diagnostics, are in the reproduction record. Regenerate the figure from the committed CSVs with the command below.
+
+```text
+refactoring/phase-field-fault/results/stationary-transverse-profile/README.md
+refactoring/phase-field-fault/results/stationary-transverse-profile/DERIVATION.md
+refactoring/phase-field-fault/results/stationary-transverse-profile/REPRODUCE.md
+refactoring/phase-field-fault/results/stationary-transverse-profile/profiles.png
+```
+
+```sh
+python3 refactoring/phase-field-fault/results/stationary-transverse-profile/figure.py
+```
+
 ## Stage 15B · Stationary neutral and weakening friction
 
 **Same-grid solver verification passes. Spatial resolution remains open.** Started at `918bfedc2f01d4f21c83054b24317af0af9da6c7`, clean tracked tree. Independent long-edge and fitted controls `0743882b5`, compliance proof and signed velocity solves `aded20a09`, stationary guard and scalar tests `efcc1f858`, trajectory, tangent and restart evidence `6b04f396b`. Only the stationary signed route admits 0<a≤b under the strict full-band condition cσb < (1−F)Dc. No change to transported restrictions, mature R0, Newton or acceptance.
