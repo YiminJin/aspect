@@ -221,6 +221,12 @@ def refinement(root):
     times = log[log[:,-1]==0,3]
     m = System(8)
     free = adaptive(m)
+    # The clock is independently predicted. Compare decisions here and
+    # use the actual times below to avoid mixing in a clock difference.
+    assert len(free)==len(log)
+    for a,row in zip(free,log):
+        assert a["take"]==1-row[-1]
+        assert abs(a["peak"]-row[6])<1.e-7 and abs(a["end"]-row[3])<1.e-10
     table(out/"clock.csv",free)
     samples = []
     for cap,divisor in [(.25,1),(.10,1),(.25,4),(.25,8)]:
@@ -246,6 +252,38 @@ def refinement(root):
             rows.append(row)
             print(order,count,row["work"],row["rel_motion"],flush=True)
     table(out/"refinement.csv",rows)
+    supplied = root/"supplied.txt"
+    if supplied.exists():
+        check_supplied(supplied,free,samples,rows)
+
+
+def check_supplied(file,clock,adaptive,fixed):
+    """Compare printed digits only. The supplied fixed grids use their
+    own adaptive clock. Neither calculation consumes the other's fields.
+    """
+    lines = file.read_text().splitlines()
+    for a,line in zip(clock,lines[1:1+len(clock)],strict=True):
+        start,dt,load,peak,work,take = line.split()
+        assert (take=="take")==a["take"]
+        assert abs(float(start)-1.e3*a["start"])<1.e-7
+        assert abs(float(dt)-1.e3*a["dt"])<1.e-8
+        assert abs(float(load)-beta(a["end"]))<1.e-4
+        assert abs(float(peak)-a["peak"])<1.e-8
+        assert abs(float(work)-a["work"])<1.e-9
+    first = next(i for i,line in enumerate(lines) if line.startswith("Sensitivity"))+1
+    for a,line in zip(adaptive,lines[first:first+len(adaptive)],strict=True):
+        cap,dt,accepted,peak,work = map(float,line.split())
+        assert cap==a["cap"] and accepted==a["accepted"]
+        assert abs(dt-1.e3*a["ceiling"])<1.e-8 and abs(peak-a["max_ratio"])<1.e-7
+        assert abs(work-a["work"])<1.e-8
+    first = next(i for i,line in enumerate(lines) if line.startswith("Q "))+1
+    indexed = {(a["order"],a["split"]):a for a in fixed}
+    for line in lines[first:]:
+        order,split,peak,work,slip,motion,change = map(float,line.split())
+        a = indexed[order,split]
+        assert abs(peak-a["max_ratio"])<1.e-7
+        assert abs(work-a["work"])<1.e-8 and abs(slip-a["slip"])<1.e-9
+        assert abs(motion-a["rel_motion"])<1.e-9
 
 
 if __name__=="__main__":
