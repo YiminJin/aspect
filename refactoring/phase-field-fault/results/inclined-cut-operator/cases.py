@@ -100,6 +100,11 @@ def suite(group):
         for mesh in (b,Band(16,0,0,True),Band(16,60,1)):
             yield Trial(mesh,"affine")
         yield Trial(Band(16,0,0,True),"front",stations=256)
+    elif group=="rotation":
+        for angle in (0,30,45,60):
+            for shift in (0,1):
+                if (angle,shift)!=(30,0):
+                    yield Trial(Band(16,angle,shift),"front",order=8)
     elif group=="bounded":
         for angle in (0,30,45,60):
             for shift in (0,1):
@@ -119,6 +124,9 @@ def suite(group):
         for k in (4,8,32,128,256):
             for count in (0,128):
                 yield Trial(b,"front",stations=count,sub=k)
+    elif group=="cross":
+        for count in (0,128):
+            yield Trial(b,"front",stations=count,fd=2)
     elif group=="mpi":
         for flip in (0,1):
             for count in (0,128):

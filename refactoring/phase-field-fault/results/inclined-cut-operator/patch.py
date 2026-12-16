@@ -79,6 +79,7 @@ def patch_study(root):
                 pilot.append(dict(case=b["case"],points=b["points"],cpp=b["relative"],
                                      pilot=float(entry[key+"_rel_error"]),
                                      difference=b["relative"]-float(entry[key+"_rel_error"])))
+        assert len(pilot)==72 and max(abs(v["difference"]) for v in pilot)<1.e-9
         table(out/"pilot.csv",pilot)
 
 
