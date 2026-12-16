@@ -2,6 +2,7 @@
 from pathlib import Path
 import sys
 import re
+from decimal import Decimal, localcontext
 import numpy as np
 from run import failures
 from mixed import D, G, Strip, Law, ref, peak, beta
@@ -274,6 +275,7 @@ def main(root,names):
         tables["short"] = short_replay(root,operators[(8,4)])
         tables["temporal"] = refinement(root)
         tables["guards"] = controls(root)
+        tables["hold"] = [*hold_roundoff(root,"hold",4),*hold_roundoff(root,"fineHold",8)]
         for filename,rows in tables.items():
             if filename=="errors":
                 # Extra hold diagnostics apply only to unloaded paths.
@@ -308,6 +310,57 @@ def controls(root):
         rows.append(dict(case=folder.name,rejected_for=failures[key],seconds=np.loadtxt(folder/"cost")[0]))
     assert len(rows)==10
     return rows
+
+
+def hold_roundoff(root,name,n):
+    """Resolve the one-ulp stress oscillation at zero imposed strain.
+
+    In the two controls |dt V/2c| < 3e-36 Pa. Hence the instantaneous
+    zero-rate limit f = inventory/c suffices to predict binary64 exports.
+    """
+    records = Records(root/name,8 if n==4 else 16,8*n)
+    source = (root/name/"section.in").read_text().splitlines()
+    with localcontext() as context:
+        context.prec = 55
+        donor_G,magnitude = map(Decimal,source[1].split()[2:4])
+        data = []
+        for j in range(8*n):
+            left,middle,right = map(Decimal,source[6+5*j].split()[3:])
+            for q in range(4):
+                xi,dr = map(Decimal,source[2+q].split())
+                x = (xi+1)/2
+                d = (1-x)**2*left+2*x*(1-x)*middle+x**2*right
+                H = magnitude*d*(1+d)/(1-d)**2
+                t,A,absolute = map(Decimal,source[7+5*j+q].split()[2:])
+                data.append((dr,H/(1+H),t,A,absolute))
+
+        for origin,modulus in (("fixture",donor_G),("ASPECT",Decimal.from_float(G))):
+            compliance = sum(dr*F/modulus for dr,F,*_ in data)
+            force = sum(dr*(F*(t/modulus+A)-A) for dr,F,t,A,_ in data)/compliance
+            # At rest each point's deviation from the common force
+            # changes sign on each midpoint update. Variation still adds.
+            hq = [F*((t-force)/modulus+A)-A for _,F,t,A,_ in data]
+            for step in range(1,5):
+                expected = np.array([[t-2*modulus*h*(step%2),A+2*h*(step%2),a+2*abs(h)*step]
+                                     for (_,_,t,A,a),h in zip(data,hq)],float)
+                actual = records.frame(step)[1][:,:,[6,7,9]]
+                error = np.max(abs(actual-expected[:,None,:]),axis=(0,1))
+                # Some long-double fixture values are exactly halfway
+                # between adjacent binary64 outputs. Even an arithmetic
+                # error of binary128 size can change the rounding there.
+                ties = np.argwhere(actual[:,0,:]!=expected)
+                if origin=="ASPECT":
+                    assert peak(actual-actual[:,0:1,:])==0
+                    for i,component in ties:
+                        first,second = actual[i,0,component],expected[i,component]
+                        assert step%2==0 and component<2
+                        assert np.nextafter(first,second)==second
+                        midpoint = (Decimal.from_float(first)+Decimal.from_float(second))/2
+                        assert abs(data[i][component+2]-midpoint)<Decimal("1e-31")*abs(midpoint)
+                    assert abs(float(force)-records.cuts[step,0,7])<1.e-18
+                yield dict(case=name,modulus=origin,step=step,force_Pa=float(force),
+                           max_half_shear=float(max(map(abs,hq))),stress_error_Pa=error[0],
+                           shear_error=error[1],variation_error=error[2],mismatched_pairs_per_cut=len(ties))
 
 
 def verify(summary,errors):
