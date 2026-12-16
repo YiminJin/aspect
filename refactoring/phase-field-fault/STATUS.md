@@ -1,5 +1,34 @@
 # Phase-field fault working record
 
+## Stage 13B · Inclined equilibrium, rejection and restart
+
+**Recommend Stage 14 for a stationary straight elastic L/A/M cut inside the existing cohesive assembly.** The private Simulator solved all 2,210 free mixed rows on 16 × 16 Q2/Q1 cells with 352 collocated Q8 cuts and 5,184 Q4 native samples. Through 13D it accepted 15 steps and vetoed the first hold (0.33256189 Dc). The 0.62400275 ms retry gave 0.21612297 Dc. It matched a clean trajectory byte for byte. The 1 → 1, 1 → 2 and 2 → 1 restarts all preserved their saved parents. Two ranks split 96 cuts. The full run required 27 direct corrections with zero halvings, 4.26 CPU s on one rank and 7.50 CPU s on two. A dropped segment failed the work gate by 1.24×10⁹ before publication.
+
+Peak midpoint and endpoint free norms were 5.50×10⁻¹⁴ and 1.09×10⁻¹³ m. The two-rank cross action error was 4.06×10⁻¹⁰ at ε = 10⁻⁵, rising to 0.02191 without midpoint age differentiation. Independent elimination reproduced work within 3.85×10⁻⁹ J/m, improving to 5.58×10⁻¹² with measured row defects. Passive Q16 changed the band correction by 2.56×10⁻¹⁴ relative. The retry clock gives 3.13404909 J/m and 0.553503655 µm peak slip. Splitting each accepted interval 32 ways in the reduced model gives 3.34139942 J/m and 0.588951106 µm. Keep the rejection test separate from a timestep accuracy decision.
+
+```text
+refactoring/phase-field-fault/results/inclined-cut-equilibrium/README.md
+refactoring/phase-field-fault/results/inclined-cut-equilibrium/CONTRACT.md
+refactoring/phase-field-fault/results/inclined-cut-equilibrium/equilibrium.h
+refactoring/phase-field-fault/results/inclined-cut-equilibrium/recovery.h
+refactoring/phase-field-fault/results/inclined-cut-equilibrium/data/equilibrium.png
+refactoring/phase-field-fault/results/inclined-cut-equilibrium/verify.sh
+```
+
+From `d52e6077d`, contract and reduced reference `d02b45309`, private solve `3822a7dd5`, comparisons and controls `86f94da71`. The full fresh run below included the supplied singular-name reference, aligned 12D control and expected work failure. Use a new scratch path to repeat it. The review command checks existing raw data. One numerical thread per rank, one writer, up to four workers.
+
+```sh
+g=refactoring/phase-field-fault/results/inclined-cut-equilibrium
+STAGE12D=/tmp/rf12d-5f6d31478/simulator bash "$g/verify.sh" /tmp/rf13b-d52e6077d/recheck
+bash "$g/verify.sh" /tmp/rf13b-d52e6077d/recheck review
+python3 "$g/figure.py" "$g/data"
+git diff --check d52e6077d HEAD
+git diff --name-only d52e6077d HEAD
+git diff --exit-code d52e6077d HEAD -- . ":(exclude)$g/**" ':(exclude)refactoring/phase-field-fault/STATUS.md'
+```
+
+The pilot ends here. Ordinary source, R0, tolerances and precision are unchanged. The next review concerns fitting the cut contribution and an irregular accepted history into `CohesiveFaultSystem` and `CohesiveCurveHistory` with the existing Newton and acceptance path. Leave the scratch dispatch, replicated matrix and specimen load in the pilot.
+
 ## Stage 13A · Straight inclined sections on a stationary Q2 grid
 
 **Use fitted tangential Q8, normal Q4 and collocated ages for a centered 30° N=16 equilibrium pilot.** At 128 subdivisions of each 5 ms front increment, 352 cuts and 5,184 native points gave 3.84×10⁻⁶ relative band correction error in 82.9 CPU s. Fitted Q4 gave 3.30×10⁻⁴ in 42.2 s. With the same 176 Q4 cuts and 128 separate ages the error reached 0.0144. The 0.25 Dc monitor detected two station-only violations on the coarser 32-subdivision path. These were prescribed histories, with no Newton solve or step rejection.
