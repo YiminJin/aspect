@@ -89,12 +89,182 @@ namespace aspect::Postprocess
       AssertThrow(sample.good() && rates.good(),ExcMessage("Failed input checks."));
     }
 
+    // Same executable and native layout only. Keep the preceding midpoint
+    // for extrapolation, separate from the physical endpoint and its clock.
+    struct Checkpoint
+    {
+      double q=0, width=0;
+      State accepted;
+      Values preceding;
+    };
+
+    void save(const Strip &strip, const Checkpoint &point, const std::string &name)
+    {
+      const auto temporary=name+".partial";
+      std::ofstream file(temporary,std::ios::binary);
+      file << strip.nx << ' ' << std::setprecision(17) << strip.law.direct_effect
+           << ' ' << point.q << ' ' << point.width << '\n';
+      const auto write=[&](const auto &values)
+      {
+        file.write(reinterpret_cast<const char *>(values.data()),values.size()*sizeof(values.front()));
+      };
+      write(point.accepted.fields);
+      write(point.accepted.stations);
+      write(point.accepted.stress);
+      write(point.accepted.shear);
+      write(point.accepted.variation);
+      write(point.preceding);
+      file.close();
+      AssertThrow(file.good() && std::rename(temporary.c_str(),name.c_str())==0,
+                  ExcMessage("Could not publish continuation."));
+    }
+
+    Checkpoint restore(const Strip &strip, const std::string &name, const double q)
+    {
+      Checkpoint point {0,0,strip.parent,strip.parent.fields};
+      if (q==0)
+        {
+          AssertThrow(name=="donor",ExcInternalError());
+          return point;
+        }
+      std::ifstream file(name+".state",std::ios::binary);
+      unsigned int nx;
+      double a;
+      file >> nx >> a >> point.q >> point.width;
+      AssertThrow(file.good() && file.get()=='\n' && nx==strip.nx && a==strip.law.direct_effect && point.q==q,
+                  ExcMessage("Mismatched parent "+name));
+      const auto read=[&](auto &values)
+      {
+        file.read(reinterpret_cast<char *>(values.data()),values.size()*sizeof(values.front()));
+      };
+      read(point.accepted.fields);
+      read(point.accepted.stations);
+      read(point.accepted.stress);
+      read(point.accepted.shear);
+      read(point.accepted.variation);
+      read(point.preceding);
+      AssertThrow(file.good() && file.peek()==EOF,ExcMessage("Incomplete checkpoint."));
+      return point;
+    }
+
+    // Extrapolate the preceding two equilibria for a numerical guess only.
+    // A held phase stays exactly at the fork. Reclassify every lower row.
+    Values predict(const Strip &strip,
+                   const Values &previous,
+                   const Values &earlier,
+                   const double ratio,
+                   const bool frozen)
+    {
+      Values x=previous;
+      for (const auto i : strip.mechanics_order)
+        x[i]+=ratio*(previous[i]-earlier[i]);
+      if (!frozen)
+        for (const auto i : strip.phase_order)
+          x[i]+=ratio*(previous[i]-earlier[i]);
+      return x;
+    }
+
+    void age_at_rest(Stage &stage,const double elapsed)
+    {
+      for (auto &station : stage.state.stations)
+        {
+          station.midpoint_age=station.age+elapsed/2;
+          station.age+=elapsed;
+          station.rate=0;
+        }
+    }
+
+    // As in 16A, test rejection with an inadmissible endpoint after
+    // computing both equilibria. Only private trial data can be destroyed.
+    void reject(const Strip &strip,
+                const State &old,
+                const double load,
+                const double h,
+                const Stage &mid,
+                Stage &end)
+    {
+      for (unsigned int i=0; i<9; ++i)
+        {
+          const auto row=strip.phase_order[9*strip.nx+i];
+          AssertThrow(strip.initial_phase[row]==0 && !strip.outer[row],ExcInternalError());
+          end.state.fields[row]=1.;
+        }
+      try
+        {
+          strip.assemble(old,end.state.fields,load,h,mid.response,false);
+          throw std::runtime_error("Singular endpoint passed.");
+        }
+      catch (const std::domain_error &error)
+        {
+          std::ofstream("rejected") << error.what() << std::endl;
+        }
+    }
+
+    void continue_strip(const Strip &strip, std::istream &tasks)
+    {
+      std::string parent,step,mode;
+      double left,right;
+      bool reached=false;
+      while (tasks >> parent >> step >> mode >> left >> right)
+        {
+          if (reached && mode=="coupled")
+            continue;
+          const auto point=restore(strip,parent,left);
+          const auto &old=point.accepted;
+          const bool frozen=mode=="frozen";
+          const bool locked=mode=="locked";
+          const double half=half_duration(left,right);
+          const double h=locked ? 0. : half;
+          const double load=load_multiplier(right);
+          const bool check=right==3.75 && mode=="coupled";
+          const auto guess=predict(strip,old.fields,point.preceding,point.width ? (right-left)/point.width : 0.,frozen);
+          auto mid=solve(strip,old,load_multiplier((left+right)/2),h,nullptr,step+"-m",frozen,check,guess);
+          auto end=solve(strip,old,load,h,&mid,step+"-e",frozen,check,predict(strip,mid.state.fields,old.fields,1.,frozen));
+          if (locked)
+            {
+              age_at_rest(mid,half);
+              age_at_rest(end,2*half);
+            }
+          if (mode=="reject")
+            {
+              reject(strip,old,load,h,mid,end);
+              continue;
+            }
+          double speed=0,travel=0;
+          for (const auto &station : end.state.stations)
+            {
+              speed=std::max(speed,std::abs(double(station.rate)));
+              travel=std::max(travel,double(station.travel));
+            }
+          std::ofstream out(step+".bin",std::ios::binary);
+          record(strip,mid,out);
+          record(strip,end,out);
+          out.close();
+          AssertThrow(out.good(),ExcMessage("Failed staging records."));
+          if (mode=="coupled" && travel>=1.e-8)
+            reached=true;
+          if (!reached || mode!="coupled")
+            save(strip, {right,right-left,std::move(end.state),std::move(mid.state.fields)},step+".state");
+          std::ofstream("progress",std::ios::app) << std::setprecision(17)
+                                                  << step << ' ' << left << ' ' << right << ' '
+                                                  << speed << ' ' << travel << std::endl;
+        }
+      AssertThrow(tasks.eof() && strip.system.material.history().step==0,ExcInternalError());
+    }
+
     void run(const SimulatorAccess<2> &sim)
     {
       const auto &model=dynamic_cast<const MaterialModel::PhaseFieldFault<2> &>(sim.get_material_model());
       const System system(sim,model.cohesive_history(),sim.get_solution());
       const Strip strip(system);
       check_inputs(strip);
+      std::ifstream tasks("task");
+      std::string action;
+      tasks >> action;
+      if (action=="advance")
+        continue_strip(strip,tasks);
+      else
+        AssertThrow(action=="check",ExcInternalError());
     }
   }
 

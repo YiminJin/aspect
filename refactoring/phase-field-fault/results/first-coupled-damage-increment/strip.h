@@ -367,14 +367,42 @@ namespace aspect::Postprocess
                 return strip.assemble(old,shifted,load,half_step,midpoint,false);
               };
               const auto plus=perturb(epsilon),minus=perturb(-epsilon);
+              // For a phase perturbation, the loads, pressure and intact
+              // elastic terms are identical. Difference the native shears
+              // before quadrature to avoid subtracting two rounded rows.
+              Values shear_difference(s.phase_begin);
+              if (damage)
+                for (const auto &element : strip.elements)
+                  for (unsigned int q=0; q<element.points.size(); ++q)
+                    {
+                      const auto &cell=element.mechanics;
+                      const auto &cut=cell.cut_points[q];
+                      const auto &point=element.points[q];
+                      const double area=strip.layout.rule.cuts[point.cut].ds*cut.dr;
+                      const auto delta=plus.shear[point.index]-minus.shear[point.index];
+                      for (const auto u : cell.velocity_shapes)
+                        shear_difference[cell.indices[u]]-=double(area*cut.gamma[u]*delta);
+                    }
+              double raw_error=0;
               std::array<double,3> error {},scale {};
               for (Index i=0; i<action.size(); ++i)
                 {
                   const unsigned int part=i<s.phase_begin ? 0 : (i<s.n ? 1 : 2);
                   const double diff=i<s.n ? plus.equations.residual[i]-minus.equations.residual[i] :
                                     double(plus.response[i-s.n].traction-minus.response[i-s.n].traction);
-                  error[part]=std::max(error[part],std::abs(action[i]-diff/(2*epsilon)));
+                  if (part==0)
+                    raw_error=std::max(raw_error,std::abs(action[i]-diff/(2*epsilon)));
+                  const double change=damage && part==0 ? shear_difference[i] : diff;
+                  error[part]=std::max(error[part],std::abs(action[i]-change/(2*epsilon)));
                   scale[part]=std::max(scale[part],std::abs(action[i]));
+                }
+              if (damage)
+                {
+                  std::ofstream("subtraction.csv",std::ios::app) << std::setprecision(16) << label << ','
+                                                                 << epsilon << ',' << raw_error/scale[0] << ','
+                                                                 << error[0]/scale[0] << std::endl;
+                  if (epsilon==1.e-3)
+                    AssertThrow(raw_error<2.e-7*scale[0],ExcMessage("Wrong full momentum derivative."));
                 }
               log << label << ',' << (damage ? "phase" : "mechanics") << ',' << epsilon;
               for (unsigned int k=0; k<3; ++k)
@@ -443,7 +471,8 @@ namespace aspect::Postprocess
                 const Stage       *mid,
                 const std::string &label,
                 const bool         frozen,
-                const bool         differentiate)
+                const bool         differentiate,
+                const Values      &guess= {})
     {
       const auto begin=Clock::now();
       const auto &s=strip.system;
@@ -451,7 +480,7 @@ namespace aspect::Postprocess
       const auto &lower=previous.fields;
       const std::vector<CutResponse> none;
       const auto &response=mid ? mid->response : none;
-      Values x=lower;
+      Values x=guess.empty() ? lower : guess;
       unsigned int solves=0;
       double largest_bound=0;
       for (unsigned int iteration=0; iteration<30; ++iteration)
@@ -501,7 +530,7 @@ namespace aspect::Postprocess
                   if (h>0)
                     station=old.stations[k].endpoint(strip.law,mid ? response[k] : trial.response[k],mid ? 2*h : h);
                   station.traction=trial.response[k].traction;
-                  if (mid)
+                  if (mid && h>0)
                     station.rate=diagnostic_rate(strip,double(station.traction),double(station.age));
                 }
               return {std::move(next),std::move(rows),std::move(trial.response)};
