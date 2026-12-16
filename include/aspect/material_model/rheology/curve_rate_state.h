@@ -6,6 +6,33 @@
 
 namespace aspect::MaterialModel::Rheology
 {
+#ifdef ASPECT_WITH_QUADMATH
+  using SectionNumber = __float128;
+#else
+  // Keep the feature-off interface compilable. Selection and evaluation
+  // both reject stationary cuts without binary128 support.
+  using SectionNumber = double;
+#endif
+
+  /** Collocated signed midpoint return. The force derivative is with
+   * respect to the free half-step displacement, in Pa/m. */
+  struct CutResponse
+  {
+    SectionNumber rate, traction, midpoint_age, traction_derivative;
+  };
+
+  /** Signed A with one age prediction, solving h V + c R = displacement.
+   * All inputs in SI. The caller supplies the unmodified parent age. */
+  CutResponse solve_signed_cut(const RateAndStateFriction &law,
+                               SectionNumber               compression,
+                               SectionNumber               age,
+                               SectionNumber               h,
+                               SectionNumber               compliance,
+                               SectionNumber               displacement);
+
+  /** Exact age at elapsed time (s), with the continuous limit at zero slip. */
+  SectionNumber cut_age(const RateAndStateFriction &law, SectionNumber age, SectionNumber rate, SectionNumber duration);
+
   /** Signed RSF on a prescribed Q1 material curve. Each station retains its
    * age in seconds at fixed (element, xi). The solver supplies current lengths
    * in metres. No state changes during integration or condensation. */
@@ -16,6 +43,11 @@ namespace aspect::MaterialModel::Rheology
       std::string name() const override
       {
         return "signed curve rate and state";
+      }
+      /** Uniform signed law for a collocated, stationary material rule. */
+      const RateAndStateFriction &cut_law() const
+      {
+        return coefficients();
       }
       void initialize(unsigned int n_vertices) override;
       const std::vector<CurveStation> &curve_stations() const override

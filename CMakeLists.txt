@@ -646,6 +646,24 @@ message(STATUS "===== Configuring ASPECT build targets =============")
 # in $ASPECT_SOURCE_DIR/data/velocity-boundary-conditions/gplates/*
 set(ASPECT_SOURCE_DIR ${CMAKE_SOURCE_DIR})
 
+# Stationary normal sections resolve signed rates far below the
+# cancellation floor of the double precision bulk fields.
+include(CheckCXXSourceCompiles)
+include(CMakePushCheckState)
+cmake_push_check_state(RESET)
+set(CMAKE_REQUIRED_LIBRARIES quadmath)
+check_cxx_source_compiles("
+  #include <quadmath.h>
+  int main() {
+    volatile __float128 x = 1;
+    return finiteq(asinhq(x) + expm1q(x)) ? 0 : 1;
+  }" ASPECT_HAVE_QUADMATH)
+cmake_pop_check_state()
+option(ASPECT_WITH_QUADMATH "Use binary128 arithmetic for stationary fault sections" ${ASPECT_HAVE_QUADMATH})
+if(ASPECT_WITH_QUADMATH AND NOT ASPECT_HAVE_QUADMATH)
+  message(FATAL_ERROR "Stationary fault sections require compiler and libquadmath support.")
+endif()
+
 # And finally generate the file
 configure_file(
   ${CMAKE_SOURCE_DIR}/include/aspect/config.h.in
@@ -791,6 +809,12 @@ endif()
 # ##############################################################################
 # Make sure we correctly link with external libraries
 # ##############################################################################
+
+if(ASPECT_WITH_QUADMATH)
+  foreach(_T ${TARGET_EXECUTABLES})
+    target_link_libraries(${_T} quadmath)
+  endforeach()
+endif()
 
 # zlib
 if(${ZLIB_FOUND})

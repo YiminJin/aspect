@@ -6,6 +6,9 @@
 #include <aspect/material_model/rheology/curve_rate_state.h>
 #include <deal.II/base/quadrature_lib.h>
 #include <aspect/global.h>
+#ifdef ASPECT_WITH_QUADMATH
+#  include <quadmath.h>
+#endif
 #include <deal.II/base/parameter_handler.h>
 
 namespace aspect
@@ -42,9 +45,9 @@ namespace aspect
           const Number norm = std::hypot(Number(1), small);
           const Number asinh_z = log_z > 0 ? log_z + std::log1p(norm) : std::asinh(small);
           const Number ratio = (log_z > 0 ? Number(1) : small) / norm;
-          return {compression *law.direct_effect *asinh_z + law.damping * speed,
+          return {compression *law.direct_effect * asinh_z + law.damping * speed,
                   compression *law.direct_effect * ratio,
-                  law.direct_effect * asinh_z
+                  law.direct_effect *asinh_z
                  };
         }
 
@@ -203,6 +206,75 @@ namespace aspect
 
 namespace aspect::MaterialModel::Rheology
 {
+  SectionNumber cut_age(const RateAndStateFriction &law,
+                        const SectionNumber         age,
+                        const SectionNumber         rate,
+                        const SectionNumber         duration)
+  {
+#ifdef ASPECT_WITH_QUADMATH
+    const SectionNumber x = duration*fabsq(rate)/law.slip_distance;
+    return age*expq(-x)+duration*(x==0 ? 1 : -expm1q(-x)/x);
+#else
+    (void)law;
+    (void)age;
+    (void)rate;
+    (void)duration;
+    AssertThrow(false,ExcMessage("Stationary cuts require binary128 support."));
+    return 0.;
+#endif
+  }
+
+  CutResponse solve_signed_cut(const RateAndStateFriction &law,
+                               const SectionNumber         compression,
+                               const SectionNumber         age,
+                               const SectionNumber         h,
+                               const SectionNumber         compliance,
+                               const SectionNumber         displacement)
+  {
+#ifdef ASPECT_WITH_QUADMATH
+    AssertThrow(age>0 && compression>0 && compliance>0 && h>0 && finiteq(displacement) &&
+                law.direct_effect>law.evolution_effect && law.evolution_effect>=0 &&
+                law.reference_speed>0 && law.slip_distance>0 && law.damping>=0,
+                ExcMessage("Invalid stationary section or signed rate-and-state coefficients."));
+    // Same signed_response as for a moving station. Here even intermediate
+    // products must retain the precision of the cancelling section moments.
+    const SectionNumber a=law.direct_effect, b=law.evolution_effect;
+    const SectionNumber reference=law.reference_speed, distance=law.slip_distance;
+    const SectionNumber target=fabsq(displacement);
+    SectionNumber lower=0, upper=target/h, speed=0;
+    for (unsigned int iteration=0; iteration<192; ++iteration)
+      {
+        const auto theta=cut_age(law,age,speed,h);
+        const auto x=h*speed/distance;
+        const auto decay=expq(-x);
+        // speed*d(theta)/d(speed) stays regular at rest.
+        const auto age_change=(age*(1-x)+h)*decay-theta;
+        const auto scale=expq((law.reference_coefficient+b*logq(theta*reference/distance))/a)/(2*reference);
+        const auto force=compression*a*asinhq(scale*speed)+law.damping*speed;
+        const auto rho=law.damping+compression*(a+b*age_change/theta)*scale/hypotq(1,scale*speed);
+        const auto derivative=h+compliance*rho;
+        const auto error=h*speed+compliance*force-target;
+        AssertThrow(theta>0 && finiteq(theta) && finiteq(error) && finiteq(derivative) && derivative>0,
+                    ExcMessage("Inadmissible stationary signed return."));
+        if (fabsq(error)<=32*ldexpq(1,-112)*target)
+          return {copysignq(speed,displacement),copysignq(force,displacement),theta,rho/derivative};
+        (error>0 ? upper : lower)=speed;
+        const auto next=speed-error/derivative;
+        speed=next>lower && next<upper ? next : (lower+upper)/2;
+      }
+    AssertThrow(false,ExcMessage("The bracketed stationary signed return did not converge."));
+#else
+    (void)law;
+    (void)compression;
+    (void)age;
+    (void)h;
+    (void)compliance;
+    (void)displacement;
+    AssertThrow(false,ExcMessage("Stationary cuts require binary128 support."));
+#endif
+    return {};
+  }
+
   CurveRateState::CurveRateState(const RateAndStateFriction &parameters, const double age, std::vector<double> vertex_ages)
     : RateStateHistory(parameters,age), initial_vertex_ages(std::move(vertex_ages))
   {}
