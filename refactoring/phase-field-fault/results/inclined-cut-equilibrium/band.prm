@@ -1,0 +1,62 @@
+set Dimension = 2
+set End time = 0.0126953125
+set Use years instead of seconds = false
+set Nonlinear solver scheme = single Advection, iterated Newton Stokes
+set Max nonlinear iterations = 80
+set Nonlinear solver failure strategy = abort program
+set Nonlinear solver tolerance = 1e-13
+set Maximum time step = 0.0009765625
+set Maximum first time step = 0.0009765625
+set Maximum relative increase in time step = 35
+set Pressure normalization = no
+set Output directory = output
+subsection Time stepping
+  set List of model names = inclined travel
+end
+subsection Geometry model
+  set Model name = box
+  subsection Box
+    set X extent = 1
+    set Y extent = 1
+    set X repetitions = 16
+    set Y repetitions = 16
+  end
+end
+subsection Mesh refinement
+  set Initial global refinement = 0
+  set Initial adaptive refinement = 0
+  set Time steps between mesh refinement = 0
+end
+subsection Material model
+  set Model name = inclined band
+end
+subsection Boundary velocity model
+  set Prescribed velocity boundary indicators = left:function, right:function, bottom:function, top:function
+  subsection Function
+    set Variable names = x,y,t
+    set Function expression = 0;0
+  end
+end
+subsection Gravity model
+  set Model name = vertical
+  subsection Vertical
+    set Magnitude = 0
+  end
+end
+subsection Temperature field
+  set Temperature method = static
+end
+subsection Initial temperature model
+  set List of model names = function
+  subsection Function
+    set Function expression = 293
+  end
+end
+subsection Solver parameters
+  subsection Stokes solver parameters
+    set Stokes solver type = block AMG
+  end
+end
+subsection Postprocess
+  set List of postprocessors =
+end
