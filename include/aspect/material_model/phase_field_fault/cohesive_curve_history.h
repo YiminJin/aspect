@@ -6,6 +6,7 @@
 #include <aspect/reconstructed_fault/material_fault_trace.h>
 #include <aspect/material_model/rheology/cohesive_maxwell.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
+#include <aspect/material_model/phase_field_fault/stationary_cut_history.h>
 
 #include <deal.II/base/parsed_function.h>
 #include <set>
@@ -41,6 +42,7 @@ namespace aspect::GrowingFault
     // slip (m), indexed by material vertex on a prescribed cohesive curve.
     std::vector<double> vertex_rates, vertex_tractions, vertex_slip;
     std::map<CellId,std::vector<PointHistory>> cells;
+    std::optional<StationaryState> stationary; //!< Alternative collocated history, no vertex unknowns.
   };
 
   /** Full-step energies and work per unit out-of-plane thickness (J/m).
@@ -104,6 +106,17 @@ namespace aspect::GrowingFault
        * after FE prolongation. Physical time and vertex history stay fixed. Collective. */
       void finish_history_transfer(parallel::distributed::Triangulation<dim> &mesh,
                                    const std::array<unsigned int,3>            &stress_fields);
+
+      /** Null for transported nodal mechanics. */
+      const StationaryLayout *stationary_layout() const
+      {
+        return layout.get();
+      }
+      /** Publish the diagnostic cell averages to the supplied field vector.
+       * Collective on the simulator communicator. */
+      void write_stationary_fields(const History &state,
+                                   const std::array<unsigned int,3> &stress_fields,
+                                   LinearAlgebra::BlockVector &fields) const;
 
       /** Whether the incoming parcel phase is prescribed during mechanics. */
       bool phase_is_fixed() const
@@ -233,6 +246,8 @@ namespace aspect::GrowingFault
       const SimulatorAccess<dim> &simulator;
 
       bool fix_phase;
+      bool stationary;
+      std::unique_ptr<StationaryLayout> layout;
       unsigned int quadrature_order;
       const unsigned int phase_field_index;
       unsigned int transfer_handle = numbers::invalid_unsigned_int;

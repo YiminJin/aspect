@@ -420,13 +420,15 @@ namespace aspect::GrowingFault
     if (!convergence_test(recovered.step_diagnostics).converged())
       throw ExcNonlinearSolverNoConvergence();
 
-    check_recovered_slip_moments(system, recovered);
-
-    // The provider needs the raw endpoint at midpoint locations before
-    // outgoing transport. It holds this sample for accepted-step diagnostics.
-    // A repeat replaces the pending sample without publishing it.
-    const auto *provider = prescribed_cohesive_curve(sim);
-    provider->stage_curve_endpoint(recovered.nodal_rates, recovered.nodal_stations, recovered.trial_history);
+    // Stationary recovery already verifies each normal moment against
+    // its collocated rate, before the material stages its native state.
+    if (!material.stationary_layout())
+      {
+        check_recovered_slip_moments(system, recovered);
+        // Offer the raw endpoint before outgoing transport to nodal observers.
+        const auto *provider = prescribed_cohesive_curve(sim);
+        provider->stage_curve_endpoint(recovered.nodal_rates, recovered.nodal_stations, recovered.trial_history);
+      }
     system.write_trial_solution(fields, solution);
     trial_history = std::move(recovered.trial_history);
     step_diagnostics = recovered.step_diagnostics;

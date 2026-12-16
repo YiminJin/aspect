@@ -47,19 +47,17 @@ TEST_CASE("Stationary signed section uses one midpoint age and the total force s
   const auto rest=solve(0.);
   REQUIRE(double(rest.rate)==0.);
   REQUIRE(double(rest.midpoint_age)==1.+h);
-  for (const double v :
-  {
-    -1.e-4,1.e-4,-1.e-25,1.e-25
-  })
-  {
-    const auto response=law.signed_response(v,1.,h,70.e6);
-    const double displacement=h*v+compliance*response.traction;
-    const auto result=solve(displacement);
-    REQUIRE(std::abs(double(result.rate)/v-1)<1.e-12);
-    const double eps=1.e-6*std::abs(displacement);
-    const double fd=double(solve(displacement+eps).traction-solve(displacement-eps).traction)/(2*eps);
-    REQUIRE(std::abs(fd/double(result.traction_derivative)-1)<1.e-8);
-  }
+  const std::array<double,4> velocities {{-1.e-4,1.e-4,-1.e-25,1.e-25}};
+  for (const double v : velocities)
+    {
+      const auto response=law.signed_response(v,1.,h,70.e6);
+      const double displacement=h*v+compliance*response.traction;
+      const auto result=solve(displacement);
+      REQUIRE(std::abs(double(result.rate)/v-1)<1.e-12);
+      const double eps=1.e-6*std::abs(displacement);
+      const double fd=double(solve(displacement+eps).traction-solve(displacement-eps).traction)/(2*eps);
+      REQUIRE(std::abs(fd/double(result.traction_derivative)-1)<1.e-8);
+    }
   CHECK_THROWS(solve_signed_cut(law,70.e6,0.,h,compliance,0.));
 }
 #endif

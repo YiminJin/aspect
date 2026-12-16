@@ -35,6 +35,14 @@ namespace aspect::GrowingFault
         double accepted_phase; //!< Eulerian parent phase for the transport energy difference.
         std::vector<Shape> shapes;
       };
+      /** Fixed normal quadrature. gamma multiplies local velocity DoFs
+       * to form engineering shear. Multiply dr by the cut weight ds for area. */
+      struct CutSample
+      {
+        unsigned int cut;
+        double dr;
+        Values gamma;
+      };
       struct Cell
       {
         std::vector<Index> indices;
@@ -44,6 +52,11 @@ namespace aspect::GrowingFault
          * corresponding lists of positions in indices. Units are metres. */
         FullMatrix<double> pressure_divergence;
         std::vector<unsigned int> pressure_shapes, velocity_shapes;
+        std::vector<CutSample> cut_points;
+        // Stationary cuts use the intact displacement stiffness and
+        // whole-cell force moments divided by G (m), including prestress.
+        FullMatrix<double> elasticity;
+        Values midpoint_load, endpoint_load, initial_load;
       };
       /** Equations at one set of midpoint fields. Only endpoint recovery
        * fills the trial history and the curve data for the provider. */
@@ -79,8 +92,8 @@ namespace aspect::GrowingFault
       {
         residual, linearization, endpoint_recovery
       };
-      /** Each collective evaluation eliminates vertex slip rates and
-       * tractions by solving the curve balance at the supplied fields.
+      /** Each collective evaluation eliminates the vertex or cut slip rates
+       * and tractions by solving the balance at the supplied fields.
        * Linearization adds the tangent. Endpoint recovery reconstructs
        * history and work over the full interval 2h from the same parent. */
       Evaluation assemble(const MidpointVector &fields, EvaluationMode mode) const;
@@ -141,6 +154,10 @@ namespace aspect::GrowingFault
       void initialize_geometric_constraints();
       void impose_midpoint_constraints();
       void cache_native_shapes();
+      void cache_cut_shapes();
+      void assemble_pressure(const Cell &cell, const MidpointVector &fields,
+                             bool tangent, Evaluation &evaluation) const;
+      void assemble_stationary(const MidpointVector &fields, EvaluationMode mode, Evaluation &evaluation) const;
 
       struct PointTrial
       {

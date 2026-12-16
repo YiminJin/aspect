@@ -36,14 +36,12 @@ namespace aspect
           if (std::abs(offset*normal)<=half_width+tolerance)
             events.push_back(offset*tangent);
         }
+    const std::array<double,2> edges {{-half_width,half_width}};
     for (unsigned int d=0; d<2; ++d)
       if (tangent[d]!=0.)
         for (const double face : lines[d])
-          for (const double r :
-          {
-            -half_width,half_width
-          })
-    events.push_back((face-first[d]-r*normal[d])/tangent[d]);
+          for (const double r : edges)
+            events.push_back((face-first[d]-r*normal[d])/tangent[d]);
 
     const auto boundaries = [tolerance](std::vector<double> &points, const double left, const double right)
     {

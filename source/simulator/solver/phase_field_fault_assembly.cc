@@ -185,7 +185,7 @@ namespace aspect::GrowingFault
       nv(solution.block(0).size()),
       phase_begin(nv + solution.block(1).size()),
       n(phase_begin + solution.block(phase_block).size()),
-      friction_dofs(m.history().vertex_rates.size()),
+      friction_dofs(m.stationary_layout() ? m.stationary_layout()->rule.cuts.size() : m.history().vertex_rates.size()),
       distributed(sim.get_parameters().use_distributed_growing_fault_solver(n + friction_dofs)),
       owned(n),
       relevant(n),
@@ -202,6 +202,8 @@ namespace aspect::GrowingFault
     initialize_geometric_constraints();
     impose_midpoint_constraints();
     cache_native_shapes();
+    if (material.stationary_layout())
+      cache_cut_shapes();
   }
 
   CohesiveFaultSystem::Index CohesiveFaultSystem::stage_row(const Index solution_row) const
@@ -251,6 +253,27 @@ namespace aspect::GrowingFault
         for (const Index i : intro.index_sets.system_partitioning[block])
           initial_fields[begin + i] = scale * old.block(block)[i];
       }
+    if (material.stationary_layout())
+      {
+        // A new step, including a retry, starts at zero displacement
+        // increment with the accepted endpoint pressure as its guess.
+        initial_fields.block(0)=0.;
+        std::vector<Index> ids(sim.get_fe().n_dofs_per_cell());
+        for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
+          if (cell->is_locally_owned())
+            {
+              cell->get_dof_indices(ids);
+              const auto &parent=material.history().stationary->cells.at(cell->id());
+              unsigned int j=0;
+              for (const auto row : ids)
+                if (row<phase_begin)
+                  {
+                    if (row>=nv && owned.is_element(row))
+                      initial_fields[row]=parent.fields.at(j);
+                    ++j;
+                  }
+            }
+      }
     initial_fields.update_ghost_values();
     lower = initial_fields;
     upper = initial_fields;
@@ -299,20 +322,40 @@ namespace aspect::GrowingFault
           invalid = 1;
       }
     AssertThrow(!Utilities::MPI::max(invalid, comm), ExcMessage("Midpoint mechanics requires fully prescribed wall velocity with simple prescribed values, at most one pressure datum and unconstrained DG phase."));
+    if (material.stationary_layout())
+      {
+        for (const auto &[row,value] : owned_constraints)
+          invalid |= value!=0.;
+        AssertThrow(!Utilities::MPI::max(invalid,comm),
+                    ExcMessage("Stationary elastic cuts require homogeneous walls and zero pressure datum."));
+      }
     const auto first_local_datum = owned_constraints.lower_bound(nv);
     const auto n_local_data = static_cast<unsigned int>(std::distance(first_local_datum, owned_constraints.end()));
     const unsigned int n_data = Utilities::MPI::sum(n_local_data, comm);
     AssertThrow(n_data <= 1, ExcMessage("Midpoint fault supports one prescribed physical pressure datum."));
     if (n_data == 0)
       {
-        // Pin the smallest independent pressure index, irrespective of its owner.
         Index local_gauge = phase_begin;
-        for (const auto i : intro.index_sets.system_partitioning[1])
-          if (!hanging_nodes.is_constrained(nv + i))
-            {
-              local_gauge = nv + i;
-              break;
-            }
+        if (const auto *layout=material.stationary_layout())
+          {
+            // Keep the same physical Q1 pressure datum after repartition.
+            const Point<2> origin(layout->lines[0].front(),layout->lines[1].front());
+            for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
+              if (cell->is_locally_owned() && cell->vertex(0)==origin)
+                {
+                  std::vector<Index> ids(sim.get_fe().n_dofs_per_cell());
+                  cell->get_dof_indices(ids);
+                  local_gauge=ids[sim.get_fe().component_to_system_index(intro.component_indices.pressure,0)];
+                }
+          }
+        else
+          // Pin the smallest independent pressure index, irrespective of its owner.
+          for (const auto i : intro.index_sets.system_partitioning[1])
+            if (!hanging_nodes.is_constrained(nv + i))
+              {
+                local_gauge = nv + i;
+                break;
+              }
         const Index gauge_index = Utilities::MPI::min(local_gauge, comm);
         AssertThrow(gauge_index < phase_begin, ExcMessage("Midpoint pressure space has no independent gauge coefficient."));
         if (owned.is_element(gauge_index))
@@ -338,6 +381,7 @@ namespace aspect::GrowingFault
     const auto &fe = sim.get_fe();
     const auto c = intro.component_indices.compositional_fields[field];
     unsigned int nonzero_gravity = 0;
+    unsigned int invalid_force = 0;
     double flux = 0., flux_scale = 0.;
     std::vector<Index> ids(fe.n_dofs_per_cell());
     for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
@@ -350,15 +394,28 @@ namespace aspect::GrowingFault
           auto &data = cells[cell->id()];
           std::vector<unsigned int> local;
           for (unsigned int j = 0; j < ids.size(); ++j)
-            if (ids[j] < phase_begin || fe.system_to_component_index(j).first == c)
+            if (ids[j] < phase_begin || (!material.stationary_layout() && fe.system_to_component_index(j).first == c))
               {
                 local.push_back(j);
                 data.indices.push_back(stage_row(ids[j]));
               }
+          const auto layout=material.stationary_layout();
+          if (layout)
+            {
+              data.midpoint_load.resize(local.size());
+              data.endpoint_load.resize(local.size());
+              data.initial_load.resize(local.size());
+              data.elasticity.reinit(local.size(),local.size());
+            }
           for (unsigned int q = 0; q < rule.size(); ++q)
             {
-              const auto &parcel = material.transported_parent(cell->id())[q];
-              Sample p {values.quadrature_point(q), values.JxW(q), parcel.phase, parcel.accepted_phase, {}};
+              Sample p {values.quadrature_point(q), values.JxW(q), 0., 0., {}};
+              if (!material.stationary_layout())
+                {
+                  const auto &parcel = material.transported_parent(cell->id())[q];
+                  p.incoming_phase=parcel.phase;
+                  p.accepted_phase=parcel.accepted_phase;
+                }
               nonzero_gravity |= sim.get_gravity_model().gravity_vector(p.position) != Tensor<1, 2>();
               for (const auto j : local)
                 {
@@ -373,12 +430,34 @@ namespace aspect::GrowingFault
                       flux_scale += std::abs(term);
                     }
                 }
+              if (layout)
+                {
+                  // Sample the force and its test function in the very same
+                  // whole-cell rule. Its point ordering need not be QGauss's.
+                  const auto stage=layout->band.body_force(p.position,sim.get_time()-h);
+                  const auto end=layout->band.body_force(p.position,sim.get_time());
+                  invalid_force |= !(std::isfinite(stage.norm_square()) && std::isfinite(end.norm_square()));
+                  for (unsigned int i=0; i<local.size(); ++i)
+                    if (data.indices[i]<nv)
+                      {
+                        const auto &test=p.shapes[i].strain;
+                        const auto value=values[intro.extractors.velocities].value(local[i],q);
+                        data.midpoint_load[i]+=p.area*(stage*value)/G;
+                        data.endpoint_load[i]+=p.area*(end*value)/G;
+                        data.initial_load[i]+=p.area*(2.*layout->band.initial_shear/G)*(layout->plane*test);
+                        for (unsigned int j=0; j<local.size(); ++j)
+                          if (data.indices[j]<nv)
+                            data.elasticity(i,j)+=p.area*Assemblers::viscous_strain_rate_work(B,test,p.shapes[j].strain);
+                      }
+                }
               data.points.push_back(std::move(p));
             }
           if (hanging_nodes.n_constraints() != 0)
             apply_hanging_node_interpolation(data, hanging_nodes);
           cache_pressure_divergence(data,nv,phase_begin);
         }
+    if (material.stationary_layout())
+      AssertThrow(!Utilities::MPI::max(invalid_force,comm),ExcMessage("Stationary body force must be finite."));
     const unsigned int gravity_owners = Utilities::MPI::sum(nonzero_gravity, comm);
     AssertThrow(gravity_owners == 0, ExcMessage("Growing fault mechanics requires zero gravity at every native integration point; nonzero on " +
                                                 std::to_string(gravity_owners) + " of " + std::to_string(Utilities::MPI::n_mpi_processes(comm)) + " ranks."));
@@ -446,14 +525,36 @@ namespace aspect::GrowingFault
       }
   }
 
+  void CohesiveFaultSystem::assemble_pressure(const Cell &cell, const MidpointVector &fields,
+                                              const bool tangent, Evaluation &evaluation) const
+  {
+    for_each_pressure_velocity_entry(cell,[&](const Index p, const Index u, const double entry)
+    {
+      evaluation.residual[p] += entry * fields[u];
+      evaluation.residual[u] += entry * fields[p];
+      if (tangent)
+        {
+          evaluation.jacobian[ {p,u}] += entry;
+          evaluation.jacobian[ {u,p}] += entry;
+        }
+    });
+  }
+
   CohesiveFaultSystem::Evaluation
   CohesiveFaultSystem::assemble(const MidpointVector &fields, const EvaluationMode mode) const
   {
+    Evaluation evaluation;
+    evaluation.residual = midpoint_vector();
+    if (material.stationary_layout())
+      {
+        assemble_stationary(fields,mode,evaluation);
+        finish_residual(fields,evaluation);
+        return evaluation;
+      }
+
     const auto curve = material.curve_at(sim.get_time()-h);
     const Stress slip_plane = PrescribedCohesiveCurve::plane(curve);
     NodalCohesiveTransfer transfer(curve);
-    Evaluation evaluation;
-    evaluation.residual = midpoint_vector();
 
     const auto trials = gather_bulk_contributions(fields, curve, slip_plane, transfer);
     const auto solution = solve_curve_balance(curve, transfer);
@@ -561,16 +662,7 @@ namespace aspect::GrowingFault
       const unsigned int size = cell.indices.size();
       FullMatrix<double> block(tangent ? size : 0, tangent ? size : 0);
       std::vector<double> slip_load(size), slip_test(size);
-      for_each_pressure_velocity_entry(cell,[&](const Index p, const Index u, const double entry)
-      {
-        evaluation.residual[p] += entry * fields[u];
-        evaluation.residual[u] += entry * fields[p];
-        if (tangent)
-          {
-            evaluation.jacobian[ {p,u}] += entry;
-            evaluation.jacobian[ {u,p}] += entry;
-          }
-      });
+      assemble_pressure(cell,fields,tangent,evaluation);
       for (unsigned int q = 0; q < cell.points.size(); ++q)
         {
           const auto &point = cell.points[q];

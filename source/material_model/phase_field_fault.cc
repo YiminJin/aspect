@@ -75,6 +75,13 @@ namespace aspect
         {
           if (!curve_history->has_native_history())
             return rates;
+          if (curve_history->stationary_layout())
+            {
+              rates.parent = curve_history->history().stationary->rates();
+              if (const auto *endpoint = curve_history->staged_endpoint())
+                rates.completed = endpoint->stationary->rates();
+              return rates;
+            }
           rates.parent = rates.law.curve_material_rates(curve_history->history().vertex_rates);
           if (const auto *endpoint = curve_history->staged_endpoint())
             rates.completed = rates.law.curve_material_rates(endpoint->vertex_rates);
@@ -235,7 +242,11 @@ namespace aspect
             solution.block(block) = attempt_fields.block(block);
           }
         if (curve_history)
-          curve_history->accept_endpoint(dt);
+          {
+            if (dt==0. && curve_history->stationary_layout())
+              curve_history->write_stationary_fields(curve_history->history(),stress_fields,solution);
+            curve_history->accept_endpoint(dt);
+          }
         else
           coupling->accept_step(solution);
       });
@@ -644,9 +655,13 @@ namespace aspect
                              " selector requires mature trace mechanics. Its material registration "
                              "does not support midpoint cohesive mechanics."));
       // Viscosity used to have two possible owners with different defaults.
-      // Require the physical Maxwell value in the fault subsection on both routes.
+      // Require the physical Maxwell value for relaxing materials.
+      // Stationary cuts select the elastic limit explicitly.
       const std::vector<std::string> fault_section = {"Material model", "Phase field fault"};
-      AssertThrow(!prm.get(fault_section,"Viscosity").empty(),
+      const bool stationary = prm.get(fault_section,"Cohesive integration")=="stationary elastic cuts";
+      AssertThrow(!stationary || (growing && prm.get(fault_section,"Viscosity").empty()),
+                  ExcMessage("Stationary elastic cuts require midpoint cohesive mechanics and no finite Viscosity."));
+      AssertThrow(stationary || !prm.get(fault_section,"Viscosity").empty(),
                   ExcMessage("Specify Maxwell viscosity in Material model / Phase field fault / Viscosity (Pa s)."));
       if (growing)
         {

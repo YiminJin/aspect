@@ -28,6 +28,10 @@ namespace aspect::GrowingFault
                       "Slip, recoverable cohesive strain and rock stress continue to evolve. Inflow cohesive strain "
                       "supplies the dimensionless Cartesian xx, yy and xy tensor components at the boundary "
                       "stage time in seconds; xy is half the engineering shear on a horizontal plane.");
+    prm.declare_entry("Cohesive integration", "transported nodal", Patterns::Selection("transported nodal|stationary elastic cuts"),
+                      "Transported nodal carries history over both half steps. Stationary elastic cuts "
+                      "hold a prescribed straight elastic band and all material samples fixed, with "
+                      "collocated signed rate and state, frozen phase and no viscous relaxation.");
     prm.declare_entry("Cell quadrature order", "6", Patterns::Integer(2),
                       "Gauss points per cell direction for prescribed cohesive curves.");
     prm.declare_entry("Cohesion", "1000", Patterns::Double(0),
@@ -74,7 +78,22 @@ namespace aspect::GrowingFault
     inlet_strain.parse_parameters(prm);
     prm.leave_subsection();
     fix_phase = prm.get_bool("Fix cohesive phase");
-    quadrature_order = prm.get_integer("Cell quadrature order");
+    stationary = prm.get("Cohesive integration")=="stationary elastic cuts";
+    if (stationary)
+      {
+#ifndef ASPECT_WITH_QUADMATH
+        AssertThrow(false,ExcMessage("Stationary elastic cuts require a build with binary128 and libquadmath."));
+#endif
+        AssertThrow(dim==2 && fix_phase && !normal_stress.uses_adiabat() &&
+                    prm.get("Resistance law")=="signed curve rate and state" &&
+                    prm.get("Initial curve vertex ages").empty() && prm.get("Initial age").empty(),
+                    ExcMessage("Stationary elastic cuts need fixed phase, constant compression and signed curve rate and state "
+                               "with initial ages provided at the cuts."));
+        AssertThrow(!p.initial_adaptive_refinement && !p.adaptive_refinement_interval &&
+                    p.additional_refinement_times.empty() && !p.mesh_deformation_enabled,
+                    ExcMessage("Stationary elastic cuts require a fixed mesh without adaptation or deformation."));
+      }
+    quadrature_order = stationary ? 8 : prm.get_integer("Cell quadrature order");
     const double G = prm.get("Shear modulus").empty() ? 1e6 : prm.get_double("Shear modulus");
     const double strength = prm.get_double("Cohesion");
     const double Kf = energy.fracture_energy / (energy.geometry.normalization() * energy.length_scale);
@@ -85,7 +104,7 @@ namespace aspect::GrowingFault
                            "Selected crack geometry: " + energy.geometry.name() + "."));
     // For an intact homogeneous point with zero history the phase equation
     // in Pa is Kf alpha'(0) - m f^2/(2G) = 0 at |f| = Cohesion.
-    point_law = {G, prm.get_double("Viscosity"), Kf * 2.*G *intact_slope / (strength * strength)};
+    point_law = {G, stationary ? std::numeric_limits<double>::infinity() : prm.get_double("Viscosity"), Kf * 2.*G *intact_slope / (strength * strength)};
     AssertThrow(G > 0. && point_law.eta > 0., ExcMessage("Growing fault requires positive Maxwell scales."));
     resistance_law = MaterialModel::Rheology::FaultResistance::create(prm, MaterialModel::Rheology::FaultResistance::Route::growing);
     prm.leave_subsection();
@@ -97,7 +116,13 @@ namespace aspect::GrowingFault
   {
     if (trial)
       {
-        if (!resistance_law->state().empty())
+        if (stationary)
+          {
+            // Only this controller view is rounded. The next return reads
+            // the binary128 age from the accepted station itself.
+            resistance_law->restore_state(trial->stationary->ages());
+          }
+        else if (!resistance_law->state().empty())
           {
             const auto rates = resistance_law->curve_material_rates(trial->vertex_rates);
             for (unsigned int i=0; i<rates.size(); ++i)
@@ -191,6 +216,7 @@ namespace aspect::GrowingFault
       {
         if (has_native_history())
           {
+            AssertThrow(!stationary,ExcMessage("Cannot reinitialize stationary samples on a changed mesh."));
             // ASPECT has evaluated the initial composition model again after
             // refinement. Its new polynomial may differ from the prolonged
             // coarse field, even at native points on existing cells.
@@ -199,6 +225,21 @@ namespace aspect::GrowingFault
             return;
           }
         build_cartesian_cell_rules();
+        if (stationary)
+          {
+            auto &initial=accepted.stationary.emplace();
+            const auto data=prescribed_cohesive_curve(simulator)->stationary_band();
+            accepted.time=simulator.get_time();
+            layout=std::make_unique<StationaryLayout>(simulator,curve_at(accepted.time),data,point_law,initial);
+            if (!checkpoint_bytes.empty())
+              {
+                layout->restore(checkpoint_bytes,checkpoint_parameters(),accepted.step,accepted.time,initial,last_balance);
+                balance_available=accepted.step>0;
+                checkpoint_bytes.clear();
+              }
+            resistance_law->set_initial_ages(initial.ages());
+            return;
+          }
         const auto initialize_resistance = [this](const unsigned int vertices)
         {
           resistance_law->initialize(vertices);
@@ -449,6 +490,7 @@ namespace aspect::GrowingFault
   template <int dim>
   void CohesiveCurveHistory<dim>::validate_refinement() const
   {
+    AssertThrow(!stationary,ExcMessage("Stationary elastic cuts cannot transfer history to a changed mesh."));
     AssertThrow(simulator.get_parameters().coarsening_fraction == 0.,
                 ExcMessage("Growing fault mesh refinement requires zero Coarsening fraction."));
     AssertThrow(quadrature_order >= 4,
@@ -1083,9 +1125,19 @@ namespace aspect::GrowingFault
   {
     if constexpr (dim == 2)
       {
-        const auto phase_boundary = phase_inflow();
         parcel_fields.reinit(accepted_fields);
         parcel_fields = accepted_fields;
+        if (stationary)
+          {
+            const auto data=prescribed_cohesive_curve(simulator)->stationary_band();
+            for (const double t :
+            {
+              start,start+half_step,start+2*half_step
+            })
+            layout->check_geometry(curve_at(t),data);
+            return;
+          }
+        const auto phase_boundary = phase_inflow();
         Transport::advect_scalar_into(simulator,phase_field_index,phase_boundary,true,accepted_fields,start,half_step,parcel_fields);
 
         // The accepted DG stress is already available. Only A/F needs
@@ -1108,9 +1160,14 @@ namespace aspect::GrowingFault
     if constexpr (dim == 2)
       {
         Assert(trial,ExcInternalError());
-        const auto phase_boundary = phase_inflow();
         endpoint_fields.reinit(stage_fields);
         endpoint_fields = stage_fields;
+        if (stationary)
+          {
+            write_stationary_fields(*trial,stress_fields,endpoint_fields);
+            return;
+          }
+        const auto phase_boundary = phase_inflow();
         Transport::advect_phase_with_production(simulator,phase_field_index,phase_boundary,parcel_fields,stage_fields,
                                                 midpoint,half_step,endpoint_fields);
         auto mobile_strain = project_mobile_strain(stress_fields[0],*trial,stage_fields,midpoint);
@@ -1185,6 +1242,40 @@ namespace aspect::GrowingFault
   }
 
   template <int dim>
+  void CohesiveCurveHistory<dim>::write_stationary_fields(const History &state,
+                                                          const std::array<unsigned int,3> &stress_fields,
+                                                          LinearAlgebra::BlockVector &fields) const
+  {
+    if constexpr (dim==2)
+      {
+        // Conservative constant DG output. Neither stress nor phase here
+        // supplies the next native return at the fitted points.
+        const auto &intro=simulator.introspection();
+        const auto &fe=simulator.get_fe();
+        const auto component=intro.component_indices.compositional_fields[phase_field_index];
+        const auto block=intro.block_indices.compositional_fields[phase_field_index];
+        const auto begin=fields.get_block_indices().block_start(block);
+        LinearAlgebra::Vector phase(intro.index_sets.system_partitioning[block],simulator.get_mpi_communicator());
+        std::vector<types::global_dof_index> ids(fe.n_dofs_per_cell());
+        for (const auto &cell : simulator.get_dof_handler().active_cell_iterators())
+          if (cell->is_locally_owned())
+            {
+              cell->get_dof_indices(ids);
+              for (unsigned int j=0; j<ids.size(); ++j)
+                if (fe.system_to_component_index(j).first==component)
+                  phase[ids[j]-begin]=layout->mean_phase.at(cell->id());
+            }
+        phase.compress(VectorOperation::insert);
+        fields.block(block)=phase;
+        const auto count=fe.base_element(intro.base_elements.compositional_fields[stress_fields[0]]).n_dofs_per_cell();
+        MaterialModel::write_fault_stress_fields(simulator,stress_fields,fields,[&](const auto &cell)
+        {
+          return std::vector<Stress>(count,state.stationary->cells.at(cell->id()).mean_stress);
+        });
+      }
+  }
+
+  template <int dim>
   void CohesiveCurveHistory<dim>::stage_candidate(History &&candidate, const Balance &ledger)
   {
     trial = std::make_unique<History>(std::move(candidate));
@@ -1210,6 +1301,18 @@ namespace aspect::GrowingFault
   {
     if (!has_native_history())
       return;
+    if (stationary)
+      {
+        const auto comm=simulator.get_mpi_communicator();
+        const auto bytes=layout->save(comm,checkpoint_parameters(),accepted.step,accepted.time,*accepted.stationary,last_balance);
+        if (Utilities::MPI::this_mpi_process(comm)==0)
+          {
+            status["Stationary elastic cuts v1"]=bytes;
+            status["Stationary resistance"]=resistance_law->name();
+            status["Growing fault crack geometry"]=simulator.get_parameters().surface_energy_model.geometry.name();
+          }
+        return;
+      }
     const auto pressure_profile = normal_stress.checkpoint_profile(simulator);
     using CellRecord = std::pair<std::array<Point<2>, 4>, std::vector<PointHistory>>;
     std::map<std::string, CellRecord> local;
@@ -1266,6 +1369,16 @@ namespace aspect::GrowingFault
   template <int dim>
   void CohesiveCurveHistory<dim>::load(const std::map<std::string, std::string> &status)
   {
+    const auto cuts=status.find("Stationary elastic cuts v1");
+    AssertThrow(stationary==(cuts!=status.end()),ExcMessage("Cohesive integration differs from the saved checkpoint."));
+    if (stationary)
+      {
+        AssertThrow(status.at("Stationary resistance")==resistance_law->name() &&
+                    status.at("Growing fault crack geometry")==simulator.get_parameters().surface_energy_model.geometry.name(),
+                    ExcMessage("Stationary cut checkpoint law differs."));
+        checkpoint_bytes=cuts->second;
+        return;
+      }
     const auto named = status.find("Prescribed cohesive curve v1");
     AssertThrow(named != status.end(), ExcMessage("A prescribed curve checkpoint must contain its material vertex histories."));
     const auto geometry = status.find("Growing fault crack geometry");
