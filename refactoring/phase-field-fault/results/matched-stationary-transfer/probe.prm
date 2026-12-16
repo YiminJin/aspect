@@ -1,0 +1,28 @@
+set Dimension = 2
+set Additional shared libraries = ./libsection_check.release.so
+set End time = 0
+set Use years instead of seconds = false
+set Output directory = output
+set Nonlinear solver scheme = single Advection, single Stokes
+subsection Boundary velocity model
+  set Zero velocity boundary indicators = left, right, bottom, top
+end
+subsection Gravity model
+  set Model name = vertical
+  subsection Vertical
+    set Magnitude = 0
+  end
+end
+subsection Mesh refinement
+  set Initial global refinement = 1
+  set Initial adaptive refinement = 0
+end
+subsection Material model
+  set Model name = simple
+end
+subsection Geometry model
+  set Model name = box
+end
+subsection Postprocess
+  set List of postprocessors = invariant section check
+end
