@@ -1,0 +1,9 @@
+nx,group,elapsed_s,child_high_water_KiB,private_solves,frozen_solves,polishes,max_final_relative
+8,strength,310.2151,344356,181,2,14,6.61154e-13
+8,weak,240.8521,344356,144,2,12,6.61154e-13
+8,hold,5.6281,294628,0,1,0,0
+8,hold_strength,5.678,294680,0,1,0,0
+16,strength,2347.2,768228,316,4,55,7.87519e-13
+16,weak,2089.3133,766224,252,2,37,7.3796e-13
+16,hold,19.3131,545288,0,1,0,0
+16,hold_strength,19.3095,545388,0,1,0,0

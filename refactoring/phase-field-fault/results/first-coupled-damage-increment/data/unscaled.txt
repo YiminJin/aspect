@@ -7,3 +7,22 @@ Completed private path 8-frozen-1
    First condensed free row exceeding the norm budget: 910, r + (A - BC)d = -4.30343e-23, budget 3.6394e-23
    Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.49643e-10 (border force scaled by G), final condensed free residual 2.48136e-12, residual polishes 3, setup 1.1615 s, solve 1.27988 s
    UMFPACK midpoint solve failed:
+
+Unit scale on the final assembly, with elimination of homogeneous columns
+Completed private path 8-frozen-1
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.86532e-14 (border force scaled by G), final condensed free residual 2.353e-14, residual polishes 0, setup 0.387044 s, solve 0.170942 s
+   First condensed free row exceeding the norm budget: 914, r + (A - BC)d = 3.84221e-23, budget 3.6394e-23
+   First condensed free row exceeding the norm budget: 918, r + (A - BC)d = 4.15494e-23, budget 3.6394e-23
+   First condensed free row exceeding the norm budget: 918, r + (A - BC)d = 4.16187e-23, budget 3.6394e-23
+   First condensed free row exceeding the norm budget: 918, r + (A - BC)d = 4.18711e-23, budget 3.6394e-23
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.40584e-10 (border force scaled by G), final condensed free residual 3.15143e-12, residual polishes 3, setup 0.468397 s, solve 0.316286 s
+   UMFPACK midpoint solve failed:
+
+Equilibrated assembly with the same elimination, same physical load
+Completed private path 8-frozen-1
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.86532e-14 (border force scaled by G), final condensed free residual 2.353e-14, residual polishes 0, setup 0.396112 s, solve 0.171968 s
+   First condensed free row exceeding the norm budget: 1662, r + (A - BC)d = -2.52854e-20, budget 2.42627e-20
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.2827e-12 (border force scaled by G), final condensed free residual 1.55937e-14, residual polishes 1, setup 0.485317 s, solve 0.277769 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.10497e-14 (border force scaled by G), final condensed free residual 4.19049e-15, residual polishes 0, setup 0.505211 s, solve 0.316236 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.24411e-14 (border force scaled by G), final condensed free residual 3.52697e-15, residual polishes 0, setup 0.513787 s, solve 0.37708 s
+Completed private path 8-locked-1

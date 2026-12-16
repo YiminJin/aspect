@@ -1,0 +1,13 @@
+Original 16-strength interrupted by SIGTERM (143) after completed strength-4.
+Log creation and last write, bytes
+2026-12-16 11:36:19.245915733 -0800 2026-12-16 12:10:11.320648928 -0800 59796
+Discarded stage summaries
+16-strength-8-1-m,7,7,1.008326441820696e-19,1.533560880378173e-15,4.711099024521749e-16,4.231765741497898e-39,0.5948392305153103,40.254744503
+16-strength-8-1-e,7,7,1.257544265551558e-19,1.643849322996669e-15,5.049905120245768e-16,4.073296784581114e-39,0.594922214384581,47.324643937
+16-strength-8-2-m,7,7,9.643347109841706e-20,1.794153181199233e-15,5.511638572644045e-16,4.414031658412288e-39,0.595005211760025,54.005477699
+Final log entries
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 9.4579e-14 (border force scaled by G), final condensed free residual 7.67867e-15, residual polishes 0, setup 2.16963 s, solve 2.82815 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.69916e-13 (border force scaled by G), final condensed free residual 1.44633e-14, residual polishes 0, setup 2.19938 s, solve 2.46717 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 8.63779e-14 (border force scaled by G), final condensed free residual 6.30458e-15, residual polishes 0, setup 2.24447 s, solve 2.81708 s
+SHA-256 of the two complete binary frames of step one
+612b64f8c9956bbb38678adb2673df7b22363da9c7f53ccc44a5f9532fe1defb

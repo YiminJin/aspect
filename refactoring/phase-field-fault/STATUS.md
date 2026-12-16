@@ -1,4 +1,24 @@
 # Phase-field fault working record
+## Stage 16A · First coupled increment on the stationary strip
+
+**Accepted in the verification driver near rest. Finite sliding with damage remains unqualified.** Started at reviewed `bfde30c46156c40541e21dcd9b5ba80be485f589` with clean tracked files. Preserved the 158 unrelated untracked entries. The discrete contract and explicit-reaction reference landed in `2de634d39`, the measured pressure refinement in `81388db3f`, the private ASPECT driver in `66b9c3637`, and the verification suite in `230a36373`. Production equations, input defaults and solver tolerances are unchanged.
+
+At D/16 the 8 × 32 and 16 × 64 locked controls release 432 and 1,824 coefficients. The maximum increases are 0.000602739 and 0.000597346. All intact coefficients remain intact. The same-load potential falls by 0.00323780 and 0.00318997 J/m. Midpoint signed friction with independent endpoint equilibrium gives the same release on this interval. Peak single-step strengthening and weakening rates on the fine grid are 1.67 × 10⁻³⁰ and 1.03 × 10⁻⁴² m/s. The fine locked work defect falls from −1.67 × 10⁻⁶ to −2.61 × 10⁻⁸ J/m under eight subdivisions.
+
+The first unscaled linear correction and a pressure comparison exposed numerical sensitivity. The report preserves both discrepancies, the matched controls and the interrupted-run accounting. A saturated-cell veto followed by two private half steps matches a clean replay exactly. Next, retain the geometry and continue consistently to measurable direct slip, checking the obstacle, endpoint work and response stability before any moving-front study.
+
+```bash
+bash refactoring/phase-field-fault/results/first-coupled-damage-increment/verify.sh build-15f-626901131/replay/build
+OPENBLAS_NUM_THREADS=1 MPLBACKEND=Agg python3 refactoring/phase-field-fault/results/first-coupled-damage-increment/figure.py
+```
+
+```text
+refactoring/phase-field-fault/results/first-coupled-damage-increment/README.md
+refactoring/phase-field-fault/results/first-coupled-damage-increment/VERIFICATION.md
+refactoring/phase-field-fault/results/first-coupled-damage-increment/CONTRACT.md
+refactoring/phase-field-fault/results/first-coupled-damage-increment/first-increment.png
+```
+
 ## Stage 15F · Solved frozen section in ordinary two-dimensional ASPECT
 
 **Verified on the two aligned grids. Spatial sensitivity remains substantial.** Started from reviewed `626901131cf05f00be1ee7b8bbdce001520a78aa`, clean tracked sources, 156 untracked entries preserved. Local commits `9ca4b625f` (MPI positivity), `f14202b5d` (wall accuracy), `7996d3d62` (extrusion and assembly), `97c00f962` (mixed equations, controls and evidence) and `9bded7321` (hold roundoff). No change to acceptance, sharp defaults or growth.
