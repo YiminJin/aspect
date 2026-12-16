@@ -28,6 +28,22 @@ Here σ is the prescribed positive compression (Pa), b is the evolution effect, 
 
 The default `transported nodal` integration retains both half-step transports even when damage production is frozen. Transported signed rate and state still requires a>b. The following 45° example uses that existing path. Mature R0 remains storage-free.
 
+## Transfer a solved invariant section in memory
+
+Stage 15E verifies a tip-free, strike-invariant AT1 profile in a linked test. The ordinary stationary input still selects the interior sharp band described above. For a solved section, keep the normal rule, previous and current Bernstein DGQ2 coefficients, stress and shear histories in SectionNumber. StationarySection::initialize checks virgin Q2 compatibility, zero-resistance slip and momentum, the integrated weakening bound and the original unfrozen phase rows. Only then may the caller retain the section as a fixed reference. Displacements start relative to that reference. Slip and travel retain the values accumulated during elastic loading.
+
+StationaryReference supplies the native fraction, reference stress and recoverable shear for the stationary response. StationaryMoments integrates the signed return data. StationaryState stores the accepted fields, samples and stations. Its archive checks the physical reference on repartition. An intact sample carries stress and phase drive with zero slip and spring energy. The stationary sharp archive retains its existing format. Cell means serve inspection only.
+
+The next unverified operation is two-dimensional bulk and cut assembly with this nonuniform reference. The invariant driver uses its own wall and displacement equations and the shared signed return. It introduces no provider, growth or geometry option.
+
+```text
+include/aspect/material_model/phase_field_fault/stationary_section.h
+source/material_model/phase_field_fault/stationary_section.cc
+include/aspect/material_model/phase_field_fault/stationary_cut_history.h
+source/simulator/solver/stationary_cut_assembly.cc
+refactoring/phase-field-fault/results/matched-stationary-transfer/README.md
+```
+
 ## Read the stationary 45° finite-slip case
 
 The benchmark material implements `PrescribedCohesiveCurve`. Its input selects `midpoint fault phase`, `Fix cohesive phase = true` and either a linear impedance or the signed curve rate-and-state law. The setup check requires the top-level material to supply the geometry before allocating native history. The stock fault material has no such geometry. To change slip sense in the signed verification, pass `--sense -1` to the runner. It reverses the imposed load and initial conjugate consistently.

@@ -1,4 +1,26 @@
 # Phase-field fault working record
+## Stage 15E · Matched native transfer
+
+**The solved invariant section survives transfer, hold, reversal and restart.** Start at reviewed `5cd784c072d26ff48333c075b2e5e03ad8f18a01`, clean tracked sources, 153 existing untracked entries. Contract and independent controls `cf2673aa4`, shared production operations `17b461ece`, executable checks `8836b7a01`. Local only.
+
+At 8 and 64 cells per ℓ, Q4 and Q8 matched histories pass both phase tests. The linked driver exercised ten incoming cases, 36 increments and eight rank comparisons. It recovered every matched pre-transfer row at full printed precision after initialization and archive restoration. A uniform donor rebalanced into absolute Q2 fails on free row 404. Row 406 is the first negative violation. The center residual is −9.47584 × 10⁻⁵ J/m² and the predicted onset advance is 0.06296165 nm. Phase rounded to double fails primarily through the jump penalty. The 124 versus 125 count is localized to surface arithmetic at row 954. No tolerances changed.
+
+The ordinary ASPECT sharp case and both restart paths matched the exact starting revision byte for byte, including seven first-interval diagnostic exports. All 89 unit cases and four negative sharp controls passed. One or two local ranks, one numerical thread each, at most four workers. A fresh replay reproduced the ten tables and figure. The verification record gives exact commands, measured costs, earlier diagnostic failures and file formats.
+
+The next test should balance the native reference and bulk load in two dimensions and check nonuniform frozen sliding. The present solved-profile test uses a linked invariant driver. The ordinary provider remains sharp. Growth, new geometries, AMR and policy changes are deferred.
+
+```text
+refactoring/phase-field-fault/results/matched-stationary-transfer/README.md
+refactoring/phase-field-fault/results/matched-stationary-transfer/CONTRACT.md
+refactoring/phase-field-fault/results/matched-stationary-transfer/REPRODUCE.md
+refactoring/phase-field-fault/results/matched-stationary-transfer/transfer.png
+```
+
+```sh
+bash refactoring/phase-field-fault/results/matched-stationary-transfer/verify.sh
+python3 refactoring/phase-field-fault/results/matched-stationary-transfer/figure.py
+```
+
 ## Stage 15D · Solved phase and stationary equilibrium
 
 **A frozen transfer is justified for a matched, invariant Q2 section.** Start with the full native state, verify displacement compatibility and all unfrozen rows before freezing, and retain the natural support. An incoming uniform-stress section needs its non-affine reference strain for an incremental hold. Rebalancing stress at unchanged phase to impose absolute Q2 compatibility fails. At 64 cells per ℓ the first negative row is 406. The center defect reaches −9.48×10⁻⁵ J/m² despite zero resistance inventory. A same-load obstacle correction changes physical phase and requires a growth solve.
