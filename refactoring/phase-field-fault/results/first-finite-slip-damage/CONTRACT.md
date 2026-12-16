@@ -27,3 +27,13 @@ At matched times evaluate W − ΔE − ∫ fₘ ΔU ds and all terms of the 16A
 \]
 
 Report numerical errors in the paired differences themselves. Keep timestep warnings diagnostic. Do not generalize a result at these loads to an instability or to propagation.
+
+## Discrete continuation and error tests
+
+From q = 1/16 visit .25, .5, 1, 1.5, 2, 2.5, 2.75 and 3, then step by 1/16 to the fork. Bisect **all** these approach steps in the second approach experiment. After the fork use 1/N for N = 32, 64, 128 on the first approach and N = 64 on the second. For each threshold retain the last incoming and first crossing records. For each new candidate time shorten the interval from the **same** incoming state, solve its two equilibria afresh and bisect down to 1/65536. This width measures event localization on one trajectory. It excludes integration error. Keep the original schedule at the speed crossing. The upper travel bracket has no descendants.
+
+For the driver, extrapolate the previous two stages for an initial guess, including only the free-to-evolve phase on the evolving paths. Re-evaluate every physical lower row. The reference starts from the previous stage scaled by the load ratio after transfer. Its modified Newton iteration may reuse a mixed factor with the identical row set. Refresh on a change of rows and after three corrections within a solve. Recheck the original nonlinear equations after each correction. A full refactorization control tests this choice. The two implementations neither exchange guesses nor use the same condensation.
+
+Check the discrete SI equations at the exported C++ state independently of the difference between the two converged trajectories. For a row difference, form Γ″(b₁−b₂) and the difference of ∫ N H′τ²/(2G) dS. For an age difference, integrate each rate history in extended precision including the elapsed source term. Report crossings of the earlier cross-run comparison levels separately from the row and one-step clock checks. Use the Stage 16A limits throughout the physical checks.
+
+Report maxima at the symmetric pair with the positive s representative. For each paired comparison take the *same* cut in all controls. Across meshes also sample at the second positive coarse Gauss station and the first positive normal Gauss point. Evaluate phase directly in its Bernstein basis. Compare degree-seven interpolation of station data within the column against linear interpolation between neighbors. These observations never enter the equilibria or the event tests. Surface differences use the exact quadratic polarization of Γ, including both sets of interior faces.

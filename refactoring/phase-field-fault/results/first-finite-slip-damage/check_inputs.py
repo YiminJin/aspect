@@ -9,6 +9,7 @@ prior = Path(__file__).resolve().parent.parent/"first-coupled-damage-increment"
 sys.path.insert(0,str(prior))
 from damage_reference import D, G, Strip, inverse, peak, write
 from mixed import beta
+from mixed_path import inverse as bracketed
 
 
 def by_speed(a,force,theta,h):
@@ -35,7 +36,31 @@ def by_speed(a,force,theta,h):
     return np.copysign(v,force)
 
 
+def aged_trial(root):
+    """Station 33 on the original 8-column weak, N=64 travel bisection."""
+    a = .009
+    f = np.array([55924657.85327476])
+    parent = np.array([.995028818719961])
+    h = 3.337860107421875e-6
+    try:
+        inverse(a,f,parent,h)
+        failed = False
+    except ArithmeticError:
+        failed = True
+    v,slope = bracketed(a,f,parent,h)
+    independent = by_speed(a,f[0],parent[0],h)
+    assert abs(v[0]/independent-1)<1.e-12
+    eps = .1
+    diff = (by_speed(a,f[0]+eps,parent[0],h)-by_speed(a,f[0]-eps,parent[0],h))/(2*eps)
+    assert abs(diff*slope[0]-1)<1.e-6
+    row = dict(station=33,mid_D=3.765625+h/D,h_s=h,f_Pa=f[0],theta_s=parent[0],
+               archived_residual_Pa=1.4901161193847656e-8,scalar_failed=failed,
+               v_m_s=v[0],bisected=independent,slope=slope[0],relative_fd=diff*slope[0]-1)
+    write(root/"data/aged_trial.csv",[row])
+
+
 def check(root):
+    aged_trial(root)
     rates,loads = [],[]
     for n in [8,16]:
         op = Strip(root/"input",n,n//2)
@@ -72,8 +97,12 @@ def check(root):
                 expected = by_speed(a,f,1.,h)
                 values,slope = inverse(a,np.array([-f,f]),np.ones(2),h)
                 error = peak(values/expected-[-1.,1.]) if f else peak(values)
-                assert error<1.e-12 and min(slope)>0
+                safe,derivative = bracketed(a,np.array([-f,f]),np.ones(2),h)
+                assert error<1.e-12 and min(slope)>0 and min(derivative)>0
+                safe_error = peak(safe/expected-[-1.,1.]) if f else peak(safe)
+                assert safe_error<1.e-12
                 aged.append(dict(a=a,half_s=h,force_Pa=f,velocity=values[1],relative=error,
+                                 bracketed_relative=safe_error,
                                  scaled_slope=slope[1]*abs(values[1])/(70.e6*a)))
     write(root/"data/inverse.csv",rates)
     write(root/"data/force.csv",loads)

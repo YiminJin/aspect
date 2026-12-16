@@ -100,6 +100,8 @@ class State:
 
 
 class Problem:
+    station_rate = staticmethod(inverse)
+
     def __init__(self,folder,nx,n):
         self.op = op = Strip(folder,nx,n)
         self.ns = len(op.ds)
@@ -159,7 +161,7 @@ class Problem:
         H,F,y,A,tau,Hp,Hpp = self.local(x,b)
         f = G*x[-self.ns:]
         if h and a:
-            speed,rho = inverse(a,f,old.age,h)
+            speed,rho = self.station_rate(a,f,old.age,h)
             delta = old.slip+h*speed
             derivative = G*h/rho
         else:
@@ -188,13 +190,17 @@ class Problem:
         hessian = self.L[free][:,free]/G-weighted(N,drive,N)
         return sparse.bmat([[K,coupling],[coupling.T,hessian]],format="csc")
 
-    def correction(self,matrix,free,rhs):
+    def ordering(self,free):
         # Sweep the short side of the strip, delaying the dense station border.
         nx,ny = self.op.nx,self.op.ny
         yu = np.repeat(np.arange(1,2*ny),2*nx-1)
         yp = np.repeat(2*np.arange(ny+1),nx+1)[1:]
         yd = np.repeat(2*np.arange(ny)+1,nx*9)[free]
-        order = np.argsort(np.r_[yu,yu,yp,np.full(self.ns,2*ny+1),yd],kind="stable")
+        return np.argsort(np.r_[yu,yu,yp,np.full(self.ns,2*ny+1),yd],kind="stable")
+
+    def correction(self,values,free,rhs):
+        matrix = self.tangent(values,free)
+        order = self.ordering(free)
         factor = splu(matrix[order][:,order],permc_spec="NATURAL",diag_pivot_thresh=.001)
         update = np.empty_like(rhs)
         update[order] = factor.solve(rhs[order])
@@ -205,9 +211,8 @@ class Problem:
         assert peak(matrix@update-rhs)<1.e-16
         return update
 
-    def solve(self,old,load,lower,a=0.,h=0.,prescribed=None,frozen=False):
-        x = old.x.copy()
-        b = lower.copy()
+    def solve(self,old,load,lower,a=0.,h=0.,prescribed=None,frozen=False,guess=None):
+        x,b = (old.x.copy(),lower.copy()) if guess is None else guess
         if prescribed is None:
             prescribed = old.slip
         count = 0
@@ -227,8 +232,7 @@ class Problem:
                 if np.any(fixed):
                     rm,rd,speed,tangent = self.rows(x,b+fixed,load,old,a,h,prescribed)
                 rhs = np.asarray(-np.r_[rm,rd[free]/G],float)
-                matrix = self.tangent(tangent,free)
-                correction = self.correction(matrix,free,rhs)
+                correction = self.correction(tangent,free,rhs)
                 count += 1
                 proposal = lower.copy()
                 proposal[free] = b[free]+correction[self.wall:]
