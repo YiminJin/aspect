@@ -1,4 +1,20 @@
 # Phase-field fault working record
+## Stage 15A · Stationary cut resolution
+
+**Bulk mesh sensitivity remains unresolved.** Baseline `da04b107235c031468ee9716c42f12ff72a027a1`, clean tracked tree. Reproduced all nine supplied values. At fixed N, D/8 is the coarsest tested uniform step under 1% for total work and maximum slip at 16 and 32. Use D/32 for mesh comparisons and the 8D endpoint for peak timing. At D/32, 64 → 80 still lowers work 1.36% and sampled maximum slip 2.06%. Fixed-position histories confirm the change. The locked elastic response already differs before rapid sliding. Test long-edge refinement against equal-cost interior refinement next, with the same physical band and a fitted elastic reference.
+
+Four one-rank public-input runs, one numerical thread, 194 trials including two vetoes. All row and work checks pass. Raw storage exceeds the Stage 14 screen in two N=16 cases. Signed free-row propagation explains both, leaving at most 4.08×10⁻¹⁰ J/m across the four cases. No production or threshold changes. Prior regression failures remain separate. The report includes exact build, reference, mesh, ASPECT and replay commands, clocks, costs and failure details. The raw storage screen returns 2 after completing all replays.
+
+```text
+refactoring/phase-field-fault/results/stationary-cut-qualification/README.md
+refactoring/phase-field-fault/results/stationary-cut-qualification/resolution.png
+refactoring/phase-field-fault/results/stationary-cut-qualification/model.py
+refactoring/phase-field-fault/results/stationary-cut-qualification/check.py
+```
+
+```sh
+python3 refactoring/phase-field-fault/results/stationary-cut-qualification/figure.py
+```
 
 ## Stage 14 · Stationary cohesive cuts through the ordinary solver
 
