@@ -24,16 +24,27 @@ namespace aspect::GrowingFault
       for (unsigned int i=0; i<parts.size(); ++i)
         values[i%values.size()]+=parts[i];
     }
+  }
 
-    struct SectionMoments
-    {
-      Scalar compliance=0, inventory=0, strain=0;
-    };
+  void StationaryMoments::sum(std::vector<StationaryMoments> &moments, const MPI_Comm comm)
+  {
+    if (Utilities::MPI::n_mpi_processes(comm)==1)
+      return;
+    SectionValues values;
+    values.reserve(3*moments.size());
+    for (const auto &cut : moments)
+      values.insert(values.end(),{cut.compliance,cut.inventory,cut.strain});
+    sum_sections(values,comm);
+    for (unsigned int i=0; i<moments.size(); ++i)
+      moments[i]={values[3*i],values[3*i+1],values[3*i+2]};
+  }
 
+  namespace
+  {
     using Responses=std::vector<MaterialModel::Rheology::CutResponse>;
 
     Responses solve_sections(const CohesiveFaultSystem &system,
-                             const std::vector<SectionMoments> &moments)
+                             const std::vector<StationaryMoments> &moments)
     {
       const auto &material=system.material;
       const auto &law=dynamic_cast<const MaterialModel::Rheology::CurveRateState &>(material.friction()).cut_law();
@@ -140,29 +151,25 @@ namespace aspect::GrowingFault
       return strain;
     }
 
-    std::vector<SectionMoments> gather_sections(const System &system, const Stage &fields)
+    std::vector<StationaryMoments> gather_sections(const System &system, const Stage &fields)
     {
       const auto &layout=*system.material.stationary_layout();
       const auto &parent=*system.material.history().stationary;
-      SectionValues values(3*layout.rule.cuts.size());
+      std::vector<StationaryMoments> moments(layout.rule.cuts.size());
       system.evaluate_owned_cells([&](const CellId &id,const System::Cell &cell)
       {
         for (const auto row : cell.indices)
           AssertThrow(std::isfinite(fields[row]),ExcNonlinearSolverNoConvergence());
         const auto &old=parent.cells.at(id).samples;
+        const auto &samples=layout.samples.at(id);
         for (unsigned int q=0; q<cell.cut_points.size(); ++q)
           {
             const auto &point=cell.cut_points[q];
-            const auto first=3*point.cut;
-            values[first]+=point.dr*layout.fraction/system.G;
-            values[first+1]+=point.dr*old[q].inventory(layout.fraction,system.G);
-            values[first+2]+=point.dr*layout.fraction*shear_increment(cell,point,fields);
+            moments[point.cut].add(old[q],samples[q].reference.fraction,system.G,point.dr,
+                                   shear_increment(cell,point,fields));
           }
       });
-      sum_sections(values,system.comm);
-      std::vector<SectionMoments> moments;
-      for (unsigned int i=0; i<values.size(); i+=3)
-        moments.push_back({values[i],values[i+1],values[i+2]});
+      StationaryMoments::sum(moments,system.comm);
       return moments;
     }
 
@@ -216,17 +223,23 @@ namespace aspect::GrowingFault
         next.mean_stress+=2.*layout.band.initial_shear*area*layout.plane;
       }
 
-      void recover_sample(const System &system, const System::Cell &cell, const System::CutSample &point,
-                          const StationaryState::Native &old, const Scalar strain, const Scalar hq,
-                          const Scalar force, const Scalar reaction, StationaryState::Cell &next)
+      void recover_sample(const System                  &system,
+                          const System::Cell            &cell,
+                          const System::CutSample       &point,
+                          const StationaryReference     &reference,
+                          const StationaryState::Native &old,
+                          const Scalar                   strain,
+                          const Scalar                   hq,
+                          const Scalar                   force,
+                          const Scalar                   reaction,
+                          StationaryState::Cell         &next)
       {
         const auto &layout=*system.material.stationary_layout();
-        const Scalar G=system.G, F=layout.fraction;
+        const Scalar G=system.G, F=reference.fraction;
         const Scalar area=Scalar(layout.rule.cuts[point.cut].ds)*point.dr;
         const auto state=old.endpoint(system.G,strain,hq);
         next.samples.push_back(state);
-        const auto inverse_H=(1-F)/F;
-        const auto check=((old.stress+state.stress)/(2*G)-force/G-inverse_H*old.shear)/inverse_H;
+        const auto check=reference.spring_increment(G,(old.stress+state.stress)/2-force,old.shear);
         AssertThrow(std::isfinite(double(check)) && std::isfinite(double(state.stress)) &&
                     std::isfinite(double(state.shear)) && std::isfinite(double(state.signed_shear)) &&
                     std::isfinite(double(state.absolute_shear)),ExcNonlinearSolverNoConvergence());
@@ -242,13 +255,13 @@ namespace aspect::GrowingFault
           residual[cell.indices[j]]+=double(area*F*(reaction/G-total_strain)*point.gamma[j]);
 
         // Replace the intact shear square, keeping recoverable storage.
-        const auto intact=layout.band.initial_shear+G*total_strain;
+        const auto intact=reference.stress+G*total_strain;
         integrals[1]+=area*(state.stress-intact)*(state.stress+intact)/(2*G);
-        integrals[2]+=area*G*inverse_H*(state.shear-layout.initial_strain)*(state.shear+layout.initial_strain)/2;
-        next.mean_stress-=double(2*area*G*(state.shear-layout.initial_strain))*layout.plane;
+        integrals[2]+=area*reference.storage_change(G,state.shear);
+        next.mean_stress-=double(2*area*G*(state.shear-reference.shear))*layout.plane;
       }
 
-      void finish(const System &system, const std::vector<SectionMoments> &moments,
+      void finish(const System &system, const std::vector<StationaryMoments> &moments,
                   const Responses &returns, System::Evaluation &evaluation)
       {
         const auto &layout=*system.material.stationary_layout();
@@ -268,8 +281,8 @@ namespace aspect::GrowingFault
             const auto &old=parent.stationary->stations[k];
             const auto &r=returns[k];
             const auto slip=dt*r.rate;
-            const auto age=cut_age(law,old.age,r.rate,dt);
-            next.stations.push_back({age,old.slip+slip,old.travel+magnitude(slip),r.rate,r.traction,r.midpoint_age});
+            next.stations.push_back(old.endpoint(law,r,dt));
+            const auto age=next.stations.back().age;
             AssertThrow(age>0 && std::isfinite(double(age)) && std::isfinite(double(old.travel+magnitude(slip))),
                         ExcNonlinearSolverNoConvergence());
             work+=dt*layout.rule.cuts[k].ds*r.rate*r.traction;
@@ -328,6 +341,7 @@ namespace aspect::GrowingFault
     evaluate_owned_cells([&](const CellId &id,const Cell &cell)
     {
       const auto &old=accepted.cells.at(id);
+      const auto &samples=layout.samples.at(id);
       const auto &rows=cell.indices;
       assemble_pressure(cell,fields,tangent,evaluation);
       for (const auto i : cell.velocity_shapes)
@@ -356,9 +370,10 @@ namespace aspect::GrowingFault
           const auto &response=returns[k];
           const auto strain=shear_increment(cell,point,fields);
           const auto &native=old.samples[q];
-          const auto hq=native.slip(layout.fraction,G,strain,response.traction);
+          const auto &reference=samples[q].reference;
+          const auto hq=native.slip(reference.fraction,G,strain,response.traction);
           const Scalar area=Scalar(layout.rule.cuts[k].ds)*point.dr;
-          const auto change=native.shear-layout.initial_strain+hq;
+          const auto change=native.shear-reference.shear+hq;
           for (const auto i : cell.velocity_shapes)
             {
               evaluation.residual[rows[i]]-=double(area*change*point.gamma[i]);
@@ -366,15 +381,15 @@ namespace aspect::GrowingFault
                 {
                   // Border unknown = traction increment in Pa. Eliminating
                   // its identity row gives A - P Q with Q = -k B.
-                  const Scalar moment=layout.fraction*point.dr*point.gamma[i];
+                  const Scalar moment=reference.fraction*point.dr*point.gamma[i];
                   evaluation.jacobian[ {rows[i],n+k}]+=double(moment*layout.rule.cuts[k].ds/G);
                   evaluation.jacobian[ {n+k,rows[i]}]-=double(moment*response.traction_derivative);
                   for (const auto j : cell.velocity_shapes)
-                    evaluation.jacobian[ {rows[i],rows[j]}]-=double(area*layout.fraction*point.gamma[i]*point.gamma[j]);
+                    evaluation.jacobian[ {rows[i],rows[j]}]-=double(area*reference.fraction*point.gamma[i]*point.gamma[j]);
                 }
             }
           if (endpoint)
-            endpoint->recover_sample(*this,cell,point,native,strain,hq,response.traction,
+            endpoint->recover_sample(*this,cell,point,reference,native,strain,hq,response.traction,
                                      2*response.traction-moments[k].inventory/moments[k].compliance,*next);
         }
       if (endpoint)

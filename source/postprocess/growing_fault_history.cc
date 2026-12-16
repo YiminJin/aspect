@@ -105,7 +105,7 @@ namespace aspect::Postprocess
                       const auto x=this->get_mapping().transform_unit_to_real_cell(cell,sample.unit);
                       const double area=layout->rule.cuts[sample.cut].ds*sample.dr;
                       points<<cell->id()<<','<<sample.index<<','<<x[0]<<','<<x[1]<<','<<area<<','
-                            <<sample.cut<<','<<sample.segment<<','<<layout->band.phase<<','
+                            <<sample.cut<<','<<sample.segment<<','<<double(sample.reference.phase)<<','
                             <<double(state.stress)<<','<<double(state.shear)<<','
                             <<double(state.signed_shear)<<','<<double(state.absolute_shear)<<'\n';
                     }

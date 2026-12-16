@@ -35,23 +35,22 @@ namespace aspect::GrowingFault
                   ExcMessage("Stationary cuts require a fixed Cartesian product mesh."));
       return lines;
     }
+  }
 
-    // Validate the actual physical sampling rule before binding any
-    // checkpoint data. No rank, DoF, or partition number enters this key.
-    std::string layout_signature(const StationaryLayout &layout, const std::vector<double> &parameters)
-    {
-      std::ostringstream stream;
-      aspect::oarchive archive(stream);
-      const auto &band=layout.band;
-      archive << parameters << layout.vertices << layout.lines[0] << layout.lines[1]
-              << band.half_width << band.phase << band.initial_shear << band.loading_parameters;
-      for (const auto &cut : layout.rule.cuts)
-        archive << cut.position << cut.ds << band.initial_age(cut.position);
-      for (const auto &[corner,samples] : layout.rule.samples)
-        for (const auto &point : samples)
-          archive << corner[0] << corner[1] << point.cut << point.segment << point.index << point.unit << point.dr;
-      return stream.str();
-    }
+  // Validate the actual physical sampling rule before binding any
+  // checkpoint data. No rank, DoF, or partition number enters this key.
+  std::string StationaryLayout::signature(const std::vector<double> &parameters) const
+  {
+    std::ostringstream stream;
+    aspect::oarchive archive(stream);
+    archive << parameters << vertices << lines[0] << lines[1]
+            << band.half_width << band.phase << band.initial_shear << band.loading_parameters;
+    for (const auto &cut : rule.cuts)
+      archive << cut.position << cut.ds << band.initial_age(cut.position);
+    for (const auto &[corner,points] : rule.samples)
+      for (const auto &point : points)
+        archive << corner[0] << corner[1] << point.cut << point.segment << point.index << point.unit << point.dr;
+    return stream.str();
   }
 
   StationaryLayout::StationaryLayout(const SimulatorAccess<2>    &sim,
@@ -61,11 +60,12 @@ namespace aspect::GrowingFault
                                      StationaryState              &initial)
     : band(data),
       plane(PrescribedCohesiveCurve::plane(curve)),
-      fraction(law.degradation(band.phase).fraction()),
-      initial_strain(fraction *band.initial_shear/((1-fraction)*law.G)),
       lines(grid_lines(sim)),
       rule(curve.labels().front().position,curve.labels().back().position,band.half_width,lines)
   {
+    const SectionNumber fraction=law.degradation(band.phase).fraction();
+    const SectionNumber initial_strain=fraction*band.initial_shear/((1-fraction)*law.G);
+    const StationaryReference reference{band.phase,fraction,band.initial_shear,initial_strain};
     AssertThrow(fraction>0 && fraction<1 && std::isfinite(law.G) && std::isfinite(double(initial_strain)) &&
                 band.initial_age && band.body_force,
                 ExcMessage("A stationary band needs finite positive stiffness, age and body force data."));
@@ -93,13 +93,14 @@ namespace aspect::GrowingFault
           const auto &corner=cell->vertex(0);
           const auto found=rule.samples.find({{corner[0],corner[1]}});
           if (found!=rule.samples.end())
-            points=found->second;
+            for (const auto &point : found->second)
+              points.push_back({point,reference});
           count+=points.size();
           double area=0;
           for (const auto &point : points)
             {
               area+=point.dr*rule.cuts[point.cut].ds;
-              state.samples.push_back({band.initial_shear,initial_strain});
+              state.samples.push_back({point.reference.stress,point.reference.shear});
             }
           mean_phase[id]=band.phase*area/cell->measure();
         }
@@ -120,6 +121,48 @@ namespace aspect::GrowingFault
                   ExcMessage("Stationary cuts require fixed material positions and the prescribed normal half width."));
   }
 
+  SectionNumber StationaryReference::storage_change(const SectionNumber modulus, const SectionNumber current_shear) const
+  {
+    if (fraction==0)
+      {
+        AssertThrow(shear==0 && current_shear==0,ExcMessage("Intact rock cannot store recoverable slip."));
+        return 0;
+      }
+    const auto inverse_H=(1-fraction)/fraction;
+    return modulus*inverse_H*(current_shear-shear)*(current_shear+shear)/2;
+  }
+
+  SectionNumber StationaryReference::spring_increment(const SectionNumber modulus,
+                                                     const SectionNumber effective_stress,
+                                                     const SectionNumber old_shear) const
+  {
+    if (fraction==0)
+      return 0;
+    const auto inverse_H=(1-fraction)/fraction;
+    return (effective_stress/modulus-inverse_H*old_shear)/inverse_H;
+  }
+
+  void StationaryMoments::add(const StationaryState::Native &old,
+                              const SectionNumber            fraction,
+                              const SectionNumber            modulus,
+                              const SectionNumber            dr,
+                              const SectionNumber            strain_increment)
+  {
+    compliance+=dr*fraction/modulus;
+    inventory+=dr*old.inventory(fraction,modulus);
+    strain+=dr*fraction*strain_increment;
+  }
+
+  StationaryState::Station
+  StationaryState::Station::endpoint(const MaterialModel::Rheology::RateAndStateFriction &law,
+                                     const MaterialModel::Rheology::CutResponse          &response,
+                                     const SectionNumber                                 duration) const
+  {
+    const auto increment=duration*response.rate;
+    return {cut_age(law,age,response.rate,duration),slip+increment,travel+(increment<0 ? -increment : increment),
+            response.rate,response.traction,response.midpoint_age};
+  }
+
   std::vector<double> StationaryState::rates() const
   {
     std::vector<double> values;
@@ -136,14 +179,16 @@ namespace aspect::GrowingFault
     return values;
   }
 
-  std::string StationaryLayout::save(const MPI_Comm comm, const std::vector<double> &parameters,
-                                     const unsigned int step, const double time, const StationaryState &state,
-                                     const Balance &balance) const
+  std::string StationaryState::save(const MPI_Comm     comm,
+                                    const std::string &signature,
+                                    const unsigned int step,
+                                    const double       time,
+                                    const Balance     &balance) const
   {
     // All members of the two wide records are binary128. Preserve their
     // bytes across the same architecture, without a double archive cast.
     std::map<std::string,std::string> local, global;
-    for (const auto &[id,cell] : state.cells)
+    for (const auto &[id,cell] : cells)
       {
         std::ostringstream bytes;
         aspect::oarchive record(bytes);
@@ -158,30 +203,33 @@ namespace aspect::GrowingFault
       return {};
     std::ostringstream bytes;
     aspect::oarchive archive(bytes);
-    archive << layout_signature(*this,parameters) << step << time << balance << state.energy
-            << state.endpoint_residual << state.local_error << state.inventory_error << state.rate_error
-            << state.body_work << state.energy_error << global;
-    archive.save_binary(&state.work,sizeof(state.work));
-    archive.save_binary(state.stations.data(),state.stations.size()*sizeof(StationaryState::Station));
+    archive << signature << step << time << balance << energy
+            << endpoint_residual << local_error << inventory_error << rate_error
+            << body_work << energy_error << global;
+    archive.save_binary(&work,sizeof(work));
+    archive.save_binary(stations.data(),stations.size()*sizeof(StationaryState::Station));
     return bytes.str();
   }
 
-  void StationaryLayout::restore(const std::string &bytes, const std::vector<double> &parameters,
-                                 unsigned int &step, double &time, StationaryState &state, Balance &balance) const
+  void StationaryState::restore(const std::string &bytes,
+                                const std::string &expected_signature,
+                                unsigned int      &step,
+                                double            &time,
+                                Balance           &balance)
   {
     std::istringstream input(bytes);
     aspect::iarchive archive(input);
     std::string signature;
     archive >> signature;
-    AssertThrow(signature==layout_signature(*this,parameters),
+    AssertThrow(signature==expected_signature,
                 ExcMessage("Stationary cut checkpoint layout, loading or physical parameters differ."));
     std::map<std::string,std::string> global;
-    archive >> step >> time >> balance >> state.energy
-            >> state.endpoint_residual >> state.local_error >> state.inventory_error >> state.rate_error
-            >> state.body_work >> state.energy_error >> global;
-    archive.load_binary(&state.work,sizeof(state.work));
-    archive.load_binary(state.stations.data(),state.stations.size()*sizeof(StationaryState::Station));
-    for (auto &[id,cell] : state.cells)
+    archive >> step >> time >> balance >> energy
+            >> endpoint_residual >> local_error >> inventory_error >> rate_error
+            >> body_work >> energy_error >> global;
+    archive.load_binary(&work,sizeof(work));
+    archive.load_binary(stations.data(),stations.size()*sizeof(StationaryState::Station));
+    for (auto &[id,cell] : cells)
       {
         std::istringstream stream(global.at(id.to_string()));
         aspect::iarchive record(stream);

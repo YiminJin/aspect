@@ -239,7 +239,7 @@ namespace aspect::GrowingFault
                 // weighted compliance including bulk feedback is at most
                 // c/(1-F), with c in m/Pa. This must also cover Newton
                 // trials outside the accepted travel budget.
-                const auto fraction = layout->fraction;
+                const SectionNumber fraction = point_law.degradation(data.phase).fraction();
                 const auto compliance = fraction * 2. * data.half_width / point_law.G;
                 AssertThrow(compliance * curve_compression() * law.evolution_effect < (1.-fraction) * law.slip_distance,
                             ExcMessage("Neutral or weakening stationary cuts require c * compression * b < (1-F) * Dc "
@@ -247,7 +247,7 @@ namespace aspect::GrowingFault
               }
             if (!checkpoint_bytes.empty())
               {
-                layout->restore(checkpoint_bytes,checkpoint_parameters(),accepted.step,accepted.time,initial,last_balance);
+                initial.restore(checkpoint_bytes,layout->signature(checkpoint_parameters()),accepted.step,accepted.time,last_balance);
                 balance_available=accepted.step>0;
                 checkpoint_bytes.clear();
               }
@@ -1318,7 +1318,7 @@ namespace aspect::GrowingFault
     if (stationary)
       {
         const auto comm=simulator.get_mpi_communicator();
-        const auto bytes=layout->save(comm,checkpoint_parameters(),accepted.step,accepted.time,*accepted.stationary,last_balance);
+        const auto bytes=accepted.stationary->save(comm,layout->signature(checkpoint_parameters()),accepted.step,accepted.time,last_balance);
         if (Utilities::MPI::this_mpi_process(comm)==0)
           {
             status["Stationary elastic cuts v1"]=bytes;
