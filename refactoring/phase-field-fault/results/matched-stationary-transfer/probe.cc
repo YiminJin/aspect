@@ -152,8 +152,8 @@ namespace aspect::Postprocess
                 cuts[0].add(cell.samples[q],fraction[k],G,s.rule[q].dr,strain[k]);
               }
           }
-        AssertThrow(cuts[0].compliance>0,ExcInternalError());
         StationaryMoments::sum(cuts,comm);
+        AssertThrow(cuts[0].compliance>0,ExcInternalError());
         return cuts[0];
       }
 
@@ -403,6 +403,21 @@ namespace aspect::Postprocess
       };
       const auto origin=checkpoint(local,0,Balance());
       auto parent=restore(origin,signature,0,local,initial,comm);
+      if (ranks==2)
+        {
+          // Rank one receives only intact flanks. Its contribution to c is
+          // exactly zero. Positivity is a property of the complete cut.
+          IndexSet partition(s.cells.size());
+          for (unsigned int i=0; i<s.cells.size(); ++i)
+            if (unsigned(s.cells[i].phase==std::array<Real,3>{})==rank)
+              partition.add_index(i);
+          partition.compress();
+          AssertThrow(partition.n_elements()>0,ExcInternalError());
+          const auto mixed=problem.gather(parent,problem.unit,owned,comm);
+          const auto separate=problem.gather(parent,problem.unit,partition,comm);
+          AssertThrow(fabsq(mixed.compliance/separate.compliance-1)<1.e-29 &&
+                      fabsq(mixed.strain/separate.strain-1)<1.e-29,ExcInternalError());
+        }
 
       const auto reject_identity=[&](const StationarySection &other)
       {
