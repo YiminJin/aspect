@@ -1,0 +1,3 @@
+run,identical_files,case,ranks,attempts,corrections,backtracks,prescribed,linear_calls,refinements,fgmres,true_max,elapsed_s,cpu_s,max_rank_MiB
+baseline,87,strong,1,17,28,0,28,45,21,0,3.32495e-13,27.966135553001,26.65842,327.53515625
+repeat,160,pair,2,31,59,0,59,59,0,3030,1.59527e-13,49.821076419001,48.42996,271.8046875

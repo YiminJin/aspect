@@ -1,0 +1,7 @@
+case,diagnostic
+outside,c * compression * b
+wide,c * compression * b
+transported,Transported signed curve RSF requires rate strengthening
+neutral_curve,Transported signed curve RSF requires rate strengthening
+zero,RSF requires positive
+original,Signed curve RSF requires rate strengthening
