@@ -1,4 +1,26 @@
 # Phase-field fault working record
+## Stage 15D · Solved phase and stationary equilibrium
+
+**A frozen transfer is justified for a matched, invariant Q2 section.** Start with the full native state, verify displacement compatibility and all unfrozen rows before freezing, and retain the natural support. An incoming uniform-stress section needs its non-affine reference strain for an incremental hold. Rebalancing stress at unchanged phase to impose absolute Q2 compatibility fails. At 64 cells per ℓ the first negative row is 406. The center defect reaches −9.48×10⁻⁵ J/m² despite zero resistance inventory. A same-load obstacle correction changes physical phase and requires a growth solve.
+
+Started at reviewed `2da73b3103acfd5acd61ebcb6e6818830020c308`, clean tracked tree, 151 existing untracked entries. Section controls and saved histories `df486aafd`. Transfer, projection failure, onset and figure `abed5493c`. Local reduced study only. Production, parameters, guards and previous results are unchanged.
+
+The unloaded quartic relaxes to 78.125 mm half-width. At U=48.44761593 µm the finest slip-controlled section gives peak 0.249999928, T=57.01973279 MPa and half-width 119.141 mm. All 40 loading paths pass original-row checks. Twenty one-second signed holds preserve mechanical equilibrium and age from 1 to 2 s. On matched reload, renewed damage is bracketed between 48.447615930 and 48.447664378 µm. The sufficient weakening estimate is 0.594765 near peak .25 and inconclusive at 1.075828 near .35. Keep the guard. Defer finite tips and propagation.
+
+At most three single-threaded workers in the main sweep. A fresh serial replay reproduced all numerical values and the figure. The reproduction record includes controls, the work discrepancy, failed starts, two retries of the same-load correction, and scoped commands.
+
+```text
+refactoring/phase-field-fault/results/phase-equilibrium-handoff/README.md
+refactoring/phase-field-fault/results/phase-equilibrium-handoff/EQUATIONS.md
+refactoring/phase-field-fault/results/phase-equilibrium-handoff/REPRODUCE.md
+refactoring/phase-field-fault/results/phase-equilibrium-handoff/comparison.png
+```
+
+```sh
+bash refactoring/phase-field-fault/results/phase-equilibrium-handoff/verify.sh
+python3 refactoring/phase-field-fault/results/phase-equilibrium-handoff/transfer.py example
+```
+
 ## Stage 15C · Stationary transverse profiles
 
 **Implement a prescribed, frozen, partially damaged profile next. Keep the sharp example for verification.** Started at the reviewed `112a29c4e395bf94886713dd12cf6267852aafd4` with a clean tracked tree and 149 pre-existing untracked entries. Local research only. Derivation, independent fitted assembly and native audit `6c234165f`. Histories, comparisons and figure `02ffc0bd6`. Production and acceptance criteria are unchanged.
