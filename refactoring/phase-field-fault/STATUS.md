@@ -1,4 +1,23 @@
 # Phase-field fault working record
+## Stage 15B · Stationary neutral and weakening friction
+
+**Same-grid solver verification passes. Spatial resolution remains open.** Started at `918bfedc2f01d4f21c83054b24317af0af9da6c7`, clean tracked tree. Independent long-edge and fitted controls `0743882b5`, compliance proof and signed velocity solves `aded20a09`, stationary guard and scalar tests `efcc1f858`, trajectory, tangent and restart evidence `6b04f396b`. Only the stationary signed route admits 0<a≤b under the strict full-band condition cσb < (1−F)Dc. No change to transported restrictions, mature R0, Newton or acceptance.
+
+All 3,592 assertions in 89 cases pass. One-rank direct and two-rank distributed Krylov, one numerical thread per rank. All 154 trial records including 15 vetoes pass the unchanged raw checks and signed residual replay. The 25 restarted trials match exactly. No new raw failures. The two Stage 15A cases below remain separate. For b=.010 the 30° example at a=.0137, .010 and .009 gave 3.141041, 14.880122 and 23.373402 J/m on its respective adaptive clocks.
+
+At D/32 the extra work between strengthening and weakening falls from 20.113 J/m at 16 to 17.982 at 64. Long-edge refinement recovers 99.71% of the weakening work change from 32 to 64. The fitted and Cartesian locked means still differ by 0.04139 MPa at 96. Review physical spatial accuracy and unloading before extending the domain. Exact commands, costs, failure accounting and comparison follow.
+
+```text
+refactoring/phase-field-fault/results/stationary-cut-weakening/README.md
+refactoring/phase-field-fault/results/stationary-cut-weakening/CONTRACT.md
+refactoring/phase-field-fault/results/stationary-cut-weakening/REPRODUCE.md
+refactoring/phase-field-fault/results/stationary-cut-weakening/comparison.png
+```
+
+```sh
+python3 refactoring/phase-field-fault/results/stationary-cut-weakening/figure.py
+```
+
 ## Stage 15A · Stationary cut resolution
 
 **Bulk mesh sensitivity remains unresolved.** Baseline `da04b107235c031468ee9716c42f12ff72a027a1`, clean tracked tree. Reproduced all nine supplied values. At fixed N, D/8 is the coarsest tested uniform step under 1% for total work and maximum slip at 16 and 32. Use D/32 for mesh comparisons and the 8D endpoint for peak timing. At D/32, 64 → 80 still lowers work 1.36% and sampled maximum slip 2.06%. Fixed-position histories confirm the change. The locked elastic response already differs before rapid sliding. Test long-edge refinement against equal-cost interior refinement next, with the same physical band and a fitted elastic reference.

@@ -209,7 +209,7 @@ namespace aspect::GrowingFault
         AssertThrow(balance_available,ExcMessage("No accepted balance is available for this growing fault checkpoint or initial state."));
         return last_balance;
       }
-      /** Prescribed positive compression (Pa) for the rate-strengthening curve pilot. */
+      /** Prescribed positive compression (Pa) for signed curve and stationary cut resistance. */
       double curve_compression() const
       {
         AssertThrow(!normal_stress.uses_adiabat(),ExcMessage("Signed curve resistance requires prescribed compression."));

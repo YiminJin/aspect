@@ -10,6 +10,8 @@ For a fixed, straight, interior cohesive band, follow the normal example. It bui
 benchmarks/growing_fault/stationary_cuts/README.md
 benchmarks/growing_fault/stationary_cuts/stationary.prm
 refactoring/phase-field-fault/results/stationary-cut-integration/README.md
+refactoring/phase-field-fault/results/stationary-cut-weakening/README.md
+refactoring/phase-field-fault/results/stationary-cut-weakening/CONTRACT.md
 ```
 
 Select `Cohesive integration = stationary elastic cuts` in `Material model / Phase field fault`. Keep `Fix cohesive phase = true`, choose `signed curve rate and state` with constant positive compression, and omit viscosity. The selection requires binary128 section arithmetic. CMake probes the compiler and libquadmath and supports an explicit `-DASPECT_WITH_QUADMATH=OFF` for builds without this capability. The stationary path requires the fixed Cartesian product grid, 2D plane strain, Q2/Q1 with homogeneous velocity walls, zero gravity and a fixed pressure datum. It rejects adaptation, movement, finite relaxation and damage production. Use the prescribed phase strictly inside (0,1) in the band. Each fitted cut carries an age initialized by physical position. Use the provider's `stationary_band()` for this profile, the balanced initial shear, whole-domain body force and its physical signature.
@@ -18,7 +20,13 @@ The full cells integrate the intact elasticity and loads at tensor Q8. Projected
 
 ASPECT's velocity and pressure remain midpoint quantities. The endpoint DG stress and prescribed DG Bernstein phase coefficients are cell averages for inspection. Frozen bounds coincide. The opt-in `phase field fault history` postprocessor writes native oriented shear stress and strain at fitted points and a separate cut table. The versioned stationary archive preserves the wide material values and rebinds them by physical layout and cell identity when MPI ownership changes. Reuse the same binary format, geometry, law and loading. The example's first snapshot contains the accepted state at 8D, while the ASPECT clock already identifies the next proposal.
 
-The default `transported nodal` integration retains both half-step transports even when damage production is frozen. The following 45° example uses that existing path. Mature R0 remains storage-free.
+For stationary cuts, start independent runs with `Evolution effect = 0.010` and `Direct effect` equal to 0.0137 (strengthening), 0.010 (neutral) or 0.009 (weakening). The last two require
+
+    c σ b < (1 − F) Dc,    c = Fw/G.
+
+Here σ is the prescribed positive compression (Pa), b is the evolution effect, Dc is slip distance (m), F is the uniform inelastic shear fraction, w is the **full** sharp width (m) and G is shear modulus (Pa). The stationary history checks the bound after building the interior band. It ensures uniqueness even on trials beyond the accepted travel limit. The local return still checks the actual denominator h+cρ with ρ the derivative including aging. The earlier strengthening route retains its own admission rules. The three cases are verified on the 30° square. Mesh convergence of the transient remains open, particularly at the long edges.
+
+The default `transported nodal` integration retains both half-step transports even when damage production is frozen. Transported signed rate and state still requires a>b. The following 45° example uses that existing path. Mature R0 remains storage-free.
 
 ## Read the stationary 45° finite-slip case
 
