@@ -106,7 +106,8 @@ namespace aspect::GrowingFault
     // in Pa is Kf alpha'(0) - m f^2/(2G) = 0 at |f| = Cohesion.
     point_law = {G, stationary ? std::numeric_limits<double>::infinity() : prm.get_double("Viscosity"), Kf * 2.*G *intact_slope / (strength * strength)};
     AssertThrow(G > 0. && point_law.eta > 0., ExcMessage("Growing fault requires positive Maxwell scales."));
-    resistance_law = MaterialModel::Rheology::FaultResistance::create(prm, MaterialModel::Rheology::FaultResistance::Route::growing);
+    using Resistance = MaterialModel::Rheology::FaultResistance;
+    resistance_law = Resistance::create(prm, stationary ? Resistance::Route::stationary_cuts : Resistance::Route::growing);
     prm.leave_subsection();
     prm.leave_subsection();
   }
@@ -231,6 +232,19 @@ namespace aspect::GrowingFault
             const auto data=prescribed_cohesive_curve(simulator)->stationary_band();
             accepted.time=simulator.get_time();
             layout=std::make_unique<StationaryLayout>(simulator,curve_at(accepted.time),data,point_law,initial);
+            const auto &law = dynamic_cast<const MaterialModel::Rheology::CurveRateState &>(*resistance_law).cut_law();
+            if (law.direct_effect <= law.evolution_effect)
+              {
+                // The complete interior band has constant F. The largest
+                // weighted compliance including bulk feedback is at most
+                // c/(1-F), with c in m/Pa. This must also cover Newton
+                // trials outside the accepted travel budget.
+                const auto fraction = layout->fraction;
+                const auto compliance = fraction * 2. * data.half_width / point_law.G;
+                AssertThrow(compliance * curve_compression() * law.evolution_effect < (1.-fraction) * law.slip_distance,
+                            ExcMessage("Neutral or weakening stationary cuts require c * compression * b < (1-F) * Dc "
+                                       "with c = F * full band width / shear modulus."));
+              }
             if (!checkpoint_bytes.empty())
               {
                 layout->restore(checkpoint_bytes,checkpoint_parameters(),accepted.step,accepted.time,initial,last_balance);

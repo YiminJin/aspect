@@ -232,9 +232,14 @@ namespace aspect::MaterialModel::Rheology
                                const SectionNumber         displacement)
   {
 #ifdef ASPECT_WITH_QUADMATH
-    AssertThrow(age>0 && compression>0 && compliance>0 && h>0 && finiteq(displacement) &&
-                law.direct_effect>law.evolution_effect && law.evolution_effect>=0 &&
-                law.reference_speed>0 && law.slip_distance>0 && law.damping>=0,
+    // Even if the aged force slope is negative, rho >= -h*sigma*b/Dc.
+    // This checks the local denominator. The layout checks bulk feedback.
+    AssertThrow(age>0 && finiteq(age) && compression>0 && finiteq(compression) &&
+                compliance>0 && finiteq(compliance) && h>0 && finiteq(h) && finiteq(displacement) &&
+                law.direct_effect>0 && law.evolution_effect>=0 && law.reference_speed>0 &&
+                law.slip_distance>0 && law.damping>=0 &&
+                (law.direct_effect>law.evolution_effect ||
+                 compliance*compression*law.evolution_effect < law.slip_distance),
                 ExcMessage("Invalid stationary section or signed rate-and-state coefficients."));
     // Same signed_response as for a moving station. Here even intermediate
     // products must retain the precision of the cancelling section moments.
@@ -254,7 +259,8 @@ namespace aspect::MaterialModel::Rheology
         const auto rho=law.damping+compression*(a+b*age_change/theta)*scale/hypotq(1,scale*speed);
         const auto derivative=h+compliance*rho;
         const auto error=h*speed+compliance*force-target;
-        AssertThrow(theta>0 && finiteq(theta) && finiteq(error) && finiteq(derivative) && derivative>0,
+        AssertThrow(theta>0 && finiteq(theta) && scale>0 && finiteq(scale) &&
+                    finiteq(error) && finiteq(derivative) && derivative>0,
                     ExcMessage("Inadmissible stationary signed return."));
         if (fabsq(error)<=32*ldexpq(1,-112)*target)
           return {copysignq(speed,displacement),copysignq(force,displacement),theta,rho/derivative};
@@ -314,7 +320,7 @@ namespace aspect::MaterialModel::Rheology
   std::pair<RateAndStateFriction, double>
   read_rate_state_parameters(const ParameterHandler &prm, const FaultResistance::Route route)
   {
-    const bool growing = route == FaultResistance::Route::growing;
+    const bool growing = route != FaultResistance::Route::mature;
     const auto coefficient = [&](const char *name, const double trace_default, const double curve_default)
     {
       return prm.get(name).empty() ? (growing ? curve_default : trace_default) : prm.get_double(name);
@@ -323,7 +329,7 @@ namespace aspect::MaterialModel::Rheology
                                       coefficient("Evolution effect", .015, .02), coefficient("Reference speed", 1e-6, .001),
                                       prm.get_double("Slip distance"), coefficient("Radiation damping", 0., 1000.)};
     const double age = coefficient("Initial age", 1., 10.);
-    AssertThrow(route == FaultResistance::Route::growing || law.reference_coefficient >= 0.,
+    AssertThrow(growing || law.reference_coefficient >= 0.,
                 ExcMessage("Mature RSF requires a nonnegative reference friction coefficient."));
     return {law, age};
   }
@@ -363,9 +369,15 @@ namespace aspect::MaterialModel::Rheology
 
     std::unique_ptr<FaultResistance> read_curve_rsf(const ParameterHandler &prm, const FaultResistance::Route route)
     {
-      AssertThrow(route==FaultResistance::Route::growing, ExcMessage("Signed curve RSF requires coupled cohesive mechanics."));
+      AssertThrow(route!=FaultResistance::Route::mature, ExcMessage("Signed curve RSF requires coupled cohesive mechanics."));
       const auto [law,age]=read_rate_state_parameters(prm,route);
-      AssertThrow(law.direct_effect>law.evolution_effect,ExcMessage("Signed curve RSF requires rate strengthening."));
+      AssertThrow(route==FaultResistance::Route::stationary_cuts || law.direct_effect>law.evolution_effect,
+                  ExcMessage("Transported signed curve RSF requires rate strengthening."));
+      if (route==FaultResistance::Route::stationary_cuts)
+        AssertThrow(std::isfinite(law.reference_coefficient) && std::isfinite(law.direct_effect) &&
+                    std::isfinite(law.evolution_effect) && std::isfinite(law.reference_speed) &&
+                    std::isfinite(law.slip_distance) && std::isfinite(law.damping),
+                    ExcMessage("Stationary signed curve RSF requires finite material coefficients."));
       auto seeds=Utilities::string_to_double(Utilities::split_string_list(prm.get("Initial curve vertex ages")));
       AssertThrow(std::all_of(seeds.begin(),seeds.end(),[](const double x)
       {

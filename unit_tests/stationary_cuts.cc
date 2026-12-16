@@ -60,4 +60,55 @@ TEST_CASE("Stationary signed section uses one midpoint age and the total force s
     }
   CHECK_THROWS(solve_signed_cut(law,70.e6,0.,h,compliance,0.));
 }
+
+TEST_CASE("Stationary signed return stays invertible through neutral and weakening friction")
+{
+  using namespace aspect::MaterialModel::Rheology;
+  // Independent 100-digit bisection and differentiation in SI. The last
+  // displacement for each law exceeds the accepted travel budget. Newton
+  // must handle a negative traction slope on such provisional iterates.
+  struct Reference
+  {
+    double direct, age, displacement, rate, traction, midpoint_age, tangent;
+  };
+  const Reference cases[] =
+  {
+    {.0137, 1., 6.e-5, .0018494771019406, 59075261.44903, .39696134077943, 256940681462.},
+    {.010, 1., 1.e-30, 7.6494237504336e-63, 1.e-18, 1.0005, 1.e12},
+    {.010, 1.e8, 6.7e-5, 9.8890344552217e-6, 66995055.482772, 99506768.67801, 992951758258.11},
+    {.010, 1., 6.e-5, .0078798211310504, 56060089.434475, .019574392273676, -1042966941529.6},
+    {.009, 1., 1.e-30, 2.0428731787058e-66, 1.e-18, 1.0005, 1.e12},
+    {.009, 1.e8, 6.7e-5, 1.2747431714457e-5, 66993626.284143, 99364655.318877, 989914459102.01},
+    {.009, 1., 6.e-5, .010660239534465, 54669880.232767, .0049368420577107, -1286131539025.5}
+  };
+  const std::array<double,2> signs {{-1., 1.}};
+  for (const auto &r : cases)
+    {
+      const RateAndStateFriction law
+      {
+        .75, r.direct, .01, 1.e-6, 1.e-6, 4203173.4
+      };
+      const auto solve = [&](double distance)
+      {
+        return solve_signed_cut(law, 70.e6, r.age, .0005, 1.e-12, distance);
+      };
+      const auto rest = solve(0.);
+      CHECK(double(rest.rate) == 0.);
+      CHECK(double(rest.traction) == 0.);
+      CHECK(double(rest.midpoint_age) == r.age + .0005);
+      CHECK(double(rest.traction_derivative) == 1.e12);
+      for (const double sign : signs)
+        {
+          const auto result = solve(sign*r.displacement);
+          CHECK(std::abs(double(result.rate)/(sign*r.rate)-1.) < 1.e-12);
+          CHECK(std::abs(double(result.traction)/(sign*r.traction)-1.) < 1.e-12);
+          CHECK(std::abs(double(result.midpoint_age)/r.midpoint_age-1.) < 1.e-12);
+          CHECK(std::abs(double(result.traction_derivative)/r.tangent-1.) < 1.e-12);
+        }
+    }
+  RateAndStateFriction law {.75, .009, .01, 1.e-6, 1.e-6, 4203173.4};
+  CHECK_THROWS(solve_signed_cut(law, 70.e6, 1., .0005, 2.e-12, 6.e-5));
+  law.direct_effect = 1.e-6;
+  CHECK_THROWS(solve_signed_cut(law, 70.e6, 1., .0005, 1.e-12, 6.e-5));
+}
 #endif

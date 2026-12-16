@@ -38,7 +38,7 @@ namespace aspect::MaterialModel::Rheology
       virtual ~FaultResistance() = default;
       enum class Route
       {
-        mature, growing
+        mature, growing, stationary_cuts
       };
       using Declare = void (*)(ParameterHandler &);
       using Create = std::unique_ptr<FaultResistance> (*)(const ParameterHandler &, Route);
