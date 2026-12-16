@@ -10,7 +10,7 @@ from scipy.sparse.linalg import splu
 
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent/"overnight-matched-sliding"))
-from mixed import D, G, Strip, m, peak
+from mixed import D, G, Strip, peak
 from obstacle import Obstacle, density, ell, penalty
 from reversal import write
 
@@ -19,6 +19,7 @@ last_load = .9/64
 wide = np.longdouble
 modulus = wide(80.e9)/3
 magnitude = 2*modulus*density/85.e6**2
+direct_effect = {"locked":0.,"hold":.009,"hold_strength":.0137,"strength":.0137,"weak":.009}
 
 
 def bernstein(z, width):
@@ -197,6 +198,10 @@ class Problem:
         factor = splu(matrix[order][:,order],permc_spec="NATURAL",diag_pivot_thresh=.001)
         update = np.empty_like(rhs)
         update[order] = factor.solve(rhs[order])
+        # A bottom-wall continuity row on the fine mesh is sensitive
+        # to pivot ordering. Refine with the full unpermuted mixed defect.
+        defect = np.asarray(rhs-matrix@update.astype(wide),float)
+        update[order] += factor.solve(defect[order])
         assert peak(matrix@update-rhs)<1.e-16
         return update
 
@@ -267,7 +272,7 @@ def filename(nx,mode,parts):
 def path(problem,mode,parts,folder):
     """Write a physical snapshot after each private stage for external checks."""
     start = time.perf_counter()
-    a = {"locked":0.,"strength":.0137,"weak":.009,"hold":.009}[mode]
+    a = direct_effect[mode]
     old = problem.parent()
     dt = duration/parts
     snapshots = []
@@ -282,7 +287,7 @@ def path(problem,mode,parts,folder):
 
     previous_A = s.A0
     for k in range(1,parts+1):
-        load = 0 if mode=="hold" else last_load*k/parts
+        load = 0 if mode.startswith("hold") else last_load*k/parts
         if a:
             half = (load+old.load)/2
             xm,bm,v,count = s.solve(old,half,old.b,a,dt/2)
@@ -317,7 +322,7 @@ def main(root,nx,modes,parts):
           sum(rd[problem.admissible]<-1.e-6*problem.scale),flush=True)
     records = []
     for mode in modes:
-        for count in ([1] if mode=="hold" else parts):
+        for count in ([1] if mode.startswith("hold") else parts):
             result = path(problem,mode,count,folder)
             print(result,flush=True)
             records.append(result)
@@ -329,7 +334,7 @@ if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root",type=Path)
     parser.add_argument("nx",type=int,choices=[8,16])
-    parser.add_argument("--modes",nargs="+",default=["locked","hold","strength","weak"])
+    parser.add_argument("--modes",nargs="+",choices=list(direct_effect),default=list(direct_effect))
     parser.add_argument("--parts",nargs="+",type=int,default=[1,2,4,8])
     settings = parser.parse_args()
     main(settings.root,settings.nx,settings.modes,settings.parts)
