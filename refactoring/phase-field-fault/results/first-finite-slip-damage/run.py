@@ -106,7 +106,8 @@ def launch(root,folder,n,law,command,restart=None):
     if law=="weak":
         text = text.replace("Direct effect = 0.0137","Direct effect = 0.009")
     (job/"strip.prm").write_text(text)
-    (job/"task").write_text(prepare(job,command,root/restart/job.name if restart else None)+"\n")
+    tasks = command(job) if callable(command) else prepare(job,command,root/restart/job.name if restart else None)
+    (job/"task").write_text(tasks+"\n")
     for name,options in [("validate",["--validate"]),("run",[])]:
         start = time.perf_counter()
         with (job/f"{name}.log").open("w") as log:

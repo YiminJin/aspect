@@ -70,13 +70,13 @@ def pressure_shift(s,state,ref,delta_A):
                 max_p_shear=peak(parts[:,0]),p_remainder=peak(parts.sum(axis=1)-p))
 
 
-def check_stage(s,base,start,previous,record,point,mode,elapsed,mid_rate):
+def check_stage(s,base,start,previous,record,point,mode,elapsed,mid_rate,hold=False):
     """Test physical rows even when the Newton solve used equality rows."""
     old = start[0]
     state,rows,v,t,A = record
     midpoint = mid_rate is None
     rate = v if midpoint else mid_rate
-    state.load = beta(D*point.q)
+    state.load = old.load if hold else beta(D*point.q)
     assert state.load==point.state.load
     a = 0. if mode=="locked" else s.a
     du = elapsed*rate

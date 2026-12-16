@@ -10,14 +10,20 @@ namespace aspect::Postprocess
 
     double load_multiplier(const double q)
     {
-      AssertThrow(q>=0. && q<=8.,ExcMessage("Outside the load ramp."));
-      const double beta=q<=4 ? .9*q/4 : .9+.1*(q-4)/4;
+      AssertThrow(q>=0. && q<=13.,ExcMessage("Outside the load cycle."));
+      const double beta=q<=4 ? .9*q/4 : q<=8 ? .9+.1*(q-4)/4 : q<=9 ? 1. : (13-q)/4;
       return beta/(.9/64);
     }
 
-    double half_duration(const double left, const double right)
+    double half_duration(const double left, const double right, const bool hold=false)
     {
-      AssertThrow(right>left && !(left<4 && right>4),ExcMessage("Split at the load kink."));
+      AssertThrow(right>left,ExcMessage("Nonpositive step."));
+      if (!hold)
+        for (const double kink :
+        {
+          4.,8.,9.
+        })
+      AssertThrow(!(left<kink && right>kink),ExcMessage("Split at the load kink."));
       return D*(right-left)/2;
     }
 
@@ -72,7 +78,7 @@ namespace aspect::Postprocess
         }
       std::ofstream sample("load.csv");
       sample << std::setprecision(17);
-      constexpr double ends[]= {1./16,3.5,4.,8.};
+      constexpr double ends[]= {1./16,3.5,4.,8.,9.,13.};
       double left=0;
       for (const auto right : ends)
         {
@@ -160,7 +166,7 @@ namespace aspect::Postprocess
         x[i]+=ratio*(previous[i]-earlier[i]);
       if (!frozen)
         for (const auto i : strip.phase_order)
-          x[i]+=ratio*(previous[i]-earlier[i]);
+          x[i]+=ratio*std::max(0.,previous[i]-earlier[i]);
       return x;
     }
 
@@ -200,7 +206,7 @@ namespace aspect::Postprocess
         }
     }
 
-    void continue_strip(const Strip &strip, std::istream &tasks)
+    void continue_strip(const Strip &strip, std::istream &tasks, const bool resolved)
     {
       std::string parent,step,mode;
       double left,right;
@@ -213,12 +219,26 @@ namespace aspect::Postprocess
           const auto &old=point.accepted;
           const bool frozen=mode=="frozen";
           const bool locked=mode=="locked";
-          const double half=half_duration(left,right);
+          // For a hold, the force vector is the one at the incoming clock,
+          // even if the elapsed time takes us through a ramp corner.
+          double fork=-1.;
+          bool tangent=false;
+          if (resolved)
+            {
+              tasks >> fork >> tangent;
+              AssertThrow(tasks.good() && fork<=left,ExcMessage("Bad hold origin."));
+            }
+          const bool hold=fork>=0.;
+          const double half=half_duration(left,right,hold);
           const double h=locked ? 0. : half;
-          const double load=load_multiplier(right);
-          const bool check=right==3.75 && mode=="coupled";
+          const double load=load_multiplier(hold ? fork : right);
+          const double center=load_multiplier(hold ? fork : (left+right)/2);
+          const bool check=resolved ? tangent : right==3.75 && mode=="coupled";
+          if (resolved)
+            std::ofstream("loads.csv",std::ios::app) << std::setprecision(17)
+                                                     << step << ',' << center << ',' << load << ',' << half << std::endl;
           const auto guess=predict(strip,old.fields,point.preceding,point.width ? (right-left)/point.width : 0.,frozen);
-          auto mid=solve(strip,old,load_multiplier((left+right)/2),h,nullptr,step+"-m",frozen,check,guess);
+          auto mid=solve(strip,old,center,h,nullptr,step+"-m",frozen,check,guess);
           auto end=solve(strip,old,load,h,&mid,step+"-e",frozen,check,predict(strip,mid.state.fields,old.fields,1.,frozen));
           if (locked)
             {
@@ -241,7 +261,7 @@ namespace aspect::Postprocess
           record(strip,end,out);
           out.close();
           AssertThrow(out.good(),ExcMessage("Failed staging records."));
-          if (mode=="coupled" && travel>=1.e-8)
+          if (!resolved && mode=="coupled" && travel>=1.e-8)
             reached=true;
           if (!reached || mode!="coupled")
             save(strip, {right,right-left,std::move(end.state),std::move(mid.state.fields)},step+".state");
@@ -261,8 +281,8 @@ namespace aspect::Postprocess
       std::ifstream tasks("task");
       std::string action;
       tasks >> action;
-      if (action=="advance")
-        continue_strip(strip,tasks);
+      if (action=="advance" || action=="resolved")
+        continue_strip(strip,tasks,action=="resolved");
       else
         AssertThrow(action=="check",ExcInternalError());
     }

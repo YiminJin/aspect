@@ -103,8 +103,9 @@ class Continuation(Problem):
         H = self.H(self.d0+self.N@b)
         bounds = self.integrate(H)*7.e11/G
         self.max_bound = max(self.max_bound,peak(bounds))
-        if self.a<=.01 and self.max_bound>=1:
-            raise ArithmeticError(("Weakening guard",load,np.argmax(bounds),self.max_bound))
+        # A rejected candidate belongs in the audit, never in a retry's guard.
+        if self.a<=.01 and peak(bounds)>=1:
+            raise ArithmeticError(("Weakening guard",load,np.argmax(bounds),peak(bounds)))
         try:
             results = super().rows(x,b,load,old,a,h,prescribed)
         except (AssertionError,ArithmeticError) as exc:
@@ -126,7 +127,7 @@ class Continuation(Problem):
         # tested. Start the eight transfer steps with the original cold solve.
         if load>beta(D/16) and previous.load>0:
             ratio = load/previous.load
-            guess = previous.x*ratio, previous.b.copy() if frozen else previous.b*ratio
+            guess = previous.x*ratio, previous.b.copy() if frozen else previous.b*max(1.,ratio)
         x,b,v,_ = self.solve(parent,load,previous.b,self.a if mode!="locked" else 0.,
                              h,slip,frozen,guess)
         assert min(b-previous.b)>=0 and peak(b[~self.admissible])==0
@@ -148,20 +149,31 @@ class Snapshot:
             return cls(float(data["q"]),State(**{k:data[k] for k in State.__annotations__}),data["rate"])
 
 
-def advance(s,start,q,mode):
+def advance(s,start,q,mode,hold=False):
+    """A rejected midpoint or endpoint cannot seed a retry."""
+    try:
+        return solve_pair(s,start,q,mode,hold)
+    except (ArithmeticError,AssertionError,ValueError,RuntimeError):
+        s.factor = None
+        s.iteration = 0
+        s.refresh = True
+        raise
+
+
+def solve_pair(s,start,q,mode,hold):
     """Midpoint and endpoint share the original parent. No state mutation."""
-    assert start.q<q<=8 and not start.q<4<q
+    assert start.q<q and (hold or (q<=13 and not any(start.q<k<q for k in (4,8,9))))
     old = start.state
     h = D*(q-start.q)/2
     center = (q+start.q)/2
-    load = beta(D*center)
+    load = old.load if hold else beta(D*center)
     xm,bm,v = s.equilibrium(old,old,load,h,mode,old.slip)
     A0 = s.local(old.x,old.b)[3]
     Am = s.local(xm,bm)[3]
     delta = h*v
     mid = State(xm,bm,age(old.age,v,h),old.slip+delta,old.travel+abs(delta),
                 old.absolute+abs(Am-A0),load)
-    load = beta(D*q)
+    load = old.load if hold else beta(D*q)
     x,b,_ = s.equilibrium(old,mid,load,0.,mode,old.slip+2*delta)
     A = s.local(x,b)[3]
     end = State(x,b,age(old.age,v,2*h),old.slip+2*delta,old.travel+2*abs(delta),

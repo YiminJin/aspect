@@ -80,15 +80,16 @@ def check(root):
                                       residual_Pa=residual,old_failed=int(failed)))
             measured = np.loadtxt(path/"load.csv",delimiter=",")
             left = 0.
-            for pair,right in zip(measured.reshape(4,2,-1),[1./16,3.5,4.,8.],strict=True):
+            ends = [1./16,3.5,4.,8.] if len(measured)==8 else [1./16,3.5,4.,8.,9.,13.]
+            for pair,right in zip(measured.reshape(len(ends),2,-1),ends,strict=True):
                 for line,q in zip(pair,[(left+right)/2,right],strict=True):
                     assert line[0]==q and line[1]==D*(right-left)/2
                     force = op.load*beta(q*D)
                     error = peak(line[2:]-force)
-                    assert error<5.e-13*peak(force)
+                    assert error==0 or error<5.e-13*peak(force)
                     if law=="strength":
                         loads.append(dict(nx=n,time_D=q,h_s=line[1],beta=beta(q*D),
-                                          peak_N_m=G*peak(force),error_N_m=G*error,relative=error/peak(force)))
+                                          peak_N_m=G*peak(force),error_N_m=G*error,relative=error/peak(force) if q!=13 else 0.))
                 left = right
     aged = []
     for a in (.0137,.009):
