@@ -1,5 +1,33 @@
 # Phase-field fault working record
 
+## Stage 13A · Straight inclined sections on a stationary Q2 grid
+
+**Use fitted tangential Q8, normal Q4 and collocated ages for a centered 30° N=16 equilibrium pilot.** At 128 subdivisions of each 5 ms front increment, 352 cuts and 5,184 native points gave 3.84×10⁻⁶ relative band correction error in 82.9 CPU s. Fitted Q4 gave 3.30×10⁻⁴ in 42.2 s. With the same 176 Q4 cuts and 128 separate ages the error reached 0.0144. The 0.25 Dc monitor detected two station-only violations on the coarser 32-subdivision path. These were prescribed histories, with no Newton solve or step rejection.
+
+```text
+refactoring/phase-field-fault/results/inclined-cut-operator/README.md
+refactoring/phase-field-fault/results/inclined-cut-operator/CONTRACT.md
+refactoring/phase-field-fault/results/inclined-cut-operator/rays.h
+refactoring/phase-field-fault/results/inclined-cut-operator/element.h
+refactoring/phase-field-fault/results/inclined-cut-operator/return.h
+refactoring/phase-field-fault/results/inclined-cut-operator/data/review.png
+refactoring/phase-field-fault/results/inclined-cut-operator/verify.sh
+```
+
+From `07a431c38`, clipped-cell and polynomial controls `4ca831c3d`, private FE assembly `4328de541` and independent physical comparisons `ee06fd3a9`. All 31 fitted Q4 layouts reproduced both polynomial actions within 3.70×10⁻¹⁴. Shifted horizontal N=64 uniform cuts passed affine work but missed the load by 311%. On the coarse nonlinear centered horizontal front even fitted Q8 missed by 2.04%. The Stage 12D trial replay, 20,220 increment work checks, derivative controls, opposite-slab response and MPI owner reversal passed. The private operator retains oriented native history by ray and segment. Production and acceptance criteria are unchanged.
+
+Use the Release SDK, at most four local workers and one numerical thread per rank. The script runs the one- and two-rank groups sequentially. Use a fresh directory for a new run. The review command below was executed on linked raw exports in separate scratch.
+
+```sh
+g=refactoring/phase-field-fault/results/inclined-cut-operator
+bash "$g/verify.sh" /tmp/stage13a-fresh
+bash "$g/verify.sh" /tmp/rf13a-07a431c38/final review
+git diff --check 07a431c38 HEAD
+git diff --name-only 07a431c38 HEAD
+```
+
+**Next bounded test.** Solve one genuinely loaded inclined equilibrium, reject one overlong attempt and compare a shorter retry to a clean run from the same parent on one and two ranks.
+
 ## Stage 12D · One physical midpoint age field
 
 **Keep the interpolated station midpoint age on the private fixed elastic band.** At 55 and 110 MPa the noncollocated peak mechanical slip order rises from one to two. The 55 MPa Simulator with 0.5/512 s ceiling and joint 0.25 Dc cap reaches 0.5 s with 816 acceptances, three rejects and 0.005359 µm peak slip error for 634 CPU seconds. Old 0.10 Dc costs 1,076 CPU seconds for 0.007700 µm peak error and better RMS and age accuracy. New 0.10 Dc gives 0.002483 µm in 1,438 acceptances and seven rejects for 1,184 CPU seconds. The session server interrupted both 0.10 launchers. ASPECT and rank timers survived, with normal end-time logs and complete accepted-state audits. No launcher exit codes were recovered for that pair.
