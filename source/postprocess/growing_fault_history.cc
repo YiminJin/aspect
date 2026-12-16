@@ -77,16 +77,16 @@ namespace aspect::Postprocess
         };
         std::ofstream points(point_file);
         std::ofstream coefficients(field_file);
-        points<<std::setprecision(17)<<"cell,q,x,y,weight,"<<"node_left,xi"<<",phi,tauxx,tauyy,tauzz,tauxy,Axx,Ayy,Azz,Axy,signed_shear,absolute_shear\n";
+        const auto *layout=material.stationary_layout();
+        points<<std::setprecision(17);
+        if (layout)
+          points<<"cell,sample,x,y,weight,cut,segment,phi,tau_tn,recoverable_shear,signed_shear,absolute_shear\n";
+        else
+          points<<"cell,q,x,y,weight,node_left,xi,phi,tauxx,tauyy,tauzz,tauxy,Axx,Ayy,Azz,Axy,signed_shear,absolute_shear\n";
         coefficients<<std::setprecision(17)<<"cell,component,local,value\n";
         for (const auto &cell:this->get_dof_handler().active_cell_iterators())
           if (cell->is_locally_owned())
             {
-              const auto &rule=material.native_quadrature(cell->id());
-              FEValues<2> values(this->get_mapping(),fe,rule,update_values|update_JxW_values|update_quadrature_points);
-              values.reinit(cell);
-              std::vector<double> phase(rule.size());
-              values[FEValuesExtractors::Scalar(c)].get_function_values(solution,phase);
               std::vector<types::global_dof_index> ids(fe.n_dofs_per_cell());
               cell->get_dof_indices(ids);
               for (unsigned int i=0; i<ids.size(); ++i)
@@ -94,6 +94,28 @@ namespace aspect::Postprocess
                   const auto [component,j]=fe.system_to_component_index(i);
                   coefficients<<cell->id()<<','<<component<<','<<j<<','<<solution[ids[i]]<<'\n';
                 }
+              if (layout)
+                {
+                  const auto &samples=layout->samples.at(cell->id());
+                  const auto &states=history.stationary->cells.at(cell->id()).samples;
+                  for (unsigned int q=0; q<samples.size(); ++q)
+                    {
+                      const auto &sample=samples[q];
+                      const auto &state=states[q];
+                      const auto x=this->get_mapping().transform_unit_to_real_cell(cell,sample.unit);
+                      const double area=layout->rule.cuts[sample.cut].ds*sample.dr;
+                      points<<cell->id()<<','<<sample.index<<','<<x[0]<<','<<x[1]<<','<<area<<','
+                            <<sample.cut<<','<<sample.segment<<','<<layout->band.phase<<','
+                            <<double(state.stress)<<','<<double(state.shear)<<','
+                            <<double(state.signed_shear)<<','<<double(state.absolute_shear)<<'\n';
+                    }
+                  continue;
+                }
+              const auto &rule=material.native_quadrature(cell->id());
+              FEValues<2> values(this->get_mapping(),fe,rule,update_values|update_JxW_values|update_quadrature_points);
+              values.reinit(cell);
+              std::vector<double> phase(rule.size());
+              values[FEValuesExtractors::Scalar(c)].get_function_values(solution,phase);
               for (unsigned int q=0; q<phase.size(); ++q)
                 {
                   const auto &point_history=history.cells.at(cell->id())[q];
@@ -116,17 +138,34 @@ namespace aspect::Postprocess
         dealii::Utilities::System::get_memory_stats(memory);
         const std::string memory_file = path+"memory-"+suffix+".txt";
         std::ofstream usage(memory_file);
-        usage<<memory.VmHWM<<" KiB peak RSS, "<<sizeof(GrowingFault::PointHistory)<<" bytes/native point history\n";
+        const auto sample_bytes=layout ? sizeof(GrowingFault::StationaryState::Native) : sizeof(GrowingFault::PointHistory);
+        usage<<memory.VmHWM<<" KiB peak RSS, "<<sample_bytes<<" bytes/native point history\n";
         finish_file(usage, memory_file);
         if (rank==0)
           {
+            if (layout)
+              {
+                const std::string name=path+"cuts-"+tag+".csv";
+                std::ofstream cuts(name);
+                cuts<<std::setprecision(17)<<"cut,x,y,ds,age,slip,travel,midpoint_rate,midpoint_traction,midpoint_age\n";
+                for (unsigned int k=0; k<layout->rule.cuts.size(); ++k)
+                  {
+                    const auto &cut=layout->rule.cuts[k];
+                    const auto &station=history.stationary->stations[k];
+                    cuts<<k<<','<<cut.position[0]<<','<<cut.position[1]<<','<<cut.ds<<','
+                        <<double(station.age)<<','<<double(station.slip)<<','<<double(station.travel)<<','
+                        <<double(station.rate)<<','<<double(station.traction)<<','<<double(station.midpoint_age)<<'\n';
+                  }
+                finish_file(cuts,name);
+              }
             if (material.has_accepted_balance())
               {
                 const std::string balance_file = path+"balance-"+tag+".csv";
                 std::ofstream book(balance_file);
                 const auto &b=material.balance();
+                const double external=layout ? history.stationary->body_work : b.prescribed_velocity_work;
                 book<<std::setprecision(17)<<"step,time,bulk,cohesive,fracture,Wext,Db,Dc,Df,phase_remainder,phase_work,energy_change,mechanical_residual,phase_KKT,adjoint_error,iterations,transport_energy,projection_energy,outgoing_transport_energy\n"
-                    <<history.step<<','<<history.time<<','<<b.bulk<<','<<b.cohesive<<','<<b.fracture<<','<<b.prescribed_velocity_work<<','<<b.bulk_loss<<','<<b.cohesive_loss
+                    <<history.step<<','<<history.time<<','<<b.bulk<<','<<b.cohesive<<','<<b.fracture<<','<<external<<','<<b.bulk_loss<<','<<b.cohesive_loss
                     <<','<<b.friction_work<<','<<b.compliance_remainder<<','<<b.phase_work<<','<<b.storage_change<<','<<b.mechanical<<','<<b.kkt<<','<<b.adjoint_defect<<','<<b.iterations<<','<<b.transport_energy<<','<<b.projection_energy<<','<<b.outgoing_transport_energy<<'\n';
                 finish_file(book, balance_file);
               }
@@ -161,7 +200,9 @@ namespace aspect::Postprocess
   }
   ASPECT_REGISTER_POSTPROCESSOR(GrowingFaultHistory,"phase field fault history",
                                 "Write accepted native point history and the physical work ledger. "
-                                "The native stress columns tauxx, tauyy, tauzz and tauxy are tension-positive "
+                                "Stationary cuts write the endpoint oriented stress tau_tn in Pa at fitted points "
+                                "and a separate line table with endpoint histories and the last midpoint return. "
+                                "For transported history the native stress columns tauxx, tauyy, tauzz and tauxy are tension-positive "
                                 "deviatoric components in Pa at the accepted endpoint.")
 
   namespace

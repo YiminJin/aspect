@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1 REQUIRED HINTS ${Aspect_DIR} $ENV{ASPECT_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(stationary_cuts)
+add_library(stationary_cuts SHARED loading.cc)
+ASPECT_SETUP_PLUGIN(stationary_cuts)
+configure_file(stationary.prm stationary.prm COPYONLY)
