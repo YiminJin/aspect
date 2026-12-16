@@ -28,13 +28,15 @@ Here σ is the prescribed positive compression (Pa), b is the evolution effect, 
 
 The default `transported nodal` integration retains both half-step transports even when damage production is frozen. Transported signed rate and state still requires a>b. The following 45° example uses that existing path. Mature R0 remains storage-free.
 
-## Transfer a solved invariant section in memory
+## Extrude a solved section on a fixed Cartesian box
 
-Stage 15E verifies a tip-free, strike-invariant AT1 profile in a linked test. The ordinary stationary input still selects the interior sharp band described above. For a solved section, keep the normal rule, previous and current Bernstein DGQ2 coefficients, stress and shear histories in SectionNumber. StationarySection::initialize checks virgin Q2 compatibility, zero-resistance slip and momentum, the integrated weakening bound and the original unfrozen phase rows. Only then may the caller retain the section as a fixed reference. Displacements start relative to that reference. Slip and travel retain the values accumulated during elastic loading.
+Stage 15E verifies an invariant AT1 profile in a linked test. Stage 15F supplies it to the ordinary stationary assembly through the verification material `extruded section`. The existing sharp benchmark still selects the interior band above. Only a stationary provider returning an immutable `StationaryBand::section` may span both side walls. The two endpoints must run left to right through the horizontal center of the box. There are eight stations in each x column, with ordered Q4 points in every normal cell including intact flanks. Adjacent columns may slide differently.
+
+Keep the normal rule, previous and current Bernstein DGQ2 coefficients, stress and shear histories in SectionNumber. StationarySection::initialize checks virgin Q2 compatibility, zero-resistance slip and momentum, the integrated weakening bound and the original unfrozen phase rows. Only then may the caller retain the section as a fixed reference. Displacements start relative to that reference. Slip and travel retain the values accumulated during elastic loading. For neutral or weakening friction on this aligned grid the bound is `(σ b / Dc) ∑ dr H/G < 1` on every station, with `H = F/(1−F)`. The Q8×4 shear square agrees with the intact Q8×8 measure on these affine Q2 cells.
 
 StationaryReference supplies the native fraction, reference stress and recoverable shear for the stationary response. StationaryMoments integrates the signed return data. StationaryState stores the accepted fields, samples and stations. Its archive checks the physical reference on repartition. An intact sample carries stress and phase drive with zero slip and spring energy. The stationary sharp archive retains its existing format. Cell means serve inspection only.
 
-The next unverified operation is two-dimensional bulk and cut assembly with this nonuniform reference. The invariant driver uses its own wall and displacement equations and the shared signed return. It introduces no provider, growth or geometry option.
+The reference load now uses each sample's stress in the original free tests. Its work enters relative bulk storage. Output carries the Bernstein phase coefficients and diagnostic mean stress. Keep the same section, including the previous obstacle and sampling rule, on restart. The verification plugin alone reads the ordered fixture. The strip remains frozen even where the unfrozen phase test would release. Its endpoint-speed warning is an offline diagnostic. ASPECT continues to use the accepted midpoint rate for the travel check. See the verification replay for the precise geometry, time range and mesh sensitivity.
 
 ```text
 include/aspect/material_model/phase_field_fault/stationary_section.h
@@ -42,6 +44,9 @@ source/material_model/phase_field_fault/stationary_section.cc
 include/aspect/material_model/phase_field_fault/stationary_cut_history.h
 source/simulator/solver/stationary_cut_assembly.cc
 refactoring/phase-field-fault/results/matched-stationary-transfer/README.md
+refactoring/phase-field-fault/results/overnight-matched-sliding/README.md
+refactoring/phase-field-fault/results/overnight-matched-sliding/strip.prm
+refactoring/phase-field-fault/results/overnight-matched-sliding/verify.sh
 ```
 
 ## Read the stationary 45° finite-slip case

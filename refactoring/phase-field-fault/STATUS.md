@@ -1,4 +1,27 @@
 # Phase-field fault working record
+## Stage 15F · Solved frozen section in ordinary two-dimensional ASPECT
+
+**Verified on the two aligned grids. Spatial sensitivity remains substantial.** Started from reviewed `626901131cf05f00be1ee7b8bbdce001520a78aa`, clean tracked sources, 156 untracked entries preserved. Local commits `9ca4b625f` (MPI positivity), `f14202b5d` (wall accuracy), `7996d3d62` (extrusion and assembly), `97c00f962` (mixed equations, controls and evidence) and `9bded7321` (hold roundoff). No change to acceptance, sharp defaults or growth.
+
+The independent mixed calculation reproduces all 1144 main-path steps to within 8.09 × 10⁻⁹ J/m in cumulative work. At D/16, work on 8 × 32 and 16 × 64 is 0.476071 and 0.510007 J/m for strengthening, 2.269291 and 2.497644 J/m for weakening. The unforced holds have zero corrections. Native stresses differ by at most one exported ulp. The forced rejection matches a clean continuation byte for byte. The one-to-two-rank restart passes all 20 nonzero continuation steps. Both builds passed 89 unit cases, the 15E probe passed with an intact-only rank, and the 30° control, restart, earlier archive and seven exports match. One thread per rank, at most four local workers.
+
+The two-step reversal captures 0.040341 of 207.971387 µm. The endpoint warning catches this and six dangerous 2D station proposals at 8D. It can still miss near-threshold motion. Keep the warning experimental. The unfrozen AT1 rows favor further damage as early as the first loaded endpoint. Next verify one bounded, re-equilibrated phase increment against independent coupled rows, energy, time refinement and retry before considering autonomous growth.
+
+The first command rebuilds and replays in fresh directories with a separate sharp baseline. The second reproduces the figures from the recorded tables alone.
+
+```bash
+bash refactoring/phase-field-fault/results/overnight-matched-sliding/verify.sh
+OPENBLAS_NUM_THREADS=1 MPLBACKEND=Agg python3 refactoring/phase-field-fault/results/overnight-matched-sliding/figures.py
+```
+
+The review records exact build flags, the existing read-only sharp comparison, individual commands, costs, all decisions and remaining qualifications.
+
+```text
+refactoring/phase-field-fault/results/overnight-matched-sliding/README.md
+refactoring/phase-field-fault/results/overnight-matched-sliding/FORMULATION.md
+refactoring/phase-field-fault/results/overnight-matched-sliding/REVERSAL.md
+```
+
 ## Stage 15E · Matched native transfer
 
 **The solved invariant section survives transfer, hold, reversal and restart.** Start at reviewed `5cd784c072d26ff48333c075b2e5e03ad8f18a01`, clean tracked sources, 153 existing untracked entries. Contract and independent controls `cf2673aa4`, shared production operations `17b461ece`, executable checks `8836b7a01`. Local only.
