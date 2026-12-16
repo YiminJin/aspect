@@ -57,6 +57,15 @@ refactoring/phase-field-fault/results/first-coupled-damage-increment/first_damag
 refactoring/phase-field-fault/results/first-coupled-damage-increment/README.md
 ```
 
+Stage 16B continues that private calculation through the first 10 nm of added travel. The shared strip defines the physical stages and the Newton checks. The finite-slip driver stores native checkpoints and restores each control from the same evolving endpoint. A separate mixed calculation in SI units retains explicit station reactions. Its event times can be replayed in ASPECT without importing any of its fields.
+
+```text
+refactoring/phase-field-fault/results/first-coupled-damage-increment/strip.h
+refactoring/phase-field-fault/results/first-finite-slip-damage/finite_slip.cc
+refactoring/phase-field-fault/results/first-finite-slip-damage/mixed_path.py
+refactoring/phase-field-fault/results/first-finite-slip-damage/README.md
+```
+
 ## Read the stationary 45° finite-slip case
 
 The benchmark material implements `PrescribedCohesiveCurve`. Its input selects `midpoint fault phase`, `Fix cohesive phase = true` and either a linear impedance or the signed curve rate-and-state law. The setup check requires the top-level material to supply the geometry before allocating native history. The stock fault material has no such geometry. To change slip sense in the signed verification, pass `--sense -1` to the runner. It reverses the imposed load and initial conjugate consistently.

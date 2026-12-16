@@ -1,0 +1,4 @@
+law,reason,left,right,steps,stage_s,solves,abandoned_stages,extra_solves,extra_s
+strength,SIGTERM,0,3.375,22,771.457435247,78,0,0,0
+strength,finite difference,3.375,3.71875,9,176.816317167,24,2,3,17.261606895
+weak,finite difference,0,3.71875,31,934.139765787,104,1,2,16.941122766

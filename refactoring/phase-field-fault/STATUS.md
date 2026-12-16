@@ -1,4 +1,26 @@
 # Phase-field fault working record
+## Stage 16B · First measurable sliding on the stationary strip
+
+**Both directions of feedback survive the two meshes and time refinements.** At 3.75D on 16 × 64, D/128, continued damage adds 0.609 and 3.537 nm of travel at the coupled peak for a = .0137 and .009. Allowing integrated slip raises surface energy by 6.20 and 20.16 mJ/m over the locked branch. The 10 nm travel events lie in [3.857468, 3.857483]D and [3.763931, 3.763947]D. Spatial sensitivity is larger than the final timestep change. The symmetric peak moves closer to the center with refinement. No initially intact coefficient activated.
+
+Started from reviewed 39a3eb124 with a clean tracked tree and 160 pre-existing untracked entries. Production sources, equations and acceptance are unchanged. Local commits 96f705574, 125728e23, 7ed40c433 and d59131ff5 cover the inversion and load audit, explicit-reaction continuation, native checkpoints and independent verification. The unit suite passed 3,592 assertions in 89 cases. Both grids and laws reached the upper bracket with N = 32 in ASPECT. All 404 main and control stages, 16 shortened event trials and four rejected-step replays were checked. The largest work-identity error was 3.53 × 10⁻¹⁰ J/m. Earlier absolute comparisons across independently converged paths were exceeded in pressure, reaction, raw phase rows, age and storage. The report traces the differences to residual sensitivity, field differences and rounding, and preserves both failed subtraction checks. The physical checks at the exported states passed.
+
+Reproduce from the checkout root. The script records each interval in a fresh directory. The report also lists the recovered prefixes, independent controls, plots and raw comparisons from this run.
+
+```bash
+t=refactoring/phase-field-fault/results/first-finite-slip-damage
+bash "refactoring/phase-field-fault/results/first-finite-slip-damage/verify.sh" build-15f-626901131/replay/build
+OPENBLAS_NUM_THREADS=1 MPLBACKEND=Agg python3 "refactoring/phase-field-fault/results/first-finite-slip-damage/figure.py"
+```
+
+```text
+refactoring/phase-field-fault/results/first-finite-slip-damage/README.md
+refactoring/phase-field-fault/results/first-finite-slip-damage/VERIFICATION.md
+refactoring/phase-field-fault/results/first-finite-slip-damage/CONTRACT.md
+```
+
+Next, consider the original 15F ramp, hold and unloading on this fixed geometry with both controls and explicit treatment of any failed guard. The present result stops at first measurable travel.
+
 ## Stage 16A · First coupled increment on the stationary strip
 
 **Accepted in the verification driver near rest. Finite sliding with damage remains unqualified.** Started at reviewed `bfde30c46156c40541e21dcd9b5ba80be485f589` with clean tracked files. Preserved the 158 unrelated untracked entries. The discrete contract and explicit-reaction reference landed in `2de634d39`, the measured pressure refinement in `81388db3f`, the private ASPECT driver in `66b9c3637`, and the verification suite in `230a36373`. Production equations, input defaults and solver tolerances are unchanged.
