@@ -57,7 +57,7 @@ def station_sums(s,values):
     return s.op.ds@values
 
 
-def state_errors(s,computed,reference,hold):
+def state_differences(s,computed,reference,hold):
     state,rows,v,t,A = computed
     other,r,u,stress,shear = reference
     dx = state.x-other.x
@@ -76,11 +76,16 @@ def state_errors(s,computed,reference,hold):
                   rate_m_s=peak(v-u),slip_m=peak(state.slip-other.slip),travel_m=peak(state.travel-other.travel),
                   rate_relative=relative(v,u),slip_relative=relative(state.slip,other.slip),
                   travel_relative=relative(state.travel,other.travel))
+    return errors
+
+
+def state_errors(s,computed,reference,hold):
+    errors = state_differences(s,computed,reference,hold)
     assert errors["u_m"]<1.e-14 and max(errors[k] for k in ("p_Pa","f_Pa","t_Pa"))<1.e-4,errors
     assert errors["b"]<1.e-11 and errors["row_J_m"]<s.tol and errors["age_s"]<1.e-14,errors
     assert max(errors["A"],errors["variation"])<1.e-13,errors
     assert all(errors[k]<1.e-7 for k in errors if k.endswith("relative") and errors[k]!=""),errors
-    assert np.array_equal(state.b>1.e-12,other.b>1.e-12)
+    assert np.array_equal(computed[0].b>1.e-12,reference[0].b>1.e-12)
     return errors
 
 
