@@ -2,6 +2,24 @@
 
 This experimental branch supports a prescribed mature frictional trace, a supplied straight interior cohesive curve with zero damage production, and phase-field operations independent of a fault. Autonomous cohesive growth is suspended. Revision `9299265e07d9fa5aa887342dbc34794657e27db2` retains the historical growing-seed and granite inputs, their run scripts and the solver that can read their checkpoints.
 
+## Run the stationary elastic cuts
+
+For a fixed, straight, interior cohesive band, follow the normal example. It builds one benchmark library against an ordinary Release executable. The same input can exercise either linear backend. The first limitation is temporal resolution. The coarse slip budget deliberately triggers a veto during the hold.
+
+```text
+benchmarks/growing_fault/stationary_cuts/README.md
+benchmarks/growing_fault/stationary_cuts/stationary.prm
+refactoring/phase-field-fault/results/stationary-cut-integration/README.md
+```
+
+Select `Cohesive integration = stationary elastic cuts` in `Material model / Phase field fault`. Keep `Fix cohesive phase = true`, choose `signed curve rate and state` with constant positive compression, and omit viscosity. The selection requires binary128 section arithmetic. CMake probes the compiler and libquadmath and supports an explicit `-DASPECT_WITH_QUADMATH=OFF` for builds without this capability. The stationary path requires the fixed Cartesian product grid, 2D plane strain, Q2/Q1 with homogeneous velocity walls, zero gravity and a fixed pressure datum. It rejects adaptation, movement, finite relaxation and damage production. Use the prescribed phase strictly inside (0,1) in the band. Each fitted cut carries an age initialized by physical position. Use the provider's `stationary_band()` for this profile, the balanced initial shear, whole-domain body force and its physical signature.
+
+The full cells integrate the intact elasticity and loads at tensor Q8. Projected mesh events and band-edge intersections define tangential Q8 panels. Each normal is split at faces for Q4 in each piece. Mechanics evaluates the sharp band only there. For a half-step h the state uses z = h times midpoint velocity and absolute midpoint pressure divided by G. The existing cohesive Newton system eliminates one signed scalar return per cut and uses the coupled border on both backends. The material stages endpoint displacement and pressure, native shear stress, recoverable and cumulative shear, station age, slip, travel and work. The midpoint age and the full-step age both start at the same accepted age. The ordinary timestep manager sees the collocated rates. Publication follows all vetoes. No transport occurs on either half step.
+
+ASPECT's velocity and pressure remain midpoint quantities. The endpoint DG stress and prescribed DG Bernstein phase coefficients are cell averages for inspection. Frozen bounds coincide. The opt-in `phase field fault history` postprocessor writes native oriented shear stress and strain at fitted points and a separate cut table. The versioned stationary archive preserves the wide material values and rebinds them by physical layout and cell identity when MPI ownership changes. Reuse the same binary format, geometry, law and loading. The example's first snapshot contains the accepted state at 8D, while the ASPECT clock already identifies the next proposal.
+
+The default `transported nodal` integration retains both half-step transports even when damage production is frozen. The following 45° example uses that existing path. Mature R0 remains storage-free.
+
 ## Read the stationary 45° finite-slip case
 
 The benchmark material implements `PrescribedCohesiveCurve`. Its input selects `midpoint fault phase`, `Fix cohesive phase = true` and either a linear impedance or the signed curve rate-and-state law. The setup check requires the top-level material to supply the geometry before allocating native history. The stock fault material has no such geometry. To change slip sense in the signed verification, pass `--sense -1` to the runner. It reverses the imposed load and initial conjugate consistently.

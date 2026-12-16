@@ -1,5 +1,34 @@
 # Phase-field fault working record
 
+## Stage 14 · Stationary cohesive cuts through the ordinary solver
+
+**Recommend qualification on the fixed elastic domain.** The normal parameter file selects stationary elastic cuts explicitly. The original transported nodal and mature R0 paths keep their defaults. `274da73ed` pinned the two independent clocks, `123eb3ec7` added geometry and the signed midpoint return, `eb170e5c0` connected the material and bordered Newton system, `2f5ecb680` supplied the ordinary example and output, and `8c8ea3860` records replay and regression evidence. Baseline `b12d9dcf89d61646dd37be580f002e1c0000ff12`, clean tracked tree. Review and exact build, run, comparison and branch commands follow.
+
+```text
+benchmarks/growing_fault/stationary_cuts/README.md
+benchmarks/growing_fault/stationary_cuts/stationary.prm
+refactoring/phase-field-fault/results/stationary-cut-integration/README.md
+refactoring/phase-field-fault/results/stationary-cut-integration/REPRODUCE.md
+refactoring/phase-field-fault/results/stationary-cut-integration/stationary.png
+```
+
+With the Release executable in `$w/build` and the two normal plugins in `$w/plugin` and `$w/audit`, run from the repository root in a fresh output tree. The reproduction record gives the original grouped invocations and the separate rejected-input runs.
+
+```sh
+g=refactoring/phase-field-fault/results/stationary-cut-integration
+(cd "$w/plugin"; "$w/build/aspect" --validate stationary.prm)
+(cd "$w"; "$w/build/aspect" --test)
+python3 -u "$g/run.py" "$w" "$w/final"
+python3 -u "$g/verify.py" "$w/final" "$w/final-data"
+python3 "$g/figure.py" "$w/final-data"
+```
+
+On 16 × 16 Q2/Q1 cells, 352 fitted cuts and 5,184 samples, the ordinary 30° hold vetoed 0.33256189 slip distances and accepted 0.22842796 at 0.66070879 ms. The 16-step trajectory gave 3.14104075 J/m versus 3.13404909 J/m on the 15 accepted 13B intervals. The horizontal case had 96 cuts, 13 accepts, zero vetoes and 0.14937809 J/m. Independent elimination passed on the actual clocks including the veto. Worst midpoint and endpoint norms were 7.48e−14 and 1.09e−13 m. The consumed two-rank tangent reached 1.76e−11 full and 2.74e−9 disjoint. Same-rank retry and restart were byte-identical. Both ownership changes passed. Omitting the age derivative, a normal segment or wide local rates failed the respective controls. The first integrated force-ordering error was repaired at the point/test pairing and rerun.
+
+One numerical thread per rank. Ordinary direct and two-rank distributed Krylov both required 28 Newton corrections with one rejected attempt. Full unit suites passed, 3,506 assertions with quadmath and 3,495 without. All seven staged example groups passed. The legacy matched GCC 12 replay compared 314 CSVs, four differing only in elapsed time. Scoped CTest 12/13, ordinary 0/5, feature-off 4/4 with all six failures identical to the baseline. The sharp moving-profile and older compiler-sensitive signed checkpoint failures also reproduce on the pinned executable. See the review for the limitations, cost, source map and numerical budgets.
+
+Next scientific action is to qualify temporal and spatial resolution for stationary cuts before application use. No solver merger, motion, growth or application change was made.
+
 ## Stage 13B · Inclined equilibrium, rejection and restart
 
 **Recommend Stage 14 for a stationary straight elastic L/A/M cut inside the existing cohesive assembly.** The private Simulator solved all 2,210 free mixed rows on 16 × 16 Q2/Q1 cells with 352 collocated Q8 cuts and 5,184 Q4 native samples. Through 13D it accepted 15 steps and vetoed the first hold (0.33256189 Dc). The 0.62400275 ms retry gave 0.21612297 Dc. It matched a clean trajectory byte for byte. The 1 → 1, 1 → 2 and 2 → 1 restarts all preserved their saved parents. Two ranks split 96 cuts. The full run required 27 direct corrections with zero halvings, 4.26 CPU s on one rank and 7.50 CPU s on two. A dropped segment failed the work gate by 1.24×10⁹ before publication.
