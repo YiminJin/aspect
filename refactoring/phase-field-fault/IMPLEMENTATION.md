@@ -49,6 +49,14 @@ refactoring/phase-field-fault/results/overnight-matched-sliding/strip.prm
 refactoring/phase-field-fault/results/overnight-matched-sliding/verify.sh
 ```
 
+The Stage 16A verification library attaches to the frozen run before acceptance. It uses the same section, native points, assembled bulk and DG operators, signed return and prescribed-row solver. Only its private states solve the irreversible phase obstacle and re-equilibrate the endpoint. The stationary production route still requires frozen phase.
+
+```text
+refactoring/phase-field-fault/results/first-coupled-damage-increment/CONTRACT.md
+refactoring/phase-field-fault/results/first-coupled-damage-increment/first_damage.cc
+refactoring/phase-field-fault/results/first-coupled-damage-increment/README.md
+```
+
 ## Read the stationary 45° finite-slip case
 
 The benchmark material implements `PrescribedCohesiveCurve`. Its input selects `midpoint fault phase`, `Fix cohesive phase = true` and either a linear impedance or the signed curve rate-and-state law. The setup check requires the top-level material to supply the geometry before allocating native history. The stock fault material has no such geometry. To change slip sense in the signed verification, pass `--sense -1` to the runner. It reverses the imposed load and initial conjugate consistently.

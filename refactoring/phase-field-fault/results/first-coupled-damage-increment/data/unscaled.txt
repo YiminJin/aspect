@@ -1,0 +1,9 @@
+   Growing Newton work: directions=1 prescribed_solves=1 positive_directions=0 backtracks=0 provisional_directions=0
+   Growing fault midpoint linear solver: UMFPACK direct factorization (separate velocity and pressure blocks), bordered size 4875, MPI ranks 1
+   Solved section initial free residual 6.32346e-19 m
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 7.38618e-14 (border force scaled by G), final condensed free residual 6.404e-14, residual polishes 0, setup 1.20119 s, solve 1.25251 s
+Completed private path 8-frozen-1
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 7.38618e-14 (border force scaled by G), final condensed free residual 6.404e-14, residual polishes 0, setup 1.13488 s, solve 1.24142 s
+   First condensed free row exceeding the norm budget: 910, r + (A - BC)d = -4.30343e-23, budget 3.6394e-23
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.49643e-10 (border force scaled by G), final condensed free residual 2.48136e-12, residual polishes 3, setup 1.1615 s, solve 1.27988 s
+   UMFPACK midpoint solve failed:
