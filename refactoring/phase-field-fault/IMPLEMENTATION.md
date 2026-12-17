@@ -66,6 +66,15 @@ refactoring/phase-field-fault/results/first-finite-slip-damage/mixed_path.py
 refactoring/phase-field-fault/results/first-finite-slip-damage/README.md
 ```
 
+Stages 16C and 16D extend the same private strip. The resolved schedule takes the accepted 3.75D state through one characteristic slip distance. Only the final shortened pair supplies the native endpoint for a new fork. The fixed-force test restores this endpoint twice, evolves or freezes its phase and keeps both station histories active. The independent reference evaluates the DG jumps before applying the penalty. Neither the test clocks nor the evolving obstacle are available as production settings.
+
+```text
+refactoring/phase-field-fault/results/first-state-distance/CONTRACT.md
+refactoring/phase-field-fault/results/first-state-distance/README.md
+refactoring/phase-field-fault/results/first-state-distance/VERIFICATION.md
+refactoring/phase-field-fault/results/fixed-load-damage-feedback/README.md
+```
+
 ## Read the stationary 45° finite-slip case
 
 The benchmark material implements `PrescribedCohesiveCurve`. Its input selects `midpoint fault phase`, `Fix cohesive phase = true` and either a linear impedance or the signed curve rate-and-state law. The setup check requires the top-level material to supply the geometry before allocating native history. The stock fault material has no such geometry. To change slip sense in the signed verification, pass `--sense -1` to the runner. It reverses the imposed load and initial conjugate consistently.

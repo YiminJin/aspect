@@ -1,4 +1,36 @@
 # Phase-field fault working record
+## Stages 16C and 16D · First state distance and a short fixed-force hold
+
+**Allowing damage reverses the direction of acceleration in the velocity-weakening hold.** At the original leading station on 16 × 64 the native paired replay went from 33.51501 to 49.14795 mm/s with damage active and to 26.49570 mm/s with damage fixed over D/64 (15.25879 µs). All quarter intervals agree in sign, including the integrated midpoint rates. The two branches restore the identical accepted native 1.00000046 Dc state at 3.94461320D. The force vector remains constant and does positive work. The independent fine eight-step changes are +15.62725 and −7.01861 mm/s. Switching from four to eight steps changes these by .00569 and .00070 mm/s. The signs persist on 8 × 32, with a refined incoming history there, and at a common physical position. Mesh dependence of magnitude remains appreciable. The single coarse strengthening comparison is exploratory.
+
+The independent ramps on both grids and laws reached one distance at three resolutions with both controls. The fine weakening event moves 31.28 then 7.86 ns with refinement against a .02911 ns bracket width. All four native ramps reached the event on the first clock. Both coarse controls and four deliberate rejection/restart checks passed. The advanced fine strengthening group finished. The review preserves the inverse failure, three false passes from SIPG cancellation, raw tangent subtraction failures and the inter-solve offsets. The affected SI trajectories were recomputed using face jumps at the original tolerances. Independent checks of 800 ramp and 16 hold C++ stages passed. Unit suite passed 3,592 assertions in 89 cases.
+
+Started at 57cebf044 with 163 pre-existing untracked entries. Local commits c9a3d40ee and b28b0987c cover the private clocks and verification drivers, 8d2774594 the ramp evidence and 076e3dd29 the hold. The production path and acceptance criteria are unchanged. One rank and one numerical thread per process, at most four local workers. The native hold pair took 277.1 s with 23 corrections, 26 solves and no rejections. No additional full C++ refinement, extended hold or further loading or unloading was run. Stop here for scientific review. The short sign test does not resolve runaway, continuum acceleration or propagation.
+
+The following commands reproduce the archived tables and plots from the retained records. Both comparisons passed byte for byte. The verification record also lists the simulation commands and private checkpoint replay.
+
+~~~bash
+c=refactoring/phase-field-fault/results/first-state-distance
+h=refactoring/phase-field-fault/results/fixed-load-damage-feedback
+r=$PWD/build-16cd-57cebf044
+out=$(mktemp -d "$r/review-XXXXXXXX")
+export PYTHONDONTWRITEBYTECODE=1 MPLBACKEND=Agg MPLCONFIGDIR=$out/mpl
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+python3 "$c/review_tables.py" "$r/direct" "$out/c"
+python3 "$c/figure.py" "$out/c"
+python3 "$h/compare.py" "$r/direct" "$out/d"
+python3 "$h/figure.py" "$out/d"
+diff -qr "$c/data" "$out/c"
+diff -qr "$h/data" "$out/d"
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/first-state-distance/README.md
+refactoring/phase-field-fault/results/first-state-distance/VERIFICATION.md
+refactoring/phase-field-fault/results/fixed-load-damage-feedback/README.md
+build-16cd-57cebf044/direct/ramp/16-weak/event4-coupled.state
+~~~
+
 ## Stage 16B · First measurable sliding on the stationary strip
 
 **Both directions of feedback survive the two meshes and time refinements.** At 3.75D on 16 × 64, D/128, continued damage adds 0.609 and 3.537 nm of travel at the coupled peak for a = .0137 and .009. Allowing integrated slip raises surface energy by 6.20 and 20.16 mJ/m over the locked branch. The 10 nm travel events lie in [3.857468, 3.857483]D and [3.763931, 3.763947]D. Spatial sensitivity is larger than the final timestep change. The symmetric peak moves closer to the center with refinement. No initially intact coefficient activated.
