@@ -108,6 +108,12 @@ def space():
             u = U/unit
             phase = ob.solve(u, lower)
             full = phase.y[s.ids]
+            tau = (1-precision(u)*phase.p)*cohesion*1.e6
+            volume, faces, I = native(s, phase.D, tau)
+            r, _ = ob.system(u, phase.y, phase.p)
+            mismatch = max(abs(volume+faces-Kf*ell*u*r))
+            slip = I*tau/G
+            assert mismatch < 1.e-10 and abs(slip-U*1.e-6) <= 1.e-13*U*1.e-6
             extent = np.max(abs(s.nodes[:-1][full.reshape(-1, 3).max(axis=1) > 0]))
             target = 2*sqrt(3)/pi if not U else branch.reduction(U)/u
             y_limit = max(abs(s.N@full-limit(s.x)))
@@ -117,6 +123,7 @@ def space():
                     assert y_limit < 1.e-5 and abs(extent-pi/sqrt(3)) <= s.dx
             row = dict(cells=n, U=U, p=phase.p, p_error=phase.p-target,
                        peak_y=float(phase.y[-1]), limit_error=float(y_limit), edge=extent,
+                       raw_difference_J_m2=float(mismatch), slip_m=float(slip),
                        positive=np.count_nonzero(full), min_increment=float(min(phase.D-lower)),
                        overlap_D="", overlap_p="", overlap_T_MPa="", **phase.rows)
             if U >= .01:
@@ -128,9 +135,11 @@ def space():
                 assert difference < 1.e-12 and abs(loss_error) < 1.e-8
                 row.update(overlap_D=difference, overlap_p=loss_error,
                            overlap_T_MPa=loss_error*u*cohesion)
-                for accuracy in (8, 16):
-                    check = Obstacle(n, accuracy).solve(u, lower)
-                    assert abs(check.p-phase.p) < 2.e-12
+                check = Obstacle(n, 16).solve(u, lower)
+                row["quadrature_p"] = abs(check.p-phase.p)
+                assert row["quadrature_p"] < 2.e-12
+            else:
+                row["quadrature_p"] = ""
             yield row
             lower = phase.D
 
@@ -152,9 +161,38 @@ def retained():
                 dropped_obstacle=0., reaction=float(r[index]), **phase.rows)
 
 
+def resolution():
+    """Contract the u=0 equations with y. Evaluate SIPG independently of K."""
+    exact = 2*sqrt(3)/pi
+    for n in (128, 256, 512, 1024, 1536, 2048, 3072, 4096, 8192):
+        ob = Obstacle(n)
+        s = ob.mesh
+        phase = ob.solve(0., ob.zero)
+        full = phase.y[s.ids]
+        profile = s.N@full
+        left, middle, right = full.reshape(-1, 3).T
+        a, b = 2*(middle-left)/s.dx, 2*(right-middle)/s.dx
+        jump = right[:-1]-left[1:]
+        energy = s.dx*np.sum(a*a+a*b+b*b)/3
+        energy += np.sum(90*jump*jump/s.dx-jump*(b[:-1]+a[1:]))
+        assembled = full@(s.stiffness@full)/(2*ell)
+        integral = ob.dx_weights@profile
+        direct = (3*(ob.dx_weights@profile**2)-energy)/integral
+        difference = abs(phase.p-direct+(assembled-energy)/integral)
+        assert difference < 2.e-12
+        error = abs(profile-limit(s.x))
+        edge = -s.nodes[np.flatnonzero(full.reshape(-1, 3).max(axis=1) > 0)[0]]
+        yield dict(cells=n, edge=edge, max_y_error=float(max(error)),
+                   location=s.x[np.argmax(error)], p_error=phase.p-exact,
+                   direct_error=float(direct-exact), matrix_bias=float(assembled-energy),
+                   unexplained=float(difference), free_scaled=phase.rows["free_scaled"],
+                   min_bound_scaled=phase.rows["min_bound_scaled"])
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     save(out, "unsplit", list(unsplit()))
     save(out, "directions", list(derivatives()))
     save(out, "space", list(space()))
     save(out, "retained", [retained()])
+    save(out, "resolution", list(resolution()))

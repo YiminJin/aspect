@@ -1,0 +1,2 @@
+row,previous,retained,dropped_obstacle,reaction,iterations,free_scaled,min_bound_scaled,normalization,free_J_m2,min_bound_J_m2,projection,phase_work_J_m2
+47,2e-08,2e-08,0.0,0.11108402960759292,2,1.1400711104336825e-14,1.9536393828768446,1.1470858984896637e-16,6.103451077876798e-14,0.01297338652697757,7.812417376452988e-16,-1.1671481204641074e-17
