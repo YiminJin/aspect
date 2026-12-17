@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 
-from resolve import Continuation, TraceEquilibrium, advance, incoming, schedule
+from resolve import Continuation, TraceEquilibrium, advance, incoming, pair, ramp, schedule
 from check_row import exact_stiffness
 from driver_checks import surface_rows
 from damage_reference import write
@@ -40,7 +40,37 @@ def test(root,law,interval,time,k):
     return result
 
 
-if __name__=="__main__":
+def coarse(root):
+    """Retain the rejected high-resolution stencil path as a negative control."""
+    raw = root/"stencil"
+    if not raw.exists():
+        raw.mkdir()
+        for directory in ("baseline","input"):
+            (raw/directory).symlink_to(root.resolve()/directory)
+    if not (raw/"r4/8-weak/coupled127-e.npz").exists():
+        ramp(raw,8,"weak",4,["coupled"],Continuation)
+    s = Continuation(root/"input",8,"weak")
+    result = []
+    k = 1115
+    for base,label in [(raw,"Continuation"),(root,"TraceEquilibrium")]:
+        mid,end = pair(base/"r4/8-weak","coupled127")
+        y = end.state
+        row = s.rows(y.x,y.b,y.load,y,0.,0.,y.slip)[1]
+        trace = surface_rows(s,y.b)[k]
+        matrix = (s.surface0+s.L@y.b)[k]
+        drive = matrix-row[k]
+        reference = s.surface0[k]+exact_stiffness(s.op,y.b,k)-drive
+        assert abs(trace-drive-reference)<1.e-14
+        assert (abs(reference)>=s.tol)==(base==raw)
+        result.append(dict(law="weak",method=label,left=2*mid.q-end.q,q=end.q,end=end.q,row=k,
+                           gap=y.b[k]-mid.state.b[k],assembled=row[k],trace=trace-drive,
+                           rational=reference,limit=s.tol,penalty_error=matrix-trace,drive=drive))
+    write(root/"coarse-roundoff.csv",result)
+
+
+if __name__=="__main__" and len(sys.argv)==3:
+    coarse(Path(sys.argv[1]))
+elif __name__=="__main__":
     root = Path(sys.argv[1])
     rows = test(root,"weak",9,3.85945389039628,4544)+test(root,"strength",4,3.857755535602076,4680)
     write(root/"roundoff.csv",rows)

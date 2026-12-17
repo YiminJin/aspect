@@ -184,7 +184,10 @@ def ramp(root,n,law,refine):
             break
         before = {m:h.update(s,*pair(job,f"{m}{i}")) for m,h in before.items()}
         assert before["coupled"].p.q==q
-        record("ramp",before)
+        # The full prefix above supplies work and integrated rates. Sample
+        # spatial profiles on the common clock, plus every event.
+        if i%refine==0:
+            record("ramp",before)
     for name,rows in [("stations",curve),("mechanism",compared),("log",logs)]:
         write(job/(name+".csv"),rows)
 

@@ -60,16 +60,34 @@ def verify(root,n,law,group,hold):
     job = root/group/f"{n}-{law}"
     before,parents = {},{}
     rows = []
+    # All solves already test the KKT system and work identity. For the
+    # refined clocks repeat the independent field audit at the milestones
+    # and the disputed coarse endpoint. Retest every native replay stage.
+    full_r2 = n==16 and law=="weak"
+    milestones = (group=="r4" or (group=="r2" and not full_r2) or
+                  (group=="r1" and n==16 and law=="strength"))
+    previous_step = {}
     with (job/"steps.csv").open() as stream:
         for record in csv.DictReader(stream):
             mode,name = record["mode"],record["name"]
-            if mode not in before:
+            if milestones:
+                key = (mode,float(record["left"]))
+                if name.startswith(mode):
+                    previous_step[mode,float(record["q"])] = name
+                if not name.startswith("event") and name!="coupled127":
+                    continue
+                if key in previous_step:
+                    left = pair(job,previous_step[key])[1]
+                else:
+                    left = incoming(root,n,law,int(group[1:]),mode)
+            elif mode not in before:
                 if hold:
                     refine = int(group.split("-")[0][1:])
                     before[mode] = pair(root/f"r{refine}"/job.name,"event4-coupled")[1]
                 else:
                     before[mode] = incoming(root,n,law,int(group[1:]),mode)
-            left = parents[mode] if name.startswith(("probe","event")) and mode=="coupled" else before[mode]
+            if not milestones:
+                left = parents[mode] if name.startswith(("probe","event")) and mode=="coupled" else before[mode]
             assert float(record["left"])==left.q,(name,record["left"],left.q)
             mid,end = pair(job,name)
             dt = (end.q-left.q)*D

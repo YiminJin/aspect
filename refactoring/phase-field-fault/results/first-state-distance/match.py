@@ -6,7 +6,8 @@ import sys
 
 import numpy as np
 
-from resolve import Continuation, D, G, beta, incoming, pair, peak, work
+from resolve import Continuation, D, beta, incoming, pair, peak, work
+from measure import fastest
 from mixed_path import age, wide
 from driver_checks import check_stage
 from damage_reference import write
@@ -21,10 +22,11 @@ def reference(folder,name,q):
     return pair(folder,name)
 
 
-def verify(root,n,law,group,parts=16):
+def verify(root,n,law,group):
     s = Continuation(root/"input",n,law)
     job = root/group/f"{n}-{law}"
     hold = group=="hold"
+    parts = len((job/"task").read_text().splitlines()[1:])//2
     folder = root/(f"h1-{parts}" if hold else "r1")/job.name
     base = crack_energy(s,s.parent().b)
     tables = defaultdict(list)
@@ -76,6 +78,13 @@ def verify(root,n,law,group,parts=16):
         clocks[name] = advanced
         terms = work(s,old,mid,end,initial,final,dt)
         tables["work"].append(dict(name=name,mode=mode,q=q,**terms))
+        if hold:
+            if parent=="event4-coupled":
+                k = fastest(abs(old[2]))
+                assert k==fastest(abs(ref.rate))
+            tables["speeds"].append(dict(mode=mode,q=q,elapsed_s=D*(q-fork),k=k,
+                  x=s.op.x.x[k],before=old[2][k],mid=mid[2][k],after=end[2][k],peak=peak(end[2]),
+                  delta_U=dt*mid[2][k],rate_offset=end[2][k]-e.rate[k],beta=old[0].load))
         if name.startswith("bound"):
             target = [.01,.1,.5,1.][int(name[5])-1]
             u = peak(end[0].travel)*1.e6

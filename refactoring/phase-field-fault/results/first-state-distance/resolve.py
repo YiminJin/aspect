@@ -125,8 +125,12 @@ def log(folder,s):
     return stream,writer
 
 
-def ramp(root,n,law,refine,modes):
-    s = (TraceEquilibrium if n==16 else Continuation)(root/"input",n,law)
+def ramp(root,n,law,refine,modes,model=None):
+    # Retain the original coarse solver on the two native replay clocks.
+    # Audit those rows separately and use face jumps for all refinements.
+    if model is None:
+        model = Continuation if (n,refine)==(8,1) else TraceEquilibrium
+    s = model(root/"input",n,law)
     folder = root/f"r{refine}"/f"{n}-{law}"
     stream,writer = log(folder,s)
     events = []
