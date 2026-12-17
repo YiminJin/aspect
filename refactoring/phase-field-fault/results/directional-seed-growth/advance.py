@@ -83,7 +83,9 @@ def advance(o, system, load, folder, old, queue, release=None):
             checkpoint(folder/f"before_retry{len(retries)}", old, old, old, release, [clock]+queue)
             retries.append(dict(step=j, old=old.time, clock=clock, pending=release.any(), cause=str(exc)))
             save(folder/"retries.csv", retries)
-            if clock-old.time < 1.e-13 or len(retries) > 20:
+            # Bound subdivision of this interval. Earlier successful splits
+            # do not exhaust the retry budget of a later physical step.
+            if clock-old.time < 1.e-13:
                 raise
             queue[:0] = [old.time+.5*(clock-old.time), clock]
             continue
