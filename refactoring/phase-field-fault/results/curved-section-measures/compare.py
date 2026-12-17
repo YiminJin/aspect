@@ -1,11 +1,14 @@
 """Separate the effects of changing time, mesh, measure and reference tolerance."""
-from math import asinh
+from math import asinh, cos, pi
 from pathlib import Path
 import sys
 
+import numpy as np
+
 from radial import Annulus
-from sections import bulk_compliance, continuum, powers, ratios, width, write
-from sliding import compression, continuous, damping, integrate, laws, samples, velocity_scale
+from sections import bulk_compliance, continuum, height, modulus, powers, ratios, width, write
+from sliding import (amplitude, compression, continuous, damping, duration,
+                     integrate, laws, samples, velocity_scale)
 
 
 def errors(first, second):
@@ -44,10 +47,30 @@ def arithmetic(folder):
     write(folder, "arithmetic", rows)
 
 
+def redistribution(response, p, row):
+    """Differentiate the continuum equations during the first loading leg."""
+    speed, f = row["V_m_s"], row["f_Pa"]
+    wall_rate = amplitude*2*pi/duration*cos(2*pi*row["t_s"]/duration)
+    df = (response.coupling*wall_rate-speed)/response.compliance
+    dT = (wall_rate+response.wall_from_f*df)/response.wall
+    points, weights = np.polynomial.legendre.leggauss(24)
+    x = np.r_[points, -.5, .5]
+    J = 1+.1*x
+    q = height*(1-x*x)**2/modulus*(dT/J**2-J**(p-1)*df)
+    power = f*J**(p-1)*q
+    measured = width*(weights @ ((J**p*q)[:-2]))
+    area_power = width*(weights @ ((J*power)[:-2]))
+    assert abs(measured-speed) < 1.e-15 and abs(area_power-f*speed) < 1.e-7
+    assert power[-2] > 0 and (power[-1] < 0) == (p != -1)
+    return dict(t_s=row["t_s"], V_m_s=speed, measured_m_s=measured, f_Pa=f,
+                inner_q_s=q[-2], outer_q_s=q[-1], inner_W_m3=power[-2], outer_W_m3=power[-1],
+                line_W_m2=f*speed, integrated_W_m2=area_power)
+
+
 def study(folder):
     references, tolerance, paths, discrete = [], [], [], []
     comparisons, checks, spatial = [], [], []
-    pulses = []
+    pulses, probes = [], []
     for law, direct in laws.items():
         for epsilon in ratios:
             radius = width/epsilon
@@ -72,6 +95,7 @@ def study(folder):
                 if epsilon != .1:
                     continue
                 paths.extend(dict(**case, **row) for row in target)
+                probes.append(dict(**case, **redistribution(response, power, target[samples//8])))
 
                 # One bracketed velocity solve per step, with the same physical
                 # wall displacements for every section definition and mesh.
@@ -111,6 +135,7 @@ def study(folder):
     write(folder, "tolerance", tolerance)
     write(folder, "cycle", paths)
     write(folder, "pulses", pulses)
+    write(folder, "redistribution", probes)
     write(folder, "discrete", discrete)
     write(folder, "time_errors", comparisons)
     write(folder, "mesh_errors", spatial)
