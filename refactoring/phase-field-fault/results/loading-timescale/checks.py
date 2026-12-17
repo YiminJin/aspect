@@ -157,9 +157,8 @@ if __name__ == "__main__":
                  for T in (8, 80, 800) for S, N in ((82, 6), (30, 6), (82, 70))]
         save(out/"controls.csv", list(map(controls, specs)))
     elif sys.argv[2] == "stops":
-        failed = [history(root, Case.parse(f.parent.name))
-                  for f in sorted((root/"work").glob("*/failed.npz"))]
-        failures = [blocked(folder, Case.parse(folder.name)) for folder in failed
+        paths = [history(root, Case.parse(f.name)) for f in sorted((root/"work").iterdir()) if f.is_dir()]
+        failures = [blocked(folder, Case.parse(folder.name)) for folder in paths
                     if (folder/"failed.npz").exists()]
         save(out/"blocked.csv", failures)
     else:
