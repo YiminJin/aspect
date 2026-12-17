@@ -14,7 +14,6 @@ from mixed import Axis, gram
 
 seed = .20
 radius = 1.25  # in ell
-strength = 85.e6
 
 
 def columns(d, op):
@@ -36,11 +35,12 @@ class Slab:
         self.N, self.L = surface(self)
         self.surface0 = np.full(self.L.shape[0], self.scale, wide)
         self.shape = (ny, nx, 3, 3)
+        self.column_masks = np.broadcast_to(np.eye(nx, dtype=bool)[:, None, :, None, None],
+                                            (nx,)+self.shape).reshape(nx, -1)
         allowed = np.ones(self.shape, bool)
         allowed[-1, :, -1, :] = allowed[:, -1, :, -1] = False
         self.allowed = allowed.ravel()
         self.mixed()
-        self.factor = splu(self.K.tocsc())
         self.core = self.obstacle()
         self.base = self.relax()
         self.initial = columns(self.base, self)
