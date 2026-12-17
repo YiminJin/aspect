@@ -86,3 +86,12 @@ energy and step subdivision on the same archived parent. Restrict any
 diagnostic replay to that interval with every other gate unchanged.
 Report the limits of fixed-phase uniqueness separately from solvability
 with moving phase and from physical stability.
+
+## Conditional fourth clock
+
+The grid 3 disk at T = 800 µs encountered an exterior-row stop during
+the hold. The 80 µs path reached hold end. Before launching the fourth
+case, select round(√(80 × 800)) = **253 µs** at 82/6 MPa on grid 3
+in the 6 × 4 half-box. Use the slow linear schedule above, same 32 µs
+hold, ceiling counts rounded up within each panel and a separate cut at
+7 MPa. Keep all original guards.
