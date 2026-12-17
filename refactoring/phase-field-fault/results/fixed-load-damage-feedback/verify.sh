@@ -27,4 +27,5 @@ for parts in 4 16 32; do pair 8 weak 1 "$parts"; done
 pair 8 weak 4 16
 pair 8 strength 1 16
 python3 "$h/compare.py" "$r" "$r/hold-data"
+python3 "$h/regression.py" "$r/hold-data"
 python3 "$h/figure.py" "$r/hold-data"

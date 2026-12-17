@@ -81,3 +81,14 @@ refactoring/phase-field-fault/results/fixed-load-damage-feedback/data/native_wor
 refactoring/phase-field-fault/results/first-state-distance/CONTRACT.md
 refactoring/phase-field-fault/results/first-state-distance/VERIFICATION.md
 ~~~
+
+## Straight-strip regression retained for curved-section work
+
+Keep this stationary, finite-width, feedback experiment as the straight baseline. The inexpensive command below checks the archived records. Passing a freshly postprocessed directory instead checks a candidate against this baseline. The complete 16D verification script now runs the comparison after the original unrounded equation checks. Running the archive check alone exercises the table invariants only.
+
+~~~bash
+h=refactoring/phase-field-fault/results/fixed-load-damage-feedback
+python3 "$h/regression.py"
+~~~
+
+Require both signed trends at all four native quarter endpoints and in the mean rates, the station travel and age recurrences, phase freezing, positive applied work, the product rule, and both signs across reference grids, history and time refinements. The comparison budget for a future replay on the same clocks is $10^{-7}$ relative for the selected exported observables, with frozen zeros exact. This follows the rate comparison scale of 16B. It is far below the change under step refinement. The separate physical checks retain their original limits. Stage 17A reprocessed the original local records without an ASPECT run. Changing the last frozen speed in a scratch copy from 26.496 to 30.496 mm/s failed the last-quarter trend test.
