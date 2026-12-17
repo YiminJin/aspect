@@ -1,5 +1,5 @@
 """Kinematic controls. The prescribed shears here are not equilibrium histories."""
-from math import exp, expm1, fsum, pi
+from math import asinh, exp, expm1, fsum, pi
 from pathlib import Path
 import sys
 
@@ -8,6 +8,7 @@ from numpy.polynomial import Polynomial
 from numpy.polynomial.legendre import leggauss
 
 from sections import distance, height, powers, ratios, width, write
+from sliding import compression, damping, laws, velocity_scale
 
 
 xpoly = Polynomial([0., 1.])
@@ -101,14 +102,19 @@ def geometry(folder):
     assert abs(bulk_angle + fault_angle - .8) < 1.e-14
 
     rows = []
+    def fixed_age_force(rate):
+        direct = laws["weak"]
+        return compression*direct*asinh(rate/velocity_scale(1., direct)) + damping*rate
+
     for label, p in powers.items():
+        original_rate = dr @ ((r/radius)**p*q)
+        f_local = fixed_age_force(original_rate)*(r/radius)**(p-1)
         for change, zero, length in (("base", radius, radius),
                                      ("origin", radius+.37*width, radius),
                                      ("radius", radius, 1.05*radius)):
             z = r-zero
             J = (z+zero)/length
             # Infer both reference tractions from fixed local physical fields.
-            f_local = 55.e6*(r/radius)**(p-1)
             f = float(np.mean(f_local*J**(1-p)))
             stress = float(np.mean(total*J**2))
             rate = dr @ (J**p*q)
@@ -117,20 +123,25 @@ def geometry(folder):
             age = exp(-slip_fraction) - dt*expm1(-slip_fraction)/slip_fraction
             torque = 2*pi*length**2*stress
             power = 2*pi*length*f*rate
+            mismatch = fixed_age_force(rate)-f
             assert np.allclose(f*J**(p-1), f_local, rtol=1.e-14)
             assert np.allclose(stress/J**2, total, rtol=1.e-14)
             assert abs(power-2*pi*(dr @ (r*f_local*q))) < 1.e-9
             values = np.array([rate, f, stress, torque, power, age])
             if change == "base":
+                assert abs(mismatch) < 1.e-6
                 original = values
             elif change == "origin":
+                assert abs(mismatch) < 1.e-6
                 np.testing.assert_allclose(values, original, rtol=2.e-15, atol=0.)
             else:
+                assert abs(mismatch) > 1.e4
                 factors = [1.05**(-p), 1.05**(p-1), 1.05**-2, 1., 1.]
                 np.testing.assert_allclose(values[:5], original[:5]*factors, rtol=2.e-15)
             rows.append(dict(measure=label, change=change, reference_m=length, zero_m=zero,
                              fault_rad_s=fault_angle, bulk_rad_s=bulk_angle, V_m_s=rate, f_Pa=f,
-                             T_ref_Pa=stress, torque_N=torque, power_W_m=power, age_after_s=age))
+                             T_ref_Pa=stress, torque_N=torque, power_W_m=power, age_after_s=age,
+                             rsf_minus_required_Pa=mismatch))
     write(folder, "radius", rows)
 
 
