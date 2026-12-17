@@ -45,7 +45,9 @@ def gather(runs):
         for k in ("cost", "events", "retries", "rows"):
             file = work/(k+".csv")
             if file.exists():
-                result[k].extend(dict(row, case=case.name) for row in table(file))
+                for row in table(file):
+                    assert row.pop("case", case.name) == case.name
+                    result[k].append(dict(case=case.name, **row))
         failed = runs.root/"work"/case.name/"independent.csv"
         if failed.exists():
             result["rejections"].extend(table(failed))
@@ -116,6 +118,39 @@ def effects(group, tag):
         yield k, dict(zip(("Y00", "Y10", "Y01", "Y11"), y)), delta
 
 
+def passage_changes(rows):
+    """Interval differences in seconds. A censored corner contributes no time."""
+    arrivals = defaultdict(dict)
+    for source in ("passages", "fixed"):
+        for r in rows[source]:
+            if source == "passages" and (r["site"] == "one" or r["event"] not in ("002", "020")):
+                continue
+            if source == "fixed" and r["event"] not in ("travel10", "travelDc"):
+                continue
+            c = Case.parse(r["case"])
+            arrivals[c][r["x"], r["event"]] = ((float(r["left"]), float(r["right"]))
+                                                  if r["left"] else None)
+    for name, corners in rectangles.items():
+        for T, grid, factor in ((8, 3, 1), (8, 3, 2), (8, 4, 1), (800, 3, 1)):
+            paths = [arrivals.get(Case(T, grid, refinement=factor, width=w, height=h))
+                     for w, h in corners]
+            if not all(paths):
+                continue
+            for key in sorted(paths[0]):
+                times = [path[key] for path in paths]
+                changes = {}
+                for label, (a, b) in pairs.items():
+                    if times[a] and times[b]:
+                        changes[label] = times[b][0]-times[a][1], times[b][1]-times[a][0]
+                if all(times):
+                    low, high = changes["W_low"], changes["W_high"]
+                    changes["interaction"] = high[0]-low[1], high[1]-low[0]
+                for effect in (*pairs, "interaction"):
+                    lower, upper = changes.get(effect, ("", ""))
+                    yield dict(rectangle=name, T=T, grid=grid, factor=factor,
+                               x=key[0], event=key[1], effect=effect, lower=lower, upper=upper)
+
+
 def wall_changes(data):
     effects_table, decisions = [], []
     for name, corners in rectangles.items():
@@ -139,11 +174,13 @@ def wall_changes(data):
                 delta = [v for v, y in replicas.values()]
                 spread = max(delta)-min(delta)
                 smallest = min(map(abs, delta))
-                mesh = len({n for n, f in replicas}) >= 2
+                grids = len({n for n, f in replicas})
+                mesh = grids >= 2
                 sign = "unrepeated" if not mesh else "unresolved"
                 if mesh and min(delta)*max(delta) > 0 and smallest > 2*spread:
                     sign = "positive" if min(delta) > 0 else "negative"
-                if field == "time" and tag.startswith("h") or field == "core" and tag.startswith("u"):
+                if ((field == "time" and tag.startswith("h")) or
+                    (field == "core" and tag.startswith("u"))):
                     sign = "prescribed"
                 # For an individual effect normalize by its own smaller specimen.
                 # Near zero the absolute change is the only useful comparison.
@@ -155,7 +192,7 @@ def wall_changes(data):
                 if mesh and field in primary and worst != "":
                     verdict = int(worst <= .02)
                 decisions.append(dict(rectangle=name, T=T, tag=tag, field=field, effect=effect,
-                    repeats=len(delta), grids=int(mesh), minimum=smallest, spread=spread,
+                    repeats=len(delta), grids=grids, minimum=smallest, spread=spread,
                     twice=2*spread, sign=sign, largest=max(map(abs, delta)), relative=worst,
                     amplitude_pass=verdict))
     return effects_table, decisions
@@ -276,6 +313,7 @@ def compare(runs):
     changes, distinction = direction(data)
     write(out, "effects", contrasts)
     write(out, "signs", resolution)
+    write(out, "arrival_changes", passage_changes(rows))
     write(out, "direction", changes)
     write(out, "distinction", distinction)
     write(out, "sensitivity", sensitivities(data))
