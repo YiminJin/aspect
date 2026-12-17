@@ -1,4 +1,30 @@
 # Phase-field fault working record
+## Stage 17A · Slip, power and age on curved sections
+
+**The sections need a physical line measure and a choice of slip.** In the annulus, rotational slip at radius R weights the local rate by R/r and returns the reaction multiplied by (R/r)². A uniform local resistance instead pairs with an r/R weight. All three tested pairs conserve work. At w/R = .1, locking plain, area or rotational slip leaves .143679%, .572522% or zero of the unconstrained fault rotational compliance. A plotting origin can move freely. Changing the physical radius by 5% while retaining the fields and angular labels changes rotational speed by 5% and breaks agreement with the same rate and state law.
+
+Independent radial displacement and continuous-time checks resolved the differences in signed reversal. The smallest separation in weakening travel was 174.85 nm at w/R = .1. The maximum fine-step travel error across sampled times and both laws was .058 nm. The review preserves the initial cumulative work failure and the numerical correction, the deliberately wrong return and the local negative power under redistribution. Section dissipation was nonnegative throughout.
+
+Started at 6888de86c with 164 pre-existing untracked entries. Local commits 07f41fddc, 1c3e8b23d, a327ebd88, d503ec491 and 8991b11f2 cover the derivation, retained 16D regression, radial and kinematic tests, time integration and local power check. One single-threaded worker, 7.27 s for the standalone replay. All archived tables and the figure reproduced byte for byte. The 16D regression also passed on freshly reprocessed native exports. No ASPECT run, production change or new reconstruction. Next, hold the physical metric fixed and compare a passive origin shift with asymmetric compliance growth before introducing exchange of material points.
+
+~~~bash
+h=refactoring/phase-field-fault/results/fixed-load-damage-feedback
+a=refactoring/phase-field-fault/results/curved-section-measures
+python3 "$h/regression.py"
+bash "refactoring/phase-field-fault/results/curved-section-measures/verify.sh"
+diff -qr "refactoring/phase-field-fault/results/curved-section-measures/data" build-17a-GUwZUBqt/data
+~~~
+
+The final comparison uses the fresh destination printed by that replay.
+
+~~~text
+refactoring/phase-field-fault/results/curved-section-measures/README.md
+refactoring/phase-field-fault/results/curved-section-measures/DERIVATION.md
+refactoring/phase-field-fault/results/curved-section-measures/VERIFICATION.md
+refactoring/phase-field-fault/results/curved-section-measures/data/annulus.png
+refactoring/phase-field-fault/results/fixed-load-damage-feedback/regression.py
+~~~
+
 ## Stages 16C and 16D · First state distance and a short fixed-force hold
 
 **Allowing damage reverses the direction of acceleration in the velocity-weakening hold.** At the original leading station on 16 × 64 the native paired replay went from 33.51501 to 49.14795 mm/s with damage active and to 26.49570 mm/s with damage fixed over D/64 (15.25879 µs). All quarter intervals agree in sign, including the integrated midpoint rates. The two branches restore the identical accepted native 1.00000046 Dc state at 3.94461320D. The force vector remains constant and does positive work. The independent fine eight-step changes are +15.62725 and −7.01861 mm/s. Switching from four to eight steps changes these by .00569 and .00070 mm/s. The signs persist on 8 × 32, with a refined incoming history there, and at a common physical position. Mesh dependence of magnitude remains appreciable. The single coarse strengthening comparison is exploratory.

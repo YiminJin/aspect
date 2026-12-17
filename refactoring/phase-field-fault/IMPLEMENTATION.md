@@ -75,6 +75,14 @@ refactoring/phase-field-fault/results/first-state-distance/VERIFICATION.md
 refactoring/phase-field-fault/results/fixed-load-damage-feedback/README.md
 ```
 
+The paired 16D hold remains a regression for the straight strip. Its standalone check reads the archived tables or a new comparison directory. Stage 17A studies an annulus separately. A family of cuts needs a physical length per label and a specified slip measure with its work-conjugate return. On a straight strip all three tested measures coincide. The annulus study leaves the production geometry and law unchanged.
+
+```text
+refactoring/phase-field-fault/results/fixed-load-damage-feedback/regression.py
+refactoring/phase-field-fault/results/curved-section-measures/README.md
+refactoring/phase-field-fault/results/curved-section-measures/DERIVATION.md
+```
+
 ## Read the stationary 45° finite-slip case
 
 The benchmark material implements `PrescribedCohesiveCurve`. Its input selects `midpoint fault phase`, `Fix cohesive phase = true` and either a linear impedance or the signed curve rate-and-state law. The setup check requires the top-level material to supply the geometry before allocating native history. The stock fault material has no such geometry. To change slip sense in the signed verification, pass `--sense -1` to the runner. It reverses the imposed load and initial conjugate consistently.
