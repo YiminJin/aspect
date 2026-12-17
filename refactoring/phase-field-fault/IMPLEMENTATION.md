@@ -91,6 +91,14 @@ refactoring/phase-field-fault/results/asymmetric-section-softening/DERIVATION.md
 refactoring/phase-field-fault/results/asymmetric-section-softening/displacement.py
 ```
 
+The 17C and 17D standalone studies distinguish an instantaneous geometric shear measurement from a material history. A face measurement generally includes a tangential derivative of normal velocity. A current cut can exchange rock with neighbouring cuts even if the support is fixed. Its change in recoverable shear includes this flux. The straight stationary history assumes fixed membership. The manufactured transport tests leave the production state and algorithms unchanged.
+
+```text
+refactoring/phase-field-fault/results/curved-section-kinematics/README.md
+refactoring/phase-field-fault/results/material-section-transport/README.md
+refactoring/phase-field-fault/results/material-section-transport/VERIFICATION.md
+```
+
 ## Read the stationary 45° finite-slip case
 
 The benchmark material implements `PrescribedCohesiveCurve`. Its input selects `midpoint fault phase`, `Fix cohesive phase = true` and either a linear impedance or the signed curve rate-and-state law. The setup check requires the top-level material to supply the geometry before allocating native history. The stock fault material has no such geometry. To change slip sense in the signed verification, pass `--sense -1` to the runner. It reverses the imposed load and initial conjugate consistently.

@@ -1,4 +1,32 @@
 # Phase-field fault working record
+## Stage 17D · Material history and current-cut transport
+
+Stage 17C is local commit c4225321ff824944c07e91471e8dafb11360c4c8 and Stage 17D is ee9fce528aeea8674e471e0a7a930e65311ce289. The geometry results support the annular scalar metric on an owned, fixed normal strip. The transport experiment leaves the material support intact.
+
+**Equal cut inventory and equal spring energy do not determine material slip history.** A forward and reverse excursion gave apparent rates of opposite signs at 1.52381 µm/s even with zero material slip. The wrong derivative accumulated 1.518526 µm of travel at the origin, leaving age 1.305488 s instead of 3.870796 s. Accounting for both face fluxes recovered zero travel to roundoff in the straight and annular tests. Signed sources reversed, with maximum fine-grid travel and age errors of .054 nm and 34.6 µs over the seven histories.
+
+The auxiliary conservative energy array failed local positivity in all 26 driven calculations. The history records preserve the first negative values. The signed stencil variance accounts for the discrepancy. Reconstructed storage remained nonnegative with measurable numerical loss on reversal. Global energy balance alone would have missed the failure. No new transport algorithm is qualified for production.
+
+42 calculations, 7,072 steps, one local numerical thread, no ASPECT or cluster run. The 17D repeat took 4.39 s. All four archives reproduced byte for byte including the failed auxiliary check. The comparison paths below were printed by the recorded runs.
+
+~~~bash
+e=refactoring/phase-field-fault/results
+bash "$e/material-section-transport/verify.sh"
+diff -qr "$e/curved-section-measures/data" build-17a-SV7Mq9Y0/data
+diff -qr "$e/asymmetric-section-softening/data" build-17b-zCelNqI0/data
+diff -qr "$e/curved-section-kinematics/data" build-17c-THBj4Wse/data
+diff -qr "$e/material-section-transport/data" build-17d-FqtUyRCO/data
+~~~
+
+Next, verify transport of the actual stress and recoverable shear at fixed support, including the frame convention, current-cut flux of the elastic inventory and energy on reversal. New station initialization, loaded exits, energy recipients and reconstruction choices remain open.
+
+~~~text
+refactoring/phase-field-fault/results/material-section-transport/README.md
+refactoring/phase-field-fault/results/material-section-transport/DERIVATION.md
+refactoring/phase-field-fault/results/material-section-transport/VERIFICATION.md
+refactoring/phase-field-fault/results/material-section-transport/data/transport.png
+~~~
+
 ## Stage 17C · Face kinematics on a smooth fixed normal strip
 
 Started at c6da1c58a with clean tracked files and 168 pre-existing untracked entries. The initial status with individual paths has SHA-256 879789059237de23569bd68a4a271563ad770ee9296ca6e4df1201e760bf8d0c. The 17B replay including 16D and 17A passed and both annulus archives reproduced. No ASPECT run. One local worker with one numerical thread.
