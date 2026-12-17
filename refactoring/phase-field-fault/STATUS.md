@@ -1,4 +1,25 @@
 # Phase-field fault working record
+## Stage 17C · Face kinematics on a smooth fixed normal strip
+
+Started at c6da1c58a with clean tracked files and 168 pre-existing untracked entries. The initial status with individual paths has SHA-256 879789059237de23569bd68a4a271563ad770ee9296ca6e4df1201e760bf8d0c. The 17B replay including 16D and 17A passed and both annulus archives reproduced. No ASPECT run. One local worker with one numerical thread.
+
+For rotational slip the direct rate uses q/J and the return uses f/J². Inference from scaled face motion requires W−B+N including the derivative of normal velocity at fixed offset. The stationary-face ellipse gave 1.071 mm/s of integrated shear. The same-field Q2 identity closed to 5.14e−17 m/s over three geometries. The largest fine-grid shear error against the smooth fields was below .2 µm/s. The review retains the rigid-motion metric derivative failure and the wrong uniform return. General tangential equilibrium need not give constant J²T. Next, separate material slip from transport across normal cuts.
+
+~~~bash
+e=refactoring/phase-field-fault/results
+bash "$e/asymmetric-section-softening/verify.sh"
+bash "$e/curved-section-kinematics/verify.sh"
+diff -qr "$e/curved-section-kinematics/data" build-17c-THBj4Wse/data
+~~~
+
+The 17C repeat took 5.34 s and matched the first archive byte for byte.
+
+~~~text
+refactoring/phase-field-fault/results/curved-section-kinematics/README.md
+refactoring/phase-field-fault/results/curved-section-kinematics/DERIVATION.md
+refactoring/phase-field-fault/results/curved-section-kinematics/data/kinematics.png
+~~~
+
 ## Stage 17B · Asymmetric compliance change at fixed membership
 
 **A moving centroid does not establish fault migration.** The imposed asymmetric increase shifted the compliance centroid by 68.0272 µm with physical radii and labels fixed. At 25 µs elapsed, both growth paths gave rotational speed 91.28143 µm/s. The asymmetric path reversed local shear on the inner side while the uniform path preserved its sign. The measured local rates at ±5 mm were −.080263 and +.087528 s⁻¹ on the asymmetric path. Signed section power remained positive. Changing only the chart preserved the physical solution. The incorrect moving-radius diagnostic would give 137.34549 µm/s.
