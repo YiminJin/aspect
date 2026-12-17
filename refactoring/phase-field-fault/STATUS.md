@@ -1,4 +1,52 @@
 # Phase-field fault working record
+## Stage 18A · First activation of an intact section
+
+On experiment/nodal-cohesive-friction at dc0a0d74beff0e69ea0ad7d086d997c2d9620494,
+commits a8c25e867, 62d4b51f7 and a2da60fa3 derive and test stationary entry.
+The proposed Stage 17 follow-up on transporting mechanical state is deferred.
+No production, manuscript, solver-default or ASPECT run changes.
+
+**Split at loss of intact admissibility.** The unsplit 70 to 90 MPa step has
+zero midpoint slip and a negative intact endpoint row. A positive endpoint
+would require zero cohesive drive and violate the phase inequality tested
+with its own damage. All nine unsplit controls retained this contradiction.
+Equality at 30 ms commits intact rock with no clock. Under continued loading,
+the first active interval used a right-hand age of 1 s and zero inherited
+mobility. The staged DGQ2 obstacle, aged midpoint and rebuilt endpoint passed
+the physical and normalized tests, including hold, retry and restart.
+
+At 90 MPa trial shear the continuous prediction is 57.7664 nm at 6 MPa
+compression but only 5.7963 × 10⁻³¹ m at 70 MPa compression. The latter is
+a mathematical diagnostic. The 10 nm marker occurs at actual shear 89.827033
+and 139.177427 MPa respectively. The fine DGQ2 trajectories cross 59.6 and
+84.3 ns late. Three step halvings show second-order slip accuracy. Direct
+gradient and jump integration identifies cancellation in the inherited matrix
+at very fine resolution. Retain the scaled checks.
+
+One local numerical thread, 5346 regular steps, 11247 obstacle solves and
+3840 sparse corrections. Zero solver rejections. The two deliberate discards
+and 105 marker trials are separate. The fresh repeat took 30.56 s and
+reproduced all 14 CSVs and the figure byte for byte.
+
+~~~bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+d=refactoring/phase-field-fault
+p=$d/results/first-section-activation
+python3 "$d/stage18a_scaled_entry.py"
+bash "refactoring/phase-field-fault/results/first-section-activation/verify.sh"
+diff -qr "refactoring/phase-field-fault/results/first-section-activation/data" build-18a-OfmuiLLO/data
+~~~
+
+Next, test a relaxed finite seed and intact ligament on a fixed straight
+path with independent arrest and advance controls. This uniform result
+leaves tip selection, A versus B and physical age initialization open.
+
+~~~text
+refactoring/phase-field-fault/results/first-section-activation/README.md
+refactoring/phase-field-fault/results/first-section-activation/EQUATIONS.md
+refactoring/phase-field-fault/results/first-section-activation/data/activation.png
+~~~
+
 ## Stage 17D · Material history and current-cut transport
 
 Stage 17C is local commit c4225321ff824944c07e91471e8dafb11360c4c8 and Stage 17D is ee9fce528aeea8674e471e0a7a930e65311ce289. The geometry results support the annular scalar metric on an owned, fixed normal strip. The transport experiment leaves the material support intact.
