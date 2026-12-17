@@ -6,7 +6,7 @@ import sys
 import numpy as np
 
 from loading import (Case, Bordered, State, G, peak, read, save, same, advance,
-                     restore, reconstruct, audit, columns)
+                     restore, reconstruct, audit, columns, bracket, diagnose_stop, history)
 from hold import table, wide
 from diagnose import exact_row
 from variations import contributions
@@ -90,7 +90,11 @@ def variations(folder, case):
         j, idx, col = (int(entry[k]) for k in ("step", "row", "column"))
         old, release, queue = restore(case, folder/f"step{j-1:04d}.npz")
         assert not release.any()
-        first = read(folder/f"step{j+1:04d}.npz")[0]
+        outgoing = folder/f"step{j+1:04d}.npz"
+        accepted = outgoing.is_file()
+        # A wall failure can leave the final bracket pending. Verify the
+        # private branch but count no new clocks in the accepted history.
+        first = read(outgoing if accepted else folder/"failed.npz")[0]
         born = (first.theta > 0) & (old.theta == 0)
         assert born.sum() == 8 and np.all(born[8*col:8*col+8])
         for sign, file in ((1, f"step{j:04d}"), (-1, f"high{j}")):
@@ -114,8 +118,34 @@ def variations(folder, case):
             yield dict(case=case.name, **entry, side="lo" if sign > 0 else "hi",
                        shear=state.shear, raw=phase[idx], exact=moment["exact"], direct=moment["direct"],
                        fd=energy["fd"]*o.scale, fd_error=energy["error"]*o.scale, tolerance=o.tol,
-                       ties=ties, next_gap=rows[1]-rows[0], born=born.sum(), probe=probe,
+                       ties=ties, next_gap=rows[1]-rows[0], born=born.sum() if accepted else 0,
+                       pending=int(not accepted), probe=probe,
                        wider=wider["exact"], wider_fd=fd)
+
+
+def blocked(folder, case):
+    """Reproduce the private candidate, including any entry split before rejection."""
+    o = case.plane()
+    solver = Bordered(o, case.pressure_MPa)
+    old, release, queue = restore(case, folder/"failed_parent.npz")
+    accepted = sorted(folder.glob("step*.npz"))
+    assert same(old, read(accepted[-1])[1])
+    mid, end = read(folder/"failed.npz")
+    trial = solver.trial(old, queue[0], case.shear(queue[0]), release)
+    if end.time < queue[0]:
+        assert not release.any()
+        trial, hi, idx, count = bracket(solver, old, trial[1], trial)
+        high = read(folder/f"high{len(accepted)+1}.npz")
+        assert same(high[0], hi[0]) and same(high[1], hi[1])
+    assert same(mid, trial[0]) and same(end, trial[1])
+    reason = diagnose_stop(o, solver, mid, end)
+    assert reason["cause"] == table(folder/"stop.csv")[0]["cause"]
+    try:
+        audit(o, solver, old, reconstruct(o, old), mid, end)
+    except AssertionError:
+        return dict(case=case.name, parent=old.time, proposed=queue[0], end=end.time,
+                    release=release.any(), reproduced=True, cause=reason["cause"])
+    raise AssertionError("failure no longer reproduced")
 
 
 if __name__ == "__main__":
@@ -126,9 +156,20 @@ if __name__ == "__main__":
         specs = [Case(T, peak_MPa=S, pressure_MPa=N)
                  for T in (8, 80, 800) for S, N in ((82, 6), (30, 6), (82, 70))]
         save(out/"controls.csv", list(map(controls, specs)))
+    elif sys.argv[2] == "stops":
+        failed = [history(root, Case.parse(f.parent.name))
+                  for f in sorted((root/"work").glob("*/failed.npz"))]
+        failures = [blocked(folder, Case.parse(folder.name)) for folder in failed
+                    if (folder/"failed.npz").exists()]
+        save(out/"blocked.csv", failures)
     else:
         for event in sorted((root/"work").glob("*/events.csv")):
-            folder = event.parent
+            case = Case.parse(event.parent.name)
+            folder = history(root, case)
+            if not (folder/"stop.csv").exists():
+                last = read(sorted(folder.glob("step*.npz"))[-1])[1]
+                if abs(last.time-case.T-case.hold_us*1.e-6) > 1.e-16:
+                    continue
             if not (folder/"rows.csv").exists():
                 print(folder.name, flush=True)
-                save(folder/"rows.csv", list(variations(folder, Case.parse(folder.name))))
+                save(folder/"rows.csv", list(variations(folder, case)))

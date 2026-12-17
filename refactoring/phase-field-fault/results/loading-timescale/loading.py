@@ -79,6 +79,12 @@ class Case:
             yield (T+j/per_us)*1.e-6
 
 
+def history(root, case):
+    """Use a verified prefix plus retry suffix when a numerical gate required recovery."""
+    recovered = root/"recovered"/case.name
+    return recovered if (recovered/"cost.csv").exists() else root/"work"/case.name
+
+
 def snapshot(path, case, parent, mid, end, release, queue):
     """Write both physical stages, bound guesses and the remaining targets atomically."""
     fields = {prefix+key: v for prefix, state in (("m", mid), ("e", end))
