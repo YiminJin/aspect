@@ -1,4 +1,28 @@
 # Phase-field fault working record
+## Stage 17B · Asymmetric compliance change at fixed membership
+
+**A moving centroid does not establish fault migration.** The imposed asymmetric increase shifted the compliance centroid by 68.0272 µm with physical radii and labels fixed. At 25 µs elapsed, both growth paths gave rotational speed 91.28143 µm/s. The asymmetric path reversed local shear on the inner side while the uniform path preserved its sign. The measured local rates at ±5 mm were −.080263 and +.087528 s⁻¹ on the asymmetric path. Signed section power remained positive. Changing only the chart preserved the physical solution. The incorrect moving-radius diagnostic would give 137.34549 µm/s.
+
+Equal rotational compliance throughout the hold fixed the rotational section histories. On 27 cells per half-width, 256 steps, the speed difference was at most 4.23e−16 m/s. Separately, the area-weighted response depended on two additional moments. The prescribed compliance exchange accounted for .192184 J/m² on the rotational ramps. Retaining it reduced the fine-step budget error to 1.47e−6 J/m². The independent endpoint identity closed within 3.12e−11 J/m². The largest local rate error in the asymmetric profile at 25 µs was 2.37e−6 s⁻¹.
+
+Started at 013414c61 with 166 pre-existing untracked entries. Local commits cbda9789f, ee24c598e and 7612d4d94 cover the derivation, standalone comparison and archived evidence. The retained 16D regression passed. Both annulus archives reproduced byte for byte. One single-threaded local worker, 12.55 s including both previous checks. No production change or ASPECT run. Next, qualify wall kinematics and the work adjoint with a tangentially varying normal velocity on a fixed curved patch.
+
+~~~bash
+b=refactoring/phase-field-fault/results/asymmetric-section-softening
+bash "refactoring/phase-field-fault/results/asymmetric-section-softening/verify.sh"
+diff -qr refactoring/phase-field-fault/results/curved-section-measures/data build-17a-Innp7xVd/data
+diff -qr "refactoring/phase-field-fault/results/asymmetric-section-softening/data" build-17b-buuKoo1s/data
+~~~
+
+The comparison paths are the fresh directories from the recorded repeat.
+
+~~~text
+refactoring/phase-field-fault/results/asymmetric-section-softening/README.md
+refactoring/phase-field-fault/results/asymmetric-section-softening/DERIVATION.md
+refactoring/phase-field-fault/results/asymmetric-section-softening/VERIFICATION.md
+refactoring/phase-field-fault/results/asymmetric-section-softening/data/softening.png
+~~~
+
 ## Stage 17A · Slip, power and age on curved sections
 
 **The sections need a physical line measure and a choice of slip.** In the annulus, rotational slip at radius R weights the local rate by R/r and returns the reaction multiplied by (R/r)². A uniform local resistance instead pairs with an r/R weight. All three tested pairs conserve work. At w/R = .1, locking plain, area or rotational slip leaves .143679%, .572522% or zero of the unconstrained fault rotational compliance. A plotting origin can move freely. Changing the physical radius by 5% while retaining the fields and angular labels changes rotational speed by 5% and breaks agreement with the same rate and state law.

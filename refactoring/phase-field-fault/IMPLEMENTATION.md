@@ -83,6 +83,14 @@ refactoring/phase-field-fault/results/curved-section-measures/README.md
 refactoring/phase-field-fault/results/curved-section-measures/DERIVATION.md
 ```
 
+Stage 17B keeps the same material points and physical line measure while varying the annular compliance. The section history can remain identical under two profiles with opposite local rates on part of the band. The centroid is a diagnostic. For these standalone paths the displacement solve rebuilds the midpoint and endpoint responses and tracks the mechanical exchange from the imposed compliance change.
+
+```text
+refactoring/phase-field-fault/results/asymmetric-section-softening/README.md
+refactoring/phase-field-fault/results/asymmetric-section-softening/DERIVATION.md
+refactoring/phase-field-fault/results/asymmetric-section-softening/displacement.py
+```
+
 ## Read the stationary 45° finite-slip case
 
 The benchmark material implements `PrescribedCohesiveCurve`. Its input selects `midpoint fault phase`, `Fix cohesive phase = true` and either a linear impedance or the signed curve rate-and-state law. The setup check requires the top-level material to supply the geometry before allocating native history. The stock fault material has no such geometry. To change slip sense in the signed verification, pass `--sense -1` to the runner. It reverses the imposed load and initial conjugate consistently.
