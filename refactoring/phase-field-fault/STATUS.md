@@ -1,4 +1,83 @@
 # Phase-field fault working record
+## Stage 18D · Loading time, directional passage and weakening
+
+Clean tracked base b3d0d5773ec81d49576bccaf057b58ff10703b1b on
+experiment/nodal-cohesive-friction. Local commits e45bcf324 (criteria),
+f2af65084 (loading and restart), 67eaffc34 (conditional 253 µs ramp),
+916ecad85 (archived guard challenge), 8ee2486a4 (comparison and checks),
+db69f01ba (interruption recovery), f9117dc12 (results and figures).
+Private Python only. Production, defaults, constitutive choices, geometry
+and accepted-history rules unchanged. No push.
+
+**Directional preference survives slower loading.** At 82/6 MPa the
+.002 and .020 contours advance one ℓ beyond the relaxed end on 3, 4
+and 4s for all three ramps. At 55–70 µm near-center slip the minima
+of strike advance minus widening are .298 and .277 ℓ against .100.
+The 800 µs original-box disk reaches .002 there during loading and
+.020 by +8 µs. Its exterior row fails after +19.375 µs, compared
+with +24 in 8 × 6. The 253 µs challenge also stops just short of
+the full hold. The weak and compressed controls lack finite passage.
+
+At 70 µm the 8–80 µs pilot phase difference of .1038% is reproducible
+under paired refinement. Individual mesh shifts reach .19%, leaving
+the absolute continuum difference unresolved. The 8–800 difference
+is .69–.77% with a 3.49% transverse profile discrepancy at 2.25 ℓ
+on halved grid 3. The wake is still thickening, selected peak rates
+are unresolved and some local travel and spatial energy differences
+exceed 2%. The next uncertainty is front resolution and boundary
+extent before constitutive interpretation or path choice.
+
+In 14 × 8 on grid 3 the long seed passes .020 by 24.375 µs versus
+33.50 for the disk. The long case fails the original sufficient
+weakening test at 38.65625 µs, while 8 × 6 fails the wall test at
+24.75. The archived grid 2 failure at 38.875 admits a positive
+damped fixed-phase bound of 4200248.4 Pa s/m at midpoint. Signed
+finite differences, constrained Schur tests and the local free-phase
+rank checks pass on the rejected interval. This gives no global
+coupled continuation or physical instability conclusion.
+
+19 new paths, 15822 accepted steps, 357 retries, 34894 stages,
+95226 sparse Newton corrections, 4459.85 CPU s in the main drivers.
+Rechecked eight matched histories from 8 µs loading. Up to four
+single-threaded workers. All seven terminal proposals reproduced.
+The separate shifted free-row rejection was preserved and recovered
+by one subdivision. All 254 wider entry signs agree despite ambiguous
+last-bit signs at contact. Two interrupted disk runs are preserved.
+The overlapping 87 and 61 steps replayed exactly. A separate 73-step
+restart reproduced the failed trial and bracket. No relaxed gates.
+
+The command below serializes the measured batches. Omit both arguments
+to rebuild the earlier parents. The second block repeats the reduction
+and plotting checks using the retained native observations. All tables
+and figures reproduced byte for byte.
+
+~~~bash
+bash refactoring/phase-field-fault/results/loading-timescale/verify.sh \
+  "$PWD/build-18b-b445432c7/work" "$PWD/build-18c-3a21c338b/work"
+~~~
+
+~~~bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+export PYTHONDONTWRITEBYTECODE=1 MPLBACKEND=Agg
+unset PYTHONOPTIMIZE
+p=refactoring/phase-field-fault/results/loading-timescale
+r=$PWD/build-18d-b3d0d5773
+export MPLCONFIGDIR="$r/mpl"
+q=$(mktemp -d "$r/redraw-XXXXXXXX")
+python3 "$p/reduce.py" "$r"
+python3 "$p/figures.py" "$r/data" "$q"
+diff -qr "$r/data" "$p/data"
+for f in "$q/"*.png; do cmp "$f" "$p/data/$(basename "$f")"; done
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/loading-timescale/README.md
+refactoring/phase-field-fault/results/loading-timescale/RESULTS.md
+refactoring/phase-field-fault/results/loading-timescale/VERIFICATION.md
+refactoring/phase-field-fault/results/loading-timescale/RETURN.md
+refactoring/phase-field-fault/results/loading-timescale/METHOD.md
+~~~
+
 ## Stage 18C · Directional growth on the fixed plane
 
 Base 3a21c338b31cb135b16f6db1c8462bb8d220e9a3, clean tracked baseline
