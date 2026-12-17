@@ -1,4 +1,75 @@
 # Phase-field fault working record
+## Stage 18C · Directional growth on the fixed plane
+
+Base 3a21c338b31cb135b16f6db1c8462bb8d220e9a3, clean tracked baseline
+on experiment/nodal-cohesive-friction. Local commits f3d8c3e7a (criteria
+before extension), 23ce32dad (private direct rows and native restart),
+a2b2dc011 (measurement, verification and bounded retries), e165acea2
+(review and evidence). No production, manuscript or defaults changed.
+
+**Connected late preference, developing wake, box-sensitive amplitudes.**
+At 82/6 MPa the .002 and .020 contours pass one length beyond each
+relaxed disk end on 3, 4 and 4s by 40 µs. The 8–16 µs result includes
+strong widening. Over 28–40 the smallest along-minus-across changes
+are .494 and .481 ℓ against twice the uncertainties .110 and .100.
+Both stronger levels pass late. Enlarging the half-box from 6 × 4 to
+8 × 6 increases grid 3 .020 half-length from 2.485 to 2.614 ℓ.
+The original fixed 2.50 ℓ classification, instantaneous acceleration,
+some spatial slip amplitudes and stable band width remain unresolved.
+The 30/6 and 82/70 controls show no comparable finite motion.
+
+The original incremental solve failed row 170 at 27.875 µs, direct
+7.339e−13 versus 6.944e−13 J/m. Direct traces inside Newton pass without
+relaxing the test. Exact moments and re-equilibrated energy variations
+check the decisive rows. A restart with a pending release reproduced
+all 161 subsequent steps. For the long seed in the 8 × 6 half-box the
+wall margin fails at 24.75. The extra 14 × 8 grid 2 pilot passes .020
+at end + 1 by 26.75, then fails the weakening guard at 38.875. Both
+native failures and preceding accepted states are retained.
+
+17 paths, 5467 accepted steps, 48 entries, 100 age subdivisions,
+40530 sparse corrections, 1628 CPU s for the main drivers. Up to four
+single-threaded workers. 56 additional conditional replays cover 1043
+accepted steps. Main maximum phase error .99809 of tolerance or less,
+inventory below 3.81e−19 m, work identity below 7.77e−11 J/m. All
+accepted stages passed. Temporal accuracy of finite targets does not
+establish resolution of sub-nm motion or endpoint rate peaks.
+
+The first command serializes the measured batches. Omit the argument
+to regenerate the required parents. The second block repeats the
+reduction in a fresh directory from the retained native histories.
+Recomputed tables, field archive and four figures were byte identical.
+The archived failure replay also reproduced the cancellation table.
+
+~~~bash
+bash refactoring/phase-field-fault/results/directional-seed-growth/verify.sh \
+  "$PWD/build-18b-b445432c7/work"
+~~~
+
+~~~bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+export PYTHONDONTWRITEBYTECODE=1 MPLBACKEND=Agg
+unset PYTHONOPTIMIZE
+p=refactoring/phase-field-fault/results/directional-seed-growth
+r=$PWD/build-18c-3a21c338b
+export MPLCONFIGDIR="$r/mpl"
+q=$(mktemp -d "$r/reduction-XXXXXXXX")
+python3 "$p/collect.py" "$r" "$q"
+python3 "$p/figure.py" "$q"
+for f in "$q/"*; do cmp "$f" "$p/data/$(basename "$f")"; done
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/directional-seed-growth/README.md
+refactoring/phase-field-fault/results/directional-seed-growth/VERIFICATION.md
+refactoring/phase-field-fault/results/directional-seed-growth/METHOD.md
+~~~
+
+Next scientific test suggested for review is a slower disk ramp in
+matched boxes. Refine the extended seed in the wider domain before
+using its amplitudes. Review the weakening guard before extending it.
+No speed inference, transport or free path selection.
+
 ## Stage 18B · Finite seed on a fixed plane
 
 Base b445432c7ff13568a2c775963653f6d83f0610a2 on
