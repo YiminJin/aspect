@@ -1,4 +1,68 @@
 # Phase-field fault working record
+## Stage 18E · A finite growth interval and separate wall effects
+
+Clean tracked base 26a68be1e9e9f0c1530493c14695b49a51a78eda on
+experiment/nodal-cohesive-friction. Local commits 5bd804514 (plan),
+dafc11d54 (clock, strip and wall observers), 8c18d0b19 (contrasts
+and interval), 0f3fdf250 (entry probes, queues and repeatability)
+and 36a0e6d30 (tables, figures and decision). Private stationary
+Python only. No push or changes to the solver, defaults, scientific
+choices or acceptance tests.
+
+**Use nominal grid 3 on the 6 × 4 ℓ half-box for a specified
+finite specimen, 8 µs ramp and 60–70 µm core slip.** Across six
+discretizations the largest observed spreads over that interval
+are 1.73% for absolute travel at 2.25 ℓ, 1.80% for mean travel on
+2–2.5 ℓ and 1.73% for phase gain there through ±3 ℓ. Both principal
+front levels stay within .038 ℓ. Amplitudes at 55 µm and at fixed
++32 µs fail. Point age at 70 µm varies by 3.77%. More than 99.98%
+of that age comes from the prescribed birth value, compared with
+less than .2% at 1.5 ℓ. The 55–70 µm directional comparison passes
+on every specimen with repeated meshes.
+
+At 70 µm the two single expansions from 6 × 4 change point travel
+by +6.43% and −2.75%, jointly +2.52%. Both changes are positive at
+equal hold time. In the larger rectangle at equal slip, both wall
+effects are positive on grids 3 and 4. The matched front positions
+meet the .05 ℓ wall criterion, while **both** strike expansions
+still move all three amplitudes by over 2%. The slow small-box
+diagonal is only +.53% against +5.79% and −3.74% on the separate
+moves, with only one complete mesh at that ramp.
+
+31 histories, 18,513 accepted steps. All 24 fast holds completed.
+All seven slow paths reached 70 µm before an independently
+reproduced exterior failure. No rejected continuation used.
+The 19 new paths cost 5,711 CPU s with at most four single-threaded
+workers, 125 splits and 88,471 corrections. All 290 wider entry
+probes confirm the release signs. Preserve the unresolved last-bit
+disagreements inside the tight brackets. Restart and interruption
+checks match all 2,511 array value payloads. Long-double padding
+differs. The external pilot agrees on the physical contrasts with
+different iteration counts.
+
+Serial regeneration from the retained native parents, run from the
+repository root, and figure-only command
+
+~~~bash
+p=refactoring/phase-field-fault/results/front-and-walls
+bash "$p/verify.sh" "$PWD/build-18d-b3d0d5773" \
+    "$PWD/build-18b-b445432c7/work" "$PWD/build-18c-3a21c338b/work"
+out=$(mktemp -d)
+MPLBACKEND=Agg MPLCONFIGDIR="$out" python3 "$p/figures.py" "$p/data" "$out"
+~~~
+
+Review, verification, private working root
+
+~~~text
+refactoring/phase-field-fault/results/front-and-walls/README.md
+refactoring/phase-field-fault/results/front-and-walls/VERIFICATION.md
+build-18e-26a68be1e
+~~~
+
+**Next action.** Test an elastic exterior against affine prescribed
+wall displacement at matched remote strain, retaining separate wall
+moves and the same interior slip interval.
+
 ## Stage 18D · Loading time, directional passage and weakening
 
 Clean tracked base b3d0d5773ec81d49576bccaf057b58ff10703b1b on
