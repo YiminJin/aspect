@@ -1,4 +1,68 @@
 # Phase-field fault working record
+## Stage 18B · Finite seed on a fixed plane
+
+Base b445432c7ff13568a2c775963653f6d83f0610a2 on
+experiment/nodal-cohesive-friction, clean tracked baseline. Local commits
+3f4f00c0d (criteria and pilots before the coupled paths), 4115179e2
+(private equations, solves and verification) and 845cff47e (refinement
+and evidence). Production, defaults and manuscript are unchanged.
+
+**Resolved connected motion, sustained advance unresolved.** At 6 MPa
+compression, an 8 µs ramp to 30 MPa and 8 µs hold moved both finite
+contours less than .006 ℓ. At 82 MPa, the fine aligned .002 and .020
+contours moved .795 and .364 ℓ beyond the prepared support face and
+were still moving late in the hold. The first release varied widely
+with mesh alignment. The .002 contour passed +.50 ℓ on the finer and
+shifted grids. Neither level reached +1 ℓ. The fine +.50 ℓ station
+crossed 10 nm at 8.250–8.258 µs in a short common-parent replay.
+At 70 MPa compression the core slid about 12 µm at high load while
+the new stations stayed below 10 nm. No bulk instability.
+
+24 full histories, 6,501 accepted steps, 35 located entries and
+27,345 sparse corrections, up to four single-threaded numerical workers.
+The five step retries concerned event bracketing. All accepted stages
+passed the physical gates. Worst station error 4.75e−19 m or less,
+obstacle violation .994 of tolerance or less, work identity error below
+2.82e−11 J/m. A roundoff sign disagreement at the second coarse entry
+was resolved by wider constrained probes. The two saved Newton failures
+replay with the same parent, duration and tolerances. The scalar caps
+recover the missed 18A slip. Early slip and some spatial amplitudes
+miss the 2% comparison goal. The fine strong-load hold released 144.56
+J/m of bulk energy and increased AT1 by 51.03 J/m.
+
+The script records the complete command sequence for a fresh serial run.
+The measured cases ran in batches with distinct destinations. The second
+block repeats the reduction from the retained native archive. Recomputed
+control, retry, reduction and plot outputs compared byte for byte.
+
+~~~bash
+bash refactoring/phase-field-fault/results/finite-seed-entry/verify.sh
+~~~
+
+~~~bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+export PYTHONDONTWRITEBYTECODE=1 MPLBACKEND=Agg
+p=refactoring/phase-field-fault/results/finite-seed-entry
+r=$PWD/build-18b-b445432c7
+export MPLCONFIGDIR=$r/mpl
+mkdir -p "$r/quality"
+python3 "$p/controls.py" "$r/work" "$r/quality"
+python3 "$p/retry.py" "$r/quality"
+python3 "$p/collect.py" "$r/work" "$r/quality"
+python3 "$p/figure.py" "$r/quality"
+for file in "$r/quality/"*; do cmp "$file" "$p/data/$(basename "$file")"; done
+~~~
+
+Next for review, extend only the strong low-compression fixed-wall hold
+from its 16 µs endpoints to distinguish continued formation from late
+settling. No moving geometry, mechanical-state transport or A/B decision.
+
+~~~text
+refactoring/phase-field-fault/results/finite-seed-entry/README.md
+refactoring/phase-field-fault/results/finite-seed-entry/EQUATIONS.md
+refactoring/phase-field-fault/results/finite-seed-entry/data/finite-seed.png
+~~~
+
 ## Stage 18A · First activation of an intact section
 
 On experiment/nodal-cohesive-friction at dc0a0d74beff0e69ea0ad7d086d997c2d9620494,
