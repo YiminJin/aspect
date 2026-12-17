@@ -191,19 +191,28 @@ def limits(data, out):
                                        (1, "2-0", "weak", "Weakening measure", 1.)):
         rows = [r for r in read(data, "stops") if r["case"].startswith(name)]
         ax = axes[n]
-        ax.plot(vector(rows, "time")*1.e6, vector(rows, key), color="#344c60", lw=2., marker="o")
+        t = vector(rows, "time")*1.e6
+        y = vector(rows, key)
+        ax.plot(t, y, color="#344c60", lw=2., marker="o")
+        ax.scatter(t[-1], y[-1], color="#b64528", zorder=3, s=36)
+        ax.set_xticks(t, [f"{x:.5f}".rstrip("0") for x in t])
         ax.axhline(limit, color="#b64528", ls="--")
         ax.set_ylabel(label)
         ax.set_title(("8 × 6, grid 3", "14 × 8, grid 2")[n])
         ax.set_xlabel("Time since loading began  (µs)")
-        ax.ticklabel_format(useOffset=False, style="plain")
+        ax.margins(x=.13)
         ax.grid(alpha=.14)
     ax = axes[2]
     for length, name, color in ((0, "disk", "#295499"), (2, "long", "#008276")):
-        rows = read(data, "clocks", f"8-3-82-6-1-14-8-0-{length}-32")
+        case = f"8-3-82-6-1-14-8-0-{length}-32"
+        rows = read(data, "history", case)
+        edge = float(read(data, "clocks", case)[0]["edge"])
+        passage, = [r for r in read(data, "passages", case)
+                    if r["site"] == "one" and r["event"] == "020"]
         x = vector(rows, "time")*1.e6
-        y = vector(rows, "s020")-vector(rows, "edge")
-        ax.plot(x, y, lw=2., marker=".", color=color, label=name)
+        y = vector(rows, "s020")-edge
+        ax.plot(x, y, lw=2., color=color, label=name)
+        ax.scatter(float(passage["right"])*1.e6, 1., color=color, ec="white", zorder=3)
     ax.axhline(1., color="#b64528", ls="--")
     ax.set_title("14 × 8, grid 3")
     ax.set_xlabel("Time since loading began  (µs)")

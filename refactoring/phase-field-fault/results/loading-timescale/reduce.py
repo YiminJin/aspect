@@ -214,6 +214,7 @@ def paths(root, out):
         case = Case.parse(folder.name)
         work = history(root, case)
         main = case.grid == 3 and case.width == 6 and case.peak_MPa == 82 and case.pressure_MPa == 6
+        seed_comparison = case.grid == 3 and case.width == 14 and not case.shift
         snapshots[case] = {}
         for name in ("checks", "clocks", "matched", "profiles", "passages", "seed", "direct", "local", "history"):
             file = folder/(name+".csv")
@@ -221,9 +222,10 @@ def paths(root, out):
                 continue
             rows = table(file)
             for index, raw in enumerate(rows):
-                if name == "history" and (not main or (index % 8 and index != len(rows)-1
-                                          and abs(float(raw["time"])-case.T) > 1.e-16)):
-                    continue
+                if name == "history":
+                    keep = index % 8 == 0 or index == len(rows)-1 or abs(float(raw["time"])-case.T) <= 1.e-16
+                    if not keep or not (main or seed_comparison):
+                        continue
                 row = numeric(raw)
                 if name in ("clocks", "matched"):
                     snapshots[case][raw["tag"]] = row
