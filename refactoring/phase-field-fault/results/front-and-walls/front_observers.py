@@ -20,6 +20,8 @@ sites = (.01, 1.5, 1.75, 2., 2.1, 2.2, 2.25, 2.3, 2.4, 2.5)
 holds = (0, 8, 12, 16, 20, 24, 28, 32)
 targets = (55, 60, 65, 70)
 channels = ("wall", "friction", "radiation", "defect")
+local_events = (("slip10", "slip", 1.e-8), ("travel10", "travel", 1.e-8),
+                ("travelDc", "travel", Dc), ("travel3", "travel", 3*Dc))
 
 
 def point_weights(o, s):
@@ -138,12 +140,11 @@ def observe(runs, case):
                     matches[prefix+str(um)] = (um*1.e-6-a)/(b-a)
         for x in (1.75, 2.25, 2.4, 2.5):
             w = interpolation[x]
-            for event, field, threshold in (("slip10", "slip", 1.e-8), ("travelDc", "travel", Dc),
-                                             ("travel3", "travel", 3*Dc)):
+            for event, field, threshold in local_events:
                 start, finish = w@getattr(old, field), w@getattr(end, field)
                 if start < threshold <= finish and (x, event) not in local_crossings:
                     local_crossings[x, event] = (old.time, end.time, start, finish)
-                    if x == 2.25 and event != "slip10":
+                    if x == 2.25 and threshold >= Dc:
                         matches[event] = (threshold-start)/(finish-start)
 
         def report(tag, alpha, m, state, source, account):
@@ -190,9 +191,9 @@ def observe(runs, case):
         assert (tag in recorded) == (clock <= old.time+1.e-16)
     results["passages"] = [r for r in passage_table(case, o, old, opened, stopped)
                            if r["site"] in ("x175", "x225", "x240", "x250", "one") and
-                           r["event"] in ("formation", "002", "020", "slip10", "travelDc")]
+                           r["event"] in ("formation", "002", "020", "r002", "r020", "slip10", "travelDc")]
     for x in (1.75, 2.25, 2.4, 2.5):
-        for event in ("slip10", "travelDc", "travel3"):
+        for event, _, _ in local_events:
             data = local_crossings.get((x, event))
             status = ("pre-stop" if stopped else "observed") if data else (
                 "censored" if stopped else "absent")
