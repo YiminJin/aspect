@@ -26,6 +26,7 @@ class Mechanics:
         self.analysis = 0.
         self.reduced = 0
         self.lift = None
+        self.unconverged = None
 
     def evaluate(self,parent,u,d,S,h,target):
         o = self.o
@@ -136,6 +137,7 @@ class Mechanics:
     def stage(self,parent,previous,S,h,target,permitted):
         o = self.o
         self.calls += 1
+        self.unconverged = None
         allowed = o.allowed & np.broadcast_to(permitted[None,:,None,None],o.shape).ravel()
         lower = previous.d
         d,u = lower.copy(),previous.u.copy()
@@ -174,6 +176,9 @@ class Mechanics:
             if new.max() >= 1:
                 raise ArithmeticError("phase singularity")
             u,d = u+du,new
+        self.unconverged = dict(pressure_and_displacement=u,phase=d,obstacle=lower,
+                                shear=S,h=h,permitted=permitted,
+                                target=target if target is not None else np.array([]))
         raise ArithmeticError(("Newton",S,h,peak(rm),peak(rd[free]),np.argmax(abs(rd)*free)))
 
     def trial(self,parent,time,S,release=None):

@@ -171,6 +171,8 @@ def advance(root,name,until=44,resume=False,umfpack=None,inversion=False):
         except (ArithmeticError,RuntimeError) as exc:
             retries.append(dict(step=step,time=old.time,target=queue[0],cause=str(exc)))
             print(retries[-1],flush=True)
+            if solver.unconverged is not None:
+                np.savez_compressed(folder/f"unconverged{len(retries)}.npz",**solver.unconverged)
             if queue[0]-old.time < 1.e-13 or len(retries)>30:
                 loading.snapshot(folder/"failed_parent.npz",spec,old,old,old,release,queue)
                 flush()

@@ -154,3 +154,113 @@ and restricted UMFPACK. Largest phase difference 2.41e−17 over the
 three replay intervals. The first released step used full corrections.
 See `linear-3_f_0`. These comparisons test this branch of equilibria,
 without proving uniqueness against symmetry-breaking perturbations.
+
+## Reading the observations
+
+`sections19.py` visits both ends in order from zero, splits at all grid
+and analytic joins, and includes both traces on faces and isolated
+contacts. On $z=0$ the transverse coordinate ρ is monotone on each
+piece (differentiate its implicit equation). Restrict the biquadratic
+to the rectangle enclosing the two endpoints in (ξ, ρ). A lower bound
+from all nine Bernstein controls certifies the whole segment. Otherwise
+bisect left first, stopping at a failed first point or an unresolved
+length of $10^{-11}\ell$. This is a conservative connected trace.
+Compare with the independent quadratic roots where the reference lies
+on the mesh line. Test a manufactured interior gap and a downward jump
+on all nine charts. A positive-cell island fails the stage check.
+At sampled endpoints duplicate the DG faces and label four-connected
+threshold sets on 8 then 16 subdivisions per element. Report Cartesian
+extents of the component seeded at the origin and counts. This latter
+sampling has finite resolution and cannot exclude arbitrarily small
+detached level sets.
+
+A formation record gives the lower accepted clock (birth) and first
+endpoint with the new live stations. A finite crossing uses the previous
+and first passing accepted endpoints. Missing upper times are censored
+at the last observation. Report both the first outward native station
+and piecewise linear interpolation to the exact marker with zero slip
+and travel on unformed labels. Keep the level curves on the actual
+guide. A section length uses the integral of g, distinct from a
+Cartesian contour extent. For slip registration interpolate d and
+station histories between bracketing endpoints at the target on the
+first positive station, then repeat the observations. Report the
+bracket index and fraction. These interpolated states do not enter
+equilibrium or history. Integrate travel piecewise linearly in ξ over
+the clipped strike interval, verify by Gauss integration and give the
+arclength-weighted alternative.
+
+`windows19.py` intersects each physical Cartesian window with the chart.
+Split ξ at all edges, edge intersections, guide joins and inverse images
+of the corners. At each ξ intersect the resulting y interval with
+the strip limits and each cell in ρ. For these inputs horizontal edges
+remain strictly monotone in x by the determinant bound and
+$|p y_\xi|\le .0064$. Integrate with the physical determinant
+independently at orders 6 and 12 in both coordinates. Obtain area
+and first moment of **added phase**, with a common physical window.
+Linear physical density $1+y/(4\ell)$ has mass $3\ell^2$ and centroid
+$.75\ell$. Its interpolant first failed a 1e−9 m² exact-mass test by
+2.36e−8 m² at flat β = 1. Physical y on this shifted grid contains the
+quintic Y, outside Q2 in ξ. Exact physical linear moments then passed
+to roundoff and the interpolation errors remain in `observation`.
+The even test interpolates $\exp[-(x/\ell)^2/12-(y/\ell)^2/3]$ into
+DGQ2 through the same observation pipeline.
+
+At fixed Cartesian x intersect all DG faces, invert the physical
+map, retain jumps and linearly locate the .020 edges of the interval
+containing the sampled maximum. Take the lower trace where x lies on
+a flat strike face. Report all interval counts and missing contours,
+ridge location and width. Compare 32 and 96 subdivisions per clipped
+piece and a manufactured 1 mm center with 50 mm width. The ridge is
+a sampled maximum and can jump across nearly equal peaks. In `stress`,
+take actual Cartesian projections at the closest normal quadrature
+level to the section foot, averaging equidistant levels. The signed
+z column gives one of these offsets in mm. Subtract the centered
+pressure from the normal deviatoric stress to obtain tensile-positive
+normal stress. The absolute local shear centroid uses $|A|\,dz/J$,
+without identifying it with a phase ridge or changing the prescribed
+6 MPa effective compression.
+
+## Short curved gate and the first failed search
+
+The full positive bend reached 8, 16 and 24 µs with .020 positions
+1.223863, 1.605531 and 1.829079 ℓ, .002 positions 1.583045, 2.051003
+and 2.236835 ℓ and initial-station slips 25.142479, 38.517672 and
+44.882470 µm. Both tips passed the warning condition at 1.75 ℓ.
+At ξ = 1.802761 ℓ the signed slip at 24 µs was 2.632238 µm.
+The .002 position was still short of 2.25 ℓ. The analogous flat
+values were 2.676739 µm and 2.254578 ℓ. Two rows tie at the bent
+first release instead of four. Cold replay passed including split
+and mismatched clock refusal. The largest reduced vs full phase
+difference over steps 89, 175, 200 was 2.23e−17. The independent
+comparison and the full residual are both required.
+
+Step 314 of the positive bend rejected a 125 ns proposal ending at
+33.375 µs. See `retry-3_p_0` and `search-3_p_0`. Rerunning from the
+native parent reproduced the exact exception, including row 3971
+(column 9). The raw unaccepted state is retained separately. Newton
+met a cycle in the endpoint phase constraints with a .54036 J/m
+row residual after 60 iterations. Its last four first-correction
+free set sizes recur as 1428, 1840, 1842 and 1456. The full,
+unprojected search from that parent also cycled in the early
+iterations. A diagnostic trace stopped after 51 corrections.
+The accepted parent in that column had peak coefficient 3.263e−7,
+slip at most 2.786e−12 m and GC from 3.96e−13 to 9.687e−10 m.
+The largest value was already above the 9.313e−10 m search switch,
+leaving widely disparate station scales in an unrestricted pivot.
+The endpoint repeatedly released and reclamped rows in that column.
+This localizes the failure without proving the threshold caused it.
+The discarded attempt cost 400 corrections. The same accepted parent
+gave two 62.5 ns steps with phase residual ratios .04191 and .14573
+and work errors 1.04e−16 and 2.61e−14 J/m. The retry changes
+integration resolution locally. Keep its effect distinct from
+entry localization accuracy. No row tolerance changed.
+
+`support19.py` inverts the map at the displaced ridge and at the
+guide and gives the offset relative to the resolved .020 width.
+It independently forms dz from the transverse metric and checks
+U, spring energy, the conjugate product fU and
+$G(A^2-2ZA)/2+H\tau^2/(2G)=F[(Rf)^2-(GZ)^2]/(2G)$.
+Line densities integrate with J dz. `line` also reports the unweighted
+normal phase centroid, the physical one, the spring and absolute
+inventory centroids, and the result of deliberately dropping the
+slip metric on the same A. No part of that diagnostic changes state.
