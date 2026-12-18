@@ -85,23 +85,40 @@ def collect(root,names):
     dest = root/"data"
     save(dest/"physical.csv",[physical(f) for f in folders])
     save(dest/"cost.csv",[cost(f) for f in folders])
-    records = []
+    records,retries,budgets = [],[],[]
     for folder in folders:
         paths = sorted(folder.glob("step*.npz"))
         spec = case(folder.name)
         s,release,targets = loading.restore(spec,paths[-1])
         assert not release.any() and abs(s.time-(16 if folder.name.endswith(("weak","strong")) else 44)*1.e-6)<1.e-16
+        failed = sorted(folder.glob("unconverged*.npz"))
+        if (folder/"retries.csv").exists():
+            for row in table(folder/"retries.csv"):
+                retries.append(dict(name=folder.name,**row))
+        costs = table(folder/"cost.csv")
+        first = next((r for r in costs if int(r["entries"])>0),None)
+        for r in costs:
+            if r is first or abs(float(r["time"])-16.e-6)<1.e-16:
+                budgets.append(dict(name=folder.name,when="entry" if r is first else "16us",
+                    **{k:r[k] for k in ("step","time","probes","corrections","cpu","wall","peak_KiB","bytes")}))
         records.append(dict(name=folder.name,steps=len(paths),time=s.time,
                             seed=chain([folder/"seed.npz"]),initial=chain([folder/"start.npz"]),
-                            native=chain(paths),brackets=chain(sorted(folder.glob("high*.npz")))))
+                            native=chain(paths),brackets=chain(sorted(folder.glob("high*.npz"))),
+                            failed=chain(failed) if failed else ""))
     save(dest/"native.csv",records)
+    save(dest/"budgets.csv",budgets)
+    if retries:
+        save(dest/"retries.csv",retries)
     save(dest/"suffix.csv",[dict(grid=f.name,steps=len(list(f.glob("step*.npz"))),
         native=chain(sorted(f.glob("step*.npz")))) for f in sorted((root/"old").iterdir())])
-    for key in ("samples","centroid","profiles","passages","stress","release","preparation"):
+    for key in ("samples","centroid","profiles","passages","stress","release","preparation",
+                "support","line"):
         rows = []
         for folder in [*folders,*refs]:
             src = folder/(key+".csv")
             if not src.exists():
+                if key in ("support","line") and folder in refs:
+                    continue
                 assert key=="release" or folder.name.endswith(("weak","strong"))
                 continue
             for row in table(src):

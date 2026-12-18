@@ -6,7 +6,7 @@ import numpy as np
 from chart import G, ell, table, loading, peak, guide, save
 from propagate import case
 from physical import recover
-from sections19 import values, station, curve
+from sections19 import values, station
 
 
 def local(o,d,x,y):

@@ -264,3 +264,28 @@ Line densities integrate with J dz. `line` also reports the unweighted
 normal phase centroid, the physical one, the spring and absolute
 inventory centroids, and the result of deliberately dropping the
 slip metric on the same A. No part of that diagnostic changes state.
+
+## Reintegration versus solving
+
+`integration19.py` reevaluates fixed grid-3 fields at 16, 40 and
+44 µs on flat and positive charts. When ξ stations change, integrate
+only history-free terms against $1+\frac12\cos(\xi/\ell)$ and the
+elastic and phase forms. This includes splitting the flat rule.
+When only transverse order changes, keep every force at its native
+label. The largest inventory mismatch at order six is 3.20e−15 m,
+above the 1e−15 solve tolerance. The corresponding maximum change in
+normalized phase rows is 4.53e−8. A tighter Newton solve at 8 × 4
+cannot remove this change of operator.
+
+To test this directly, `equilibrate19.py` solves the constrained
+endpoint again using 4, 6 and 8 normal points, identical prescribed
+U, identical preceding midpoint obstacle and full mixed and phase
+equilibrium. There is no trajectory or new history in this probe.
+The worst inventory residual falls to 2.25e−21 m and the maximum
+phase ratio is .261 or less. All station masks persist. The maximum
+changes from the native solutions are 6.17e−10 in phase, 1.44e−14 m
+in displacement, .0186 Pa in pressure, .00274 Pa in resistance and
+2.43e−8 J/m in spring energy. For the positive bend at 44 µs,
+normal orders six and eight give phase changes of 6.079995e−10
+and 6.079982e−10, respectively. These fixed-U comparisons isolate
+integration error and do not bound its accumulation through events.
