@@ -1,0 +1,2 @@
+name,step,columns,events,time,upper,target,exact_bracket,exact_outgoing,exact_halves,bad_clock_refused
+3_f_0,88,2,4,5.7368492911484301526e-06,5.73684929305698422e-06,5.75e-06,1,1,2,1
