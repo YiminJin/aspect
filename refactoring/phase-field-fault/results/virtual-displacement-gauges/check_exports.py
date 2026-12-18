@@ -1,4 +1,4 @@
-"""Check the compact decision record without the native drivers or NumPy."""
+"""Check the compact decision record without the native drivers."""
 from collections import Counter
 import csv
 from itertools import product
@@ -120,6 +120,37 @@ def verify_shifts(slopes):
                     for a,b in product((-v,v),repeat=2)}
 
 
+def verify_interpolation(root):
+    """Optional independent interpolation in nm from the private endpoint series."""
+    import numpy as np
+
+    nominal = {(r["grid"],r["model"],float(r["h"])):r for r in read("signals")
+               if r["trigger"] == "axis"}
+    cache = {}
+    errors = []
+    for row in read("trigger"):
+        h = float(row["h"])
+        levels = [9558.08136+int(row["lo"]),12194.42729+int(row["hi"])]
+        for model in ("I","P"):
+            key = row["grid"],model+row["side"]
+            if key not in cache:
+                with np.load(root/("-".join(key)+".npz")) as raw:
+                    cache[key] = raw["signal"]*1.e9
+            series = cache[key]
+            axis = series[:,1,0]
+            assert (np.diff(axis) > 0).all() and axis[0] < levels[0] < levels[1] < axis[-1]
+            for field,name in (("M","M"),("W",row["field"])):
+                index = {"M":1,"W":2,"window":3}[name]
+                values = series[:,[.5,1.,1.5].index(h),index]
+                lo,hi = np.interp(levels,axis,values)
+                predicted = hi-lo-float(nominal[key+(h,)][name])
+                errors.append(abs(predicted-float(row["d"+field+model])))
+    print(len(errors),"changes checked, maximum error in nm",max(errors))
+    assert max(errors) < 1.e-9
+
+
 if __name__ == "__main__":
     verify_shifts(verify_tests(verify_paths()))
     print("43 histories, 224 pairs, 56 resolution tests and 1152 paired trigger perturbations checked")
+    if len(sys.argv) == 3:
+        verify_interpolation(Path(sys.argv[2]))
