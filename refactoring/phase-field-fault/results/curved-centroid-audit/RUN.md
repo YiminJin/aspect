@@ -146,3 +146,59 @@ inputs and matching queue. A physical gate failure preserves the
 parent and failed trial and precludes that resume. Search failures
 are logged with rejected data before any successful retry.
 The wall fix gives no permission to change time steps or tolerances.
+
+## Reading the tables
+
+The review directory contains the condensed outputs. The independent
+control, manufactured, face and rejection replay tables are written
+directly in the data directory. The two failure archives and exception
+line come from the legacy rejection. The per-case tables, native states
+and manifests remain in scratch. To verify the distributed compact set
+from the worktree root use
+
+~~~sh
+(cd "$k" && sha256sum --quiet -c checksums.sha256)
+~~~
+
+Case names encode mesh (3, 4, 3h for half step or 4s for shifted
+strike), physical bend (f, p or m), and signed β. Suffixes ref, split
+and q mark reflected quadrant evidence, explicit panel subdivision
+and 10 × 6 integration. A time tag t40 or t44 gives an accepted
+endpoint in µs. The u70 tag denotes interpolated 70 µm core slip.
+Side ±1 is the right/left tip. Distances x and ξ used for markers,
+fronts and offsets z in drive probes are in ℓ. For a normal marker
+low, high, width, center, normal and physical are mm relative to
+the guide. Empty and nan denote unavailable measurements.
+
+* Parts and controls use mm² for integrated added phase and mm for
+  height terms, offsets and integration differences. Equal and physical
+  denote weights 1 and J relative to ds dz. Raw even and odd use the
+  original mass. The uniform control has no Cartesian contour query.
+* In tests and pairs, mass denotes Cartesian y, normal denotes the
+  complete-band z, center_mm and ridge_mm use vertical profiles and
+  normal020 denotes the .020 interval midpoint on a normal. The trace
+  index increases with the adjoining ξ cell. Oriented includes the
+  reversed left sign. Refinement differences are changed minus base.
+  Slightly different traces count separately. The decision uses
+  unrounded measurements. A false complete flag forces a non-pass.
+* Station and clipped tables compare D, absolute A, motion (absolute
+  variation over both halves) and net (magnitude of the endpoint
+  change). Mass is in mm per station or mm² for the band. Slip weight
+  means 1/J. Width fractions are signed. The tracking table gives both
+  the moving foot and its closest material station. Full tip, marker,
+  time, quadrature and measure sweeps are retained in the per-case
+  scratch tables. The compact slices give both signs, both tips and
+  detailed representative time series.
+* Drive columns W, shear, normal and resistance are signed differences
+  of drive divided by Kf. Lower and upper give dimensionless drive,
+  E is in MPa and dd is the half-stage phase increment. Point denotes
+  the inner limit and outer the second trace if present. Weak rows are
+  in J/m. Residual and tolerance are preserved at full printed precision.
+* In the work table at875, correction875 and new875 are signed J/m at
+  .875 µs. Old_peak retains the sign at maximum magnitude. The remaining
+  work error columns are absolute maxima. Physical and cost tables use
+  SI, seconds and the indicated memory units. Search rows give
+  zero-based Bernstein indices. Passage times and delays are µs.
+  Slip and travel columns in the compact passage table are µm from
+  the 44 µs endpoint. The matched table retains fixed times and the
+  original 60, 65 and 70 µm registration checks.
