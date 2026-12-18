@@ -1,4 +1,51 @@
 # Phase-field fault working record
+## Stage 18G · Initial age versus persistent friction
+
+Clean tracked base c04a52b5d94a911d293ba68afc41db67a9462db6 on
+experiment/nodal-cohesive-friction. Local commits e7f69a406
+(prespecified decision), c2ebc5f3c (private inverse and matching),
+97bdc5fc9 (verification and contrasts), e9cfe2ac9 (results).
+No push, production changes or edits to earlier results.
+
+**Two kinematic observations separate the controlled inputs
+within the tested ranges if measured precisely enough.**
+On the original 8 µs ramp and hold, match the mean absolute
+travel increment over 2–2.5 ℓ from 60 to 70 µm signed core slip.
+Grid 3 fitted z = −.7535620764495026 and +.8623726292831555
+for the .1 and 10 s targets. Freeze these values everywhere.
+The withheld wake increment at 1.50 ℓ differs by +43.85–61.15
+and −81.39 to −59.03 nm (persistent minus initial) across six
+6 × 4 discretizations. Both signs pass raw and corrected tests
+including fixed registration, a wake window and 8 × 4 transfer.
+The strip match itself misses .1% in ten repeats. Absolute-level
+spreads reach 2.34%. No physical age is inferred.
+
+All 43 histories completed, including 24 verified 18F controls.
+19,432 steps, 316 releases, no physical rejections or stops.
+All 632 wider probe signs agree. Preserve last-bit sign
+disagreements. At most four single-thread workers, 3386.95 CPU s
+of fresh stepping. Commands from the worktree root for compact
+checks, figures and the serial equivalent in a new private root
+
+~~~sh
+g=refactoring/phase-field-fault/results/initial-state-identifiability
+python3 "$g/check_tables.py" "$g/data"
+MPLBACKEND=Agg python3 "$g/figure.py" "$g/data" "$(mktemp -d)"
+bash "$g/verify.sh" "$PWD/build-18f-71d094f04"
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/initial-state-identifiability/README.md
+refactoring/phase-field-fault/results/initial-state-identifiability/RESULTS.md
+refactoring/phase-field-fault/results/initial-state-identifiability/VERIFICATION.md
+build-18g-c04a52b5d
+~~~
+
+**Next action.** Establish independent experimental uncertainty
+for both increments and core registration before interpreting
+physical data. The smaller primary first-order allowance is
+about 9.18 nm per increment if both errors are bounded equally.
+
 ## Stage 18F · Birth age in a stationary specimen
 
 Clean tracked base 71d094f0471ca503cec5ba5346f8a5e5ffbca026 on
