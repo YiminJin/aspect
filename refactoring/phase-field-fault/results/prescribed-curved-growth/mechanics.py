@@ -27,6 +27,7 @@ class Mechanics:
         self.reduced = 0
         self.lift = None
         self.unconverged = None
+        self.stop_cycles = False
 
     def evaluate(self,parent,u,d,S,h,target):
         o = self.o
@@ -144,12 +145,23 @@ class Mechanics:
         if not h:
             d += previous.d-parent.d
             u += previous.u-parent.u
+        recent = []
+        cycle = 0
         for iteration in range(60):
             self.iterations += 1
             rm,rd,f,V,data = self.evaluate(parent,u,d,S,h,target)
             free = allowed & ((d > lower) | (rd < -o.tol*.5))
             if peak(rm) < 2.e-18 and peak(rd[free]/o.tol[free]) < .96:
                 return u,d,f,V,rd,data[-1]
+            if self.stop_cycles and iteration>=5:
+                # End a failed search only. The next attempt uses the
+                # unchanged parent and ordinary duration split.
+                ratio = peak(rd[free]/o.tol[free])
+                recent.append((free.copy(),d,u,ratio))
+                recent = recent[-18:]
+                cycle = repeated_search(recent)
+                if cycle:
+                    break
             # In the nearly singular search pivot at most one additional
             # bound per column. Always check all rows at convergence.
             stiff = np.maximum.reduceat(data[4],o.starts) < np.sqrt(np.finfo(float).eps)*ell
@@ -179,6 +191,9 @@ class Mechanics:
         self.unconverged = dict(pressure_and_displacement=u,phase=d,obstacle=lower,
                                 shear=S,h=h,permitted=permitted,
                                 target=target if target is not None else np.array([]))
+        if cycle:
+            raise ArithmeticError(("Newton cycle",cycle,iteration+1,S,h,peak(rm),
+                                   peak(rd[free]),np.argmax(abs(rd)*free)))
         raise ArithmeticError(("Newton",S,h,peak(rm),peak(rd[free]),np.argmax(abs(rd)*free)))
 
     def trial(self,parent,time,S,release=None):
@@ -206,3 +221,15 @@ class Mechanics:
             speed[live] = balance(self.N,age(theta,V,2*h)[live],0.,np.ones(live.sum()),f[live])[0]
         end = state(2*h,S,u,d,f,speed,mid.local+abs(Ae-Am))
         return mid,end,rm,re
+
+
+def repeated_search(recent):
+    """Require three repetitions far outside tolerance, in full corrections."""
+    def same(a,b):
+        return (min(a[3],b[3])>1.e6 and abs(a[3]-b[3])<1.e-8*a[3]
+                and np.array_equal(a[0],b[0]) and peak(a[1]-b[1])<1.e-13
+                and peak(a[2]-b[2])<1.e-13)
+    for p in range(1,len(recent)//3+1):
+        if all(same(recent[-i],recent[-i-p]) for i in range(1,2*p+1)):
+            return p
+    return 0

@@ -112,7 +112,7 @@ def attempt(spec,solver,old,queue,release):
     return lo,hi,events,pending,queue
 
 
-def advance(root,name,until=44,resume=False,umfpack=None,inversion=False):
+def advance(root,name,until=44,resume=False,umfpack=None,inversion=False,exhaust=False):
     assert __debug__ and 0 < until <= 44
     spec = case(name)
     folder = root/"work"/name
@@ -123,6 +123,7 @@ def advance(root,name,until=44,resume=False,umfpack=None,inversion=False):
         solver.library = ctypes.CDLL(umfpack)
     if inversion:
         solver.lift = central(o)
+    solver.stop_cycles = inversion and not exhaust
     def prior(key):
         path = folder/(key+".csv")
         return table(path) if resume and path.exists() else []
@@ -212,4 +213,6 @@ if __name__ == "__main__":
     parser.add_argument("--resume",action="store_true")
     parser.add_argument("--umfpack")
     parser.add_argument("--inversion",action="store_true")
+    parser.add_argument("--exhaust",action="store_true",
+                        help="Reproduce the earlier runs using the full 60-iteration limit even on cycles")
     advance(**vars(parser.parse_args()))

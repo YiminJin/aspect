@@ -6,6 +6,7 @@ import numpy as np
 from chart import table, save, loading, here
 from propagate import case
 
+
 def chain(paths):
     digest = sha256()
     for path in paths:
@@ -97,10 +98,15 @@ def collect(root,names):
                 retries.append(dict(name=folder.name,**row))
         costs = table(folder/"cost.csv")
         first = next((r for r in costs if int(r["entries"])>0),None)
+        latest = {}
         for r in costs:
+            latest[r["from_step"]] = r
             if r is first or abs(float(r["time"])-16.e-6)<1.e-16:
                 budgets.append(dict(name=folder.name,when="entry" if r is first else "16us",
-                    **{k:r[k] for k in ("step","time","probes","corrections","cpu","wall","peak_KiB","bytes")}))
+                    step=r["step"],time=r["time"],
+                    **{k:sum(float(run[k]) for run in latest.values())
+                       for k in ("probes","corrections","cpu","wall")},
+                    peak_KiB=max(int(run["peak_KiB"]) for run in latest.values()),bytes=r["bytes"]))
         records.append(dict(name=folder.name,steps=len(paths),time=s.time,
                             seed=chain([folder/"seed.npz"]),initial=chain([folder/"start.npz"]),
                             native=chain(paths),brackets=chain(sorted(folder.glob("high*.npz"))),

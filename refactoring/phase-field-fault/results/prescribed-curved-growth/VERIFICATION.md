@@ -289,3 +289,39 @@ in displacement, .0186 Pa in pressure, .00274 Pa in resistance and
 normal orders six and eight give phase changes of 6.079995e−10
 and 6.079982e−10, respectively. These fixed-U comparisons isolate
 integration error and do not bound its accumulation through events.
+
+## Grid 4 recovery and bounded searches
+
+The first grid-4 worker exited with signal 15 just after step 107,
+without a solver exception. The last complete audit block ended at
+step 100. Retained the seven additional snapshots separately, restored
+step 100 including the pending formation, and compared all 27 entries
+in each file with `numpy.array_equal`. All matched (`resume`).
+The interruption adds about 20 wall seconds outside the retained
+cost record. Its cause is unknown.
+
+A second expensive nonlinear search occurred on grid 4, β = 0,
+positive α, step 269, target 27.625 µs. At 27.5 µs the newly activated
+column 13 had GC between 2.30e−14 and 5.64e−11 m, peak phase
+2.53e−8, maximum slip 1.62e−13 m. The last failed endpoint correction
+after 60 iterations reported 1.414 J/m at row 7218, in the opposite
+column 34. The search crosses into a regime where several phase
+bounds compete at tiny capacity. The split succeeded.
+
+Repeated stagnation triggered the cost review. `cycles19.py` checks
+an earlier *rejection* against the original exhausted proposals on
+both grids. After five iterations only full-domain corrections are
+used. Require three consecutive copies of a sequence of period 1–6
+with identical free masks, iterate changes below 1e−13 in d and
+the packed displacement and scaled pressure, and maximum normalized
+free residuals agreeing within 1e−8 relative while still over one
+million times tolerance. Grid 3 has period four and reaches this
+test after 17 endpoint iterations (114 total corrections including
+midpoint). Grid 4 has period six after 23 iterations (218 corrections).
+Fresh replays gave exactly identical fields on both accepted halves
+for both grids. See `cycle-3_p_0` and `cycle-4_p_0`. This check
+only rejects to the original duration split. No acceptance gate,
+station law, tolerance, initial state or proposal time changed.
+The initial grid-3 pair and grid-4 positive used exhaustion. Subsequent
+inversion runs enable the bounded search. The ordinary full-domain
+path retains the original limit.
