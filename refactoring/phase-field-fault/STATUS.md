@@ -1,4 +1,57 @@
 # Phase-field fault working record
+## Stage 18F · Birth age in a stationary specimen
+
+Clean tracked base 71d094f0471ca503cec5ba5346f8a5e5ffbca026 on
+experiment/nodal-cohesive-friction. Local commits 7dd6f810f
+(plan), b5b8819c5 (clock and release controls), 7de5eb4ab
+(intervals, wall interactions and probes), 1c8a79163 (evidence).
+Private Python only. No production, historical or acceptance
+changes and no push.
+
+At 70 µm matched core slip, 6 × 4 grid 3, the .1 / 1 / 10 s
+post-preparation clocks give point travel 4.40110 / 4.10124 /
+3.80082 µm and strip gain 108.333 / 101.941 / 95.456 mm².
+The seed starts at 1 s throughout. All 21 pilot numbers match
+the reported precision. Across 60–70 µm all five boxes resolve
+increased travel and gain for younger sections and decreased
+values for older ones. The differences continue to grow. Moving
+one wall changes normalized effects by less than .267 percentage
+points on the tested grids. Paired axis shifts stay below .04532 ℓ.
+Local .020 half-width near first passage can shift by more than
+.05 ℓ. The .050 corner on halved grid 3 remains a secondary
+topology ambiguity. Five single-age amplitude spreads exceed 2%,
+worst 2.278% rounded up. Fixed-time amplitudes also fail.
+
+All 42 histories completed, including nine verified unit controls.
+17,648 accepted steps, 314 releases, zero physical stops or retries.
+All 628 wider entry signs agree including independent energy checks.
+Keep last-bit disagreements and the separate forced-split tests.
+All 288 overlapping checkpoints after process interruption matched.
+At most four single-thread workers. Fresh solve accounting totals
+8575.09 CPU s. Methods, exceptions, exact recovery commands,
+figures and costs are under
+
+~~~text
+refactoring/phase-field-fault/results/section-birth-age/README.md
+refactoring/phase-field-fault/results/section-birth-age/RESULTS.md
+refactoring/phase-field-fault/results/section-birth-age/VERIFICATION.md
+build-18f-71d094f04
+~~~
+
+Check the small exports or reproduce the archived-control run
+in a fresh destination with the serial equivalent of the batches
+
+~~~sh
+f=refactoring/phase-field-fault/results/section-birth-age
+python3 "$f/check_exports.py" "$f/data"
+MPLBACKEND=Agg python3 "$f/figures.py" "$f/data" "$(mktemp -d)"
+bash "$f/verify.sh" "$PWD/build-18d-b3d0d5773" "$PWD/build-18e-26a68be1e"
+~~~
+
+**Next decision.** Keep birth age open and discriminate physical
+initial-state laws using independent incremental near-front slip
+at matched core slip in a known specimen, with a wake control.
+
 ## Stage 18E · A finite growth interval and separate wall effects
 
 Clean tracked base 26a68be1e9e9f0c1530493c14695b49a51a78eda on
