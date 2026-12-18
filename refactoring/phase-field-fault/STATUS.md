@@ -1,4 +1,65 @@
 # Phase-field fault working record
+
+## Stage 19A–B · Finite passage with fixed normal sections
+
+Close Stage 18 with the one-second input and no inferred age law.
+Clean tracked base aa6b596736b412115089f8a95866374585f0a706,
+experiment/nodal-cohesive-friction. Plan 249953d89, operator
+f190107d5, sparse verification c85afa981, flat reproduction
+1cdec7b81, windows and dry run 74921ec68, search and fixed-label
+energy c5392e895, integration 8f7aeb577, bounded rejection
+ba43e00a9, review and results 64b7a06cf. Private Python only.
+Preserved previous native histories and untracked material.
+No production edits, submission, push or Stage 19C.
+
+**Finite passage and preferential late extension pass. Physical
+deflection remains unresolved.** Full flat grid 3 matches the
+reflected 18D paths through 44 µs. Both signs and both ends on
+3, 4, 3h and 4s meet the connected .020, 10 nm and one-Dc test
+at 2.50 ℓ between 40.625 and 41.250 µs (upper times), .875 µs
+after each matched flat upper time. All miss 2.75 ℓ. All mirror
+checks pass. Smallest 28–40 µs longitudinal minus transverse
+increments .45984 ℓ at .002 and .45111 ℓ at .020 exceed .100 ℓ.
+At 40 µs the right signed centroid response is −4.270 to −4.155 mm,
+opposite the guide. The direction reverses on the left. The
+manufactured chart controls do not bound dynamic mesh steering.
+
+Full-domain runs including the two seeded controls used 4795
+accepted steps, 4 rejected searches, 6045 CPU s on one available CPU,
+and about two hours of local wall time. Both signs rejected the
+proposed endpoints at 33.375 µs on 3 and 27.625 µs on 4.
+Half cadence and 4s had no retries. The recorded cycle replays
+preserve both accepted halves. The interrupted 4 positive job also
+reproduced seven archived intervals exactly. Largest curved
+work-identity gap 1.302e−11 J/m. Reintegrating an 8 × 4 state
+at higher order exceeds its inventory tolerance. Solving again
+at fixed U with the refined operator recovers the balance.
+
+Use RUN.md for the exact build-free commands, native prefix,
+tested restart, reduction and job manifest. To check the review
+and regenerate the three figures from the retained histories use
+
+~~~sh
+h=refactoring/phase-field-fault/results/prescribed-curved-growth
+x="$PWD/build-19-aa6b59673"
+(cd "$h" && sha256sum --check --quiet checksums.sha256)
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+MPLBACKEND=Agg MPLCONFIGDIR="$x/mpl" python3 "$h/figures19.py" "$x"
+~~~
+
+Next test dynamic β = ±1 with flat and bent sections, split flat
+and higher quadrature, then the most sensitive finer repeat.
+Withheld for cost. Keep established labels and histories fixed.
+
+~~~text
+refactoring/phase-field-fault/results/prescribed-curved-growth/RESULTS.md
+refactoring/phase-field-fault/results/prescribed-curved-growth/EQUATIONS.md
+refactoring/phase-field-fault/results/prescribed-curved-growth/VERIFICATION.md
+refactoring/phase-field-fault/results/prescribed-curved-growth/RUN.md
+refactoring/phase-field-fault/results/prescribed-curved-growth/propagate.py
+refactoring/phase-field-fault/results/prescribed-curved-growth/physical.py
+~~~
+
 ## Stage 18H · Two virtual displacement gauges
 
 Clean tracked base 326577c45ac538269db515e56aa0a11472ed689a,
