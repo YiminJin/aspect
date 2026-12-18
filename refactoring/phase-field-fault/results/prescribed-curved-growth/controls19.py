@@ -1,6 +1,8 @@
 """Analytic null paths, physical all-row margins and release replay."""
 from dataclasses import replace
 from pathlib import Path
+import ctypes
+import os
 import sys
 
 import numpy as np
@@ -9,6 +11,7 @@ from chart import loading, G, columns, save, table, peak, ell
 from mechanics import Mechanics, initial
 from propagate import case, attempt
 from physical import recover,audit
+from sparse19 import central
 
 
 def nulls(root):
@@ -53,6 +56,12 @@ def replay(root,name):
     step = int(events[0]["step"])
     o = spec.plane()
     solver = Mechanics(o,spec.pressure_MPa*1.e6,spec.birth_age)
+    cost = table(folder/"cost.csv")
+    first = next(row for row in cost if int(row["step"])>=step)
+    if first["backend"]=="UMFPACK":
+        solver.library = ctypes.CDLL(os.environ["UMFPACK"])
+    if int(first["reduced"]):
+        solver.lift = central(o)
     source = folder/f"step{step-1:04d}.npz"
     parent,release,queue = loading.restore(spec,source)
     def identical(pair,file):

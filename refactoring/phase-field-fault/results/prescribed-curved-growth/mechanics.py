@@ -4,6 +4,7 @@ import time
 import numpy as np
 from scipy import sparse as sp
 from scipy.sparse.linalg import splu
+from sparse19 import Factor, parity
 
 from chart import G, ell, magnitude, columns, balance, age, wide, State, peak, scale, a, b, eta
 
@@ -21,6 +22,10 @@ class Mechanics:
         self.calls = self.corrections = self.iterations = 0
         self.assembly = self.factor = self.backsolve = 0.
         self.fill = 0
+        self.library = None
+        self.analysis = 0.
+        self.reduced = 0
+        self.lift = None
 
     def evaluate(self,parent,u,d,S,h,target):
         o = self.o
@@ -82,7 +87,7 @@ class Mechanics:
         Q = integral@sp.hstack([flux,coupling],format="csr")
         return fixed,scale(1/np.sqrt(mass),Q)
 
-    def correction(self,rm,rd,data,free):
+    def correction(self,rm,rd,data,free,reduce=False):
         self.corrections += 1
         start = time.process_time()
         fixed,border = self.blocks(data,free)
@@ -90,13 +95,31 @@ class Mechanics:
         if stiff.any():
             fixed += border[stiff].T@border[stiff]
             border = border[~stiff]
+        rhs = -np.r_[rm,rd[free]/G].astype(float)
+        projection = None
+        live = data[1] > 0
+        if (reduce and np.array_equal(free,free[::-1]) and np.array_equal(stiff,stiff[::-1])
+                and np.array_equal(live,live[::-1])):
+            # The bordered reaction increments are even under central
+            # inversion. This restricts the correction only. Its acceptance
+            # still depends on every original equation at both ends.
+            projection = sp.block_diag((self.lift,parity(free.sum())),format="csr")
+            fixed = projection.T@fixed@projection
+            rhs = projection.T@rhs
+            R = parity(border.shape[0])
+            border = R.T@border@projection/np.sqrt(2.)
+            self.reduced += 1
         n = border.shape[0]
         matrix = sp.bmat([[fixed,border.T],[border,-sp.eye(n)]],format="csc")
         scaling = np.maximum(1.,abs(matrix.diagonal()))
         matrix.data /= np.repeat(scaling,np.diff(matrix.indptr))
-        rhs = -np.r_[rm,rd[free]/G,np.zeros(n)].astype(float)
+        rhs = np.r_[rhs,np.zeros(n)]
         assembled = time.process_time()
-        lu = splu(matrix,permc_spec="MMD_AT_PLUS_A",diag_pivot_thresh=.001)
+        if self.library is None:
+            lu = splu(matrix,permc_spec="MMD_AT_PLUS_A",diag_pivot_thresh=.001)
+        else:
+            lu = Factor(self.library,matrix)
+            self.analysis += lu.analysis
         factored = time.process_time()
         self.fill = max(self.fill,lu.nnz)
         delta = lu.solve(rhs)
@@ -105,7 +128,10 @@ class Mechanics:
         self.assembly += assembled-start
         self.factor += factored-assembled
         self.backsolve += time.process_time()-factored
-        return delta[:len(rm)],delta[len(rm):fixed.shape[0]]
+        delta = delta[:fixed.shape[0]]
+        if projection is not None:
+            delta = projection@delta
+        return delta[:len(rm)],delta[len(rm):]
 
     def stage(self,parent,previous,S,h,target,permitted):
         o = self.o
@@ -116,7 +142,7 @@ class Mechanics:
         if not h:
             d += previous.d-parent.d
             u += previous.u-parent.u
-        for _ in range(60):
+        for iteration in range(60):
             self.iterations += 1
             rm,rd,f,V,data = self.evaluate(parent,u,d,S,h,target)
             free = allowed & ((d > lower) | (rd < -o.tol*.5))
@@ -138,7 +164,7 @@ class Mechanics:
                 fixed = np.where(free,d,lower)
                 if np.any(d != fixed):
                     rm,rd,_,_,data = self.evaluate(parent,u,fixed,S,h,target)
-                du,change = self.correction(rm,rd,data,free)
+                du,change = self.correction(rm,rd,data,free,self.lift is not None and iteration < 5)
                 new = lower.copy()
                 new[free] = d[free]+change
                 crossing = new < lower

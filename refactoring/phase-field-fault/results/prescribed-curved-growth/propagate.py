@@ -1,5 +1,7 @@
 """Native full-box histories. Durations in seconds except CLI stop time in µs."""
 from dataclasses import dataclass
+import argparse
+import ctypes
 from pathlib import Path
 import resource
 import sys
@@ -11,6 +13,7 @@ from chart import loading, columns, table, save, ell
 from operators import Domain
 from mechanics import Mechanics, initial
 from physical import audit, recover
+from sparse19 import central
 
 
 @dataclass(frozen=True)
@@ -109,17 +112,24 @@ def attempt(spec,solver,old,queue,release):
     return lo,hi,events,pending,queue
 
 
-def advance(root,name,until=44,resume=False):
+def advance(root,name,until=44,resume=False,umfpack=None,inversion=False):
     assert __debug__ and 0 < until <= 44
     spec = case(name)
     folder = root/"work"/name
     wall,cpu = time.perf_counter(),time.process_time()
     o = spec.plane()
     solver = Mechanics(o,spec.pressure_MPa*1.e6,spec.birth_age)
+    if umfpack:
+        solver.library = ctypes.CDLL(umfpack)
+    if inversion:
+        solver.lift = central(o)
     def prior(key):
         path = folder/(key+".csv")
         return table(path) if resume and path.exists() else []
     rows,events,retries,costs = map(prior,("audit","events","retries","cost"))
+    for r in costs:
+        if "backend" not in r:
+            r.update(backend="SuperLU",symbolic="",reduced=0)
     if resume:
         assert not (folder/"failed.npz").exists()
         paths = sorted(folder.glob("step*.npz"))
@@ -143,7 +153,9 @@ def advance(root,name,until=44,resume=False):
                       factor=solver.factor,solve=solver.backsolve,fill=solver.fill,
                       cpu=time.process_time()-cpu,wall=time.perf_counter()-wall,
                       peak_KiB=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
-                      bytes=sum(f.stat().st_size for f in folder.glob("*.npz")))
+                      bytes=sum(f.stat().st_size for f in folder.glob("*.npz")),
+                      backend="UMFPACK" if umfpack else "SuperLU",
+                      symbolic=solver.analysis if umfpack else "",reduced=solver.reduced)
         costs.append(record)
         for key,data in (("audit",rows),("events",events),("retries",retries),("cost",costs)):
             if data:
@@ -191,4 +203,11 @@ def advance(root,name,until=44,resume=False):
 
 
 if __name__ == "__main__":
-    advance(Path(sys.argv[1]),sys.argv[2],float(sys.argv[3]),"--resume" in sys.argv)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root",type=Path)
+    parser.add_argument("name")
+    parser.add_argument("until",type=float)
+    parser.add_argument("--resume",action="store_true")
+    parser.add_argument("--umfpack")
+    parser.add_argument("--inversion",action="store_true")
+    advance(**vars(parser.parse_args()))
