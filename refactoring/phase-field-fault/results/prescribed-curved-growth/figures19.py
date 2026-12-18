@@ -124,7 +124,7 @@ def histories(root,dest):
 
 
 def controls(dest):
-    fig,(a,b) = plt.subplots(1,2,figsize=(11,4.6),layout="constrained",width_ratios=(1.2,1))
+    fig,(a,b,c) = plt.subplots(1,3,figsize=(15,4.6),layout="constrained",width_ratios=(1.4,1.18,1))
     items = [r for r in select(dest,"centroid") if r["side"]==1 and r["tag"]=="t40"
              and r["order"]==12 and not r["name"].endswith("_ref")]
     items += [r for r in select(dest,"centroid") if r["side"]==1 and r["tag"]=="t40"
@@ -158,7 +158,15 @@ def controls(dest):
         b.plot(x,1000*guide(x*ell,alpha)[0],ls="--",c=colors[sign],lw=1.3)
     b.set(xlabel="Fixed Cartesian x / ℓ",ylabel="Height (mm)",xlim=(1.71,2.54))
     b.set_title("B   .020 midpoints and dashed guides")
-    for ax in (a,b):
+    tests = select(dest,"observation")
+    for i,s in enumerate("fpm"):
+        rows = [r for r in tests if r["name"].split("_")[1]==s]
+        x = np.array([int(r["name"].split("_")[2]) for r in rows])
+        c.bar(x+.23*(i-1),[1000*r["even_mm_12"] for r in rows],width=.22,color=colors[s])
+    c.axhline(0,c=".4",lw=.7)
+    c.set(xticks=(-1,0,1),xlabel="Mesh parameter β",ylabel="False centroid height (µm)")
+    c.set_title("C   Even scalar on grid 3")
+    for ax in (a,b,c):
         ax.grid(alpha=.18)
     export(fig,dest,"steering")
 

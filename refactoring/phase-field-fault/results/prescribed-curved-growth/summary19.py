@@ -117,7 +117,7 @@ def collect(root,names):
         save(dest/"retries.csv",retries)
     save(dest/"suffix.csv",[dict(grid=f.name,steps=len(list(f.glob("step*.npz"))),
         native=chain(sorted(f.glob("step*.npz")))) for f in sorted((root/"old").iterdir())])
-    for key in ("samples","centroid","profiles","passages","stress","release","preparation",
+    for key in ("samples","centroid","profiles","passages","stress","events","release","preparation",
                 "support","line"):
         rows = []
         for folder in [*folders,*refs]:
@@ -125,9 +125,11 @@ def collect(root,names):
             if not src.exists():
                 if key in ("support","line") and folder in refs:
                     continue
-                assert key=="release" or folder.name.endswith(("weak","strong"))
+                assert key in ("events","release") or folder.name.endswith(("weak","strong"))
                 continue
             for row in table(src):
+                if key=="events":
+                    row = dict(name=folder.name,**row)
                 if folder in refs:
                     row["name"] += "_ref"
                 rows.append(row)
