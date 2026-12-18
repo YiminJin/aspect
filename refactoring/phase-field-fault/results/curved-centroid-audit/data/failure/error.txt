@@ -1,0 +1,1 @@
+AssertionError: (np.longdouble('2.3477414360187511379e-08'), np.longdouble('2.347745729726462585e-08'), np.longdouble('-1.4740191706108518588e-09'))
