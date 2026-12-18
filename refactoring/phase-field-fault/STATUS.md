@@ -1,4 +1,48 @@
 # Phase-field fault working record
+## Stage 18H · Two virtual displacement gauges
+
+Clean tracked base 326577c45ac538269db515e56aa0a11472ed689a,
+experiment/nodal-cohesive-friction. Local plan 194ca7978,
+archive verification and strip-only selection 049b5cb20,
+observers and tests 87026f2d8, results d1fef3dda. No push,
+new solves, production changes or edits to earlier histories.
+
+**The displacement measurements do not resolve the two models
+under the prescribed tests.** At the 18G slip crossings every
+interior displacement strip comparison misses the .1% match.
+Triggering instead at the fixed 9.55808136 and 12.19442729 µm
+axis jumps at h = ℓ reverses the raw wake contrasts. Both old
+offsets pass the new strip fit, as do zero and each corresponding
+outer control on grid 3. Freeze the first passing offsets. Across
+six 6 × 4 variants the persistent minus initial wake increments
+are −3.098 to −1.988 and +1.888 to +3.115 nm. Corrected signs
+repeat, raw spread and leakage tests fail. The corrected absolute
+ranges have a .108 nm gap and .329 nm overlap respectively.
+The 8 × 4 and sampling checks do not establish primary separation.
+End the sub-study here. Keep 1 s as an explicit reference input
+for the subsequent prescribed-geometry growth tests.
+
+43 histories, 19,432 steps, 316 events, 294 bracketing endpoints.
+All 86 primary axis crossings were unique and all wall crossings
+absent. Native jump partition defect below 1.58e−19 m. Separate
+interpolation verified 4,608 shifted readings. Full replay took
+85.72 s on one single-thread worker and reproduced the numerical
+tables and figure apart from CPU counters. From the worktree root
+
+~~~sh
+h=refactoring/phase-field-fault/results/virtual-displacement-gauges
+bash "$h/verify.sh" "$PWD/build-18g-c04a52b5d"
+python3 "$h/check_exports.py" "$h/data" "$PWD/build-18h-326577c45"
+MPLBACKEND=Agg python3 "$h/figure.py" "$h/data" "$(mktemp -d)"
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/virtual-displacement-gauges/README.md
+refactoring/phase-field-fault/results/virtual-displacement-gauges/RESULTS.md
+refactoring/phase-field-fault/results/virtual-displacement-gauges/VERIFICATION.md
+refactoring/phase-field-fault/results/virtual-displacement-gauges/data/gauges.png
+~~~
+
 ## Stage 18G · Initial age versus persistent friction
 
 Clean tracked base c04a52b5d94a911d293ba68afc41db67a9462db6 on
