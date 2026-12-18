@@ -1,7 +1,13 @@
 # Measurements and the displaced-mesh reaction
 
-Use the reference configuration and SI units of 19B. Its EQUATIONS.md
-specifies the stationary material operator and clock equations. Here
+Use the reference configuration and SI units of 19B. Its derivation
+specifies the stationary material operator and clock equations.
+
+~~~text
+refactoring/phase-field-fault/results/prescribed-curved-growth/EQUATIONS.md
+~~~
+
+Here
 $Y(\xi)$ is signed, $p=Y'$, $g=\sqrt{1+p^2}$, $\kappa=Y''/g^3$,
 $ds=g\,d\xi$, $J=1-\kappa z$. The upward normal gives
 $(x,y)=(\xi-pz/g,Y+z/g)$. Neither $\beta$ nor a measured phase ridge
@@ -78,8 +84,8 @@ $$
 For positive curvature, positive f and positive E on both sides, the
 resistance term favors the lower side. Report all terms divided by
 $K_f=60000$ Pa, including in bands that reach intact points. Identify
-the common active support independently. The increment is governed by
-a constrained weak balance, not by a pointwise threshold. For a test v
+the common active support independently. A constrained weak balance
+governs the increment. For a test v
 in the DGQ2 Bernstein basis the integrated row in J/m is
 
 $$

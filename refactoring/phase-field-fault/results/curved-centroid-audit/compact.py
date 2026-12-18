@@ -96,7 +96,7 @@ def localization(root,out):
         parts.extend(r for r in rows if r["tag"] in tags or "_f_" not in n)
         full = {(r["side"],r["tag"]):r for r in rows}
         feet_rows = data(root,n,"feet")
-        feet.extend(r for r in feet_rows if (r["tag"] in tags and r["where"]=="exact") or
+        feet.extend(r for r in feet_rows if (r["tag"] in tags and r["where"] in ("exact","nearest")) or
                     (n in ("3_p_0","4_p_0") and r["side"]=="1"))
         stations = data(root,n,"station")
         band = data(root,n,"band")
@@ -122,8 +122,8 @@ def localization(root,out):
                 if measure=="equal":
                     assert abs(float(r["normal"])-float(record["D_mm"]))<1.e-7
                     samples.append(record)
-                if side=="1" and (n in ("3_p_0","4_p_0") and where=="outward" or
-                                  where=="outward" and measure=="equal" and tag in tags):
+                if where=="outward" and ((n in ("3_p_0","4_p_0") and side=="1") or
+                                         (measure=="equal" and tag in tags)):
                     profiles.append(record)
         resolved = [r for r in samples if r["width"]]
         outside = [r for r in resolved if any(not float(r["low"])<=float(r[k+"_mm"])<=float(r["high"])

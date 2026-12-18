@@ -2,7 +2,9 @@
 
 Run from the worktree root with assertions enabled. The clean tracked
 base was 6d0726bffb63aa1d67d2a86469381e6e823ba210 on
-experiment/nodal-cohesive-friction. Private Python study only. The
+experiment/nodal-cohesive-friction. Linux x86-64, Python 3.14.7,
+NumPy 2.5.3 with extended long double, SciPy 1.18.1, Matplotlib
+3.11.2, deal.II 9.6.2 bundled long-index UMFPACK. Private Python study only. The
 retained inputs are the original tracked files and the read-only native
 prefixes and full trajectories in these directories.
 
@@ -101,6 +103,8 @@ python3 "$k/verify.py" "$x" 9 m9 10 11 m10 12 13 m12 14 15 m14 16 17 m16 27 m27
 python3 "$k/verify.py" "$x" 18 19 m18 20 21 m20 22 23 m22
 python3 "$k/track.py" "$x"
 python3 "$k/decide.py" "$x"
+python3 "$k/agreement.py" "$x"
+python3 "$k/search.py" "$x"
 python3 "$k/compact.py" "$x"
 python3 "$k/figures.py" "$x"
 ~~~
