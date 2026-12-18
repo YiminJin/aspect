@@ -48,6 +48,7 @@ class Window:
     def __init__(self,o,side,order):
         chart = o.chart
         self.area,self.moment = np.zeros((2,*o.shape))
+        self.second = 0.
         knots = subdivisions(o,side)
         z,w = np.polynomial.legendre.leggauss(order)
         for a,b in zip(knots,knots[1:]):
@@ -66,6 +67,7 @@ class Window:
                 m = chart.at(xi,rho)
                 assert np.min(side*m.x) >= 2*ell-1.e-14 and np.max(side*m.x) <= 2.5*ell+1.e-14
                 W = weight*w*width*m.det
+                self.second += np.sum(W*m.y**2)
                 normal = values((rho-o.y.edges[:-1][mask,None])/o.y.h)
                 strike = values((xi-o.x.edges[j])/o.x.h)
                 for array,mass in ((self.area,W),(self.moment,W*m.y)):
