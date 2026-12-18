@@ -1,5 +1,59 @@
 # Phase-field fault working record
 
+## Stage 19B.2 · Cartesian height and asymmetry on fixed normals
+
+Tracked base 6d0726bffb63aa1d67d2a86469381e6e823ba210 on
+experiment/nodal-cohesive-friction. Frozen plan e603b76f8,
+wall regression 4bac3f63d, moments and phase action 33f33d049,
+paired controls 0d23c8ca6, moving observers and failed searches
+45fe749c4, evidence fc53a086f. Private Python FE solver, no ASPECT
+executable, production edits, external submission, push or 19C.
+
+**Both effects are resolved at 40 µs.** On grid 3 the positive
+right fixed-window centroid is −4.155286 mm. Its actual even
+profile gives −2.680145 mm with its own mass. A projected centered
+control gives −2.481782 mm. Across nine signed pairs and both tips
+the equal-weight normal response is −1.63820 to −1.49362 mm against
+.37427 mm required. The larger lower-side drive is consistent with
+the signed curvature term in the resistance return. Its contribution
+does not quantify the origin of accumulated phase. The normal .020
+midpoint is unresolved at 2.40 ℓ and absent at 2.50 ℓ at 40 µs.
+Both pass at 44 µs. The fixed-location imbalance grows while the
+phase offset .25 ℓ behind the advancing front decreases.
+
+Preserved the shifted flat step-49 rejection. Exact affine wall
+lift minus a homogeneous interior Q2 test gives 3.35e−13 J/m on
+that proposal. Unchanged 1e−9 gate. All 16 new full evolutions and
+13 native mirror comparisons pass. Total 6,424 accepted intervals,
+two cycle retries, 66,251 direct corrections and 7,629 CPU s of
+solves on one effective CPU. Single-thread workers, no MPI. The
+2.50 ℓ joint upper times are 40.625–41.250 µs, .875 µs later than
+matched flats. Both late extension tests pass. No loss of material
+support detected.
+
+The run record gives the exact setup, pilot stops, fresh and resumed
+jobs, checks and figure commands. The archived input manifests and
+native chains were verified before use and at reduction. To check the
+committed evidence from the repository root run
+
+~~~sh
+k=refactoring/phase-field-fault/results/curved-centroid-audit
+python3 "$k/test_decisions.py"
+(cd "$k" && sha256sum --quiet -c checksums.sha256)
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/curved-centroid-audit/README.md
+refactoring/phase-field-fault/results/curved-centroid-audit/RESULTS.md
+refactoring/phase-field-fault/results/curved-centroid-audit/VERIFICATION.md
+refactoring/phase-field-fault/results/curved-centroid-audit/RUN.md
+build-19b2-6d0726bff
+~~~
+
+Next recommendation for review is a controlled 19C online
+reproduction of the same known guide, preserving existing material
+ownership. No inference of freely selected direction.
+
 ## Stage 19A–B · Finite passage with fixed normal sections
 
 Close Stage 18 with the one-second input and no inferred age law.
