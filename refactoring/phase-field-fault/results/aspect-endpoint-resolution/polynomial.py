@@ -140,11 +140,11 @@ def compare(root):
     solver = full_plane(configuration("A"))
     records = []
     geometry = np.loadtxt(root/"A"/"geometry0.txt")
-    for name in ["A"]+sorted(p.name for p in root.glob("w399-*-*") if (p/"log.txt").exists()):
+    for name in ["A", "D"]+sorted(p.name for p in root.glob("w399-*-*") if (p/"log.txt").exists()):
         for high in sorted((root/name).glob("high*.bin")):
-            if name == "A" and high.name != "high0399.bin":
-                continue
             file = high.with_name(high.name.replace("high", "step"))
+            if name in ("A", "D") and not np.array_equal(prior.read(file, solver.o).pending, [7, 28]):
+                continue
             rows = list(evaluate(root, solver, name, file, geometry))
             print(name, "minima", *(float(min(r[k] for r in rows)) for k in ("native", "recovered", "exact")))
             records.extend(rows)
