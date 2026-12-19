@@ -1,0 +1,11 @@
+Free phase rows 1742 stiff physical indices [3953 4140]
+Free load norm 2.1995861855734416e-22
+float64 0 relative 1.9459294321731227e-11 row 11955 physical phase 2436
+float64 1 relative 1.5347972518423583e-12 row 10016 physical phase 3053
+float64 2 relative 1.5082139969583323e-12 row 13058 physical phase 4691
+float64 3 relative 1.5148515962371494e-12 row 12741 physical phase 3078
+longdouble 0 relative 1.9459294321731227e-11 row 11955 physical phase 2436
+longdouble 1 relative 2.6115426832630613e-15 row 12723 physical phase 2754
+longdouble 2 relative 2.6426227167590705e-15 row 12695 physical phase 2744
+longdouble 3 relative 2.6941039271599156e-15 row 12804 physical phase 3411
+Relative change of direction 2.8091546915645872109e-15

@@ -1,0 +1,21 @@
+Stopped as expected incompatible
+Stopped as expected wrong-schedule
+Stopped as expected wrong-law
+Stopped as expected wrong-wall
+Restored ending 107 107624
+ending fields 1.83673e-14 3.12639e-10 6.88468e-18 FD coarse / fine 7.84201e-12 2.21689e-11
+Restored opening 108 107624
+opening fields 4.99817e-17 4.50882e-10 6.88468e-18 FD coarse / fine 1.65063e-12 2.07931e-11
+Restored preentry 76 88424
+preentry fields 1.88946e-14 1.61094e-10 1.71778e-18 FD coarse / fine 2.58687e-07 2.62419e-09
+Restored clean 107 107624
+Restored cut 108 107624
+Failed full solves 7 accepted duration 9.765624999975885175e-10 identical native values 107624
+Pre-failure checkpoint A 134 114024
+Pre-failure checkpoint C 58 162096
+Restored A 398 133224
+Repeated after interruption A 399 399678 identical values and work
+Restored B 516 120424
+Repeated after interruption B 517 120424 identical values and work
+Restored C 224 195888
+Repeated after interruption C 225 195888 identical values and work

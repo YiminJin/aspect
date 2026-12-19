@@ -1,0 +1,5 @@
+refactoring/phase-field-fault/results/aspect-first-growth ok
+refactoring/phase-field-fault/results/online-section-growth ok
+refactoring/phase-field-fault/results/curved-centroid-audit ok
+refactoring/phase-field-fault/results/forced-steering ok
+1154 accepted stages, 1350 searches, 79 control attempts, 8 passages

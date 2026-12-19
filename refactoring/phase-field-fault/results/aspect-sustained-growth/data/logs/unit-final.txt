@@ -1,0 +1,11 @@
+
+-----------------------------------------------------------------------------
+The output directory <output/> provided in the input file appears not to exist.
+ASPECT will create it for you.
+-----------------------------------------------------------------------------
+
+
+===============================================================================
+All tests passed (3592 assertions in 89 test cases)
+
+16D fixed-force regression passed for both branches and both meshes.
