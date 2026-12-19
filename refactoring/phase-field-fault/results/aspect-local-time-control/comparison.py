@@ -77,8 +77,9 @@ def comparison(directory=data):
         for field in ("left_s020", "right_s020", "left_s002", "right_s002", "left_r020",
                       "right_r020", "left_r002", "right_r002", "bulk", "spring", "fracture",
                       "wall", "friction", "radiation", "defect", "absolute"):
-            result[field] = end[field]
-            result[field+"_error"] = max(abs(float(r[field])-float(q[field])) for r, q in zip(record, ref))
+            label = {"wall": "wall_work", "spring": "spring_energy"}.get(field, field)
+            result[label] = end[field]
+            result[label+"_error"] = max(abs(float(r[field])-float(q[field])) for r, q in zip(record, ref))
         yield {**result, **cost}
 
 
