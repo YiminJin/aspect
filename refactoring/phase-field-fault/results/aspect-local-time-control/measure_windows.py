@@ -224,6 +224,20 @@ def compare(obs, case, indices):
                 summary["other_"+key+"_index"] = k
             records["changes"].append(summary)
 
+    # Follow the largest controlled phase difference across the neighboring
+    # nominal endpoints. The row and clock come from the completed comparison.
+    largest = max((r for r in records["changes"] if r["method"] == "loose"),
+                  key=lambda r: abs(r["phase"]))
+    i = largest["phase_index"]
+    center = nominal.index(largest["time"])
+    for time in nominal[max(0, center-1):center+2]:
+        for name, index in indices.items():
+            s = read_state(obs, case, name, index[time])
+            records["phase"].append(dict(case=case, method=name, time=time, row=i,
+                                         center=int(time == largest["time"]), phase=s.d[i],
+                                         increment=s.d[i]-s.mid.d[i], reaction=s.row[i],
+                                         lower=int(s.end_mask[i])))
+
 
 def collect(case):
     obs = Observations()
