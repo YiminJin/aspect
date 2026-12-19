@@ -1,5 +1,55 @@
 # Phase-field fault working record
 
+## Stage 19D · Online material sections on the prescribed grid
+
+**Yes for discrete material formation on this mapped grid.** Base
+aead5ac32669f3597b1e12bbc9b7857f28276810, branch
+experiment/nodal-cohesive-friction. Private study only. Plan
+05ce7864f, isolated construction and replay 5ba55fe62, live solver
+347c56c98, controls and observers 233cafd45, records ade8c4273.
+No production edit, push, cluster job or change to the older archives.
+
+From the relaxed disk the grid 3 rising path forms the right
+2.254255ℓ and 2.530572ℓ labels at 10.524462 and 20.975558 µs.
+The online fork at 28 µs reaches 40 µs neutral and +2 MPa.
+Both joint conventions at 2.25ℓ first pass in (35.750,35.875] µs
+neutral on both ends, (36.875,37.000] µs right and (37.125,37.250]
+µs left at +2. Split flat reaches 8 µs with new measurable motion.
+All 1,154 accepted stages match the old physical fields exactly.
+All physical gates pass. One neutral Newton cycle is rejected and
+split from its intact accepted parent. Its 60-iteration diagnostic
+reproduces the old failed iterate. Cold pending restarts, discarded
+provisional and activated trials, reversed wider insertion and
+early-clock and identity injections pass their checks.
+
+The search checked 42,176 of 250,832 possible virgin station visits,
+with zero disagreements on 1,350 decisions. It costs 6.82 CPU s
+against 2.37 for preassembled full evaluation. Total live CPU
+645.66 s including bracket and rejection work, one thread per solve.
+Grid mapping, mixed and DG assembly, lifts and relaxation still know
+the whole curve. Sampling direction and baseline affect observed
+centroid signs. No direction law follows.
+
+Next for review is straight finite-seed activation through ordinary
+stationary cuts with Simulator acceptance and a versioned material
+restart. A separate intersection rule on a guide-independent grid is
+needed before claiming free curved growth. The run record gives
+the exact reproduction commands, native locations and figure commands.
+
+```text
+refactoring/phase-field-fault/results/online-section-growth/README.md
+refactoring/phase-field-fault/results/online-section-growth/VERIFICATION.md
+refactoring/phase-field-fault/results/online-section-growth/EQUATIONS.md
+refactoring/phase-field-fault/results/online-section-growth/ASPECT.md
+refactoring/phase-field-fault/results/online-section-growth/RUN.md
+```
+
+```sh
+k=refactoring/phase-field-fault/results/online-section-growth
+python3 "$k/verify19d.py"
+(cd "$k" && sha256sum --quiet -c checksums.sha256)
+```
+
 ## Stage 19C · Boundary steering on fixed material sections
 
 Base de4621cb7246e5e34aa7ad315d6ca429327bc3c6 on
