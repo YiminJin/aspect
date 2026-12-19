@@ -7,7 +7,7 @@ from check20b import (Review, FullSearch, inputs, read, audit, recover, section,
                       peak, ledger, save, storage)
 from cost import readlog
 
-windows = {"corner":(108,110),"pending":(128,131),"veto":(127,129),"krylov":(127,130)}
+windows = {"corner":(108,110),"pending":(128,131),"veto":(127,129),"krylov":(206,209),"bridge":(203,206),"tail":(399,401)}
 
 
 def controls(root,raw):
@@ -61,10 +61,37 @@ def controls(root,raw):
     for name,parent in (("A",134),("C",58)):
         if not (raw/(name+"0")).exists():
             continue
-        restore_path = raw/name/"restored.bin"
+        segment = name+"1" if (raw/(name+"1")).is_dir() else name
+        if (raw/(segment+"-sleep")).is_dir():
+            segment += "-sleep"
+        restore_path = raw/segment/"restored.bin"
         count = match(restore_path,raw/name/f"step{parent:04d}.bin")
-        assert "Retrying stationary correction" in readlog(root,name)
+        assert "Retrying stationary correction" in readlog(root,segment)
         print("Pre-failure checkpoint",name,parent,count)
+        final = raw/("pivot"+name)
+        if final.exists():
+            match(final/"restored.bin",restore_path)
+            filename = f"step{parent+1:04d}.bin"
+            count = match(final/filename,raw/name/filename)
+            assert np.array_equal(ledger(final)[parent+1],ledger(raw/name)[parent+1])
+            print("Final direct replay",name,parent+1,count,"identical values and work")
+
+    for name,parent in (("A",398),("B",516),("C",224)):
+        pilot = raw/(name+"-sleep")
+        if pilot.is_dir():
+            source = raw/(name+"2") if (raw/(name+"2")).is_dir() else raw/name
+            restored = match(source/"restored.bin",pilot/f"step{parent:04d}.bin")
+            print("Restored",name,parent,restored)
+            key = f"{parent+1:04d}.bin"
+            count = sum(match(raw/name/p.name,p) for p in pilot.glob("*"+key))
+            assert count and np.array_equal(ledger(pilot)[parent+1],ledger(raw/name)[parent+1])
+            print("Repeated after interruption",name,parent+1,count,"identical values and work")
+
+    if (raw/"C2").is_dir():
+        restore_count = match(raw/"C/restored.bin",raw/"C2/step0364.bin")
+        step_count = match(raw/"C/step0365.bin",raw/"C2/step0365.bin")
+        assert np.array_equal(ledger(raw/"C")[365],ledger(raw/"C2")[365])
+        print("Late C restore",restore_count,"repeated",step_count,"identical values and work")
 
 
 def windows_check(root,raw,names):
@@ -84,6 +111,8 @@ def windows_check(root,raw,names):
             key = f"step{j:04d}.bin"
             actual,ref = (read(path/key,full.o) for path in (folder,A))
             assert np.array_equal(actual.ties,ref.ties) and actual.target==ref.target
+            if name=="bridge":
+                match(folder/key,A/key)
             if name=="veto":
                 match(folder/f"{j}-before.bin",folder/f"{j}-after.bin")
                 match(folder/f"{j}-before.bin",A/f"step{j-1:04d}.bin")

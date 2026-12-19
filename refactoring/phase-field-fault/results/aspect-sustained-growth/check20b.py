@@ -299,7 +299,7 @@ class Review:
                     grant=len(pair.pending),**dict(zip(external+storage,current)),defect=work["defect"],
                     reference=end.time-expected.end.time,peak_mid=peak(mid.V),peak_end=peak(end.V))
 
-    def run(self,first,last):
+    def run(self,first,last,check_comparison=True):
         self.aggregate = dict.fromkeys((*external,"defect"),0)
         previous,earlier = None,None
         self.shared = True
@@ -317,7 +317,10 @@ class Review:
                 print("Checked",j,pair.end.state.time,pair.pending,"flags",len(self.flags),self.flags[:1],flush=True)
         if last==len(self.expected):
             assert pair.target==len(self.targets) and pair.end.state.time==44.e-6
-        assert not self.flags, self.flags[:3]
+        # A difference with the other trajectory must be reported and
+        # fail the comparison, after checking the remaining physical pairs.
+        if check_comparison:
+            assert not self.flags, self.flags[:3]
 
     def write(self):
         self.out.mkdir(exist_ok=True,parents=True)

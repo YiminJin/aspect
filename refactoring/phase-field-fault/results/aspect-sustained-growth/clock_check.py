@@ -37,14 +37,17 @@ def check(x,w):
     assert left-start>4*np.spacing(left)
     a = virgin(o,grant.end,grant.end.rows)[0]
     assert 0<=a<2.e-9 and left<target
-    attempts = witness(readlog(x,"A"))
+    segment = "A2" if (w/"A2").is_dir() else "A"
+    if segment!="A":
+        match(path/"restored.bin",path/"step0399.bin")
+    attempts = witness(readlog(x,segment))
     assert any(t==left and m>0 and 0<=e<2.e-9 for t,m,e in attempts)
     assert any(t==right and e<0 for t,m,e in attempts)
     print("Parent, adjacent clocks, dt, ULPs, target",start,left,right,left-start,
           (left-start)/np.spacing(left),target)
     print("Adjacent minima",a,next(e for t,m,e in attempts if t==right))
     if (w/"A1").is_dir():
-        match(path/"restored.bin",path/"step0398.bin")
+        match(w/segment/"restored.bin",path/"step0398.bin")
         old = witness(readlog(x,"A1"))
         assert sum(t in (right,left) for t,m,e in old)>=3
         assert min(e for t,m,e in old if e>=0)>8.e-15

@@ -14,8 +14,8 @@ def latest(review):
     return j if "Termination requested by criterion: end time" in log else j-1
 
 
-def monitor(raw,out):
-    jobs = {name:Review(name,raw/name,out/name,None) for name in cases}
+def monitor(raw,out,names):
+    jobs = {name:Review(name,raw/name,out/name,None) for name in names}
     start = dict.fromkeys(jobs,0)
     failed = []
     while jobs:
@@ -33,7 +33,7 @@ def monitor(raw,out):
             print(name,"steps",first,last,flush=True)
             try:
                 review.energy.update({int(t[0]):t[1:] for t in read_work(review.folder,last)})
-                review.run(first,last)
+                review.run(first,last,check_comparison=last==len(review.expected))
                 start[name] = last+1
                 if last==len(review.expected):
                     del jobs[name]
@@ -57,4 +57,4 @@ def read_work(folder,last):
 if __name__=="__main__":
     if not __debug__:
         raise RuntimeError("Enable assertions")
-    monitor(*map(Path,sys.argv[1:]))
+    monitor(Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3:] or cases)
