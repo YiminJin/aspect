@@ -558,21 +558,25 @@ namespace aspect::GrowingFault
                         differences[pivot].push_back(j);
                     }
                 }
+            // A smooth phase increment can lose its residual polish to
+            // rounding in either basis. Retain the direct correction in
+            // the precision of the stationary state if this happens.
+            const auto refined_solve=[&]()
+            {
+              s.sim.get_pcout() << "   Retrying stationary correction with extended precision increments at "
+                                << state.time << " s." << std::endl;
+              ++problem.solves;
+              const auto change=s.solve_refined_direct_correction(evaluation,fixed);
+              Field delta(s.n);
+              for (Row j=0; j<s.n; ++j)
+                delta[p.physical[j]]=scale[j]*change[j];
+              return delta;
+            };
             if (differences.empty())
               {
                 if (s.distributed)
                   throw;
-                // A smooth phase increment can lose its residual polish
-                // to rounding even without a pair of stiff columns. Retain
-                // the correction in the precision of the stationary state.
-                s.sim.get_pcout() << "   Retrying stationary correction with extended precision increments at "
-                                  << state.time << " s." << std::endl;
-                ++problem.solves;
-                const auto change=s.solve_refined_direct_correction(evaluation,fixed);
-                Field delta(s.n);
-                for (Row j=0; j<s.n; ++j)
-                  delta[p.physical[j]]=scale[j]*change[j];
-                return delta;
+                return refined_solve();
               }
 
             s.sim.get_pcout() << "   Retrying stationary correction in phase difference coordinates at "
@@ -583,7 +587,17 @@ namespace aspect::GrowingFault
                 for (const Row j : group->second)
                   matrix[ {ij.first,j}]-=value;
 
-            auto delta=solve();
+            Field delta;
+            try
+              {
+                delta=solve();
+              }
+            catch (const ExcNonlinearSolverNoConvergence &)
+              {
+                if (s.distributed)
+                  throw;
+                delta=refined_solve();
+              }
             for (const auto &[pivot,others] : differences)
               for (const Row j : others)
                 delta[p.physical[pivot]]-=scale[pivot]*delta[p.physical[j]]/scale[j];
