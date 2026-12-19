@@ -112,7 +112,7 @@ def controls():
         for gate in records("extrema",run):
             value,limit = map(float,(gate["value"],gate["limit"]))
             assert value>0 if limit==0 else value<=limit,(run,gate)
-    for run in ("A","B","A0","C0"):
+    for run in ("A","B","A0","C0","C3","C"):
         for r in records("pilot-"+run+"-errors"):
             assert float(r["maximum"])<=float(r["limit"])
     for shift in ("A","B","early"):

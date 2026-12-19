@@ -75,7 +75,10 @@ def attempts(root,raw,name,last=None):
         assert len(residuals)==len(entries)
         failed = [i for i,r in enumerate(residuals) if r>limit]
         assert len(failed)==block.count("Retrying stationary correction"),(name,j,failed)
-        assert all(i+1<len(entries) and residuals[i+1]<=limit for i in failed)
+        # Column differencing may still need high-precision accumulation.
+        # Both retries are bounded. No failed direction can exit the chain.
+        assert all(any(r<=limit for r in residuals[i+1:i+3]) for i in failed)
+        assert not residuals or residuals[-1]<=limit
         assert phase<1
         passed = [q for q in residuals if q<=limit]
         yield dict(segment=name,step=j,end=end,dt=dt,stations=stations,grants=grants,retry=retry,
@@ -141,6 +144,8 @@ if __name__=="__main__":
             prefix.append((name+"-sleep",{"B":516,"C":224}[name]))
         if (raw/(name+"2")).is_dir():
             prefix.append((name+"2",{"A":399,"B":784,"C":364}[name]))
+        if name=="C" and (raw/"C3").is_dir():
+            prefix.append(("C3",389))
         ranks = 2 if name in ("corner","pending","krylov","tail") else 1
         parent = {"corner":108,"pending":128,"krylov":206,"veto":127,"bridge":203,"tail":399}.get(name,0)
         records,costs = collect(root,raw,name,prefix+[(name,None)],ranks,parent)
@@ -150,7 +155,7 @@ if __name__=="__main__":
     save(out/"attempts.csv",details)
     save(out/"cost.csv",totals)
     extra = []
-    for folder,parent in (("A0",134),("A1",398),("A2",399),("B2",784),("C0",58),("C2",364),("A-sleep",398),
+    for folder,parent in (("A0",134),("A1",398),("A2",399),("B2",784),("C0",58),("C2",364),("C3",389),("A-sleep",398),
                           ("B-sleep",516),("C-sleep",224),("cut",108)):
         if (raw/folder).is_dir():
             extra.extend(discarded(raw,folder,parent))

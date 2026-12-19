@@ -1,4 +1,4 @@
-"""Physical checks on the accepted, subdivided tail of the failed direct pilot."""
+"""Independently re-solve the accepted pieces of a cutback or recovery window."""
 from pathlib import Path
 import sys
 import numpy as np
@@ -7,7 +7,7 @@ from early import match
 
 
 def compare(raw,out,segment):
-    start = {"A0":134,"C0":58,"A2":399,"B2":784}[segment]
+    start = {"A0":134,"C0":58,"A2":399,"B2":784,"C3":389,"C":389}[segment]
     run = segment[0]
     pilot = raw/segment
     review = Review(run,pilot,out,None)
@@ -17,7 +17,9 @@ def compare(raw,out,segment):
     times = {float(t):int(j) for j,t in np.loadtxt(raw/run/"sections.txt",dtype=np.longdouble,usecols=(0,1))}
     records = ledger(pilot)
     previous = read_pair(start)
-    for j in range(start+1,max(records)+1):
+    # Isolate the first correction requiring both forms of recovery in C.
+    stop = start+1 if segment==run else max(records)
+    for j in range(start+1,stop+1):
         pair = read_pair(j)
         old,mid,end = previous.end.state,pair.mid.state,pair.end.state
         assert not len(pair.pending) and pair.retry==0
@@ -47,7 +49,7 @@ def compare(raw,out,segment):
             assert np.array_equal(side.lower,side.state.d==(old if k==0 else mid).d)
             review.record("gates",step=j,stage=key,**rows[k])
             review.compare("replay",side.state,trial[k],fields)
-            if key=="end" and float(end.time) in times:
+            if key=="end" and segment!=run and float(end.time) in times:
                 nominal = read(raw/run/f"step{times[float(end.time)]:04d}.bin",review.o)
                 assert end.time==nominal.end.state.time
                 # These trajectories use different accepted intervals.

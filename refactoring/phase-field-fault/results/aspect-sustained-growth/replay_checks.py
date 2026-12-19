@@ -88,10 +88,11 @@ def controls(root,raw):
             print("Repeated after interruption",name,parent+1,count,"identical values and work")
 
     if (raw/"C2").is_dir():
-        restore_count = match(raw/"C/restored.bin",raw/"C2/step0364.bin")
+        restore_count = match(raw/"C3/restored.bin",raw/"C2/step0364.bin")
         step_count = match(raw/"C/step0365.bin",raw/"C2/step0365.bin")
         assert np.array_equal(ledger(raw/"C")[365],ledger(raw/"C2")[365])
         print("Late C restore",restore_count,"repeated",step_count,"identical values and work")
+        print("Combined correction parent",match(raw/"C/restored.bin",raw/"C3/step0389.bin"))
 
 
 def windows_check(root,raw,names):
