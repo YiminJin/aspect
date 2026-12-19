@@ -1,8 +1,38 @@
 # Phase-field fault implementation in ASPECT 3.1.0
 
-This experimental branch supports a prescribed mature frictional trace, a supplied straight interior cohesive curve with zero damage production, and phase-field operations independent of a fault. Autonomous cohesive growth is suspended. Revision `9299265e07d9fa5aa887342dbc34794657e27db2` retains the historical growing-seed and granite inputs, their run scripts and the solver that can read their checkpoints.
+This experimental branch supports a prescribed mature frictional trace, frozen straight cohesive curves, finite-seed growth on a prescribed stationary horizontal guide, and phase-field operations independent of a fault. Autonomous direction selection remains outside the supported models. Revision `9299265e07d9fa5aa887342dbc34794657e27db2` retains the historical growing-seed and granite inputs, their run scripts and the solver that can read their checkpoints.
 
-## Run the stationary elastic cuts
+## Grow a finite seed on a supplied guide
+
+The ordinary Simulator can now advance a finite AT1 disk through first slip
+at both tips. Build the supplied example plugin and run its Release deck.
+The plugin supplies the initial obstacle, a line, ages, strike integration
+breaks, zero body force and ramp targets. ASPECT handles proposals, event
+repeats and publication. The two equilibria and each virgin-row search
+run inside the coupled Newton path. Keep the mesh stationary, square and
+uniform with Q2/Q1 plane strain, Bernstein DG2 phase and signed rate and
+state under constant compression. Select `stationary elastic cuts` and
+`Fix cohesive phase = false` with this provider. The finite-seed deck
+documents wall scaling, the clock, checkpoints and units.
+
+The accepted station histories and DG coefficients live in StationaryGrowth.
+The solution displays midpoint velocity and pressure, endpoint phase and
+mean endpoint stresses. The finite box uses physical ordered arrays on
+each rank and distributed cell assembly. The measured qualification is the
+36 × 24 box and 8 µs ramp. The complete direct path and two-rank Krylov
+entry windows agree with the independent flat study. Refinement, longer
+propagation, changing geometry and moving sections remain open.
+
+```text
+benchmarks/growing_fault/finite_seed/README.md
+benchmarks/growing_fault/finite_seed/seed.prm
+include/aspect/material_model/phase_field_fault/stationary_growth.h
+source/simulator/solver/stationary_growth.cc
+refactoring/phase-field-fault/results/aspect-first-growth/README.md
+refactoring/phase-field-fault/results/aspect-first-growth/EQUATIONS.md
+```
+
+## Run the frozen stationary elastic cuts
 
 For a fixed, straight, interior cohesive band, follow the normal example. It builds one benchmark library against an ordinary Release executable. The same input can exercise either linear backend. The first limitation is temporal resolution. The coarse slip budget deliberately triggers a veto during the hold.
 
@@ -66,7 +96,7 @@ refactoring/phase-field-fault/results/first-finite-slip-damage/mixed_path.py
 refactoring/phase-field-fault/results/first-finite-slip-damage/README.md
 ```
 
-Stages 16C and 16D extend the same private strip. The resolved schedule takes the accepted 3.75D state through one characteristic slip distance. Only the final shortened pair supplies the native endpoint for a new fork. The fixed-force test restores this endpoint twice, evolves or freezes its phase and keeps both station histories active. The independent reference evaluates the DG jumps before applying the penalty. Neither the test clocks nor the evolving obstacle are available as production settings.
+Stages 16C and 16D extend the same private strip. The resolved schedule takes the accepted 3.75D state through one characteristic slip distance. Only the final shortened pair supplies the native endpoint for a new fork. The fixed-force test restores this endpoint twice, evolves or freezes its phase and keeps both station histories active. The independent reference evaluates the DG jumps before applying the penalty. The strip clocks and fixed-force experiment remain private. The finite-seed example above uses successive obstacles on a full two-dimensional grid.
 
 ```text
 refactoring/phase-field-fault/results/first-state-distance/CONTRACT.md

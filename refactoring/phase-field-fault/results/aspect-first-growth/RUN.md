@@ -100,8 +100,8 @@ The two restart groups can run concurrently with separate names. The
 campaign script writes only ordinary parameter includes and cold copies
 of ASPECT checkpoints. The early checkpoints are copied once a later
 accepted record exists, before the 32 slots turn over. No stage, release
-time or history value comes from Python. Only the final three verification
-programs and the independent checker import older numerical studies.
+time or history value comes from Python. The verification, reporting and plotting
+programs import earlier numerical studies only after the simulation.
 
 | Case | Accepted parent | MPI | Backend | End (µs) |
 |---|---|---|---|---|
@@ -188,7 +188,7 @@ numerically, including phase masks, and both text files agree bytewise.
 The last input-only check for finite positive ages on the entire guide
 was exercised again on the one-step smoke run, the default pending
 restart, the field probe, the Krylov replays and invalid inputs. The
-retained build is the final source. Control costs reflect overlapping
+retained build corresponds to the final source. Control costs reflect overlapping
 work. Early sessions used spread binding, which pinned separate jobs
 to the first core on this host. The direct2 process was moved to CPU 4
 and early MPI workers to 6 and 8. Later runs use the environment above.

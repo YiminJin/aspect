@@ -1,5 +1,55 @@
 # Phase-field fault working record
 
+## Stage 20A · first finite-seed growth through ASPECT
+
+**Pass on the fixed straight guide through 8 µs.** Base
+31f9811d5de23f5c3fe6b31d8875567d3d735341, experiment/nodal-cohesive-friction.
+Plan 8965f1a27, physical path e468f6ebe, ordinary example 68f5e73c7,
+independent verification b4594f989 and retained evidence fc3f1c618.
+Local only. Existing archives, prior evidence and unrelated files preserved.
+
+The Simulator calls GrowingFault::advance_step and the stationary growth
+branch of CohesiveFaultSystem. The material owns the accepted pair.
+A time-stepping plugin preserves loading targets and requests repeats.
+The full direct path took 108 physical increments, two rejected proposals,
+15 additional localization pairs, 536 Newton corrections and 608 linear
+solves. The ordinary deck ran in 487 s. Four-row grants at 5.736849293057
+and 7.742235149693 µs produced 64 → 96 → 112 stations. All 216 stages and
+32 replay stages passed independent recovery. Both Krylov entry windows,
+the two cold rank changes, vetoes, tangent, signed limit, archived controls
+and the frozen and matched cases passed. The 28 direct near-zero mask
+differences are localized and transient. Exact masks survive reload.
+
+The maximum-step pilot generated extra steps and failed a prescribed
+correction. Keep the time cap above the largest nominal interval in this
+deck. The six remaining CTest mismatches reproduce identically on the
+pre-growth core. Full timings, numerical gates, control commands, failed
+pilots and the unchanged-build comparison are in the review record.
+
+```text
+benchmarks/growing_fault/finite_seed/seed.prm
+include/aspect/material_model/phase_field_fault/stationary_growth.h
+source/simulator/solver/stationary_growth.cc
+refactoring/phase-field-fault/results/aspect-first-growth/README.md
+refactoring/phase-field-fault/results/aspect-first-growth/RUN.md
+refactoring/phase-field-fault/results/aspect-first-growth/VERIFICATION.md
+build-20a-31f9811d5
+```
+
+To check the retained run with its original native references, set the
+one-thread environment from RUN.md and use
+
+~~~sh
+r=refactoring/phase-field-fault/results
+e=$r/aspect-first-growth
+x=$PWD/build-20a-31f9811d5
+(cd "$e" && sha256sum --quiet -c checksums.sha256)
+python3 "$e/controls.py" "$x/report" "$PWD/build-19d-aead5ac32/flat" --repeat "$x/case/output-seed"
+~~~
+
+Stop at the 20A review boundary. The next scientific decision is whether
+to extend the fixed-guide study to longer propagation and refinement.
+
 ## Stage 19D · Online material sections on the prescribed grid
 
 **Yes for discrete material formation on this mapped grid.** Base

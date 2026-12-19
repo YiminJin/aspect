@@ -25,7 +25,7 @@ New physics is usually added as a plugin under matching directories in ``source/
 <!-- phase-field-fault-refactor:begin -->
 ## Phase-field fault solver refactoring on ASPECT 3.1.0
 
-For current capabilities and entry points use the [implementation guide](refactoring/phase-field-fault/IMPLEMENTATION.md). The [working record](refactoring/phase-field-fault/STATUS.md) records completed increments. On the experimental nodal branch, coupled cohesive mechanics requires a supplied curve and frozen damage production. The stock seed solver, granite inputs and native partition checkpoints are historical at `9299265e0`. Earlier assignments and roadmap targets describe their own revisions.
+For current capabilities and entry points use the [implementation guide](refactoring/phase-field-fault/IMPLEMENTATION.md). The [working record](refactoring/phase-field-fault/STATUS.md) records completed increments. On the experimental nodal branch, coupled cohesive mechanics requires a supplied curve. A finite seed can grow on a fixed full-depth horizontal guide with stationary elastic cuts. Transported cohesive curves and the other stationary providers retain frozen damage production. The stock seed solver, granite inputs and native partition checkpoints are historical at `9299265e0`. Earlier assignments and roadmap targets describe their own revisions.
 
 ### Scientific acceptance and design priorities
 
