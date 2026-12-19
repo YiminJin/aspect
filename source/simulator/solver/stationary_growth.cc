@@ -874,9 +874,12 @@ namespace aspect::GrowingFault
       std::shared_ptr<StationaryGrowth> low;
       for (unsigned int count=0; count<60; ++count)
         {
-          // Resolve time sufficiently for work at a common clock. The
-          // physical permission test itself is repeated in grant().
-          if (low && a>=0 && a<8.e-15 && right-left<2.e-6*(time-start))
+          // Aim for a common work clock. A steep reaction can jump over
+          // that numerical target between adjacent representable times.
+          // In either case grant() still checks the physical low and high,
+          // the bracket width and the intersection of the two tie sets.
+          const bool adjacent=std::nextafter(left,right)==right;
+          if (low && a>=0 && (a<8.e-15 || adjacent) && right-left<2.e-6*(time-start))
             {
               require_isolated_entry(p,low->midpoint,minimum(p,low->midpoint)>=-tolerance);
               grant(p,*low,high);
@@ -885,6 +888,7 @@ namespace aspect::GrowingFault
                 trial->high=high;
               return trial;
             }
+          AssertThrow(!adjacent,ExcMessage("No representable time for an isolated stationary entry."));
           const auto fraction=(a-2.e-15L)/(a-b);
           double next=left+(right-left)*fraction;
           if (fraction<1.e-6 && (a<8.e-15 || right-left>2.e-6*interval))
