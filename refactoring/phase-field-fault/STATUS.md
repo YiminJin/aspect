@@ -1,5 +1,67 @@
 # Phase-field fault working record
 
+## Stage 19C · Boundary steering on fixed material sections
+
+Base de4621cb7246e5e34aa7ad315d6ca429327bc3c6 on
+experiment/nodal-cohesive-friction. Predeclared plan 518c9bf81,
+exact lifting and work d104d1ef9, physical observers and stops
+e84c65f9b, bounded controls 781a16fe8, review and compact evidence
+9316fea90. Private Python FE calculations only. Production equations,
+physical tolerances, 19B and 19B.2 archives unchanged. Local commits,
+no submission or push.
+
+**The load steers relative front advance on straight and curved
+sections.** At 40 µs the half difference in B for ±2 MPa is
+8.069–8.246 mm on the flat (grid 3, grid 4 and half step) and
+7.606–7.753 mm on the positive bend (also 10 × 6 and both warps).
+On the rising right the grid 3 neutral B and F of −.266 and −.889 mm
+become +7.072 and +6.449 mm at +2. Both the incremental preference
+and the total lead reverse. The two forced secants have opposite
+signs. The small neutral tilt remains unresolved. The new-phase
+and accumulated absolute motion centroids agree within .416 mm
+on complete equal-weight sections. Motion on newly clocked labels
+can precede the .020 contour.
+
+All 14 main ±2 branches pass both axial joint tests before exterior
+loss at the 43.3125–43.9375 µs stages. Seven more signed controls
+stop at the designated 40 µs target. The strong load fails the
+two-end preferential longitudinal growth test. The six ±1 runs
+reach 44 µs. Rising-guide odd B there is 6.737 and 6.745 mm on
+grids 3 and 4. This is preliminary. Fourteen further lower-dose
+controls remain in a verified dry array under the four-hour budget.
+
+One thread per process. Measured aggregate throughput did not improve
+with two or four workers. Independent observations overlapped with
+single-process UMFPACK solves. The 27 signed histories required 3,830 accepted
+intervals, four numerical retries, 59,829 full corrections and
+11,109 CPU s. The zero replay and two missing neutral histories cost
+another 1,541 CPU s. Both older checksum lists, 20 mirror comparisons,
+6,496 decision checks, deliberately invalid inputs, cold recovery
+and the compact checksum list passed.
+
+The run record contains the full ordered commands including pilots,
+native restart, diagnostics, deferred jobs and figures. To recheck
+the compact evidence from the repository root run
+
+~~~sh
+k=refactoring/phase-field-fault/results/forced-steering
+PYTHONDONTWRITEBYTECODE=1 python3 "$k/verify_review.py"
+(cd "$k" && sha256sum --quiet -c checksums.sha256)
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/forced-steering/README.md
+refactoring/phase-field-fault/results/forced-steering/RESULTS.md
+refactoring/phase-field-fault/results/forced-steering/VERIFICATION.md
+refactoring/phase-field-fault/results/forced-steering/RUN.md
+build-19c-de4621cb7
+~~~
+
+**Recommended next action** — test controlled online reproduction
+of the known guide over 28–40 µs against these fixed-guide controls.
+Keep labels and forcing fixed for the comparison. Direction selection
+and transport of old mechanical histories remain open.
+
 ## Stage 19B.2 · Cartesian height and asymmetry on fixed normals
 
 Tracked base 6d0726bffb63aa1d67d2a86469381e6e823ba210 on
