@@ -98,7 +98,9 @@ namespace aspect::GrowingFault
         // Evaluate the unmasked r + (A-BC)d and the physical lift separately.
         // Extra precision keeps cancellation in the border reconstruction from
         // dominating the check for a large resistance and a small free load.
-        double check_condensed_residual(const PrescribedRows        &prescribed,
+        template <typename Number>
+        double check_condensed_residual(const std::vector<Number>   &update,
+                                        const PrescribedRows        &prescribed,
                                         CohesiveFaultSystem::Values *reaction,
                                         const ConditionalOStream    &out)
         {
@@ -106,7 +108,7 @@ namespace aspect::GrowingFault
           for (const auto &[ij, value] : entries)
             if (ij.first >= n && ij.second < n)
               {
-                border[ij.first-n] -= static_cast<long double>(value) * result[ij.second];
+                border[ij.first-n] -= static_cast<long double>(value) * update[ij.second];
                 if (const auto fixed = prescribed.find(ij.second); fixed != prescribed.end())
                   border_lift[ij.first-n] -= static_cast<long double>(value) * fixed->second;
               }
@@ -118,7 +120,7 @@ namespace aspect::GrowingFault
               {
                 if (ij.second < n)
                   {
-                    physical[ij.first] += static_cast<long double>(value) * result[ij.second];
+                    physical[ij.first] += static_cast<long double>(value) * update[ij.second];
                     if (const auto fixed = prescribed.find(ij.second); fixed != prescribed.end())
                       lift[ij.first] += static_cast<long double>(value) * fixed->second;
                   }
@@ -165,12 +167,14 @@ namespace aspect::GrowingFault
 
         // The homogeneous border on the defect equation gives the condensed
         // correction. Retain the factorization and the original fixed values.
-        void refine_condensed_result(const PrescribedRows &prescribed)
+        template <typename Number>
+        void refine_condensed_result(std::vector<Number> &update, const PrescribedRows &prescribed)
         {
           direct.vmult(linear_residual, rhs);
-          result += linear_residual;
+          for (Index i = 0; i < n; ++i)
+            update[i] += linear_residual[i];
           for (const auto &[i, value] : prescribed)
-            result[i] = value;
+            update[i] = value;
         }
 
         const Index n, rows;
@@ -189,7 +193,8 @@ namespace aspect::GrowingFault
     };
 
     // Propagate a rank-zero factorization failure before broadcasting fields.
-    CohesiveFaultSystem::MidpointVector
+    template <typename Number>
+    std::vector<Number>
     solve_direct_correction(const CohesiveFaultSystem             &system,
                             const CohesiveFaultSystem::Evaluation &evaluation,
                             const PrescribedRows                  &owned_increments,
@@ -198,7 +203,8 @@ namespace aspect::GrowingFault
       const double setup_start = MPI_Wtime();
       const auto parts = Utilities::MPI::gather(system.comm, evaluation.jacobian);
       const auto increments = Utilities::MPI::gather(system.comm, owned_increments);
-      CohesiveFaultSystem::Values update(system.n), gradient;
+      std::vector<Number> update(system.n);
+      CohesiveFaultSystem::Values gradient;
       std::pair<std::string,bool> failure;
       if (Utilities::MPI::this_mpi_process(system.comm) == 0)
         try
@@ -209,12 +215,15 @@ namespace aspect::GrowingFault
             for (const auto &part : increments)
               prescribed.insert(part.begin(), part.end());
             direct.solve_prescribed_rows(prescribed);
-            double final_relative = direct.check_condensed_residual(prescribed, reaction ? &gradient : nullptr, system.sim.get_pcout());
+            // Test the increment as it will be delivered. Small polishes
+            // can fall below a double ulp of a smooth phase correction.
+            std::copy_n(direct.result.begin(), system.n, update.begin());
+            double final_relative = direct.check_condensed_residual(update, prescribed, reaction ? &gradient : nullptr, system.sim.get_pcout());
             unsigned int refinements = 0;
             while (final_relative > CohesiveFaultSystem::prescribed_row_tolerance && std::isfinite(final_relative) && refinements < 3)
               {
-                direct.refine_condensed_result(prescribed);
-                final_relative = direct.check_condensed_residual(prescribed, reaction ? &gradient : nullptr, system.sim.get_pcout());
+                direct.refine_condensed_result(update, prescribed);
+                final_relative = direct.check_condensed_residual(update, prescribed, reaction ? &gradient : nullptr, system.sim.get_pcout());
                 ++refinements;
               }
             system.sim.get_pcout() << "   Growing UMFPACK factorizations " << direct.factorizations
@@ -225,7 +234,6 @@ namespace aspect::GrowingFault
                                    << " s, solve " << MPI_Wtime() - solve_start << " s" << std::endl;
             AssertThrow(std::isfinite(final_relative) && final_relative <= CohesiveFaultSystem::prescribed_row_tolerance,
                         ExcNonlinearSolverNoConvergence());
-            std::copy_n(direct.result.begin(), system.n, update.begin());
           }
         catch (const ExcNonlinearSolverNoConvergence &ex)
           {
@@ -247,10 +255,6 @@ namespace aspect::GrowingFault
         }
       AssertThrow(failure.first.empty(), ExcMessage("Sparse midpoint correction failed: " + failure.first));
       update = Utilities::MPI::broadcast(system.comm, update);
-      auto correction = system.midpoint_vector();
-      for (const Index i : system.owned)
-        correction[i] = update[i];
-      system.distribute_hanging_values(correction);
       if (reaction)
         {
           gradient = Utilities::MPI::broadcast(system.comm, gradient);
@@ -259,8 +263,17 @@ namespace aspect::GrowingFault
             (*reaction)[i] = gradient[i];
           reaction->update_ghost_values();
         }
-      return correction;
+      return update;
     }
+  }
+
+  std::vector<long double>
+  CohesiveFaultSystem::solve_refined_direct_correction(const Evaluation             &evaluation,
+                                                       const std::map<Index,double> &prescribed_increments) const
+  {
+    AssertThrow(!distributed && hanging_nodes.n_constraints()==0,
+                ExcMessage("Extended precision increments require a direct solve on a conforming mesh."));
+    return solve_direct_correction<long double>(*this, evaluation, prescribed_increments, nullptr);
   }
 
   CohesiveFaultSystem::MidpointVector
@@ -271,7 +284,12 @@ namespace aspect::GrowingFault
     if (distributed)
       return FaultStageKrylov(*this, evaluation).solve_prescribed_rows(prescribed_increments, reaction);
 
-    return solve_direct_correction(*this, evaluation, prescribed_increments, reaction);
+    const auto update = solve_direct_correction<double>(*this, evaluation, prescribed_increments, reaction);
+    auto correction = midpoint_vector();
+    for (const Index i : owned)
+      correction[i] = update[i];
+    distribute_hanging_values(correction);
+    return correction;
   }
 
   namespace

@@ -111,6 +111,13 @@ namespace aspect::GrowingFault
       MidpointVector solve_prescribed_rows(const Evaluation             &evaluation,
                                            const std::map<Index,double> &prescribed_increments,
                                            MidpointVector               *reaction = nullptr) const;
+      /** Retry a direct correction for a stationary field stored in long
+       * double. Accumulate defect corrections at that same precision before
+       * testing the original free rows. All ranks receive the complete
+       * increment in solver order. Requires a mesh without hanging nodes. */
+      std::vector<long double>
+      solve_refined_direct_correction(const Evaluation             &evaluation,
+                                      const std::map<Index,double> &prescribed_increments) const;
       /** Classify all owned independent phase rows from the projected physical
        * gradient and supply bound-minus-current increments, together with the
        * wall and gauge increments. Exact projection ties bind and coincident
