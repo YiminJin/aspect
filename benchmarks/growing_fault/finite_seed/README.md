@@ -3,7 +3,7 @@
 Run a plane-strain elastic box for 8 µs. The horizontal guide is supplied.
 Both ends of the slipping part can advance as the imposed shear increases.
 The material plugin sets up the disk, the guide, zero body force and birth
-age. Its time-stepping plugin gives ASPECT the next ramp target and requests
+age. Its time-stepping plugin supplies the next target and requests
 a repeat when a new section is located. The Simulator solves every trial.
 
 The companion hold example continues to 44 µs. The displacement on
@@ -34,7 +34,7 @@ awk '$3==184 && $1>=108 && $1<=109' output-hold/sections.txt
 ~~~
 
 Start each fresh run in an empty output directory. The output appends text
-on restart. The final three right-hand slips should be approximately
+on restart. At 8 µs the three right-hand slips should be approximately
 0.94558, 0.30495 and 0.01265 µm. The initial 64 stations expand to 96
 and then 112. Columns count from zero on the left. A permission does
 not give a station positive slip until a subsequent accepted solve.
@@ -59,8 +59,9 @@ constant compression. The AT1 normalization gives 60 kPa for the specified
 fracture energy and length. The pressure datum fixes the lower-left node.
 No pressure feedback, mesh changes, transport or autonomous turning is
 included. Set `Growing fault linear solver = distributed Krylov` to use
-the alternative backend. Verification with that backend covers both
-entry windows.
+the alternative backend. Two-rank Krylov checks cover the two ramp
+entries and a later window from 20.125 to 20.375 µs. Use the default
+direct backend for the full hold on a small box.
 
 In the hold example set `Schedule refinement = 2` inside `Finite seed`
 to double the base resolution before the early low-load split. For a
@@ -68,6 +69,19 @@ separate mesh refinement set the box repetitions to 48 and 32 with
 the original schedule. The guide, disk, length scale and physical panel
 breaks stay fixed. Each change requires a fresh run. A ramp-only
 checkpoint cannot be used to introduce a hold.
+
+## Interpreting a hold
+
+At both ends of the guide, the connected trace at phase 0.020 reaches
+a distance of 2.50ℓ from the center in the interval (40.250, 40.375] µs on
+the base grid. At this time the nearby stations have already exceeded
+0.01 µm of signed slip and 1 µm of travel. Here ℓ = 0.0625 m.
+Linear interpolation between neighboring stations gives 4.41021 µm
+of slip at 2.50ℓ at 44 µs. The mesh refinement shifts this prediction
+by about 8%. A small difference in release time can also cause the
+recovered resistance to miss a 1 Pa comparison with an independent
+calculation. See the verification record before using pointwise rates
+or tractions.
 
 ## Reading the output
 
@@ -97,10 +111,13 @@ checkpoint cannot be used to introduce a hold.
   settings unchanged and set `Resume computation = true`. The next
   proposal's metadata time can exceed the stored material time.
 
-The independent reader, exact restart commands and numerical review are here.
+The independent readers, restart commands and numerical reviews are here.
 
 ```text
 refactoring/phase-field-fault/results/aspect-first-growth/check20a.py
 refactoring/phase-field-fault/results/aspect-first-growth/RUN.md
 refactoring/phase-field-fault/results/aspect-first-growth/README.md
+refactoring/phase-field-fault/results/aspect-sustained-growth/check20b.py
+refactoring/phase-field-fault/results/aspect-sustained-growth/RUN.md
+refactoring/phase-field-fault/results/aspect-sustained-growth/README.md
 ```

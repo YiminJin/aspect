@@ -1,5 +1,70 @@
 # Phase-field fault working record
 
+## Stage 20B · sustained straight-fault growth at fixed displacement
+
+**Sustained passage on all three histories. Independent physical
+reconstruction passes. Same-discretization parity fails on A.** Base
+e3cb8be0aae82d72f65e2bc1740544c75a64e73c on experiment/nodal-cohesive-friction.
+No tracked local edits at entry. Preserved prior evidence, inputs,
+checkpoints and unrelated work. Local plan 42d1fcb29, loading and target
+clock 899eae070, direct column recovery ce5b0ff1f, adjacent clocks
+26070f222, retained precision 80040508a and its application in difference
+coordinates f5dfc25d5. Offline checks b92ccbba8, 80e38434e and dc50ca038.
+Review and native manifests 716abf5f3.
+
+Simulator calls GrowingFault::advance_step and the stationary branch
+of CohesiveFaultSystem. StationaryBand::Seed evaluates S and the wall
+slope. StationaryGrowth retains both equilibria, target index, pending
+permissions, histories and work. SeedLoading requests repeats from
+ASPECT. The material publishes once at acceptance. Only the ordinary
+example and the branch's fault code changed. No acceptance threshold,
+constitutive law or upstream Simulator default changed.
+
+At 8 µs the prescribed displacement stops. Through 44 µs wall work is
+constant. A releases 936.410 J/m from rock. Both ends pass 2.25ℓ and
+2.50ℓ, and neither reaches 2.75ℓ. The 2.50ℓ brackets are
+(40.250, 40.375], (40.250, 40.3125] and (39.750, 39.875] µs.
+At fixed position the final slips are 4.410210, 4.410452 and
+4.767100 µm. The time effect is +0.00550% and the mesh effect +8.09%.
+Pointwise slip still has substantial spatial uncertainty.
+
+All 401 / 788 / 403 increments and 23 entries pass their own physical
+checks, including a minimum positive capacity of 6.60e−52 m/Pa.
+B and C meet the independent comparison limits. At A352 endpoint
+38 µs the common-time f and τ differences reach 3.107 Pa against 1 Pa
+and remain over limit for seven endpoints. Changing only the preceding
+grant time by 31.005 fs in two independent continuations accounts for
+the first resistance difference to within 6e−7 Pa. Keep the comparison
+failed. The first outgoing step also affects instantaneous rates in
+the subdivided tail. Test tighter localization on both paths and
+outgoing-step sensitivity on the retained windows before Stage 20C.
+
+One direct rank and one thread per history used 4,610 / 7,502 / 9,053 s
+on the retained paths. Repeated work after interruptions and alternate
+pilot durations are separate. The resumed computations used verified
+native checkpoints. A two-rank Krylov hold window passed in 593 s
+versus 156 s direct. The ramp regression, exact cap, veto, bounded
+retry, cold restores, 3,592 unit assertions, 16D, frozen, matched strip,
+installed, mature and transported controls passed. All six CTest
+differences match the earlier records. Full run chronology, compiler,
+libraries, recovery details, costs and commands accompany the evidence.
+
+~~~sh
+e=refactoring/phase-field-fault/results/aspect-sustained-growth
+(cd "$e" && sha256sum --quiet -c checksums.sha256)
+python3 "$e/verify.py" --evidence
+python3 "$e/verify.py"  # exits 1 for the retained 14 over-limit observations
+~~~
+
+~~~text
+benchmarks/growing_fault/finite_seed/hold.prm
+include/aspect/material_model/phase_field_fault/stationary_cut_history.h
+source/simulator/solver/stationary_growth.cc
+refactoring/phase-field-fault/results/aspect-sustained-growth/README.md
+refactoring/phase-field-fault/results/aspect-sustained-growth/VERIFICATION.md
+refactoring/phase-field-fault/results/aspect-sustained-growth/RUN.md
+~~~
+
 ## Stage 20A · first finite-seed growth through ASPECT
 
 **Pass on the fixed straight guide through 8 µs.** Base

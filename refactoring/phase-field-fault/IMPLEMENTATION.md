@@ -4,10 +4,11 @@ This experimental branch supports a prescribed mature frictional trace, frozen s
 
 ## Grow a finite seed on a supplied guide
 
-The ordinary Simulator can now advance a finite AT1 disk through first slip
-at both tips. Build the supplied example plugin and run its Release deck.
+The ordinary Simulator can advance both ends of a finite AT1 seed during
+loading and at fixed wall displacement. Build the supplied example plugin
+and run the Release ramp or ramp-and-hold input.
 The plugin supplies the initial obstacle, a line, ages, strike integration
-breaks, zero body force and ramp targets. ASPECT handles proposals, event
+breaks, zero body force and all physical targets. ASPECT handles proposals, event
 repeats and publication. The two equilibria and each virgin-row search
 run inside the coupled Newton path. Keep the mesh stationary, square and
 uniform with Q2/Q1 plane strain, Bernstein DG2 phase and signed rate and
@@ -15,21 +16,41 @@ state under constant compression. Select `stationary elastic cuts` and
 `Fix cohesive phase = false` with this provider. The finite-seed deck
 documents wall scaling, the clock, checkpoints and units.
 
-The accepted station histories and DG coefficients live in StationaryGrowth.
+StationaryBand::Seed evaluates the applied shear and its interval slope.
+The Simulator checks the prescribed midpoint wall velocity against the
+lift. An interval ending at the ramp corner moves the walls. The next
+interval has zero prescribed motion. The hold must be declared before
+preparation. A ramp-only restart retains its original schedule.
+StationaryGrowth owns both accepted equilibria, the section histories,
+DG coefficients, target cursor, work and pending permissions.
 The solution displays midpoint velocity and pressure, endpoint phase and
 mean endpoint stresses. The finite box uses physical ordered arrays on
-each rank and distributed cell assembly. The measured qualification is the
-36 × 24 box and 8 µs ramp. The complete direct path and two-rank Krylov
-entry windows agree with the independent flat study. Refinement, longer
-propagation, changing geometry and moving sections remain open.
+each rank and distributed cell assembly. On the conforming stationary mesh,
+a failed prescribed correction can be retried by differencing nearly
+identical phase columns or retaining the direct update in the precision
+of the state. Both recoveries retain the original residual limit.
+
+The 8 µs ramp passes the independent comparison. The extended study
+tests 36 × 24 and 48 × 32 meshes through 44 µs and a separate time
+refinement. Both ends pass 2.50ℓ after the walls stop. The primary
+calculation fails a 1 Pa comparison of endpoint resistance and spring
+traction on seven common clocks. Small capacities amplify sensitivity
+to the release time. Use the full direct results for the passage
+decision, with the resolution and comparison limits in the review.
+The distributed Krylov checks cover short entry windows. Changing
+geometry and moving sections remain open.
 
 ```text
 benchmarks/growing_fault/finite_seed/README.md
 benchmarks/growing_fault/finite_seed/seed.prm
+benchmarks/growing_fault/finite_seed/hold.prm
+include/aspect/material_model/phase_field_fault/stationary_cut_history.h
 include/aspect/material_model/phase_field_fault/stationary_growth.h
 source/simulator/solver/stationary_growth.cc
 refactoring/phase-field-fault/results/aspect-first-growth/README.md
 refactoring/phase-field-fault/results/aspect-first-growth/EQUATIONS.md
+refactoring/phase-field-fault/results/aspect-sustained-growth/README.md
+refactoring/phase-field-fault/results/aspect-sustained-growth/VERIFICATION.md
 ```
 
 ## Run the frozen stationary elastic cuts
