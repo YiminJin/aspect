@@ -61,7 +61,8 @@ namespace aspect::GrowingFault
           law(dynamic_cast<const CurveRateState &>(s.material.friction()).cut_law()),
           surface(layout.lines,s.sim.get_parameters().surface_energy_model,s.sim.get_parameters().phase_discontinuous_penalty),
           nx(surface.nx), ny(surface.ny), nodes((2*nx+1)*(2*ny+1)), compression(s.material.curve_compression()),
-          rate(layout.band.seed->loading_rate), physical(s.n), slot(s.friction_dofs,numbers::invalid_unsigned_int),
+          rate(layout.band.seed->interval_rate(old.endpoint.time,s.sim.get_time())),
+          physical(s.n), slot(s.friction_dofs,numbers::invalid_unsigned_int),
           column(s.friction_dofs), solver(s.n), permitted(nx)
       {
         bind_elements();
@@ -166,7 +167,7 @@ namespace aspect::GrowingFault
               const auto j=physical[i];
               invalid |= constrained(j)!=bool(s.fixed.count(i));
               if (s.fixed.count(i))
-                invalid |= std::abs(s.fixed.at(i)-s.h*lift(j))>1.e-12*s.h*rate/s.G;
+                invalid |= std::abs(s.fixed.at(i)-s.h*lift(j))>1.e-12*s.h*layout.band.seed->loading_rate/s.G;
             }
         AssertThrow(!Utilities::MPI::max(invalid,s.comm),
                     ExcMessage("Finite seed walls must prescribe the affine velocity (loading rate times y/G, 0) with zero pressure datum."));
@@ -207,7 +208,7 @@ namespace aspect::GrowingFault
           residual(s.phase_begin), denominator(p.parent.size()), free(previous.phase.size())
       {
         state.time=midpoint ? p.old.endpoint.time+h : end_time;
-        state.shear=state.time*p.rate;
+        state.shear=p.layout.band.seed->shear(state.time);
         state.phase=previous.phase;
         state.mixed=previous.mixed;
         state.stations=p.parent;
@@ -597,8 +598,26 @@ namespace aspect::GrowingFault
                               << " mixed " << test.mechanics.error << " phase ratio " << test.secondary.error << std::endl;
         };
         unsigned int backtracks=0;
-        problem.corrections+=FaultNewton::iterate(s.sim.get_parameters().max_nonlinear_iterations, {0,1,false,true},
-                                                  callbacks,backtracks);
+        try
+          {
+            problem.corrections+=FaultNewton::iterate(s.sim.get_parameters().max_nonlinear_iterations, {0,1,false,true},
+                                                      callbacks,backtracks);
+          }
+        catch (const ExcNonlinearSolverNoConvergence &)
+          {
+            unsigned int row=numbers::invalid_unsigned_int;
+            long double worst=0;
+            for (unsigned int i=0; i<free.size(); ++i)
+              if (free[i] && std::abs(state.reaction[i])>worst)
+                {
+                  row=i;
+                  worst=std::abs(state.reaction[i]);
+                }
+            s.sim.get_pcout() << "   Failed stationary equilibrium at " << state.time
+                              << " s, free phase row " << row << ", absolute reaction " << worst
+                              << " J/m, prescribed solves " << problem.solves << std::endl;
+            throw;
+          }
         const auto &p=problem;
         // Reintegrate A independently of the condensed return. In particular
         // the first positive capacity can be far below double precision
@@ -755,18 +774,39 @@ namespace aspect::GrowingFault
       low.high=high;
     }
 
+    // The release repeat-on-failure plugin bounds the number of halvings.
+    // This decision uses global rows and hence agrees on every rank.
+    void require_isolated_entry(const Problem &p, const SectionEquilibrium &stage, const bool isolated)
+    {
+      if (isolated)
+        return;
+      unsigned int row=numbers::invalid_unsigned_int;
+      const auto value=minimum(p,stage);
+      for (unsigned int i=0; i<stage.phase.size(); ++i)
+        if (p.surface.interior[i] && !p.permitted[i/9%p.nx] && stage.reaction[i]/p.surface.mass==value)
+          {
+            row=i;
+            break;
+          }
+      p.system.sim.get_pcout() << "   Nonisolated entry at " << stage.time << " s, phase row " << row
+                               << ", normalized reaction " << value << std::endl;
+      throw ExcNonlinearSolverNoConvergence();
+    }
+
     std::shared_ptr<StationaryGrowth> attempt(Problem &p, const double time)
     {
       const auto start=p.old.endpoint.time;
+      AssertThrow(p.old.target<p.layout.band.seed->targets.size(),
+                  ExcMessage("The simulation extends beyond the prescribed stationary load history."));
       const double target=p.layout.band.seed->targets.at(p.old.target);
       const double interval=target-start;
       const auto tolerance=p.surface.tolerance/p.surface.mass;
+      AssertThrow(time>start && time<=target,ExcMessage("The time manager skipped a loading target."));
       auto trial=probe(p,time);
       const auto value=minimum(p,trial->endpoint);
-      AssertThrow(time>start && time<=target,ExcMessage("The time manager skipped a loading target."));
       if (value>=-tolerance)
         {
-          AssertThrow(minimum(p,trial->midpoint)>=-tolerance,ExcMessage("Earlier midpoint entry."));
+          require_isolated_entry(p,trial->midpoint,minimum(p,trial->midpoint)>=-tolerance);
           if (time==target)
             ++trial->target;
           else if (value>=0 && value<2.e-9)
@@ -779,7 +819,7 @@ namespace aspect::GrowingFault
           return trial;
         }
 
-      AssertThrow(p.old.pending.empty(),ExcMessage("An outgoing pair encountered another entry."));
+      require_isolated_entry(p,trial->endpoint,p.old.pending.empty());
       double left=start, right=time;
       auto a=minimum(p,p.old.endpoint), b=value;
       auto high=trial;
@@ -790,7 +830,7 @@ namespace aspect::GrowingFault
           // physical permission test itself is repeated in grant().
           if (low && a>=0 && a<8.e-15 && right-left<2.e-6*(time-start))
             {
-              AssertThrow(minimum(p,low->midpoint)>=-tolerance,ExcMessage("Earlier midpoint entry."));
+              require_isolated_entry(p,low->midpoint,minimum(p,low->midpoint)>=-tolerance);
               grant(p,*low,high);
               trial->retry_duration=left-start;
               if (trial!=high)

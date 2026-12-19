@@ -1,4 +1,4 @@
-# First slip beyond a finite seed
+# First slip and sustained advance from a finite seed
 
 Run a plane-strain elastic box for 8 µs. The horizontal guide is supplied.
 Both ends of the slipping part can advance as the imposed shear increases.
@@ -6,11 +6,18 @@ The material plugin sets up the disk, the guide, zero body force and birth
 age. Its time-stepping plugin gives ASPECT the next ramp target and requests
 a repeat when a new section is located. The Simulator solves every trial.
 
+The companion hold example continues to 44 µs. The displacement on
+each wall is `(S(t)y/G,0)` where `S(t)` rises linearly to 82 MPa in 8 µs
+and then stays constant. The midpoint velocity on the walls falls to
+zero on the first interval after 8 µs. Elastic energy in the rock can
+still drive slip, damage and new material clocks. Fault shear resistance
+and the wall reactions evolve throughout the hold.
+
 Use a Release build with binary128 and libquadmath. From the checkout root
 choose an existing ASPECT build and a fresh example directory.
 
 ~~~sh
-a=$PWD/build-20a-31f9811d5/build
+a=$PWD/build-20b-e3cb8be0a/build
 case_dir=$PWD/build-finite-seed
 cmake -S benchmarks/growing_fault/finite_seed -B "$case_dir" -DAspect_DIR="$a"
 cmake --build "$case_dir" -j2
@@ -19,6 +26,11 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 DEAL_II_NUM_THREADS=1
 "$a/aspect" --validate seed.prm
 "$a/aspect" seed.prm
 awk '$1==108 && ($3==184 || $3==192 || $3==200)' output-seed/sections.txt
+
+# Longer calculation with the complete schedule from time zero
+"$a/aspect" --validate hold.prm
+"$a/aspect" hold.prm
+awk '$3==184 && $1>=108 && $1<=109' output-hold/sections.txt
 ~~~
 
 Start each fresh run in an empty output directory. The output appends text
@@ -35,7 +47,7 @@ same value across restart. To change peak shear edit `Final shear load`
 in Pa and set the x velocity in `Boundary velocity model / Function` to
 `S_final*y/(G*T)` in m/s using numerical constants. The supplied coefficient
 is 384.375 s⁻¹. If changing the duration T, change `End time` too and keep
-the time cap strictly above T/64. The qualified input uses 82 MPa, 8 µs
+the corner in the velocity function at T. Use a cap at least T/64. The qualified input uses 82 MPa, 8 µs
 and the default 1 s birth age. Other loads or durations can require a
 different temporal resolution.
 
@@ -50,7 +62,18 @@ included. Set `Growing fault linear solver = distributed Krylov` to use
 the alternative backend. Verification with that backend covers both
 entry windows.
 
+In the hold example set `Schedule refinement = 2` inside `Finite seed`
+to double the base resolution before the early low-load split. For a
+separate mesh refinement set the box repetitions to 48 and 32 with
+the original schedule. The guide, disk, length scale and physical panel
+breaks stay fixed. Each change requires a fresh run. A ramp-only
+checkpoint cannot be used to introduce a hold.
+
 ## Reading the output
+
+* `attempts.txt` records step, proposed end and duration in seconds,
+  elapsed wall seconds and CPU seconds on rank zero. Repetition adds
+  another row without adding an accepted state.
 
 * `sections.txt` gives accepted step, physical time (s), station ID,
   x (m), clock origin (s), age (s), signed slip (m) and instantaneous
@@ -69,7 +92,7 @@ entry windows.
 * Ordinary ASPECT velocity and pressure are midpoint fields. Phase uses
   the actual endpoint coefficients. The DG stress fields display endpoint
   cell means. Native samples, ages, permissions and targets persist in
-  ASPECT's checkpoint. The deck saves the pending first entry on this run.
+  ASPECT's checkpoint. The ramp deck saves the pending first entry on this run.
   To resume in another directory, copy its `restart` tree, keep checkpoint
   settings unchanged and set `Resume computation = true`. The next
   proposal's metadata time can exceed the stored material time.

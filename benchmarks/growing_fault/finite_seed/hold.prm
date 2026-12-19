@@ -1,0 +1,21 @@
+# Keep the same seed and wall displacement at 8 microseconds.
+# The material continues to evolve for 36 microseconds at fixed walls.
+include seed.prm
+set End time = 44e-6
+set Output directory = output-hold
+# Return to the nominal schedule after short, localized entries.
+# The absolute ceiling remains 200 ns.
+set Maximum relative increase in time step = 1e6
+set Nonlinear solver failure strategy = cut timestep size
+subsection Finite seed
+  set Hold duration = 36e-6
+end
+subsection Boundary velocity model
+  subsection Function
+    # The coupled solve evaluates this at the midpoint of each interval.
+    set Function expression = if(t<=8e-6,384.375*y,0);0
+  end
+end
+subsection Checkpointing
+  set Steps between checkpoint = 10
+end

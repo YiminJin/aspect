@@ -36,7 +36,23 @@ namespace aspect::GrowingFault
     {
       std::function<double(const Point<2> &)> obstacle;
       std::vector<double> panel_breaks, targets;
-      double loading_rate;
+      double loading_rate, ramp_end; //!< Pa/s before the displacement hold, and corner time (s).
+
+      /** Intact wall shear in Pa, including the constant-displacement part. */
+      double shear(const double time) const
+      {
+        return loading_rate*std::min(time,ramp_end);
+      }
+
+      /** Exact slope over one affine interval. For half-duration h the
+       * shear increment is h times this slope, without cancellation from
+       * subtracting nearly equal wall loads at a short entry step. */
+      double interval_rate(const double start, const double end) const
+      {
+        AssertThrow(start<end && (end<=ramp_end || start>=ramp_end),
+                    ExcMessage("A stationary loading interval must stay on one side of the ramp corner."));
+        return end<=ramp_end ? loading_rate : 0.;
+      }
     };
     std::shared_ptr<const Seed> seed = nullptr;
   };

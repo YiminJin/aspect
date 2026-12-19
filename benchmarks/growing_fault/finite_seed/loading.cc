@@ -5,6 +5,8 @@
 #include <aspect/material_model/phase_field_fault/stationary_growth.h>
 #include <aspect/simulator_signals.h>
 #include <aspect/time_stepping/interface.h>
+#include <chrono>
+#include <ctime>
 #include <fstream>
 
 namespace aspect
@@ -84,6 +86,10 @@ namespace aspect
                             "Shear stress in Pa in the absence of a fault.");
           prm.declare_entry("Ramp duration","8e-6",Patterns::Double(0.),
                             "Time in seconds to reach the final load.");
+          prm.declare_entry("Hold duration","0",Patterns::Double(0.),
+                            "Seconds at fixed displacement after the ramp, declared from the start.");
+          prm.declare_entry("Schedule refinement","1",Patterns::Integer(1),
+                            "Multiply the number of base intervals before splitting the low-load ramp.");
           prm.declare_entry("Strike panel breaks","",Patterns::List(Patterns::Double()),
                             "Increasing x coordinates in metres at which to split the strike quadrature.");
           prm.leave_subsection();
@@ -107,11 +113,26 @@ namespace aspect
             return peak*radial*radial;
           };
           seed->loading_rate=load/duration;
-          for (unsigned int j=0; j<64; ++j)
+          seed->ramp_end=duration;
+          const unsigned int level=prm.get_integer("Schedule refinement");
+          const unsigned int intervals=64*level;
+          for (unsigned int j=0; j<intervals; ++j)
             {
-              const unsigned int parts=load*j/64<7.e6 ? 8 : 1;
+              const unsigned int parts=load*j/intervals<7.e6 ? 8 : 1;
               for (unsigned int k=1; k<=parts; ++k)
-                seed->targets.push_back((j+double(k)/parts)*duration/64);
+                seed->targets.push_back((j+double(k)/parts)*duration/intervals);
+            }
+          seed->targets.back()=duration;
+          const double hold=prm.get_double("Hold duration");
+          if (hold>0)
+            {
+              // Index the hold clock in microseconds just as the ramp is
+              // indexed in fractions of its duration. Never accumulate dt.
+              const unsigned int per_microsecond=8*level;
+              const double count=hold*1.e6*per_microsecond;
+              for (unsigned int j=1; j<count; ++j)
+                seed->targets.push_back((duration*1.e6+double(j)/per_microsecond)*1.e-6);
+              seed->targets.push_back(duration+hold);
             }
           prm.leave_subsection();
           const auto force=[](const Point<2> &,double)
@@ -203,12 +224,42 @@ namespace aspect
           const auto &material=model.cohesive_history();
           const auto *trial=material.staged_endpoint();
           const auto &growth=*(trial ? trial->stationary : material.history().stationary)->growth;
+          // Cost of attempted intervals, including proposals discarded
+          // before post_accept_timestep. These clocks never select dt.
+          if (!Utilities::MPI::this_mpi_process(this->get_mpi_communicator()))
+            {
+              std::ofstream cost(this->get_output_directory()+"attempts.txt",std::ios::app);
+              cost << std::setprecision(17) << this->get_timestep_number() << ' ' << this->get_time() << ' '
+                   << this->get_timestep() << ' ' << std::chrono::duration<double>(Clock::now()-start_clock).count()
+                   << ' ' << double(std::clock())/CLOCKS_PER_SEC << '\n';
+            }
           retry=growth.retry_duration;
           if (retry>0 && !Utilities::MPI::this_mpi_process(this->get_mpi_communicator()))
             write_pair(this->get_output_directory()+"rejected"+Utilities::int_to_string(trial->step,4)+".bin",growth);
           const auto &times=material.stationary_layout()->band.seed->targets;
           if (growth.target<times.size() && times[growth.target]>this->get_time())
-            return times[growth.target]-this->get_time();
+            {
+              const double target=times[growth.target];
+              // A rounded difference target-start may exceed the cap by
+              // an ulp of the absolute clock. A clipped trial must then
+              // be repeated at the representable target, never followed
+              // by an artificial tiny aging step. A physical entry has
+              // its own request or permission and cannot enter this path.
+              const double end=this->get_time();
+              const double dt=this->get_timestep();
+              const double ulp=std::nextafter(target,std::numeric_limits<double>::infinity())-target;
+              if (trial && retry==0 && growth.pending.empty() && dt==this->get_parameters().maximum_time_step &&
+                  material.history().stationary->growth->target==growth.target && target-end<=4*ulp)
+                {
+                  const double start=end-dt;
+                  retry=target-start;
+                  AssertThrow(retry>dt && start+retry==target,
+                              ExcMessage("Cannot represent the requested stationary target after timestep capping."));
+                  this->get_pcout() << "   Repeating capped interval to land on loading target " << growth.target
+                                    << " (gap " << target-end << " s)." << std::endl;
+                }
+              return target-end;
+            }
           return times.back();
         }
 
@@ -220,6 +271,8 @@ namespace aspect
         }
 
       private:
+        using Clock=std::chrono::steady_clock;
+        const Clock::time_point start_clock=Clock::now();
         double retry=0;
     };
 

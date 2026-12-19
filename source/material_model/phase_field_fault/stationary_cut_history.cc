@@ -69,7 +69,16 @@ namespace aspect::GrowingFault
     archive << parameters << vertices << lines[0] << lines[1]
             << band.half_width << band.phase << band.initial_shear << band.loading_parameters;
     if (band.seed)
-      archive << std::string("stationary growth v1") << band.seed->panel_breaks << band.seed->targets << band.seed->loading_rate;
+      {
+        // A ramp ending at the last target has exactly the original v1
+        // meaning and archive. A hold also needs the corner location.
+        const auto &seed=*band.seed;
+        const bool hold=seed.ramp_end<seed.targets.back();
+        archive << std::string(hold ? "stationary growth v2" : "stationary growth v1")
+                << seed.panel_breaks << seed.targets << seed.loading_rate;
+        if (hold)
+          archive << seed.ramp_end;
+      }
     if (band.section)
       archive << band.section->signature(parameters);
     for (const auto &cut : rule.cuts)

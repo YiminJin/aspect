@@ -89,6 +89,7 @@ namespace aspect::GrowingFault
   {
     const auto &data=*layout.band.seed;
     AssertThrow(data.loading_rate>0 && !data.targets.empty() && data.targets.front()>0 &&
+                std::find(data.targets.begin(),data.targets.end(),data.ramp_end)!=data.targets.end() &&
                 std::adjacent_find(data.targets.begin(),data.targets.end(),std::greater_equal<double>())==data.targets.end(),
                 ExcMessage("Finite seed loading requires increasing targets in seconds."));
     PhaseField::CartesianAT1 surface(layout.lines,energy,penalty);
@@ -159,8 +160,8 @@ namespace aspect::GrowingFault
                 (target==targets.size() || targets[target]>time) && midpoint.stations.size()==endpoint.stations.size(),
                 ExcMessage("Invalid stationary growth clock or station count."));
     AssertThrow(midpoint.time>=0 && midpoint.time<=time &&
-                midpoint.shear==midpoint.time*layout.band.seed->loading_rate &&
-                endpoint.shear==time*layout.band.seed->loading_rate,
+                midpoint.shear==layout.band.seed->shear(midpoint.time) &&
+                endpoint.shear==layout.band.seed->shear(time),
                 ExcMessage("Invalid stationary growth stage time or shear load."));
     for (const auto *stage :
     {
