@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1 REQUIRED HINTS ${Aspect_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(seed_audit)
+# Compile just the residual and matrix providers in a private namespace.
+# No Newton driver or timestep from the solver is duplicated in this probe.
+set(root "${CMAKE_CURRENT_SOURCE_DIR}/../../../..")
+file(READ "${root}/source/simulator/solver/stationary_growth.cc" source)
+string(FIND "${source}" "      Field correction()" stop)
+if(stop EQUAL -1)
+  message(FATAL_ERROR "Check the assembly boundary")
+endif()
+string(SUBSTRING "${source}" 0 ${stop} source)
+string(REPLACE "namespace Growth" "namespace Audit" source "${source}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/assembly.h" "${source}\n    };\n  }\n}\n")
+include_directories("${CMAKE_CURRENT_BINARY_DIR}" "${root}/benchmarks/growing_fault/finite_seed")
+add_library(seed_audit SHARED probe.cc)
+ASPECT_SETUP_PLUGIN(seed_audit)
