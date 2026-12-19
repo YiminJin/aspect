@@ -1,6 +1,7 @@
 """Use all 20A/B physical gates with explicit level-4 inputs and free references."""
 import argparse
 from pathlib import Path
+import time
 
 import numpy as np
 
@@ -143,18 +144,51 @@ class Review(prior.Review):
         (self.out/"flags.txt").write_text("".join(str(f)+"\n" for f in self.flags))
 
 
-def trajectory(root, name, last=None, archive=None, historical=None):
+def follow(root, name, review):
+    """Reconstruct completed prefixes while the one ASPECT process runs."""
+    from checkpoints import watch
+    from monitor import latest, read_work
+
+    first = 0
+    grants = {int(row["step"]) for row in review.events}
+    while first <= len(review.expected):
+        last = min(latest(review), len(review.expected))
+        if last == len(review.expected):
+            log = (root/"logs"/name).read_text()
+            if "Process 0 seconds" not in log:
+                time.sleep(10)
+                continue
+        elif last < first+15:
+            time.sleep(20)
+            continue
+        # Never split an interval sum across a nonshared event endpoint.
+        while last in grants:
+            last -= 1
+        if last >= np.searchsorted(review.targets, 36.9e-6):
+            watch(root, name, available=True)
+        review.energy.update({int(t[0]): t[1:] for t in read_work(review.folder, last)})
+        review.run(first, last, check_comparison=False)
+        review.write()
+        first = last+1
+    watch(root, name, available=True)
+
+
+def trajectory(root, name, last=None, archive=None, historical=None, stream=False):
     spec = configuration(name)
     review = Review(root, name, spec, root/"ref"/name)
     if historical:
         review.folder = review.base = historical/name
         review.energy = prior.ledger(review.base)
         review.out = root/"audit"/("original-"+name)
+    if stream:
+        assert not historical and last is None
+        follow(root, name, review)
     if last is None:
         last = len(review.expected)
         assert len(list(review.folder.glob("step*.bin"))) == last+1 == len(review.energy)+1
     try:
-        review.run(0, last, check_comparison=False)
+        if not stream:
+            review.run(0, last, check_comparison=False)
         review.totals()
         if archive:
             review.record("identity", **compare_native(review.folder, archive/name))
@@ -174,4 +208,5 @@ if __name__ == "__main__":
     parser.add_argument("--last", type=int)
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--historical", type=Path)
+    parser.add_argument("--stream", action="store_true")
     trajectory(**vars(parser.parse_args()))
