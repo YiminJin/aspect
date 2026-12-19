@@ -5,7 +5,7 @@ set -euo pipefail
 timer="$PWD/refactoring/phase-field-fault/results/aspect-first-growth/timed.py"
 source_root=$u
 history=$u
-if test "$1" = 399; then
+if test "$1" = 399 && test "$2" != upstream && test "$2" != incoming && test "$2" != uniform; then
   source_root=$x
   history=$w
 fi

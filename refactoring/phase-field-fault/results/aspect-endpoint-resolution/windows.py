@@ -7,15 +7,17 @@ from integrate import advance, configuration, full_plane, loading
 from checkpoints import header
 
 last_us = {351: 39.25, 399: 44.}
-offset = dict(first=0, whole=0, shifted=0, before=1, upstream=2)
+offset = dict(first=0, whole=0, shifted=0, before=1, upstream=2, incoming=2, uniform=2)
 
 
 def partition(start, targets, family, level, stop):
     """Retain the original nominal endpoints even after a shortened trial."""
     left = float(start)
     for j, right in enumerate(targets):
-        if right <= stop and (family != "first" or j == 0):
-            shift = .5 if family == "shifted" else 0.
+        # The incoming control shifts only the interval *preceding*
+        # the pre-grant state. It keeps every subsequent nominal time.
+        if right <= stop and (family not in ("first", "incoming", "uniform") or j == 0):
+            shift = .5 if family in ("shifted", "incoming") else 0.
             for i in range(1, level+int(shift > 0)):
                 yield left+(right-left)*((i-shift)/level)
         yield right

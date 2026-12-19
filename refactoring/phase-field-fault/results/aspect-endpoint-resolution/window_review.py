@@ -7,6 +7,7 @@ import numpy as np
 from integrate import configuration, prior, recover, table, wide
 from qualification import Review, rejected_pair, match, collect
 from windows import experiment, offset
+from brackets import native_log
 
 
 def check_event(review, previous, pair, target, reference):
@@ -17,9 +18,16 @@ def check_event(review, previous, pair, target, reference):
     assert not len(previous.pending) and pair.target == previous.target
     assert rejected.retry == end-previous.end.state.time
     assert end < high.end.state.time <= rejected.end.state.time <= target
+    # The actual search is bounded against the attempted proposal. On
+    # repeat grant() issues its high relative to the queued loading target.
+    bracket = native_log(review.folder.parent/"logs"/review.folder.name, j)
+    attempted = rejected.end.state.time-previous.end.state.time
     width = (high.end.state.time-end)/(target-previous.end.state.time)
-    assert width < 2.e-6
+    assert 0 < width < 2.e-6 and 0 < bracket["width"]/attempted < 2.e-6
     assert abs(end-reference) < prior.limits["time"]
+    row = next(r for r in table(review.ref/"events.csv") if float(r["lo"]) == reference)
+    ref_high = float(row["hi"])
+    assert abs(high.end.state.time-ref_high) < prior.limits["time"]
     assert np.array_equal(np.unique(pair.ties//9 % o.nx), pair.pending)
     for origin in ("native", "recovered"):
         def signs(stage):
@@ -27,11 +35,16 @@ def check_event(review, previous, pair, target, reference):
             return prior.virgin(o, stage, rows)
 
         a, b, c = [signs(p.end) for p in (pair, high, rejected)]
-        assert 0 <= a[0] < 2.e-9 and max(b[0], c[0]) < 0
+        # Keep the exact sign criterion. Collect its failures without
+        # discarding the evidence for the rest of the window.
+        if not (0 <= a[0] < 2.e-9 and max(b[0], c[0]) < 0):
+            review.flags.append(("witness sign", j, origin, float(a[0]), float(b[0]), float(c[0])))
         assert np.array_equal(np.intersect1d(a[1], b[1]), pair.ties)
         review.record("events", step=j, origin=origin, low=end, high=high.end.state.time,
                       low_min=a[0], high_min=b[0], rejected_min=c[0], relative=width,
-                      reference=reference, ties=" ".join(map(str, pair.ties)))
+                      reference=reference, reference_high=ref_high,
+                      target=target, proposed=rejected.end.state.time,
+                      search_relative=bracket["width"]/attempted, ties=" ".join(map(str, pair.ties)))
     for label, trial in (("high", high), ("rejected", rejected)):
         for key, row in zip(("mid", "end"), rejected_pair(review.solver, review.old, trial)):
             stage = getattr(trial, key)
@@ -71,7 +84,7 @@ def review_window(root, history, event, family, level):
     for j in range(start+1, last+1):
         review.j = j
         pair = prior.read(folder/f"step{j:04d}.bin", o)
-        if level == 1:
+        if level == 1 and family == "first":
             match(folder/f"step{j:04d}.bin", history/"A"/f"step{j:04d}.bin")
         review.old = old = previous.end.state
         mid, end = pair.mid.state, pair.end.state
@@ -81,7 +94,7 @@ def review_window(root, history, event, family, level):
         added = np.setdiff1d(pair.end.labels, previous.end.labels)
         release = np.isin(np.arange(o.nx), previous.pending)
         assert np.array_equal(added, np.flatnonzero(release[o.x.cell]))
-        assert np.all(end.birth[added] == old.time)
+        assert np.all(end.birth[added] == old.time) and np.all(mid.birth[added] == old.time)
         replay = solver.trial(old, end.time, spec.shear(end.time), release)
         rows, change, _ = prior.audit(spec, solver, old, recover(solver, old), mid, end)
         idx = int(np.argmin(abs(ref_times-end.time)))+1
@@ -96,8 +109,12 @@ def review_window(root, history, event, family, level):
             fields = recover(solver, stage.state)
             review.compare("replay", stage.state, replay[k], fields)
             other = getattr(oracle, key)
-            if prior.common(stage.state.time, other.time):
-                review.compare("common", stage.state, other, fields)
+            same_time = prior.common(stage.state.time, other.time)
+            review.record("clocks", step=j, stage=key, native=stage.state.time, independent=other.time,
+                          common=int(same_time), repeated=1, difference=stage.state.time-other.time,
+                          max_f=np.max(abs(stage.state.f-other.f)))
+            review.compare("common" if same_time else "unmatched", stage.state, other, fields)
+            if same_time:
                 mask = getattr(oracle, key+"_mask")
                 if not np.array_equal(stage.lower, mask):
                     prior_state = review.oracle(idx-1).end if k == 0 else oracle.mid

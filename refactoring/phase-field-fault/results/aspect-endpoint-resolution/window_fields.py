@@ -210,7 +210,11 @@ def observe(root, labels, is_native, destination):
                 _, family, n = label.split("-")
                 previous = f"w{event}-{family}-{int(n)//2}"
                 whole = f"w{event}-whole-{n}"
-                for other in (baseline, previous, whole):
+                # Match the incoming histories at the same subsequent schedule,
+                # and compare shifted and uniform prior partitions directly.
+                pre_grant = f"w{event}-before-{n}" if family == "upstream" else ""
+                unshifted = f"w{event}-uniform-{n}" if family == "incoming" else ""
+                for other in (baseline, previous, whole, pre_grant, unshifted):
                     if other in states and other != label:
                         comparisons.add((other, label))
             for p, q in sorted(comparisons):
