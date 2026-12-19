@@ -16,6 +16,8 @@ from chart import table, save, ell
 from summary19 import chain, cost, physical
 from evolve import key
 from verify19c import bounds
+from history19c import History
+from balance19c import recover
 
 large = {"vertical","horizontal","band","feet","stations","rows","drive","responses","decisions"}
 
@@ -37,6 +39,48 @@ def read(dest,series):
         with gzip.open(dest/(series+".csv.gz"),"rt") as text:
             return list(csv.DictReader(text))
     return table(dest/(series+".csv"))
+
+
+def clocks(h):
+    """Locate motion on original and newly clocked material labels separately."""
+    o = h.o
+    old = h.start.theta>0
+    # The physical area weights contain J. Undo it and use the slip measure.
+    weights = o.w/o.metric.J**2
+    for us in (32,40,44):
+        if us>h.times[-1]+1.e-9:
+            continue
+        s = h.sample(us)
+        live = s.theta>0
+        assert np.all(live[old]) and np.array_equal(s.birth[old],h.start.birth[old])
+        active = live & ~old
+        assert np.all(s.birth[active]>=h.start.time)
+        d = o.N@s.d
+        gain = o.N@(s.d-h.start.d)
+        A = recover(h.solver,s)["A"]
+        motion = s.local-h.start.local
+        assert np.all(motion>=0) and np.all(motion[d==0]==0)
+        assert np.all(A[~live[o.station]]==0)
+        for side in (-1,1):
+            for label,group in (("old",old),("new",active)):
+                keep = (side*o.x.x>0)&group
+                if not np.any(keep):
+                    continue
+                points = keep[o.station]
+                w = weights*points
+                slip = o.ds[keep]@s.slip[keep]
+                assert abs(w@A-slip)<1.e-15
+                amount = w@motion
+                def center(v):
+                    mass = w@v
+                    return 1.e3*(w@(v*o.metric.y))/mass if mass>0 else np.nan
+                yield dict(name=h.tag,side=side,us=us,clock=label,labels=sum(keep),
+                           first=min(abs(o.x.x[keep]))/ell,last=max(abs(o.x.x[keep]))/ell,
+                           peak_d=max(d[points]),peak_slip_um=max(abs(s.slip[keep]))*1.e6,
+                           slip_mm2=slip*1.e6,absolute_mm2=(w@abs(A))*1.e6,
+                           gain_y_mm=center(gain),motion_y_mm=center(motion),
+                           motion_mm2=amount*1.e6,
+                           inside=(w@(motion*(d>=.020)))/amount if amount>0 else np.nan)
 
 
 def collect(root,dest):
@@ -69,7 +113,7 @@ def collect(root,dest):
             if (folder/"retries.csv").exists():
                 for r in table(folder/"retries.csv"):
                     cert["retries"].append(dict(name=tag,**r))
-        else:
+        if not dose:
             folder = source(root,name)
             prior = json.loads((root/"parent"/(name+".json")).read_text())
             assert all(prior[k]==v for k,v in archive.hashes(folder).items())
@@ -107,6 +151,7 @@ def collect(root,dest):
         rows = [r for name,dose in names for r in table(data/f"{label}-{key(name,dose)}.csv")]
         output(dest,label,rows)
         del rows
+    output(dest,"clocks",[r for name,dose in names for r in clocks(History(root,name,dose))])
     pairs = reduce(data,names)
     output(dest,"responses",list(aggregate(pairs)))
     for row in pairs:

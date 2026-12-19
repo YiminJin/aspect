@@ -71,6 +71,13 @@ def observations(data,tag):
             for k in ("y_mm","normal"):
                 yield (int(r["side"]),r["us"],k+"_"+r["field"],0.,0.),(
                     float(r[k]),float(r["error"])+.0032,True)
+    # Compare new damage and active motion on exactly the same feet.
+    # Keep the slip measure separate from the unweighted normal integral.
+    for r in rows("band"):
+        if r["us"] in ("40","44") and r["domain"]=="section" and r["measure"] in ("equal","slip"):
+            field = "section_"+r["measure"]+"_"+r["field"]
+            yield (int(r["side"]),r["us"],field,0.,0.),(
+                float(r["y_mm"]),float(r["err_y"])+.0032,float(r["amount_mm2"])>0)
 
 
 def reduce(data,names):
@@ -115,6 +122,8 @@ def responses(records):
     index = {}
     for r in records:
         item = (r["control"],r["dose"],r["side"],r["reg"],r["field"],r["x"],r["level"])
+        if (r["bend"],item) in index:
+            raise ValueError(("Repeated comparison",r["bend"],item))
         index[r["bend"],item] = r
     for (bend,item),r in index.items():
         for q in ("odd","common","positive","negative","plus","neutral","minus"):

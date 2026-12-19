@@ -33,6 +33,10 @@ def draw_contour(ax,h,dose):
             for col,y in (("upper",1),("lower",-1)):
                 ax.scatter(int(r["side"])*float(r[col]),y*.30*ell*1000,color=colors[dose],
                            s=21,edgecolor="white",linewidth=.45,zorder=5)
+    for r in table(h.root/"data"/f"apex-{h.tag}.csv"):
+        if r["us"]=="40":
+            ax.scatter(float(r["x_mm"]),float(r["y_mm"]),marker="D",facecolor="white",
+                       s=22,edgecolor=colors[dose],linewidth=1.1,zorder=6)
 
 
 def contours(root,dest):
@@ -50,7 +54,9 @@ def contours(root,dest):
     axes[0].set_ylabel("Physical y (mm)")
     fig.legend(handles=[Line2D([],[],lw=2,color=color,label=f"{dose:+d} MPa" if dose else "Neutral")
                         for dose,color in colors.items()]+[Line2D([],[],ls="--",color="#8b99a5",
-                        label="Flanks at ±18.75 mm")],ncol=4,frameon=False,loc="lower center")
+                        label="Flanks at ±18.75 mm"),Line2D([],[],ls="none",marker="D",ms=5,
+                        mfc="white",mec="#374355",label="Extremes in x")],
+               ncol=5,frameon=False,loc="lower center")
     fig.suptitle("Connected damage front at 40 µs   ·   d = 0.020",fontsize=15,weight="bold",y=.98)
     fig.subplots_adjust(left=.075,right=.985,wspace=.1,top=.86,bottom=.17)
     fig.savefig(dest/"contours.png",dpi=180)
@@ -101,7 +107,8 @@ def motion(data,dest):
                 samples = [r for r in rows if r["name"]==key(name,dose) and r["side"]=="1"
                            and r["measure"]=="equal" and r["domain"]=="section" and r["field"]==field]
                 ax.plot([float(r["us"]) for r in samples],[float(r["y_mm"]) for r in samples],
-                        lw=1.8,color=color,ls="-" if dose>0 else "--",marker=".",ms=6,
+                        lw=1.8,color=color,ls="-" if dose>0 else "--",
+                        marker="o" if field=="since28" else ".",ms=6,mfc="white" if field=="since28" else color,
                         label=label if dose>0 else None)
         ax.axhline(0,color="#a4afb9",lw=.8)
         ax.set_xlabel("Physical time (µs)")
