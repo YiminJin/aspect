@@ -519,14 +519,62 @@ namespace aspect::GrowingFault
       {
         Field scale;
         std::map<Row,double> fixed;
-        const auto evaluation=linearization(scale,fixed);
-        const auto change=s.solve_prescribed_rows(evaluation,fixed);
-        ++problem.solves;
-        Field delta(s.n);
-        for (const Row i : s.owned)
-          delta[problem.physical[i]]=scale[i]*change[i];
-        sum(delta,s.comm);
-        return delta;
+        auto evaluation=linearization(scale,fixed);
+        const auto solve=[&]()
+        {
+          ++problem.solves;
+          const auto change=s.solve_prescribed_rows(evaluation,fixed);
+          Field delta(s.n);
+          for (const Row i : s.owned)
+            delta[problem.physical[i]]=scale[i]*change[i];
+          sum(delta,s.comm);
+          return delta;
+        };
+
+        try
+          {
+            return solve();
+          }
+        catch (const ExcNonlinearSolverNoConvergence &)
+          {
+            // Near first slip the normal integral can give several DG
+            // functions with the same strike factor almost identical
+            // scaled columns in the border. Form their differences before
+            // multiplying by a correction. This is a right change of basis
+            // only. All rows, residuals, budgets and bounds are unchanged.
+            const auto &p=problem;
+            std::vector<Row> first(3*p.nx,s.n);
+            std::map<Row,std::vector<Row>> differences;
+            for (unsigned int i=0; i<free.size(); ++i)
+              if (free[i])
+                {
+                  const Row j=p.solver[s.phase_begin+i];
+                  if (scale[j]<std::sqrt(s.G/s.Kf))
+                    {
+                      auto &pivot=first[3*(i/9%p.nx)+i%3];
+                      if (pivot==s.n)
+                        pivot=j;
+                      else
+                        differences[pivot].push_back(j);
+                    }
+                }
+            if (differences.empty())
+              throw;
+
+            s.sim.get_pcout() << "   Retrying stationary correction in phase difference coordinates at "
+                              << state.time << " s." << std::endl;
+            auto &matrix=evaluation.jacobian;
+            for (const auto &[ij,value] : matrix)
+              if (const auto group=differences.find(ij.second); group!=differences.end())
+                for (const Row j : group->second)
+                  matrix[ {ij.first,j}]-=value;
+
+            auto delta=solve();
+            for (const auto &[pivot,others] : differences)
+              for (const Row j : others)
+                delta[p.physical[pivot]]-=scale[pivot]*delta[p.physical[j]]/scale[j];
+            return delta;
+          }
       }
 
       void advance()
