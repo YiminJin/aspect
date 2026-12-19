@@ -1,0 +1,9 @@
+Rejected Fix cohesive phase evolving stationary elastic cuts
+Rejected Cohesive integration evolving stationary elastic cuts
+Rejected Crack geometry requires AT1
+Rejected Function expression = 384.375*y;0 must prescribe the affine velocity
+Rejected Peak phase layout, loading or physical parameters differ
+Rejected Initial section age layout, loading or physical parameters differ
+Rejected Strike panel breaks layout, loading or physical parameters differ
+Rejected Evolution effect layout, loading or physical parameters differ
+Rejected X repetitions requires uniform square cells

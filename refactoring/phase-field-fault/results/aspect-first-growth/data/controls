@@ -1,0 +1,21 @@
+Owned samples, ds dr, relative work transpose 29184 0.3749999999999971 1.3480287425705304e-18
+High clocks 88 5.736849418056983482e-06 5.7368492959095284144e-06
+High clocks 105 7.7422352746929551306e-06 7.742235263182559111e-06
+Identical numeric native records 113 and text budgets and sections
+Detected premature aging (np.longdouble('6.815068560456216673e-07'), np.longdouble('6.575353471606691622e-09'))
+Detected missing grant
+Detected omitted face term
+Prescribed zero-inventory limit Pa, relative errors 40000000.00000001 [np.longdouble('6.817632130734816538e-05'), np.longdouble('6.8189156565722809644e-09'), np.longdouble('6.818734487636091135e-13')]
+ASPECT velocity, pressure and phase errors 1.88946e-14 1.61094e-10 1.71778e-18
+FD maximum fine difference 2.62419e-09 rest slope 2.44955e+34
+Restored earlympi 40 88424
+Restored fd1 76 88424
+Restored veto 87 88424
+Restored krylov 87 88424
+Restored pending2 88 88430
+Restored formed1 89 101224
+Restored secondK 104 101224
+Veto and retry identical 88
+Veto and retry identical 89
+Original proposal failed at 5.7500000000000000045e-06 accepted 5.7368492930569831345e-06
+Original proposal failed at 7.7500000000000003375e-06 accepted 7.74223514969295563e-06
