@@ -8,9 +8,9 @@ import resource
 import time
 import numpy as np
 
-from sections19d import Bulk, inputs, here, columns
+from sections19d import Bulk, inputs, columns
 from growth19d import Growth
-from material19d import Accepted, prepare, restore
+from material19d import prepare, restore
 from auditor19d import FullSearch, accept
 from chart import save, peak
 
@@ -33,7 +33,8 @@ def record_decision(solver,auditor):
 
 
 def run(root,tag,until,start=None,width=1,reverse=False):
-    assert __debug__
+    if not __debug__:
+        raise RuntimeError("The physical checks require enabled Python assertions")
     start_cpu,start_wall = time.process_time(),time.perf_counter()
     spec = inputs("3_f_0_split" if tag.startswith("flat") else "3_p_0",2 if tag.startswith("plus") else 0)
     dest = root/tag

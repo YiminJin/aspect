@@ -6,7 +6,7 @@ from sections19d import Layout, Registry, columns
 from material19d import gather, proposed
 from screen19d import screen, tie
 from steering import Mechanics, Steering
-from chart import loading, peak
+from chart import loading
 from sparse19 import central
 from propagate import minimum
 
