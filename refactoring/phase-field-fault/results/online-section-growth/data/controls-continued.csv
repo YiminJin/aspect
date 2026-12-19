@@ -1,0 +1,4 @@
+name,attempts,cold_pending,unexposed,plane,identity,new_slip_um,checks,corrections,discrepancies,cpu,wall
+rise-134,39,0,"('unexposed normal', 0)",forbidden full plane,changed material identity,0.17551568938646553014,78,375,0.0,44.299843497999994,89.94979386100022
+plus-31,14,0,"('unexposed normal', 0)",forbidden full plane,changed material identity,0.0103334444416504184396,55,403,0.0,55.670827311,113.53865188000054
+flat-91,4,0,"('unexposed normal', 0)",forbidden full plane,changed material identity,0.07100372251409963984,8,30,0.0,2.277656396999987,4.5795304409984965

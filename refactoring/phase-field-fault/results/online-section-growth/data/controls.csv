@@ -1,0 +1,7 @@
+name,attempts,cold_pending,unexposed,plane,identity,new_slip_um,checks,corrections,discrepancies,cpu,wall
+rise-108,2,0,"('unexposed normal', 0)",forbidden full plane,changed material identity,0,4,19,0.0,2.535403467,2.5490711410020594
+rise-128,8,0,"('unexposed normal', 0)",forbidden full plane,changed material identity,7.9932839583709807365e-20,42,210,0.0,21.528955577999998,46.01590416699764
+rise-129,2,2,"('unexposed normal', 0)",forbidden full plane,changed material identity,9.1182118633220490715e-28,4,29,0.0,3.553037838999998,3.5725928809988545
+plus-27,4,0,"('unexposed normal', 0)",forbidden full plane,changed material identity,3.816495919540976172e-26,19,125,0.0,16.20591987,16.297342046000267
+plus-28,2,1,"('unexposed normal', 0)",forbidden full plane,changed material identity,7.539245722329538596e-29,4,28,0.0,4.510714651999997,5.776878785000008
+flat-87,4,0,"('unexposed normal', 0)",forbidden full plane,changed material identity,0.004209871602613489399,21,83,0.0,5.638652902000004,5.6691146939992905
