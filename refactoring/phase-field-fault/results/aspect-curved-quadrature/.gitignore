@@ -1,0 +1,6 @@
+/run*/
+/build*/
+__pycache__/
+*.so
+*.bin
+*.npz

@@ -1,0 +1,62 @@
+# Fixed physical box in metres. Only the initial-state signal runs the test.
+set Additional shared libraries = ./libsections.release.so
+set Dimension = 2
+set End time = 0
+set Use years instead of seconds = false
+set Nonlinear solver scheme = no Advection, no Stokes
+set Output directory = output
+subsection Geometry model
+  set Model name = box
+  subsection Box
+    set X extent = 0.75
+    set Y extent = 0.5
+    set Box origin X coordinate = -0.375
+    set Box origin Y coordinate = -0.25
+    set X repetitions = 36
+    set Y repetitions = 24
+  end
+end
+subsection Mesh refinement
+  set Initial global refinement = 0
+  set Initial adaptive refinement = 0
+  set Time steps between mesh refinement = 0
+end
+subsection Material model
+  set Model name = simple
+end
+subsection Gravity model
+  set Model name = vertical
+  subsection Vertical
+    set Magnitude = 0
+  end
+end
+subsection Initial temperature model
+  set List of model names = function
+end
+subsection Discretization
+  set Stokes velocity polynomial degree = 2
+  set Composition polynomial degree = 2
+  set Use discontinuous composition discretization = true
+end
+subsection Compositional fields
+  set Number of fields = 1
+  set Names of fields = phase_field
+  set Types of fields = phase field
+  # Select the native Bernstein element. Advection is disabled above.
+  set Compositional field methods = explicit DG SSPRK3
+end
+subsection Initial composition model
+  set List of model names = function
+  subsection Function
+    set Function expression = 0
+  end
+end
+subsection Phase field
+  set Phase composition = phase_field
+  set Crack geometry = AT1
+  set Fracture energy = 10000
+  set Length scale = 0.0625
+end
+subsection Postprocess
+  set List of postprocessors =
+end
