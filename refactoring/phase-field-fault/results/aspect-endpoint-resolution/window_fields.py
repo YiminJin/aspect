@@ -137,6 +137,10 @@ def native(path, o, step):
 def snapshot(obs, path, j, is_native):
     def read(k):
         if is_native:
+            # A restarted window exports its initial pair as restored.bin.
+            if k == j-1 and not (path/f"step{k:04d}.bin").exists():
+                assert j == min(prior.ledger(path))
+                return None, prior.read(path/"restored.bin", obs.o).end.state
             return native(path, obs.o, k)
         return loading.read(path/("start.npz" if k == 0 else f"step{k:04d}.npz"))
     return obs.endpoint(*read(j), read(j-1)[1])

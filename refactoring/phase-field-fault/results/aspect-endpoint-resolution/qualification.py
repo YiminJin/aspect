@@ -7,7 +7,7 @@ import numpy as np
 
 from integrate import configuration, full_plane, loading, prior, recover, table, wide
 from chart import columns, peak, G, a, b, eta, Dc
-from cost import collect
+from cost import collect, discarded
 from early import match
 from report import locations
 
@@ -76,6 +76,30 @@ def compare_native(first, second):
     return counts
 
 
+def cumulative_errors(trajectory, expected, clocks):
+    """Use the same shared endpoints as the stage comparison.
+
+    Parsing a binary64 timestamp's short decimal spelling directly into
+    long double can move a four-ulp pair across the comparison boundary.
+    """
+    cumulative = dict.fromkeys((*prior.external, "defect"), wide(0))
+    defect = wide(0)
+    ends = [r for r in clocks if int(r["step"]) and r["stage"] == "end"]
+    assert len(trajectory) == len(ends) <= len(expected)
+    for row, ref, clock in zip(trajectory, expected, ends):
+        assert int(row["step"]) == int(ref["step"]) == int(clock["step"])
+        assert float(row["time"]) == float(clock["native"])
+        assert float(ref["time"]) == float(clock["independent"])
+        for k in cumulative:
+            cumulative[k] += wide(ref[k])
+        defect += wide(row["defect"])
+        if int(clock["common"]):
+            diff = {k: wide(row[k])-cumulative[k] for k in prior.external}
+            diff.update({k: wide(row[k])-wide(ref[k]) for k in prior.storage})
+            diff["defect"] = defect-cumulative["defect"]
+            yield dict(step=row["step"], time=row["time"], **diff)
+
+
 class Review(prior.Review):
     def __init__(self, root, name, spec, ref=None):
         self.folder = self.base = root/name
@@ -122,19 +146,10 @@ class Review(prior.Review):
             self.flags.append(("reference witness", self.j, a0, a1))
 
     def totals(self):
-        cumulative = dict.fromkeys((*prior.external, "defect"), wide(0))
-        defect = wide(0)
-        for row, ref in zip(self.results["trajectory"], self.expected):
-            for k in cumulative:
-                cumulative[k] += wide(ref[k])
-            defect += row["defect"]
-            if prior.common(row["time"], wide(ref["time"])):
-                diff = {k: row[k]-cumulative[k] for k in prior.external}
-                diff.update({k: row[k]-wide(ref[k]) for k in prior.storage})
-                diff["defect"] = defect-cumulative["defect"]
-                self.record("cumulative", step=row["step"], time=row["time"], **diff)
-                if max(map(abs, diff.values())) > 1.e-9:
-                    self.flags.append(("cumulative", row["step"], diff))
+        for row in cumulative_errors(self.results["trajectory"], self.expected, self.results["clocks"]):
+            self.record("cumulative", **row)
+            if max(abs(row[k]) for k in (*prior.external, *prior.storage, "defect")) > 1.e-9:
+                self.flags.append(("cumulative", row["step"], row))
 
     def write(self):
         for rows in (list(self.errors.values()), self.results.get("differences", [])):
@@ -144,7 +159,30 @@ class Review(prior.Review):
         (self.out/"flags.txt").write_text("".join(str(f)+"\n" for f in self.flags))
 
 
-def follow(root, name, review):
+def segments(root, name, review):
+    """Account for a cold restart, excluding any records beyond the parent."""
+    original = root/(name+"-sleep")
+    if not original.exists():
+        return [(name, None)]
+    slot = int((original/"restart/last_good_checkpoint.txt").read_text())
+    metadata = original/"restart"/f"{slot:02d}"/"metadata.txt"
+    parent = int(metadata.read_text().split()[3])-1
+    assert parent % 64+1 == slot
+    restored = match(root/name/"restored.bin", original/f"step{parent:04d}.bin")
+    ledger = prior.ledger(original)
+    assert all(np.array_equal(ledger[j], review.energy[j]) for j in range(1, parent+1))
+    review.record("recovery", step=parent, slot=slot, values=restored)
+    for row in discarded(root, original.name, parent):
+        step = row["step"]
+        if step in ledger and row["result"] == "solved":
+            file = f"step{step:04d}.bin"
+            row["equal_values"] = match(original/file, root/name/file)
+            assert np.array_equal(ledger[step], review.energy[step])
+        review.record("discarded", **row)
+    return [(original.name, parent), (name, None)]
+
+
+def follow(root, name, review, external_parents):
     """Reconstruct completed prefixes while the one ASPECT process runs."""
     from checkpoints import watch
     from monitor import latest, read_work
@@ -164,16 +202,17 @@ def follow(root, name, review):
         # Never split an interval sum across a nonshared event endpoint.
         while last in grants:
             last -= 1
-        if last >= np.searchsorted(review.targets, 36.9e-6):
+        if not external_parents and last >= np.searchsorted(review.targets, 36.9e-6):
             watch(root, name, available=True)
         review.energy.update({int(t[0]): t[1:] for t in read_work(review.folder, last)})
         review.run(first, last, check_comparison=False)
         review.write()
         first = last+1
-    watch(root, name, available=True)
+    if not external_parents:
+        watch(root, name, available=True)
 
 
-def trajectory(root, name, last=None, archive=None, historical=None, stream=False):
+def trajectory(root, name, last=None, archive=None, historical=None, stream=False, external_parents=False):
     spec = configuration(name)
     review = Review(root, name, spec, root/"ref"/name)
     if historical:
@@ -182,7 +221,7 @@ def trajectory(root, name, last=None, archive=None, historical=None, stream=Fals
         review.out = root/"audit"/("original-"+name)
     if stream:
         assert not historical and last is None
-        follow(root, name, review)
+        follow(root, name, review, external_parents)
     if last is None:
         last = len(review.expected)
         assert len(list(review.folder.glob("step*.bin"))) == last+1 == len(review.energy)+1
@@ -193,7 +232,7 @@ def trajectory(root, name, last=None, archive=None, historical=None, stream=Fals
         if archive:
             review.record("identity", **compare_native(review.folder, archive/name))
         if last == len(review.expected) and not historical:
-            attempts, cost = collect(root, root, name, [(name, None)], 1)
+            attempts, cost = collect(root, root, name, segments(root, name, review), 1)
             review.results.update(attempts=attempts, cost=cost)
             assert sum(r["accepted"] for r in attempts) == last
     finally:
@@ -209,4 +248,5 @@ if __name__ == "__main__":
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--historical", type=Path)
     parser.add_argument("--stream", action="store_true")
+    parser.add_argument("--external-parents", action="store_true", help="a separate watcher saves restart parents")
     trajectory(**vars(parser.parse_args()))
