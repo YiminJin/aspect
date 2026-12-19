@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1 REQUIRED HINTS ${Aspect_DIR} $ENV{ASPECT_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(finite_seed)
+add_library(finite_seed SHARED loading.cc)
+ASPECT_SETUP_PLUGIN(finite_seed)
+configure_file(seed.prm seed.prm COPYONLY)
