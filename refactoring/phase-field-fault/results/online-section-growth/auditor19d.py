@@ -59,3 +59,26 @@ class FullSearch:
         assert (result["exterior"]>0)==(exterior>0)
         self.results.append(dict(**result,full_min=value,full_wall=exterior,
                                  discrepancy=discrepancy,slack=slack,full_cpu=cpu))
+
+
+def expanded(o,state,ids):
+    from material19d import gather
+    return gather(state,ids,np.arange(o.ns))
+
+
+def accept(auditor,spec,parent,trial,step):
+    """Gate a proposed pair independently, after decisions and before publication."""
+    from balance19c import audit, recover
+    from verify19c import bounds
+    from walls import location
+    o,solver = auditor.o,auditor.solver
+    old = expanded(o,parent.end,parent.labels)
+    mid,end = [expanded(o,s,trial.labels) for s in (trial.mid,trial.end)]
+    records,work,final = audit(spec,solver,old,recover(solver,old),mid,end)
+    for r,s in zip(records,(mid,end)):
+        assert all(0<=r.get(k,work.get(k))<limit for k,limit in bounds.items())
+        assert r["components"]==1 and r["min_C"]>0 and r["wall_margin"]>0
+        assert r["ratio_age"]<=.43
+        assert peak(final["Q"][:,1:]-final["Q"][:,:1])*1.e6/G<1.e-9
+        assert np.all(s.theta[trial.labels]>0)
+    return [dict(step=step,**r,**work,**location(o,r["wall_row"])) for r in records]
