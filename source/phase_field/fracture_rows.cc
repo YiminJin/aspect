@@ -140,3 +140,70 @@ namespace aspect::PhaseField
         }
   }
 }
+
+namespace aspect::PhaseField
+{
+  CartesianAT1::CartesianAT1(const std::array<std::vector<double>,2> &lines,
+                             const SurfaceEnergyModel                &model,
+                             const double                             penalty)
+    : nx(lines[0].size()-1), ny(lines[1].size()-1), interior(9*nx*ny), stiffness(interior.size())
+  {
+    AssertThrow(model.geometry.name()=="AT1" && penalty>0,
+                ExcMessage("The Cartesian obstacle requires AT1 and a positive DG penalty."));
+    const long double width=(lines[0].back()-lines[0].front())/nx;
+    for (const auto &axis : lines)
+      for (unsigned int i=1; i<axis.size(); ++i)
+        AssertThrow(std::abs((axis[i]-axis[i-1])/width-1)<1.e-12,
+                    ExcMessage("The Cartesian obstacle requires uniform square cells."));
+    const long double ell=model.length_scale;
+    const long double density=model.fracture_energy/(model.geometry.normalization()*ell);
+    mass=density*width*width/9;
+    tolerance=1.e-10L*width/3;
+
+    // Exact tensor products avoid subtracting nearly equal rounded face
+    // loads after multiplication by the penalty. M/30 and K/3 are the
+    // one-dimensional mass and gradient matrices on the unit interval.
+    constexpr int M[3][3]= {{6,3,1},{3,4,3},{1,3,6}};
+    constexpr int K[3][3]= {{4,-2,-2},{-2,4,-2},{-2,-2,4}};
+    constexpr int jump[]= {0,0,1,-1,0,0}, average[]= {0,-1,1,-1,1,0};
+    const auto factor=2*density*ell*ell;
+    for (unsigned int y=0; y<ny; ++y)
+      for (unsigned int x=0; x<nx; ++x)
+        {
+          const unsigned int first=9*(y*nx+x);
+          for (unsigned int i=0; i<9; ++i)
+            {
+              interior[first+i]=(x>0 || i%3>0) && (x+1<nx || i%3<2) &&
+                                (y>0 || i/3>0) && (y+1<ny || i/3<2);
+              for (unsigned int j=0; j<9; ++j)
+                stiffness[first+i][first+j]+=factor*(K[i/3][j/3]*M[i%3][j%3]+M[i/3][j/3]*K[i%3][j%3])/90;
+            }
+          for (const bool vertical : {true,false})
+            if (vertical ? x+1<nx : y+1<ny)
+              {
+                const auto trace=[&](unsigned int normal,unsigned int tangent)
+                {
+                  return first+9*(normal/3)*(vertical ? 1 : nx)+(vertical ? normal%3+3*tangent : 3*(normal%3)+tangent);
+                };
+                for (unsigned int i=1; i<=4; ++i)
+                  for (unsigned int j=1; j<=4; ++j)
+                    {
+                      const long double face=9*penalty*jump[i]*jump[j]-jump[i]*average[j]-average[i]*jump[j];
+                      if (face!=0)
+                        for (unsigned int a=0; a<3; ++a)
+                          for (unsigned int b=0; b<3; ++b)
+                            stiffness[trace(i,a)][trace(j,b)]+=factor*face*M[a][b]/30;
+                    }
+              }
+        }
+  }
+
+  CartesianAT1::Values CartesianAT1::variation(const Values &phase) const
+  {
+    Values rows(phase.size(),mass);
+    for (unsigned int i=0; i<phase.size(); ++i)
+      for (const auto &[j,k] : stiffness[i])
+        rows[i]+=k*phase[j];
+    return rows;
+  }
+}

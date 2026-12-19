@@ -11,6 +11,7 @@ namespace aspect::GrowingFault
 {
   using MaterialModel::Rheology::SectionNumber;
   struct StationarySection;
+  struct StationaryGrowth;
 
   /**
    * By default a sharp band with balanced initial shear (Pa). The provider
@@ -27,6 +28,17 @@ namespace aspect::GrowingFault
     /** A solved normal section selects a full horizontal extrusion. It
      * supplies the initial phase, stress, histories and clock itself. */
     std::shared_ptr<const StationarySection> section = nullptr;
+
+    /** An initial lower obstacle at physical Bernstein control positions
+     * selects a full-depth growing band. The prescribed shear rate is in
+     * Pa/s. Targets (s) and strike panel breaks (m) are physical data. */
+    struct Seed
+    {
+      std::function<double(const Point<2> &)> obstacle;
+      std::vector<double> panel_breaks, targets;
+      double loading_rate;
+    };
+    std::shared_ptr<const Seed> seed = nullptr;
   };
 
   struct Balance;
@@ -91,6 +103,9 @@ namespace aspect::GrowingFault
       std::vector<Native> samples;
       Stress mean_stress; //!< Physical endpoint for the DG output only, Pa.
     };
+    /** Actual equilibria of a growing section. Frozen cuts retain their
+     * existing cell and station records and archive format. */
+    std::shared_ptr<StationaryGrowth> growth;
     std::map<CellId,Cell> cells;
     std::vector<Station> stations;
     SectionNumber work=0; //!< Accepted cumulative friction work in J/m.
@@ -155,6 +170,9 @@ namespace aspect::GrowingFault
     std::vector<Point<2>> vertices;
     std::map<CellId,std::vector<Sample>> samples;
     std::map<CellId,double> mean_phase;
+
+    /** Row-major Cartesian cell index of the physical lower left corner. */
+    unsigned int cell_number(const Point<2> &corner) const;
 
     /** Require the original physical positions and support at every stage. */
     void check_geometry(const MaterialFaultTrace<2> &curve, const StationaryBand &current) const;

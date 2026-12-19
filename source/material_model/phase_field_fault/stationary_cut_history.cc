@@ -2,6 +2,8 @@
 #include <aspect/material_model/phase_field_fault/cohesive_curve_history.h>
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/material_model/phase_field_fault/stationary_section.h>
+#include <aspect/material_model/phase_field_fault/stationary_growth.h>
+#include <deal.II/base/quadrature_lib.h>
 #include <sstream>
 
 namespace aspect::GrowingFault
@@ -66,6 +68,8 @@ namespace aspect::GrowingFault
     aspect::oarchive archive(stream);
     archive << parameters << vertices << lines[0] << lines[1]
             << band.half_width << band.phase << band.initial_shear << band.loading_parameters;
+    if (band.seed)
+      archive << std::string("stationary growth v1") << band.seed->panel_breaks << band.seed->targets << band.seed->loading_rate;
     if (band.section)
       archive << band.section->signature(parameters);
     for (const auto &cut : rule.cuts)
@@ -86,7 +90,8 @@ namespace aspect::GrowingFault
     : band(data),
       plane(PrescribedCohesiveCurve::plane(curve)),
       lines(grid_lines(sim)),
-      rule(band.section ? section_cuts(lines,band) :
+      rule(band.seed ? StationaryCuts(lines,QGauss<1>(4),band.seed->panel_breaks) :
+           band.section ? section_cuts(lines,band) :
            StationaryCuts(curve.labels().front().position,curve.labels().back().position,band.half_width,lines))
   {
     for (const auto &label : curve.labels())
@@ -96,7 +101,23 @@ namespace aspect::GrowingFault
 
     StationaryReference sharp{};
     StationaryState normal;
-    if (band.section)
+    if (band.seed)
+      {
+        // curve_at checks both guide contacts against the physical box.
+        // A reconstructed grid endpoint can round differently.
+        AssertThrow(2*band.half_width==lines[1].back()-lines[1].front(),
+                    ExcMessage("Stationary growth requires full-depth sections."));
+        AssertThrow(!band.section && band.phase==0 && band.initial_shear==0 && band.initial_age && band.seed->obstacle,
+                    ExcMessage("Growth requires a seed obstacle, zero initial stress and section ages."));
+        for (const auto &cut : rule.cuts)
+          {
+            const auto age=band.initial_age(cut.position);
+            AssertThrow(age>0 && std::isfinite(age),ExcMessage("Section birth age must be finite and positive."));
+          }
+        initial.growth=std::make_shared<StationaryGrowth>();
+        initial.growth->prepare(*this,sim.get_parameters().surface_energy_model,sim.get_parameters().phase_discontinuous_penalty,law);
+      }
+    else if (band.section)
       {
         const auto &s=*band.section;
         const auto &energy=sim.get_parameters().surface_energy_model;
@@ -167,7 +188,8 @@ namespace aspect::GrowingFault
                 else
                   {
                     points.push_back({point,sharp});
-                    state.samples.push_back({sharp.stress,sharp.shear});
+                    if (!band.seed)
+                      state.samples.push_back({sharp.stress,sharp.shear});
                   }
               }
           count+=points.size();
@@ -181,10 +203,19 @@ namespace aspect::GrowingFault
                     << rule.n_samples << " native samples." << std::endl;
   }
 
+  unsigned int StationaryLayout::cell_number(const Point<2> &corner) const
+  {
+    const auto index=[&](unsigned int axis)
+    {
+      return std::lower_bound(lines[axis].begin(),lines[axis].end(),corner[axis])-lines[axis].begin();
+    };
+    return index(0)+(lines[0].size()-1)*index(1);
+  }
+
   void StationaryLayout::check_geometry(const MaterialFaultTrace<2> &curve, const StationaryBand &current) const
   {
     AssertThrow(vertices.size()==curve.labels().size() && current.half_width==band.half_width &&
-                current.phase==band.phase && current.initial_shear==band.initial_shear && current.section==band.section &&
+                current.phase==band.phase && current.initial_shear==band.initial_shear && current.section==band.section && current.seed==band.seed &&
                 current.loading_parameters==band.loading_parameters,
                 ExcMessage("Stationary band support and material data must stay fixed."));
     for (unsigned int j=0; j<vertices.size(); ++j)
@@ -237,6 +268,9 @@ namespace aspect::GrowingFault
   std::vector<double> StationaryState::rates() const
   {
     std::vector<double> values;
+    if (growth)
+      for (const auto &station : growth->midpoint.stations)
+        values.push_back(double(station.rate));
     for (const auto &station : stations)
       values.push_back(double(station.rate));
     return values;
@@ -245,6 +279,9 @@ namespace aspect::GrowingFault
   std::vector<double> StationaryState::ages() const
   {
     std::vector<double> values;
+    if (growth)
+      for (const auto &station : growth->endpoint.stations)
+        values.push_back(double(station.age));
     for (const auto &station : stations)
       values.push_back(double(station.age));
     return values;
@@ -256,6 +293,13 @@ namespace aspect::GrowingFault
                                     const double       time,
                                     const Balance     &balance) const
   {
+    if (growth)
+      {
+        std::ostringstream bytes;
+        aspect::oarchive archive(bytes);
+        archive << signature << step << time << balance << *growth;
+        return bytes.str();
+      }
     // All members of the two wide records are binary128. Preserve their
     // bytes across the same architecture, without a double archive cast.
     std::map<std::string,std::string> local, global;
@@ -294,6 +338,12 @@ namespace aspect::GrowingFault
     archive >> signature;
     AssertThrow(signature==expected_signature,
                 ExcMessage("Stationary cut checkpoint layout, loading or physical parameters differ."));
+    if (growth)
+      {
+        archive >> step >> time >> balance >> *growth;
+        work=growth->friction+growth->radiation;
+        return;
+      }
     std::map<std::string,std::string> global;
     archive >> step >> time >> balance >> energy
             >> endpoint_residual >> local_error >> inventory_error >> rate_error

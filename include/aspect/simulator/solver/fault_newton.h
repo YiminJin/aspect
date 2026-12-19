@@ -34,6 +34,9 @@ namespace aspect::FaultNewton
   {
     unsigned int max_halvings, max_directions;
     bool inclusive_decrease;
+    /** A feasible active-set pivot can expose a new, larger free reaction.
+     * In that case take a full constrained step and check all rows again. */
+    bool accept_feasible_pivot=false;
   };
 
   /** Callbacks in execution order for a correction with fixed incoming history.

@@ -518,7 +518,10 @@ namespace aspect::GrowingFault
     bool attempt_used_prediction = false;
     try
       {
-        solve_cohesive_mechanics(sim, material, solution, working_set, /*allow_prediction=*/true,
+        if (material.stationary_layout() && material.stationary_layout()->band.seed)
+          CohesiveFaultSystem(sim,material,solution).solve_stationary_growth(solution,trial_history,step_diagnostics);
+        else
+          solve_cohesive_mechanics(sim, material, solution, working_set, /*allow_prediction=*/true,
                                  attempt_used_prediction, trial_history, step_diagnostics);
       }
     catch (const ExcNonlinearSolverNoConvergence &)

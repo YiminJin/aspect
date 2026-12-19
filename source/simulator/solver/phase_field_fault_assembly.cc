@@ -226,6 +226,8 @@ namespace aspect::GrowingFault
       return fields[row] / h;
     if (row < phase_begin)
       return G * fields[row];
+    if (material.stationary_layout() && material.stationary_layout()->band.seed)
+      return fields[row]; // Already the separately equilibrated endpoint.
     return 2. * fields[row] - lower[row];
   }
 
@@ -281,7 +283,7 @@ namespace aspect::GrowingFault
     for (const auto i : intro.index_sets.system_partitioning[phase_block])
       {
         const Index row = phase_begin + i;
-        const double growth_limit = .5 * (1. + lower[row]);
+        const double growth_limit = material.stationary_layout() && material.stationary_layout()->band.seed ? 1. : .5 * (1. + lower[row]);
         infeasible |= !(lower[row] <= growth_limit);
         upper[row] = material.phase_is_fixed() ? lower[row] : growth_limit;
       }
@@ -325,7 +327,7 @@ namespace aspect::GrowingFault
     if (material.stationary_layout())
       {
         for (const auto &[row,value] : owned_constraints)
-          invalid |= value!=0.;
+          invalid |= (!material.stationary_layout()->band.seed || row>=nv) && value!=0.;
         AssertThrow(!Utilities::MPI::max(invalid,comm),
                     ExcMessage("Stationary elastic cuts require homogeneous walls and zero pressure datum."));
       }
@@ -387,7 +389,24 @@ namespace aspect::GrowingFault
     for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
       if (cell->is_locally_owned())
         {
-          const auto &rule = material.native_quadrature(cell->id());
+          Quadrature<2> panels;
+          const auto layout=material.stationary_layout();
+          if (layout && layout->band.seed)
+            {
+              std::vector<Point<2>> points;
+              std::vector<double> weights;
+              const QGauss<1> normal(8);
+              const double width=cell->vertex(1)[0]-cell->vertex(0)[0];
+              for (const auto &sample : layout->samples.at(cell->id()))
+                if (sample.index%4==0)
+                  for (unsigned int q=0; q<normal.size(); ++q)
+                    {
+                      points.emplace_back(sample.unit[0],normal.point(q)[0]);
+                      weights.push_back(layout->rule.cuts[sample.cut].ds/width*normal.weight(q));
+                    }
+              panels=Quadrature<2>(points,weights);
+            }
+          const auto &rule = panels.size() ? panels : material.native_quadrature(cell->id());
           FEValues<2> values(sim.get_mapping(), fe, rule, update_values | update_gradients | update_JxW_values | update_quadrature_points);
           values.reinit(cell);
           cell->get_dof_indices(ids);
@@ -399,7 +418,6 @@ namespace aspect::GrowingFault
                 local.push_back(j);
                 data.indices.push_back(stage_row(ids[j]));
               }
-          const auto layout=material.stationary_layout();
           if (layout)
             {
               data.midpoint_load.resize(local.size());
@@ -436,6 +454,8 @@ namespace aspect::GrowingFault
                   // whole-cell rule. Its point ordering need not be QGauss's.
                   const auto stage=layout->band.body_force(p.position,sim.get_time()-h);
                   const auto end=layout->band.body_force(p.position,sim.get_time());
+                  if (layout->band.seed)
+                    invalid_force |= stage.norm_square()!=0 || end.norm_square()!=0;
                   invalid_force |= !(std::isfinite(stage.norm_square()) && std::isfinite(end.norm_square()));
                   for (unsigned int i=0; i<local.size(); ++i)
                     if (data.indices[i]<nv)
@@ -460,7 +480,7 @@ namespace aspect::GrowingFault
           cache_pressure_divergence(data,nv,phase_begin);
         }
     if (material.stationary_layout())
-      AssertThrow(!Utilities::MPI::max(invalid_force,comm),ExcMessage("Stationary body force must be finite."));
+      AssertThrow(!Utilities::MPI::max(invalid_force,comm),ExcMessage("Stationary body force must be finite and zero with a finite seed."));
     const unsigned int gravity_owners = Utilities::MPI::sum(nonzero_gravity, comm);
     AssertThrow(gravity_owners == 0, ExcMessage("Growing fault mechanics requires zero gravity at every native integration point; nonzero on " +
                                                 std::to_string(gravity_owners) + " of " + std::to_string(Utilities::MPI::n_mpi_processes(comm)) + " ranks."));

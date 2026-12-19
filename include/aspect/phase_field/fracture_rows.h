@@ -99,6 +99,24 @@ namespace aspect::PhaseField
       Matrix density_tangent;
   };
 
+  /** Wide AT1 first variation on a uniform square grid. DG2 Bernstein
+   * coefficients are ordered by cell and then control point, x fastest.
+   * Keep the two face traces distinct even at a nearly tied obstacle. */
+  struct CartesianAT1
+  {
+    CartesianAT1(const std::array<std::vector<double>,2> &lines,
+                 const SurfaceEnergyModel                &model,
+                 double                                   penalty);
+
+    using Values = std::vector<long double>;
+    Values variation(const Values &phase) const;
+
+    unsigned int nx, ny;
+    long double mass, tolerance; //!< Constant density row and absolute tolerance (J/m).
+    std::vector<bool> interior;
+    std::vector<std::map<unsigned int,long double>> stiffness; //!< Includes Kf and 2 ell^2.
+  };
+
   /** Return the difference between the stage coefficient and its projected
    * gradient step. A positive gradient at the lower obstacle is admissible.
    * The caller supplies the gradient and row scaling in the same units. */

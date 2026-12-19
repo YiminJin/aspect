@@ -50,7 +50,7 @@ namespace aspect::FaultNewton
               const double merit = test->merit();
               const double threshold = (1. - 1.e-4 * fraction) * current_merit;
               const bool decreases = search.inclusive_decrease ? merit <= threshold : merit < threshold;
-              if (test->converged() || (std::isfinite(merit) && decreases))
+              if (test->converged() || (std::isfinite(merit) && (decreases || search.accept_feasible_pivot)))
                 return Trial {fraction, *test};
             }
 

@@ -4,7 +4,9 @@
 
 namespace aspect
 {
-  StationaryCuts::StationaryCuts(const Grid &lines, const Quadrature<1> &normal_rule)
+  StationaryCuts::StationaryCuts(const Grid                &lines,
+                                 const Quadrature<1>       &normal_rule,
+                                 const std::vector<double> &panel_breaks)
   {
     const auto &x=lines[0], &y=lines[1];
     AssertThrow(x.size()>=2 && y.size()>=2,ExcMessage("An aligned section needs a Cartesian grid."));
@@ -16,21 +18,32 @@ namespace aspect
                   ExcMessage("The section coordinates or weights differ from ordered Q4."));
 
     for (unsigned int i=0; i+1<x.size(); ++i)
-      for (unsigned int p=0; p<along.size(); ++p)
-        {
-          const unsigned int cut=cuts.size();
-          const double width=x[i+1]-x[i], xi=along.point(p)[0];
-          AssertThrow(width>0,ExcMessage("Invalid section column width."));
-          cuts.push_back({Point<2>(x[i]+width*xi,(y.front()+y.back())/2),width*along.weight(p)});
-          for (unsigned int j=0; j+1<y.size(); ++j)
+      {
+        const double width=x[i+1]-x[i];
+        std::vector<double> edges {0.};
+        for (const double value : panel_breaks)
+          if (value>x[i]+1.e-12*width && value<x[i+1]-1.e-12*width)
+            edges.push_back((value-x[i])/width);
+        edges.push_back(1.);
+        for (unsigned int panel=1; panel<edges.size(); ++panel)
+          for (unsigned int p=0; p<along.size(); ++p)
             {
-              const double height=y[j+1]-y[j];
-              AssertThrow(height>0,ExcMessage("Invalid section cell height."));
-              auto &points=samples[{{x[i],y[j]}}];
-              for (unsigned int q=0; q<normal_rule.size(); ++q)
-                points.push_back({cut,j,n_samples++,Point<2>(xi,normal_rule.point(q)[0]),height*normal_rule.weight(q)});
+              const unsigned int cut=cuts.size();
+              const double fraction=edges[panel]-edges[panel-1];
+              AssertThrow(fraction>0,ExcMessage("Expected increasing strike panel edges."));
+              const double xi=edges[panel-1]+fraction*along.point(p)[0];
+              AssertThrow(width>0,ExcMessage("Invalid section column width."));
+              cuts.push_back({Point<2>(x[i]+width*xi,(y.front()+y.back())/2),width *fraction*along.weight(p)});
+              for (unsigned int j=0; j+1<y.size(); ++j)
+                {
+                  const double height=y[j+1]-y[j];
+                  AssertThrow(height>0,ExcMessage("Invalid section cell height."));
+                  auto &points=samples[ {{x[i],y[j]}}];
+                  for (unsigned int q=0; q<normal_rule.size(); ++q)
+                    points.push_back({cut,j,n_samples++,Point<2>(xi,normal_rule.point(q)[0]),height*normal_rule.weight(q)});
+                }
             }
-        }
+      }
   }
 
   StationaryCuts::StationaryCuts(const Point<2> &first,

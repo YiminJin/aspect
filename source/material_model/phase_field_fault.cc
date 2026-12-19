@@ -667,8 +667,9 @@ namespace aspect
         {
           AssertThrow(GrowingFault::prescribed_cohesive_curve(*this),
                       ExcMessage("Midpoint fault phase requires a material that supplies a prescribed cohesive curve. Autonomous growth is unavailable."));
-          AssertThrow(prm.get_bool(fault_section,"Fix cohesive phase"),
-                      ExcMessage("A prescribed cohesive curve requires Fix cohesive phase = true (zero damage production)."));
+          AssertThrow(prm.get_bool(fault_section,"Fix cohesive phase") ||
+                      (stationary && GrowingFault::prescribed_cohesive_curve(*this)->stationary_band().seed),
+                      ExcMessage("Evolving cohesive phase requires stationary elastic cuts and a finite seed provider."));
           AssertThrow(prm.get(fault_section,"Fault geometry") == "automatic" &&
                       prm.get(fault_section,"Fault vertices").empty() && prm.get(fault_section,"Fault vertex file").empty() &&
                       prm.get(fault_section,"Initial label ages").empty() && prm.get(fault_section,"Initial label shear tractions").empty() &&

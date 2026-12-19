@@ -10,9 +10,9 @@ namespace aspect::GrowingFault
   struct History;
 
   /** Experimental material contract for a prescribed, straight, interior
-   * cohesive curve with frozen damage production. For the transported
-   * formulation each vertex is a material identity. For fixed elastic
-   * cuts the fitted normal sections carry age. Times are seconds.
+   * cohesive curve. Transported vertices carry identity at frozen damage.
+   * Stationary sections carry age and can acquire new material histories
+   * when the provider supplies a finite seed. Times are seconds.
    * Providers return the same geometry on every rank for a given time.
    * CohesiveCurveHistory checks each supplied geometry before use. The
    * constitutive response uses one shear plane per instant. Transport carries

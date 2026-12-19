@@ -37,7 +37,9 @@ namespace aspect
 
     /** Horizontal extrusion across the entire box, with the supplied
      * normal cell rule on [0,1]. Segment j is the j-th row from below. */
-    StationaryCuts(const Grid &lines, const Quadrature<1> &normal_rule);
+    StationaryCuts(const Grid                &lines,
+                   const Quadrature<1>       &normal_rule,
+                   const std::vector<double> &panel_breaks = {});
 
     std::vector<Cut> cuts;
     /** Lower left corner in metres to the samples owned by that cell.

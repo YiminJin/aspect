@@ -3,6 +3,7 @@
 #include <aspect/phase_field/fracture_rows.h>
 #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
 #include <aspect/material_model/phase_field_fault/stationary_section.h>
+#include <aspect/material_model/phase_field_fault/stationary_growth.h>
 #include <aspect/material_model/phase_field_fault/cohesive_curve_history.h>
 #include <aspect/material_model/rheology/fault_resistance.h>
 #include <aspect/geometry_model/box.h>
@@ -25,14 +26,14 @@ namespace aspect::GrowingFault
                       "Positive compression in Pa used by the signed fault resistance law. An empty entry "
                       "uses the explicitly supplied Surface pressure from legacy growing fault inputs.");
     prm.declare_entry("Fix cohesive phase", "false", Patterns::Bool(),
-                      "Hold the transported incoming damage fixed during cohesive mechanics. "
+                      "Keep the incoming damage fixed during cohesive mechanics. "
                       "Slip, recoverable cohesive strain and rock stress continue to evolve. Inflow cohesive strain "
                       "supplies the dimensionless Cartesian xx, yy and xy tensor components at the boundary "
                       "stage time in seconds; xy is half the engineering shear on a horizontal plane.");
     prm.declare_entry("Cohesive integration", "transported nodal", Patterns::Selection("transported nodal|stationary elastic cuts"),
                       "Transported nodal carries history over both half steps. Stationary elastic cuts "
-                      "hold a prescribed straight elastic band and all material samples fixed, with "
-                      "collocated signed rate and state, frozen phase and no viscous relaxation.");
+                      "use a prescribed straight elastic band with collocated signed rate and state. "
+                      "Evolving phase requires a finite seed provider and full-depth Cartesian sections.");
     prm.declare_entry("Cell quadrature order", "6", Patterns::Integer(2),
                       "Gauss points per cell direction for prescribed cohesive curves.");
     prm.declare_entry("Cohesion", "1000", Patterns::Double(0),
@@ -85,10 +86,10 @@ namespace aspect::GrowingFault
 #ifndef ASPECT_WITH_QUADMATH
         AssertThrow(false,ExcMessage("Stationary elastic cuts require a build with binary128 and libquadmath."));
 #endif
-        AssertThrow(dim==2 && fix_phase && !normal_stress.uses_adiabat() &&
+        AssertThrow(dim==2 && !normal_stress.uses_adiabat() &&
                     prm.get("Resistance law")=="signed curve rate and state" &&
                     prm.get("Initial curve vertex ages").empty() && prm.get("Initial age").empty(),
-                    ExcMessage("Stationary elastic cuts need fixed phase, constant compression and signed curve rate and state "
+                    ExcMessage("Stationary elastic cuts need constant compression and signed curve rate and state "
                                "with initial ages provided at the cuts."));
         AssertThrow(!p.initial_adaptive_refinement && !p.adaptive_refinement_interval &&
                     p.additional_refinement_times.empty() && !p.mesh_deformation_enabled,
@@ -122,7 +123,13 @@ namespace aspect::GrowingFault
           {
             // Only this controller view is rounded. The next return reads
             // the binary128 age from the accepted station itself.
-            resistance_law->restore_state(trial->stationary->ages());
+            if (const auto &growth=trial->stationary->growth)
+              {
+                AssertThrow(growth->retry_duration==0,ExcMessage("A bracketed loss requires a timestep retry."));
+                resistance_law->set_initial_ages(trial->stationary->ages());
+              }
+            else
+              resistance_law->restore_state(trial->stationary->ages());
           }
         else if (!resistance_law->state().empty())
           {
@@ -189,9 +196,9 @@ namespace aspect::GrowingFault
     const auto &origin = box.get_origin();
     const auto upper = origin + box.get_extents();
     const auto &first = vertices.front().position;
-    // Only an explicitly extruded section has contacts. Do not relax the
+    // Only an explicitly full-depth guide has contacts. Do not relax the
     // interior check for a sharp band or a transported cohesive curve.
-    if (stationary && provider->stationary_band().section)
+    if (stationary && (provider->stationary_band().section || provider->stationary_band().seed))
       {
         const double center=(origin[1]+upper[1])/2;
         AssertThrow(vertices.size()==2 && first==Point<2>(origin[0],center) &&
@@ -241,6 +248,8 @@ namespace aspect::GrowingFault
           {
             auto &initial=accepted.stationary.emplace();
             const auto data=prescribed_cohesive_curve(simulator)->stationary_band();
+            AssertThrow(bool(data.seed)==!fix_phase,
+                        ExcMessage("A finite seed requires evolving stationary phase. A frozen band requires Fix cohesive phase = true."));
             accepted.time=simulator.get_time();
             const auto &law = dynamic_cast<const MaterialModel::Rheology::CurveRateState &>(*resistance_law).cut_law();
             layout=std::make_unique<StationaryLayout>(simulator,curve_at(accepted.time),data,point_law,law,
@@ -251,6 +260,8 @@ namespace aspect::GrowingFault
                 balance_available=accepted.step>0;
                 checkpoint_bytes.clear();
               }
+            if (initial.growth)
+              initial.growth->validate(*layout,accepted.time);
             resistance_law->set_initial_ages(initial.ages());
             return;
           }
@@ -1279,7 +1290,9 @@ namespace aspect::GrowingFault
                 if (fe.system_to_component_index(j).first==component)
                   {
                     double value=layout->mean_phase.at(cell->id());
-                    if (const auto &section=layout->band.section)
+                    if (const auto &growth=state.stationary->growth)
+                      value=double(growth->endpoint.phase.at(9*layout->cell_number(cell->vertex(0))+fe.system_to_component_index(j).second));
+                    else if (const auto &section=layout->band.section)
                       {
                         // Tensor Bernstein ordering is x-fastest. Publish the
                         // actual normal polynomial, retaining wide traces in

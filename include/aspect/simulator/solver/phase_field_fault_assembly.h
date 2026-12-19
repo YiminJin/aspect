@@ -123,6 +123,9 @@ namespace aspect::GrowingFault
       /** Substitute a positive phase search metric while retaining the exact
        * mechanics response to the resulting phase correction. */
       void use_phase_search_metric(Evaluation &evaluation) const;
+      /** Solve two obstacle equilibria from the same accepted parent.
+       * A bracketed loss stages a retry request for the time manager. */
+      void solve_stationary_growth(LinearAlgebra::BlockVector &solution, History &trial, Balance &balance) const;
       /** Write midpoint velocity (m/s), midpoint pressure (Pa) and endpoint
        * phase to the trial ASPECT solution after a collective bounds check. */
       void write_trial_solution(const MidpointVector       &fields,

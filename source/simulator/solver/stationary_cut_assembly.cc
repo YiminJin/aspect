@@ -129,7 +129,7 @@ namespace aspect::GrowingFault
               const double ds=layout.rule.cuts[point.cut].ds;
               const double dr=native.JxW(q)/ds;
               invalid |= !(dr>0 && std::abs(dr/point.dr-1)<2.e-13);
-              CutSample sample {point.cut,layout.band.section ? point.dr : dr,Values(count)};
+              CutSample sample {point.cut,(layout.band.section || layout.band.seed) ? point.dr : dr,Values(count)};
               for (const auto j : data.velocity_shapes)
                 {
                   sample.gamma[j]=2.*(tangent*(native[velocity].symmetric_gradient(local[j],q)*normal));
