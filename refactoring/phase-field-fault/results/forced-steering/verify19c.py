@@ -38,10 +38,11 @@ def lines(h,i):
                 clocked=np.count_nonzero(s.theta),peak_Pa=peak(fields["T"]))
 
 
-def path_record(h):
+def path_record(h,until):
     f = h.folder
     stop = (f/"failed.npz").exists()
-    assert stop==(h.times[-1]<44-1.e-9)
+    assert until in (40,44) and h.times[-1]<=until+1.e-9
+    assert stop==(h.times[-1]<until-1.e-9)
     assert len(h.rows)==2*(len(h.paths)-1)
     assert all(p==f/f"step{i:04d}.npz" for i,p in enumerate(h.paths) if i)
     failure = [f/"failed_parent.npz",f/"failed.npz"] if stop else []
@@ -109,10 +110,10 @@ def statistics(h):
     return result
 
 
-def verify(root,tag):
+def verify(root,tag,until=44):
     name,dose = tag.split("@")
     h = History(root,name,int(dose),neutral=False)
-    native = path_record(h)
+    native = path_record(h,until)
     data = root/"data"
     save(data/f"native-{h.tag}.csv",[native])
     save(data/f"gates-{h.tag}.csv",[gates(h)])

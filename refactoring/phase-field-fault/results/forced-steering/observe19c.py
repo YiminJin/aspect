@@ -11,10 +11,10 @@ from walls import inspect
 from chart import save
 
 
-def observe(root,name,dose):
+def observe(root,name,dose,until=44):
     start = time.process_time()
     h = History(root,name,dose)
-    if h.times[-1]<44-1.e-9:
+    if h.times[-1]<until-1.e-9:
         failed = list(inspect(h))
         assert failed[0]["exterior"]>0>=min(row["exterior"] for row in failed[1:])
         save(root/"data"/f"stop-{h.tag}.csv",failed)

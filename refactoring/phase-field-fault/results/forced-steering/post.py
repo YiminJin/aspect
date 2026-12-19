@@ -2,7 +2,9 @@
 from pathlib import Path
 import json
 import sys
-from steering import here
+import subprocess
+from hashlib import sha256
+from steering import archive, here
 from parents import digest
 from evolve import key
 from verify19c import verify
@@ -28,22 +30,34 @@ def products(data,name,dose,stop):
     return [data/f"{k}-{tag}.csv" for k in outputs]
 
 
-def process(root,name,dose):
+def check_report(report,files):
+    expected = json.loads(report.read_text())
+    actual = {p.name:digest(p) for p in files}
+    # Earlier full-path reports predate the optional 40 µs observation
+    # horizon. Check their two entry points against that exact commit.
+    for module in ("verify19c.py","observe19c.py"):
+        if actual[module]!=expected[module]:
+            path = str((here/module).relative_to(archive.repo))
+            blob = subprocess.check_output(["git","show","e84c65f9b:"+path],cwd=archive.repo)
+            actual[module] = sha256(blob).hexdigest()
+    assert actual==expected,report
+
+
+def process(root,name,dose,until=44):
     data = root/"data"
     tag = key(name,dose)
     stop = (root/"work"/tag/"failed.npz").exists()
     report = data/f"checked-{tag}.json"
     records = products(data,name,dose,stop)
     scripts = [here/(s+".py") for s in observers]
-    def hashes():
-        return {p.name:digest(p) for p in records+scripts}
     if report.exists():
-        assert hashes()==json.loads(report.read_text()),tag
+        check_report(report,records+scripts)
         return
     if dose or name=="3_f_0_split":
-        verify(root,tag)
-    observe(root,name,dose)
-    report.write_text(json.dumps(hashes(),sort_keys=True,indent=2)+"\n")
+        verify(root,tag,until)
+    observe(root,name,dose,until)
+    hashes = {p.name:digest(p) for p in records+scripts}
+    report.write_text(json.dumps(hashes,sort_keys=True,indent=2)+"\n")
 
 
 def group(root,name,dose):
