@@ -2,6 +2,7 @@
 #include "bulk.h"
 #include <aspect/material_model/phase_field_fault/stationary_growth.h>
 #include <aspect/simulator_signals.h>
+#include <aspect/fe_dgq_bernstein.h>
 #include <sys/resource.h>
 
 namespace aspect::Probe
@@ -291,9 +292,11 @@ namespace aspect::Probe
             m[14]+=w*shape.impulse;
             m[15]+=w*A;
             if (b.nx==36 && c.number==45)
-              detail.push_back({x,y,q.unit[0],q.unit[1],s.foot[0],s.ws,q.wz,q.J,w,
-                                shape.basis[6],shape.stress/shear,q.z
-                               });
+              detail.push_back({{
+                  x,y,q.unit[0],q.unit[1],s.foot[0],s.ws,q.wz,q.J,w,
+                  shape.basis[6],shape.stress/shear,q.z
+                }
+              });
           }
       }
 
@@ -472,7 +475,18 @@ namespace aspect::Probe
     void connect(SimulatorSignals<dim> &signals)
     {
       if constexpr (dim==2)
-        signals.post_set_initial_state.connect(&run);
+        {
+          // Default Bernstein selection also selects a time integrator.
+          // Use the standard variable signal for this static test instead.
+          signals.edit_finite_element_variables.connect([](std::vector<VariableDeclaration<2>> &fields)
+          {
+            auto &field=fields.back();
+            AssertThrow(field.name=="compositions" && field.multiplicity==1 && field.fe->degree==2,
+                        ExcMessage("Expected a single DG2 phase field."));
+            field.fe=std::make_shared<FE_DGQBernstein<2>>(2);
+          });
+          signals.post_set_initial_state.connect(&run);
+        }
     }
   }
 }

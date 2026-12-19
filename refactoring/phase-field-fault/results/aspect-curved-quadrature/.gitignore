@@ -4,3 +4,10 @@ __pycache__/
 *.so
 *.bin
 *.npz
+*-[12]-normal/
+*-[12]-reverse/
+*.detail
+*.stations
+*.spans
+*.cells
+*.rows

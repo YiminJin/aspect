@@ -162,7 +162,7 @@ def errors(nx, folder, name, summary, fixed):
                first_negative=first(margin<0), first_bound=first(margin<BOUND-1e-9),
                row411=margin[411], mechanical=mech, scatter=virtual, transpose=transpose,
                smooth=work, missing_R=missing, wrong_tangent=wrong_tangent, fe=fe, **ray)
-    gates = {"geometry": max(out[k] for k in ("area", "cell_moments", "basis", "impulse")) <= 1e-10,
+    gates = {"geometry": max(out[k] for k in ("area", "cell_moments", "basis", "impulse", "signed_A")) <= 1e-10,
              "rays": max(ray[k] for k in ("frame", "limits", "length", "first", "inventory", "arc")) <= 1e-11,
              "FE": fe <= 1e-11, "force": out["force"] <= 1e-10,
              "margin": maximum(delta) <= 1e-9 and margin.min() >= BOUND-1e-9,
@@ -173,6 +173,23 @@ def errors(nx, folder, name, summary, fixed):
     if alpha and name.endswith("84"):
         require(missing > 1e-6 and wrong_tangent > 1e-3, "Insensitive negative controls")
     return out, (st, spans, cells, loads)
+
+
+def counterexamples(nx, name, obs, data, ref):
+    h = .75/nx
+    cells, loads = data[2:]
+    margins = 1+loads[-len(ref["margins"]):]/(KF*h*h/9)
+    for label in ("first_basis", "first_margin", "first_bound", "first_negative"):
+        row = obs[label]
+        if row < 0:
+            continue
+        k, local = divmod(row, 9)
+        mass = cells[k, 4+local]*9/h**2
+        yield dict(nx=nx, rule=name, check=label, row=row, i=k % nx, j=k//nx,
+                   ix=local % 3, iy=local//3, area_ratio=cells[k, 0]/h**2,
+                   test_ratio=mass, mean_cos_sq=(1-margins[row])/((S/C)**2*mass),
+                   reference_cos_sq=(1-ref["margins"][row])/(S/C)**2,
+                   observed=margins[row], expected=ref["margins"][row])
 
 
 def compare(nx, name, base, trial, original, other, straight=False):
@@ -196,9 +213,34 @@ def compare(nx, name, base, trial, original, other, straight=False):
     return dict(station=stations, cell=cell, load=load, work=work)
 
 
+def costs(performance, metrics):
+    """Median over traversals and signs. Component times are rank maxima."""
+    for nx in (36, 48):
+        for ranks in (1, 2):
+            for rule in ("direct", "flat", "base", "44", "54", "64", "74", "84", "63", "83", "86"):
+                names = (rule,) if rule in ("direct", "flat") else ("p"+rule, "n"+rule)
+                runs = [r for r in performance if r["rule"] in names and r["run"].startswith(f"{nx}-{ranks}-")]
+                tests = [r for r in metrics if r["rule"] in names and r["nx"] == nx]
+                times = np.array([[r[k] for k in ("build", "fe", "scatter", "reduce")] for r in runs])
+                times *= 1000
+                build, fe, scatter, reduce = np.median(times, axis=0)
+                yield dict(nx=nx, ranks=ranks, rule=rule,
+                           stations=int(runs[0]["stations"]), samples=int(runs[0]["samples"]),
+                           layout_MiB=max(r["bytes"] for r in runs)/2**20,
+                           peak_MiB=max(r["rss_kib"] for r in runs)/1024,
+                           build_ms=build, fe_ms=fe, scatter_ms=scatter, reduce_ms=reduce,
+                           total_ms=np.median(times.sum(axis=1)),
+                           basis=max(r["basis"] for r in tests), force=max(r["force"] for r in tests),
+                           margin=max(r["margin"] for r in tests),
+                           passed=all(r["failed"] == "pass" for r in tests))
+
+
 def main(root, out):
     out.mkdir(exist_ok=True, parents=True)
     metrics, diagnostics, ref_table, comparison, performance, checks = [], [], [], [], [], []
+    failures, force_failures = [], []
+    required = {"direct", "flat"} | {bend+rule for bend in "pn"
+                                    for rule in ("base", "44", "54", "64", "74", "84", "63", "83", "86")}
     for nx in (36, 48):
         for alpha in (0., .08, -.08):
             ref, diff = reference(nx, alpha)
@@ -208,7 +250,8 @@ def main(root, out):
         folders = [root/f"{nx}-{ranks}-{order}" for ranks in (1, 2) for order in ("normal", "reverse")]
         tables = [read_table(f) for f in folders]
         base = folders[0]
-        dofs, mesh, mixed = physical(base, nx)
+        dofs, mesh, _ = physical(base, nx)
+        require(required <= tables[0].keys(), "Missing qualification rule")
         for f, table in zip(folders, tables):
             d, m, err = physical(f, nx)
             require(np.array_equal(mesh, m) and np.array_equal(dofs[:, 1:5], d[:, 1:5])
@@ -217,15 +260,34 @@ def main(root, out):
                                renumbered=int(np.count_nonzero(d[:, 0] != dofs[:, 0])),
                                mixed=err, mixed_repeat=maximum(dofs[:, 5]-d[:, 5])))
             require(table.keys() == tables[0].keys(), "Different rule sets")
+            if "-2-" in f.name:
+                require(table["p84"]["shared"] > 0, "No partition-crossing station")
             for case, record in table.items():
                 require(np.isfinite(list(record.values())).all() and record["min_owned"] > 0, "Inactive rank or NaN")
                 count = (record["min_owned"]+record["max_owned"]) if "-2-" in f.name else record["min_owned"]
                 require(count == record["samples"], "Wrong global occupancy")
+                require(max(record[key] for key in ("position", "measure", "pressure", "basis", "shift",
+                                                    "spin", "shear", "extension", "gradient", "projection",
+                                                    "direct")) <= 1.e-11, f"{f.name} {case} FE values")
+                require(max(abs(record["area"]-record["line"]),
+                            abs(record["smooth_area"]-record["smooth_line"])) <= FORCE_WORK*1.e-11,
+                        f"{f.name} {case} work identity")
                 require(case != "p84" or 0 < record["prefix"] < record["stations"], "Prefix skipped")
                 performance.append(dict(run=f.name, rule=case, **record))
         for name, stats in tables[0].items():
             obs, data = errors(nx, base, name, stats, dofs)
             metrics.append(obs)
+            if obs["failed"] != "pass":
+                ref, _ = reference(nx, sign(name))
+                failures.extend(counterexamples(nx, name, obs, data, ref))
+                i = obs["first_force"]
+                if i >= 0:
+                    actual, expected = data[3][i], ref["force"][i]
+                    force_failures.append(dict(nx=nx, rule=name, row=i,
+                                               component=int(i >= (2*nx+1)*(4*nx//3+1)),
+                                               x_m=dofs[i, 1], y_m=dofs[i, 2],
+                                               actual_N_m=actual, expected_N_m=expected,
+                                               error=abs(actual-expected)/(G*.001*.75/nx)))
             for f, table in zip(folders[1:], tables[1:]):
                 current = tuple(read(f/(name+"."+suffix)) for suffix in ("stations", "spans", "cells", "rows"))
                 defect = compare(nx, name, data, current, stats, table[name])
@@ -243,21 +305,24 @@ def main(root, out):
             print(nx, name, obs["failed"], *(f"{obs[k]:.4g}" for k in
                   ("area", "basis", "margin", "force", "mechanical", "smooth", "inventory", "negative", "row411")))
     for file, records in [("metrics", metrics), ("row411", diagnostics), ("reference", ref_table),
-                          ("repeat", comparison), ("observations", performance), ("bulk", checks)]:
+                          ("repeat", comparison), ("observations", performance), ("bulk", checks),
+                          ("failures", failures), ("force_failures", force_failures),
+                          ("cost", list(costs(performance, metrics)))]:
         save(out/(file+".csv"), records)
 
     for obs in metrics:
         name = obs["rule"]
-        if name in ("flat", "direct", "p84", "n84", "p86", "n86"):
+        if name in ("flat", "direct", "p64", "n64", "p74", "n74", "p84", "n84", "p86", "n86"):
             require(obs["failed"] == "pass", f"{name} failed {obs['failed']}")
         if name.endswith("base"):
             require(obs["negative"] > 0 and obs["area"] > .05, "Missing strike counterexample")
+        if name[1:] in ("63", "83") or (name[1:] == "54" and obs["nx"] == 36):
+            require(obs["force"] > 1.e-10, "Missing force counterexample")
+        if name[1:] == "44":
+            require(obs["basis"] > 1.e-10 and obs["margin"] > 1.e-9, "Missing basis counterexample")
         if obs["nx"] == 36 and name == "pbase":
             require(obs["negative"] == 336 and abs(obs["row411"]+.2001910526) < 1.e-9,
                     "Different 36 × 24 counterexample")
-    for nx in (36, 48):
-        for bend in "pn":
-            require(any(r["nx"] == nx and r["rule"] == bend+"84" for r in metrics), "Missing Q8")
     print("Qualified controls and reference passed. See metrics.csv for individual candidate failures.")
 
 

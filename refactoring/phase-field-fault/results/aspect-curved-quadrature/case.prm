@@ -42,8 +42,8 @@ subsection Compositional fields
   set Number of fields = 1
   set Names of fields = phase_field
   set Types of fields = phase field
-  # Select the native Bernstein element. Advection is disabled above.
-  set Compositional field methods = explicit DG SSPRK3
+  # The plugin supplies the Bernstein basis for this static composition.
+  set Compositional field methods = static
 end
 subsection Initial composition model
   set List of model names = function
