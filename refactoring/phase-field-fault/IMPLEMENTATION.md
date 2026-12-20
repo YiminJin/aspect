@@ -68,11 +68,15 @@ Read the public stationary pair above, then the private geometry and
 the five-source patch. For curved sections the set of rays through a
 cell controls permission. An independent clock begins only on positive
 outgoing capacity. The first event passes matched equilibrium, history,
-work and cold replay checks. The 15.625 ns ceiling changes membership,
-and grazing-ray relative precision under independent coordinate
-generation remains unresolved. Keep these limitations when using the
-record. The experiment provides no direction selection or production
-restart compatibility for the bend.
+work and cold replay checks. Stage 20C.3 resolves the independent grazing
+coordinates by using the actual binary edges and both face distances.
+The nominal 15.625 ns ceiling still changes membership. Refined free
+partitions agree on the first 196 labels. The endpoint force can
+alternate when a coefficient stops growing, and its uncertainty can
+reverse small phase reactions. Keep the prescribed bend limited to the
+bounded experiments. The isolated damping test confers no approval for
+a coupled time integrator. The experiment provides no direction
+selection or production restart compatibility for the bend.
 
 ~~~text
 refactoring/phase-field-fault/results/aspect-local-time-control/README.md
@@ -82,6 +86,8 @@ refactoring/phase-field-fault/results/aspect-curved-entry/geometry.cc
 refactoring/phase-field-fault/results/aspect-curved-entry/entry.patch
 refactoring/phase-field-fault/results/aspect-curved-entry/README.md
 refactoring/phase-field-fault/results/aspect-curved-entry/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-activation/README.md
+refactoring/phase-field-fault/results/aspect-curved-activation/RUN.md
 ~~~
 
 ## Run the frozen stationary elastic cuts

@@ -1,5 +1,55 @@
 # Phase-field fault working record
 
+## Stage 20C.3 · first activation and endpoint response
+
+**The refined first material set passes. Endpoint stresses remain
+unresolved. Defer sustained growth.** Local branch
+`experiment/20c3-curved-activation` starts at 7be6174b3 with the
+20C.2 record intact. Plan and observer 4ef63075e, independent
+geometry e2c28568e, bounded solves and scalar study f146fd9f2,
+controls, reductions, figure and verifier 0d1be9d55. No production
+or private solver edits.
+
+The corrected independent map passes 22,096 section comparisons
+and 580,392 zero masks at the original bounds. The old checker still
+gives 78 capacity and 64 equation misses. All 260 new ASPECT stages
+pass matched FE checks, including independent histories at shared
+clocks. Free 16, 32 and shifted partitions agree on rows 3689 and
+4086, all 196 labels, origin near 5.737621752 µs and established
+slip within the 1 ns and 1% goals. The nominal 172-key result remains
+underresolved. Strike and normal refinements confirm new arclength
+0.0418769071041652 m.
+
+When growth stops, the compliance difference excites a nearly
+undamped sign reversal. Shifting 64 substeps changes final force at
+1304 by 28.45 kPa against an 822 Pa budget. At 5.7421875 µs the
+free 8 forces inserted at fixed free 16 fields reverse two held
+reactions. The converged states pass their own KKT checks. The
+separate scalar TR-BDF2 control warrants a bounded coupled study of
+formation and the later freeze, including obstacle stages and work.
+No new integrator or local ceiling is approved.
+
+One numerical thread per rank, at most four workers. Twelve native
+runs used one or two ranks, 130 accepted, 16 discarded, 1,426
+corrections and 1,477 factorizations. Summed wall time 1,302 s.
+Both raw manifests passed. The evidence check also passed from
+a Git export and a fresh reduction. Strict qualification exits 1
+with the endpoint diagnostic. The run record gives all build,
+observation, independent, native, replay and figure commands.
+
+~~~bash
+c=refactoring/phase-field-fault/results/aspect-curved-activation
+(cd "$c" && sha256sum --quiet -c checksums.sha256)
+python3 "$c/verify.py"
+python3 "$c/verify.py" --strict
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-activation/README.md
+refactoring/phase-field-fault/results/aspect-curved-activation/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-activation/activation.png
+~~~
+
 ## Stage 20C.2 · first prescribed curved entry
 
 **One event verified on matched section points. Defer sustained growth.**
