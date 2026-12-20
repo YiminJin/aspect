@@ -1,0 +1,1 @@
+Exception 'ExcMessage("Stationary cut checkpoint layout, loading or physical parameters differ.")' on rank 0 on processing:

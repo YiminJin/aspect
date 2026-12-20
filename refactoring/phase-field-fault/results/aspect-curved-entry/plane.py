@@ -1,4 +1,4 @@
-"""Independent Cartesian Q2/Q1 and DG2 assembly. No use of native geometry files."""
+"""Independent Cartesian Q2/Q1 and DG2 assembly. Free clipping or matched sample coordinates."""
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -60,7 +60,7 @@ def tensor(values, ids, size):
 
 
 class Plane(Domain):
-    def __init__(self, strike=6, normal=6, alpha=.08):
+    def __init__(self, strike=6, normal=6, alpha=.08, samples=None):
         # Cartesian mass, gradients, both traces, constraints and relaxed disk.
         super().__init__(split=True)
         self.volume = self.w
@@ -69,13 +69,31 @@ class Plane(Domain):
         self.station, self.ds = k, ds = r.station, r.ds
         self.ns = len(ds)
         self.first = np.searchsorted(k,np.arange(self.ns+1))
+        ix, iy = (np.floor(3*t).astype(int) for t in (r.x+6, r.y+4))
+        u, v = 3*(r.x+6)-ix, 3*(r.y+4)-iy
+        if samples:
+            # Independent Cartesian FE basis and contractions on the *same*
+            # binary64 rule. Topology comes from the independent clipped rays.
+            # Do not form 1-u by subtracting two dimensional coordinates.
+            table = np.loadtxt(samples)
+            index,keys,span,foot,unit_x,unit_y,arclength,area_per_length = table[table[:,0].argsort()].T
+            assert np.array_equal(index,np.arange(len(k))) and np.array_equal(keys,k)
+            assert peak(unit_x-u)<1.e-10 and peak(unit_y-v)<1.e-10
+            assert peak(foot/ell-r.foot[k])<1.e-12 and peak(arclength-ds[k])<1.e-12
+            assert peak(area_per_length-r.line*r.J**2)<1.e-12
+            r.foot = foot[self.first[:-1]]/ell
+            height,p,dd = graph(r.foot,alpha)
+            r.cosine, r.sine = (1-p*p)/(1+p*p),2*p/(1+p*p)
+            u,v = unit_x,unit_y
+            r.x,r.y = (ix+u)/3-6,(iy+v)/3-4
+            r.J = 1-dd[k]*(r.y-height[k])/(1+p[k]**2)
+            r.line = area_per_length/r.J**2
+            ds[:] = arclength[self.first[:-1]]
         self.R = 1/r.J**2
         self.w = ds[k]*r.line/self.R
         self.metric = SimpleNamespace(cos2=r.cosine[k], sin2=r.sine[k])
-        ix, iy = (np.floor(3*t).astype(int) for t in (r.x+6, r.y+4))
         self.cell = c = iy*self.nx+ix
         self.meet = sp.csr_matrix((np.ones(len(k),bool),(c,k)),shape=(self.nx*self.ny,self.ns))
-        u, v = 3*(r.x+6)-ix, 3*(r.y+4)-iy
         assert min(u.min(),v.min())>0 and max(u.max(),v.max())<1
         X, Dx, P = element(u,self.x.h)
         Y, Dy, Q = element(v,self.y.h)
