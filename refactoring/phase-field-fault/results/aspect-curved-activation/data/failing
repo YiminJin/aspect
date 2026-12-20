@@ -1,0 +1,22 @@
+0.0 6 4 304 29184 0 8 3.33067e-16 1.91513e-15
+0.08 6 4 2372 239568 1226 162 8.71392e-07 2.31759e-15
+0.08 6 6 2372 350904 1226 162 8.43769e-15 2.48412e-15
+0.08 6 8 2372 462240 1226 162 8.43769e-15 2.3731e-15
+0.08 8 4 3104 313792 1592 216 8.71392e-07 2.10942e-15
+0.08 8 6 3104 462240 1592 216 4.44089e-16 2.20657e-15
+0.08 8 8 3104 610688 1592 216 4.44089e-16 2.31759e-15
+-0.08 6 4 2372 239568 0 168 7.71893e-07 2.04003e-15
+-0.08 6 6 2372 350904 0 168 4.44089e-16 2.20657e-15
+-0.08 6 8 2372 462240 0 168 4.44089e-16 2.17881e-15
+-0.08 8 4 3104 313792 0 224 7.71893e-07 1.92901e-15
+-0.08 8 6 3104 462240 0 224 3.33067e-16 1.94289e-15
+-0.08 8 8 3104 610688 0 224 4.44089e-16 2.05391e-15
+Independent clipping fails at five keys over 32 stages. 78 capacity and 64 equation misses.
+rising 5.737624577642 us 172 new. Low 9.899e-14
+two 5.737622479180 us 196 new. Low 9.895e-14
+offset 5.737622206873 us 196 new. Low 9.902e-14
+parallel 5.737624577642 us 172 new. Low 9.899e-14
+254 ASPECT, 540 independent and 72 restricted or repeated stages passed.
+251 common free clocks. Three noncommon comparisons retained, one above 1e-9 J/m.
+Timing and established slip goals passed. Membership changes between 10 and 11 ns at fixed low.
+Unresolved relative errors on independently clipped rays. Nominal first membership differs from the fine grids.
