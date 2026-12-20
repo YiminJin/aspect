@@ -1,0 +1,9 @@
+Reproduced the fixed, free and unsplit screens and checked both hybrid directions.
+Physical gates pass. Maximum normalized KKT usage 0.959595, 8258 FE pairs, 30810 factorizations before replay controls.
+Rechecked the additional observations, tighter solves, release witnesses and quadrature.
+pending overlap (ps) 15.85329 16.84412
+r8 overlap (ps) 15.87907 16.66597
+original 0 of 12 candidate/reference comparisons satisfy the sampled limits.
+coupled 0 of 12 candidate/reference comparisons satisfy the sampled limits.
+Incoming history fails at key 1179 with 2.229260284813961e-05 m/s discrepancy.
+FAIL original. Incoming rate exceeds the published comparison. Short-window pass = False.

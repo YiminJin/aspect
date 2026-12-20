@@ -1,8 +1,8 @@
 """Two independent clocks around one observed group, without inserting a switch."""
 import sys
 import numpy as np
-from timing_paths import root, prior
-from stages import ActivationPlane, partition, restore
+from timing_paths import prior
+from stages import ActivationPlane, partition
 from incoming_ramp import final, refine
 from experiment import Run, runs
 from clock_errors import read

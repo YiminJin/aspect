@@ -4,9 +4,9 @@ import sys
 from time import perf_counter
 import numpy as np
 
-from timing_paths import prior, root
+from timing_paths import prior
 from stages import ActivationPlane, Unpredicted, gate, peak, ramp, save, restore, window, table
-from experiment import runs, Run, same
+from experiment import runs, same
 
 knots = [0.,*ramp(),*[t for t in window() if t<=5.71875e-6]]
 assert len(knots)==101 and knots[-1]==5.71875e-6

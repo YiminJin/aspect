@@ -1,6 +1,6 @@
 """Rediscover entry from each independent incoming TR state."""
 import sys
-from timing_paths import root, prior
+from timing_paths import prior
 from incoming_ramp import final
 from stages import ActivationPlane, partition
 from experiment import Run
