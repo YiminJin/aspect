@@ -1,5 +1,49 @@
 # Phase-field fault working record
 
+## Stage 20C.5 · coupled timing and incoming uncertainty
+
+**Preserve the first-activation result. Defer a private ASPECT
+comparison.** Local branch `experiment/20c5-coupled-timing` starts
+at 1618705d013bacfefa314264b1c3034b4ea023e3. Commit 879083507 fixes
+the comparison contract, 84c4d61eb separates loading and sampling,
+and 3d9e3584d records the tests, replays and results. Production
+and the 20C.4 evidence are unchanged.
+
+Two independently sampled refinements bound simultaneous growth
+at 15.85–16.84 ps for pending permission and 15.88–16.67 ps for
+free permission on a common finite-resolution TR parent. All
+complete paths retain 64 established and 196 new keys. The finest
+incoming comparison misses the rate target by a factor of 2229.
+An earlier four-row release shifts with the loading history.
+The 64 / depth-four treatment fails both rules for all placements.
+The fine pending pair passes the coupled test and fails the
+force-only test inside the stop interval. Keep both verdicts for
+review. Next qualify the incoming history, then test replay of the
+last moving interval together with the first hold.
+
+The independent plane completed 8,258 timed FE pairs on up to four
+local single-threaded workers. All 15,994 audited stages passed the
+physical checks. Archived parents reproduced the failure without
+the original scratch tree. Both raw manifests verified. From a
+clean export the figure and the following checks reproduced.
+The normal verifier exits 0. Each strict mode exits 1 and matches
+its recorded diagnostic. The run record contains the full generator,
+baseline, UMFPACK environment, replay and hash commands.
+
+~~~bash
+j=refactoring/phase-field-fault/results/aspect-curved-timing
+python3 "$j/verify.py"
+python3 "$j/verify.py" --strict-original
+python3 "$j/verify.py" --strict-coupled
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-timing/README.md
+refactoring/phase-field-fault/results/aspect-curved-timing/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-timing/METHOD.md
+refactoring/phase-field-fault/results/aspect-curved-timing/RUN.md
+~~~
+
 ## Stage 20C.4 · coupled TR-BDF2 through first curved activation
 
 **Keep the formation result. Defer the port and sustained growth.**

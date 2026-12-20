@@ -84,6 +84,15 @@ force discrepancy. Both actual states pass their own inequalities.
 The stage stops before a private ASPECT port. No curved production
 restart, direction selection or time-integrator change is approved.
 
+Stage 20C.5 retains that boundary. Two fine, shifted comparisons on
+the independent plane resolve about 16 ps of simultaneous growth
+at both tips. The common input for the free test is conditional.
+The last incoming rate difference is 2.23e−5 m/s against 1e−8 m/s.
+Depth-four retries still miss the magnitude or the movement status
+at cessation. The fully coupled and force-only rules can disagree
+even when the next equilibria agree. Neither rule has been changed
+in ASPECT.
+
 ~~~text
 refactoring/phase-field-fault/results/aspect-local-time-control/README.md
 refactoring/phase-field-fault/results/aspect-curved-quadrature/GUIDE.md
@@ -97,6 +106,8 @@ refactoring/phase-field-fault/results/aspect-curved-activation/RUN.md
 refactoring/phase-field-fault/results/aspect-curved-trbdf2/README.md
 refactoring/phase-field-fault/results/aspect-curved-trbdf2/EVIDENCE.md
 refactoring/phase-field-fault/results/aspect-curved-trbdf2/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-timing/README.md
+refactoring/phase-field-fault/results/aspect-curved-timing/RUN.md
 ~~~
 
 ## Run the frozen stationary elastic cuts
