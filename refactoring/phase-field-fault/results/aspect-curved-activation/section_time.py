@@ -118,7 +118,7 @@ def reference(data,n):
     return heat+radiation+storage,heat,radiation,storage,u-u0
 
 
-def implicit(C,D,base_u,base_theta,h,mid=False):
+def implicit(C,D,base_u,base_theta,h,mid=False,tolerance=M("1e-73")):
     # Solve D = U_base + h V + C f(V,theta) in arbitrary precision.
     target = (D-base_u)/h
     v = target/(1+C*K/h)
@@ -127,7 +127,7 @@ def implicit(C,D,base_u,base_theta,h,mid=False):
                  (base_theta+h)/(1+h*abs(v)/Dc))
         f = law(v,theta)
         correction = (v-target+C*f/h)/(1+C*slope(v,theta)/h)
-        if abs(correction)<M("1e-73"):
+        if abs(correction)<tolerance:
             return v,f,theta
         v -= correction
     raise ArithmeticError("implicit stage")

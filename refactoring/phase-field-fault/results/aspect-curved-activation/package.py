@@ -6,6 +6,8 @@ from io import StringIO
 import os
 from pathlib import Path
 import shutil
+import numpy as np
+from reduction import paths,trace
 
 root = Path(os.environ["t"])
 data = Path(__file__).resolve().parent/"data"
@@ -46,6 +48,28 @@ def cost():
     write("fe-cost",steps)
 
 
+def section_output():
+    records = []
+    for name,stages in paths().items():
+        if not name.startswith("as-"):
+            continue
+        logged = np.loadtxt(root/"native"/name[3:]/"stage/sections.txt")
+        assert len(logged)==sum(r["count"] for r in stages[1::2])
+        keys,a = trace(name)
+        for i,r in enumerate(stages[1::2]):
+            values = logged[logged[:,0]==r["step"]]
+            assert len(values)==r["count"] and np.all(values[:,1]==r["time"])
+            new = values[np.isin(values[:,2],keys)]
+            assert np.array_equal(new[:,2],keys[a[2*i+1,6]>0])
+            if len(new):
+                np.testing.assert_array_max_ulp(new[:,5:8],a[2*i+1,[6,3,5]].T,maxulp=1)
+            peak = values[np.argmax(abs(values[:,7]))]
+            records.append(dict(run=name[3:],step=r["step"],count=len(values),formed=len(new),
+                                dominant=int(peak[2]),maximum=abs(peak[7]),
+                                newborn=np.max(abs(new[:,7]),initial=0.)))
+    write("reported",records)
+
+
 def archive():
     with (data/"archive.sha256").open("w") as out:
         for folder in ("observe","entry","native","legacy","fe","review","partitions","audit","logs"):
@@ -61,7 +85,7 @@ if __name__=="__main__":
     for name in ("sign","rows","birth","probes","entry"):
         merge(name,(root/"native").glob("*-"+name+".csv"))
     for name in ("native-cost","attempts","mpi","affine","section","priority","companion",
-                 "signed","free","sensitivity","weights","witness"):
+                 "signed","free","sensitivity","weights","witness","steady","steady-before"):
         merge(name,[root/(name+".csv")])
     merge("stages",audit.glob("*.csv"))
     merge("fe-grants",audit.glob("*.grant"))
@@ -72,4 +96,5 @@ if __name__=="__main__":
     copies.mkdir(exist_ok=True)
     for path in sorted(audit.glob("*.npz")):
         shutil.copyfile(path,copies/path.name)
+    section_output()
     archive()
