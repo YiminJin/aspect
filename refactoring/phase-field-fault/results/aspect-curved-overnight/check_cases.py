@@ -4,7 +4,7 @@ import sys
 from fe_stream import ActivationPlane, base
 from observe_time import solve_clocks
 from intervals import save_results
-from records import paths
+from run_receipts import paths
 
 
 def cases(source):

@@ -58,3 +58,28 @@ unbounded run triggered within this bound already, the decisions are
 identical by induction until that one adjustment and identical
 thereafter. Check that statement by actual repeats. Test the new
 rule on a higher level and on new independent loading states.
+
+## Concentrated loading check after 64 against 128
+
+The worst interior force gap dropped to 384.60 Pa and the mixed-scale
+gap to 35.34 allowances at 5.349609375 µs, while the handoff gap was
+0.592 Pa. The maximum speed and force differences occur at different
+times. Use the finer independently evolved inputs for the main test.
+Keep a separate identical-parent experiment on the most difficult
+local intervals. Select the largest mixed and speed gaps from the
+128 versus selective 512 comparison and a control from the earlier
+group of large force gaps. At each selected location check 512 through
+8192 equivalent subdivisions on a short window and independently
+shift the last grid. Retain actual changes, a quiet lead-in, the
+maximum inside and the end of each window. The clock positions
+are chosen for diagnosis only. The experiment tests local accuracy
+and cannot certify the complete history. At roughly 0.8 s per pair
+and about 400 pairs per window the check should fit in 20 worker
+minutes plus contention.
+
+Use the 64 aligned bounded group with four subdivisions unchanged on
+all three new histories. Compare independent reference placements
+directly and test one additional candidate resolution of 256 on the
+original two inputs if resources allow. Keep the actual old unbounded
+runs wherever the tighter warning would give exactly the same steps,
+and measure that equivalence with the repeated cases.
