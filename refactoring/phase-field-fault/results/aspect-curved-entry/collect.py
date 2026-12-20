@@ -9,10 +9,10 @@ import re
 import shutil
 import numpy as np
 from check_entry import table
+from entry_limits import native
 
 root = Path(os.environ["z"])
 data = Path(__file__).resolve().parent/"data"
-native = dict(rising=105,two=105,offset=107,serial=104,mpi=104,shorter=104,parallel=104)
 searches = ("rising","two","offset","parallel")
 independent = ("ref","half","fine","shift","along","across","fe-two","fe-offset")
 
@@ -93,13 +93,18 @@ def main():
     table(data/"fe-cost.csv",list(reference_costs()))
     table(root/"attempts.csv",[record for job in attempts for record in job])
     archive("attempts",["attempts.csv"])
-    for name in ("clipping","failed-rays","slivers","isolate","fixed","restart"):
+    for name in ("observables","clipping","failed-rays","slivers","isolate","fixed","restart"):
         shutil.copyfile(root/(name+".csv"),data/(name+".csv"))
     with (data/"native.sha256").open("w") as stream:
         files = [root/"build/aspect",root/"entry/aspect",root/"entry/support",root/"interior/aspect",
                  root/"c1-plugin/libsections.release.so",root/"seed/libfinite_seed.release.so",
                  root/"cap/libwindow_partition.release.so"]
-        for name in native:
+        files.extend([root/"rising/stage/geometry0.txt",root/"seed/seed.prm",root/"logs/straight-final"])
+        for name in ("fixed","normal","strike"):
+            folder = root/name/"stage"
+            files.extend(folder/f for f in ("fixed.bin","fixed.txt","residual.bin","tangent.txt"))
+        files.extend(sorted((root/"straight-ramp/output-seed").glob("step*.bin")))
+        for name in (*native,"straight-final"):
             p = root/name
             files.extend([p/"run.log",p/"entry.prm",p/"entry.rule",p/"stage/work.txt"])
             files.extend(sorted((p/"stage").glob("*.bin")))
@@ -108,6 +113,8 @@ def main():
         for name in (*independent,"fe-shorter"):
             files.extend(sorted((root/name).glob("*.npz")))
         for f in files:
+            if f==root/"interior/aspect" and not f.exists():
+                continue
             print(hashlib.sha256(f.read_bytes()).hexdigest(),"",f.relative_to(root),file=stream)
 
 

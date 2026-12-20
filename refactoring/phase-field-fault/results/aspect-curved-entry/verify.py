@@ -44,6 +44,7 @@ def spatial_checks():
     assert "Qualified controls and reference passed" in (data/"verify-c1").read_text()
     assert sha256((here/"stage_20c2_checks.py").read_bytes()).hexdigest()==(
         "9e333d29329c4881eb1759ca56aff687478ca849d0bcebd6e45534dff7e63533")
+    assert (data/"straight-final").read_text().strip().endswith("49 4332776")
     spatial.verify()
     bad = np.fromstring((data/"single_gradient.txt").read_text().splitlines()[2],sep=" ")
     assert max(abs(bad[6:15]-spatial.reference(.08)[0]))>1.e-4
@@ -191,6 +192,22 @@ def temporal():
         if label in ("along","across"):
             a,b = endpoint("ref")
             assert abs(event["time"]-a["time"])<1.e-12 and abs(end["width"]-b["width"])<1.e-12
+    observations = rows("observables")
+    assert len(observations)==27
+    common = [r for r in observations if r["time"]==5.75e-6]
+    assert len({r["run"] for r in common})==7
+    for r in observations:
+        assert r["points"]=={64:6144,236:31008,260:34608}[r["live"]]
+        assert r["key"]==1217 and r["x"]==traces[0]["foot"]
+        assert r["new_slip"]<1.e-28 and abs(r["travel"]-r["increment"])<1.e-15
+        assert r["friction"]>=0 and r["radiation"]>=0
+        if r["grant"]:
+            assert r["grant"]==196 and r["live"]==64
+    last, = [r for r in observations if r["time"]==5.78125e-6]
+    assert abs(last["slip"]-endpoint("ref")[1]["slip"])<1.e-15
+    for r in common:
+        assert r["live"]==(260 if r["run"] in ("two","offset","shorter") else 236)
+        assert abs(r["increment"]/common[0]["increment"]-1)<.01
     fixed = rows("isolate")
     assert len(fixed)==88
     for r in fixed:

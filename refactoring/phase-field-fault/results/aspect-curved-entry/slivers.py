@@ -1,6 +1,6 @@
 """Separate coordinate generation, FE basis cancellation and normal integration on two grazing rays."""
 import csv
-from collect import native as runs
+from entry_limits import native as runs
 import numpy as np
 from check_entry import root, Plane, table, read, recover, G, peak
 from plane import wide, magnitude, ell
