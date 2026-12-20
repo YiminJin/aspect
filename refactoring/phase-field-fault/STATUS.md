@@ -1,5 +1,48 @@
 # Phase-field fault working record
 
+## Stage 20C.4 · coupled TR-BDF2 through first curved activation
+
+**Keep the formation result. Defer the port and sustained growth.**
+Local branch `experiment/20c4-coupled-trbdf2` starts at 179e47b10.
+The pre-comparison equations and bounds are in 0e236740a, the
+independent FE experiment in e6dce4d2d and the reduced evidence and
+replay in 5bd4c0d60. No production source or private native build
+changed. The 20C.3 control passes and its strict failure is preserved.
+
+A fresh TR ramp and a cold 64-section parent give the same 196 new
+keys and 0.0418769071041652 m. Independent checks pass on 7548
+short-window stages plus the ramp and low. The ordinary and two
+split treatments exceed half the positive held reaction. At
+5.742906026005907 µs, both solutions still hold 4007 and 3768.
+Exchanging the forces at fixed fields changes +2.070e−11 to
+−1.89e−12 in one direction. The opposite substitution stays positive.
+The row tolerance is 2.40e−13. The discrepancy tracks the incoming
+trajectory even after sixteen local subdivisions. No accepted KKT
+failure was found. Next test a reaction error estimate from independent
+incoming histories before the masks change.
+
+The 59 recorded series use 4068 evaluated pairs and 17859 direct
+factorizations, with 2648 s summed wall time. At most four local
+Python processes ran concurrently, each with one numerical thread.
+The 185 portable checksums and 4411 raw checksums pass. The small
+two-pair solve and the figure reproduce in a clean Git export.
+Strict verification exits 1 on the scientific gate. The run record
+gives the environment, controls, FE commands and retained evidence.
+
+~~~bash
+h=refactoring/phase-field-fault/results/aspect-curved-trbdf2
+(cd "$h" && sha256sum --quiet -c checksums.sha256)
+python3 "$h/verify.py"
+python3 "$h/verify.py" --strict
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-trbdf2/README.md
+refactoring/phase-field-fault/results/aspect-curved-trbdf2/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-trbdf2/response.png
+refactoring/phase-field-fault/results/aspect-curved-trbdf2/RUN.md
+~~~
+
 ## Stage 20C.3 · first activation and endpoint response
 
 **The refined first material set passes. Endpoint stresses remain

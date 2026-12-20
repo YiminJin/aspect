@@ -74,9 +74,15 @@ The nominal 15.625 ns ceiling still changes membership. Refined free
 partitions agree on the first 196 labels. The endpoint force can
 alternate when a coefficient stops growing, and its uncertainty can
 reverse small phase reactions. Keep the prescribed bend limited to the
-bounded experiments. The isolated damping test confers no approval for
-a coupled time integrator. The experiment provides no direction
-selection or production restart compatibility for the bend.
+bounded experiments. Stage 20C.4 tests coupled TR-BDF2 on the
+independent Cartesian FE equations. It retains the first 196 keys
+and resolves the two changes of movement separately. Both ordinary
+and locally split trajectories fail the required half-margin test.
+On two still-held rows, exchanging the new forces from two solved
+histories reverses the normalized sign despite less than 0.009 Pa
+force discrepancy. Both actual states pass their own inequalities.
+The stage stops before a private ASPECT port. No curved production
+restart, direction selection or time-integrator change is approved.
 
 ~~~text
 refactoring/phase-field-fault/results/aspect-local-time-control/README.md
@@ -88,6 +94,9 @@ refactoring/phase-field-fault/results/aspect-curved-entry/README.md
 refactoring/phase-field-fault/results/aspect-curved-entry/RUN.md
 refactoring/phase-field-fault/results/aspect-curved-activation/README.md
 refactoring/phase-field-fault/results/aspect-curved-activation/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-trbdf2/README.md
+refactoring/phase-field-fault/results/aspect-curved-trbdf2/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-trbdf2/RUN.md
 ~~~
 
 ## Run the frozen stationary elastic cuts
