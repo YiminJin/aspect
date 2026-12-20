@@ -1,0 +1,21 @@
+17 parents, previous strict failure record, algebraic swaps, fixed grant and clean restart verified
+A397 8 worst across references 0.680151 ns, 0.00109554%
+A397 loose worst across references 0.00228828 ns, 0.0155256%
+A349 8 worst across references 0.0421363 ns, 0.0277226%
+A349 loose worst across references 0.0170151 ns, 0.0299265%
+D1370 2 worst across references 0.00657825 ns, 0.0287108%
+D1370 loose worst across references 0.000667259 ns, 0.0244776%
+D1558 2 worst across references 0.0995342 ns, 0.000904904%
+D1558 loose worst across references 0.0420952 ns, 0.000806486%
+36 independent paths checked including rejections and branch work
+A349-loose-release 71 accepted, 142 same-parent stages, 139 common
+A397-1-interior 4 accepted, 8 same-parent stages, 8 common
+A397-loose-release 39 accepted, 78 same-parent stages, 75 common
+A397-w399-incoming-1-interior 5 accepted, 10 same-parent stages, 7 common
+A397-w399-incoming-1-release 5 accepted, 10 same-parent stages, 7 common
+A397-w399-uniform-32-interior 35 accepted, 70 same-parent stages, 67 common
+A397-w399-upstream-2-interior 7 accepted, 14 same-parent stages, 11 common
+A397-w399-upstream-8-interior 25 accepted, 50 same-parent stages, 47 common
+D1558-1-interior 11 accepted, 22 same-parent stages, 19 common
+Four old negative lows at three clocks. Repeated interior signs and ties checked on six grids.
+Prospective failures 0

@@ -1,0 +1,12 @@
+Preserved historical exceptions 14
+A 401 positive pairs, 7 grants, {'mid': 395, 'end': 398} common
+D 1569 positive pairs, 7 grants, {'mid': 1561, 'end': 1564} common
+Clock, force decomposition, scalar derivative and continuous integration checks passed
+Verified 67 independent windows and 14 ASPECT windows
+Checked permission across the target, both face contributions and independent polynomial moments
+Stage, work and coverage checks completed
+Outstanding comparison failures 4
+{'run': 'w399-incoming-1', 'exception': "('witness sign', 399, 'recovered', -3.3842928459648713e-16, -5.349834058429603e-09, -0.0015742834178471045)"}
+{'run': 'w399-uniform-32', 'exception': "('witness sign', 427, 'recovered', -2.274430643822716e-16, -1.083310606270207e-09, -0.000275499735807658)"}
+{'run': 'w399-upstream-2', 'exception': "('witness sign', 399, 'recovered', -3.3842928459648713e-16, -5.349834058429603e-09, -0.0015742834178471045)"}
+{'run': 'w399-upstream-8', 'exception': "('witness sign', 405, 'recovered', -6.311451361540334e-16, -1.5679207826829775e-09, -0.0010891728496006013)"}
