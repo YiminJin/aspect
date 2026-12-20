@@ -1,7 +1,6 @@
 """Independent last pass over every retained stage check and whole-step ledger."""
 import sys
 
-
 from fe_stream import base, read, root, tips, write
 from run_receipts import physical
 from signals import numbers
@@ -42,11 +41,14 @@ def receipts():
         for p in sorted((root/category).iterdir()):
             yield category, p.name, sorted(p.glob("rows*.csv.gz"))
     for pattern in ("*_pair_rows", "*_linked*_rows", "*_crest*_stages", "*_refined_stages", "*_halves",
-                    "*_anchor_checks", "local_stages", "stop_stages", "pilot_steps"):
+                    "*_anchor_checks", "held_stages", "common_stages", "one_stages", "restart_stages", "local_stages", "stop_stages", "pilot_steps"):
         for p in sorted(root.glob(pattern+".csv.gz")):
             yield "control", p.name[:-7], [p]
     for label in ("dense", "lateral"):
         yield "control", label, sorted(root.glob(label+"_checks*.csv.gz"))
+    for p in sorted(root.glob("budget_*")):
+        if p.is_dir():
+            yield "control", p.name, sorted(p.glob("block*.csv.gz"))
 
 
 def certificate(category, name, paths):

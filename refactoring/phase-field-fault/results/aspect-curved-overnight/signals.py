@@ -55,7 +55,10 @@ def ledger(rows, initial):
 
 
 def numbers(path):
-    return [{k:wide(v) for k, v in r.items() if v and k not in ("run", "kind", "source", "label")}
+    # The FE clock is binary64. Parsing its decimal through extended
+    # precision can round twice and move a requested time by one ulp.
+    return [{k:(float(v) if k == "time" else wide(v))
+             for k, v in r.items() if v and k not in ("run", "kind", "source", "label")}
             for r in read(path)]
 
 

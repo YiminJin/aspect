@@ -142,3 +142,38 @@ worker minutes with audits). This is a diagnostic using already
 measured discrepancies. A second-order allocation is a heuristic.
 Report the observed residual errors even if neither target is met.
 Do not extrapolate these results to the rest of the loading.
+
+## Confirmation at the lower cost
+
+The aligned two-piece warning on both higher inputs took 107
+attempts at nominal 32 and missed no final growth in the linked
+checks. The second 0.41 placement has the same outcome. The four-piece
+tests remain the primary candidate. Complete the 64 two-piece test
+on the remaining three original placements (0.5, 0.37, 0.23), then
+check aligned 128 with both original and both high inputs. Expect
+about 35 worker minutes including the additional linked observations.
+Require positive overlap and intersection with the reference. Compare
+the width of the overlap bracket separately along each placement.
+No change to the constants or tests if any sequence fails.
+
+## Complete the short-path audit
+
+The 237,470 stored stage receipts passed, including the last three
+local loading replays. The original screen tested whole histories
+at shared stages, the event neighborhood, subsequent holds and quiet
+controls. The primary aligned 32 and 64 four-piece tests already
+have independent comparisons at every stage except the permission low
+when it differs. At 06:39 there is time to fill the remaining clocks
+for **all** candidate controllers against both 512 references. Keep
+the original screen, all thresholds, all accepted paths, and the
+independently measured event envelopes untouched. No extra candidate
+will be fitted. Keep unmatched lows separate. Leave comparisons between
+different reference resolutions on their existing sample set.
+
+Forecast from 0.77–0.89 s per previous probe and the missing stages
+after removing repeated clocks is about 115 worker minutes on four
+workers. Run the two r8 reference audits independently. Continue the
+two pending audits with the two high inputs. Repeat the analysis
+after the additional observations. Check specifically whether the
+extra measured stages change the sampled, substitution or matched
+span conclusions. No diagnostic endpoint solve changes a reference.
