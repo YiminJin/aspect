@@ -24,11 +24,11 @@ def observe(source, plane, names, tag):
         targets = []
         for name in names:
             case = name.split("_", 1)[1]
-            full = case == "64a_c4" or (letter == "a" and case in
+            full = case in ("32a_c2", "64a_c4") or (letter == "a" and case in
                                        ("32a_p4", "64a_p4", "64x_c4", "old64a", "64a_g4", "64a_u4"))
             targets.append(("+" if full else "")+name)
         if tag == "tight":
-            targets = [s for s in targets if s.endswith(("64a_p4", "64a_c4", "64a_g4", "old64a", "128a_p4", "128a_c4"))]
+            targets = [s for s in targets if s.endswith(("32a_c2", "64a_p2", "64a_c2", "64a_p4", "64a_c4", "64a_g4", "old64a", "128a_p4", "128a_c4"))]
         solve_clocks(plane, ref, targets, tag == "tight")
 
 

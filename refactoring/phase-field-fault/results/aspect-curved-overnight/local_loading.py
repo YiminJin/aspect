@@ -55,9 +55,9 @@ def integrate(o, obs, pair, grid, name):
                            totals=ledger(records, np.zeros(len(work), wide)))
 
 
-def compare(a, b, location):
+def compare(a, b, location, minimum=8):
     p, q = clocks(a.t, b.t)
-    assert len(p) >= 8
+    assert len(p) >= minimum
     for i, j in zip(p, q):
         u, v = a.x[i], b.x[j]
         metrics = mismatch(u, v)
