@@ -1,10 +1,10 @@
 """Measure the screen on its own trajectory and the effect of carrying corrections."""
 import numpy as np
 
-from adaptive_ramp import mismatch, safety
+from adaptive_ramp import base, mismatch, safety
 from audit_archive import certified
 from fe_stream import read, root
-from loading_evidence import store
+from loading_evidence import data, store
 from local_defects import decomposition
 from matched_loading import Interval
 
@@ -36,7 +36,32 @@ def screening(path):
                    effect_key=delta["mixed_key"], miss=int(reason == "shadow" and score > safety))
 
 
+def paired(candidates):
+    """Keep traction and rate on every section of both estimator endpoints."""
+    trials, values = [], []
+    for name in candidates:
+        for file in sorted((base/name).glob("trials*.csv.gz")):
+            label = file.name[6:9]
+            records = read(file)
+            x = np.load(file.with_name(f"samples{label}.npz"))["x"]
+            for r in records:
+                if r.get("score"):
+                    endpoint = [2*int(r[key])-1 for key in ("index", "right")]
+                    trials.append((name, label, r["index"]))
+                    values.append(x[endpoint, -2:])
+    np.savez_compressed(data/"paired.npz", trial=trials, force_rate=values)
+
+
 def instruments(candidates, refs):
+    paired(candidates)
+    for name in ("samples", "audit", "cost"):
+        store("missed_"+name, read(root/f"missed/{name}.csv"))
+    for table in ("samples", "changes", "cost", "audit"):
+        store("alias_"+table, (dict(batch=p.name, **r) for p in [root/"alias", *sorted(root.glob("extra*"))]
+                               for r in read(p/(table+".csv"))))
+    for table in ("samples", "changes", "cost", "audit"):
+        store("history_"+table, (dict(batch=p.name, **r) for p in sorted(root.glob("histories*"))
+                                 for r in read(p/(table+".csv"))))
     store("screening", (r for name in candidates for k in range(82, 87)
                         for r in screening(Interval(name, k))))
     store("local", (r for name in candidates for k in range(82, 87)
@@ -55,7 +80,7 @@ def instruments(candidates, refs):
             checks.append(dict(**info, **summary))
     store("observations", checks)
     store("observation_cost", costs)
-    for tag in ("quiet", "window", "continued"):
+    for tag in ("quiet", "window", "resolved", "continued"):
         for subject in ("matched", "peaks", "work"):
             label = tag+"_"+subject
             store(label, read(root/f"{label}.csv.gz"))

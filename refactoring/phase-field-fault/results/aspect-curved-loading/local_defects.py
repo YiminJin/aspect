@@ -26,18 +26,22 @@ def inspections(path):
         yield max(quiet, key=lambda r:float(r["score"]))
 
 
-def resolve(solver, parent, times, n, shift):
+def resolve(solver, parent, times, n, shift, horizon=None):
     """Extra observations start at the previous microstep. They never enter the grid."""
     cursor = 0
     values = []
-    for t in refine(parent.time, times[-1], n, shift):
+    for t in refine(parent.time, times[-1] if horizon is None else horizon, n, shift):
         while times[cursor] < t:
             values.append(solver.solve(parent, times[cursor], "local_probe").x)
             cursor += 1
+            if cursor == len(times):
+                return np.array(values)
         parent = solver.solve(parent, t, "local_reference")
         if times[cursor] == t:
             values.append(parent.x)
             cursor += 1
+            if cursor == len(times):
+                break
     assert cursor == len(times)
     return np.array(values)
 
