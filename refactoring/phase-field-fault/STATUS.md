@@ -1,5 +1,52 @@
 # Phase-field fault working record
 
+## Stage 20C.2 · first prescribed curved entry
+
+**One event verified on matched section points. Defer sustained growth.**
+The local integration worktree on experiment/20c2-curved-entry merges
+20B.3 (9169db03e) and 20C.1 (88ac32ae4) at f95f048a0. Baseline and
+plan ad6a8689e, private C++ overlay e6d00c89b, FE and replay evidence
+6a4619759, common observable and figure c6ae890e2. The original trees
+and installed solver are unchanged. The merged 20B.3 strict check,
+a fresh five-pair cold replay and eight 20C.1 geometry runs pass.
+Preserve the original 20B comparison below and the four negative
+20B.2 lows separately. The later tests qualify specific new windows.
+
+The ordinary Simulator dispatches stationary growth. The test map
+supplies local frames, incidence, offsets and weights. The material
+publishes a successful pair once. The 36 × 24 relaxed seed on the
+rising guide reaches a solved low at 5.737624577642 µs. Rows 3689
+and 4086 grant 196 keys with no new clocks at the low. At a 15.625 ns
+ceiling 172 acquire capacity. Halving, shifting and both finer checks
+give 196. Changing the outgoing duration alone reproduces the switch.
+Timing and the preselected slip increment meet 1 ns and 1%.
+Independently generating coordinates misses relative capacity on five
+grazing keys. One noncommon-clock energy comparison also exceeds its
+limit. All 254 accepted ASPECT stages pass matched checks. Audited 540
+independent FE window stages and 72 search stages. First run 561.91 s,
+822 MiB, one rank and thread, 105 accepted and one discarded, 426 direct
+solves. Cold replays include two ranks. Stopped at 5.78125 µs.
+
+Next, test face-relative coordinate evaluation and repeat the same
+window at 7.8125 ns or less with a shifted comparison. Keep production
+defaults, signed return and physical tolerances. Full commands, raw
+manifest, equations, outcomes, costs and figure accompany the review.
+
+~~~bash
+b=refactoring/phase-field-fault/results/aspect-curved-entry
+(cd "$b" && sha256sum --quiet -c checksums.sha256)
+python3 "$b/verify.py"
+python3 "$b/verify.py" --strict  # exit 1 for grazing precision and nominal membership
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-entry/README.md
+refactoring/phase-field-fault/results/aspect-curved-entry/EQUATIONS.md
+refactoring/phase-field-fault/results/aspect-curved-entry/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-entry/entry.png
+refactoring/phase-field-fault/results/aspect-curved-entry/data/native.sha256
+~~~
+
 ## Stage 20B · sustained straight-fault growth at fixed displacement
 
 **Sustained passage on all three histories. Independent physical

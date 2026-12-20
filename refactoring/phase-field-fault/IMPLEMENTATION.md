@@ -53,6 +53,37 @@ refactoring/phase-field-fault/results/aspect-sustained-growth/README.md
 refactoring/phase-field-fault/results/aspect-sustained-growth/VERIFICATION.md
 ```
 
+### Test a first activation on a prescribed bend
+
+The later studies qualify short experiments separately from the
+original straight hold above. Stage 20B.3 tests a solved interior low
+and time resolution. Stage 20C.1 constructs stationary normal sections.
+Stage 20C.2 combines them in a private Release executable with the
+ordinary Simulator and the same signed return. Installed growth still
+requires the horizontal provider. Use the private build and fresh disk
+instructions below to reproduce the bend. The extra record sets the
+slope and quadrature orders only in that executable.
+
+Read the public stationary pair above, then the private geometry and
+the five-source patch. For curved sections the set of rays through a
+cell controls permission. An independent clock begins only on positive
+outgoing capacity. The first event passes matched equilibrium, history,
+work and cold replay checks. The 15.625 ns ceiling changes membership,
+and grazing-ray relative precision under independent coordinate
+generation remains unresolved. Keep these limitations when using the
+record. The experiment provides no direction selection or production
+restart compatibility for the bend.
+
+~~~text
+refactoring/phase-field-fault/results/aspect-local-time-control/README.md
+refactoring/phase-field-fault/results/aspect-curved-quadrature/GUIDE.md
+refactoring/phase-field-fault/results/aspect-curved-entry/entry.h
+refactoring/phase-field-fault/results/aspect-curved-entry/geometry.cc
+refactoring/phase-field-fault/results/aspect-curved-entry/entry.patch
+refactoring/phase-field-fault/results/aspect-curved-entry/README.md
+refactoring/phase-field-fault/results/aspect-curved-entry/RUN.md
+~~~
+
 ## Run the frozen stationary elastic cuts
 
 For a fixed, straight, interior cohesive band, follow the normal example. It builds one benchmark library against an ordinary Release executable. The same input can exercise either linear backend. The first limitation is temporal resolution. The coarse slip budget deliberately triggers a veto during the hold.
