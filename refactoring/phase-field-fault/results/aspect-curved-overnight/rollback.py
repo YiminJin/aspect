@@ -4,7 +4,7 @@ import sys
 
 import numpy as np
 
-from fe_stream import ActivationPlane, empty, gate, refine, validate, save, write
+from fe_stream import ActivationPlane, empty, gamma, gate, refine, validate, save, write
 from switch_pilot import ordinary, record
 from time_paths import PathRun, offsets
 
@@ -55,6 +55,19 @@ def retry_grid(origin, leaves, factor, mode):
 
 class Buffered(PathRun):
     """Defer publication of one pair. Re-evaluate an entire flagged group before advancing."""
+    def estimate(self, rows):
+        """Remaining time to the maximum of a quadratic fit to the collective increment."""
+        g, end = self.previous[:2]
+        a = (g.d[rows]-self.lower.d[rows]).sum()/(g.time-self.lower.time)
+        b = (end.d[rows]-g.d[rows]).sum()/(end.time-g.time)
+        if a > b > 0:
+            return float(b*(end.time-self.lower.time)/(2*(a-b))-(end.time-g.time)/2)
+        return 0.
+
+    def accept(self, trial, grant, target, depth):
+        self.lower = self.old
+        super().accept(trial, grant, target, depth)
+
     def trial(self, parent, t):
         self.solver.incoming_stage = parent[0]
         return self.solver.trial(parent[1], t, [])
@@ -114,7 +127,8 @@ class Buffered(PathRun):
                 if min(gate(self.o, s.theta > 0, r)[0] for s, r in zip(following[:2], following[2:])) >= 0:
                     leaves += self.propose(parent, following, 0)
                     index += 1
-            first, grid = retry_grid(self.old.time, leaves, self.factor, self.mode)
+            style = "group" if self.mode == "warned" else self.mode
+            first, grid = retry_grid(self.old.time, leaves, self.factor, style)
             for x in leaves[:first]:
                 self.publish(x)
             assert min(np.diff([self.old.time, *grid])) > 0 and grid[-1] == leaves[-1].end
@@ -123,10 +137,25 @@ class Buffered(PathRun):
                                discarded=len(leaves)-first, replacements=len(grid), begin=len(self.clocks),
                                live=np.count_nonzero(self.old.theta), factor=self.factor, mode=self.mode))
             held = []
-            for t in grid:
+            stopping = np.unique([r["row"] for r in self.events if r["depth"] == self.depth
+                                  and self.old.time <= r["start"] < grid[-1]
+                                  and (r["incoming"] or r["internal"]) and not r["last"]]).astype(int)
+            warn = self.mode == "warned" and len(stopping)
+            while grid:
+                t = grid.pop(0)
+                if warn and hasattr(self, "lower"):
+                    remaining = self.estimate(stopping)
+                    proposed = self.old.time+(9./8)*remaining/float(gamma)
+                    if 0 < remaining <= 1.5*(t-self.old.time) and proposed < groups[-1]["end"]:
+                        groups[-1].update(tau=remaining, prior=self.old.time, original=t,
+                                          adjusted=proposed, count=len(stopping))
+                        grid = [u for u in grid if u-proposed > 4*np.spacing(proposed)]
+                        t = proposed
+                        warn = False
                 step = self.trial(self.previous, t)
                 self.log.extend(record(self.o, self.previous, step, -1, "replacement"))
                 self.accept(step, empty, t, -1)
+            groups[-1]["replacements"] = len(self.clocks)-groups[-1]["begin"]
         if held:
             self.publish(held.pop())
         write(self.folder/"groups.csv", groups)
@@ -136,7 +165,7 @@ def calculate(o, arg):
     source, grid, method = arg.split("_")
     n, placement = int(grid[:-1]), grid[-1]
     run = Buffered(o, arg, source, 4)
-    run.mode = {"g":"group", "u":"uniform", "s":"single"}[method[0]]
+    run.mode = {"g":"group", "u":"uniform", "s":"single", "p":"warned"}[method[0]]
     run.factor = int(method[1:])
     run.run(ordinary(source, run, n, offsets[placement]))
 
