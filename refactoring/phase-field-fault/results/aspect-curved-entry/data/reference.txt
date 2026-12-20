@@ -1,0 +1,15 @@
+Cell (28,11), global Bernstein rows 3816 through 3824
+alpha=0.00 bend Q6  total, column, intersecting, missed, extra = (304, 8, 8, 0, 0)
+alpha=0.08 bend Q6  total, column, intersecting, missed, extra = (2372, 156, 162, 12, 6)
+  normal Q4   max absolute margin difference 8.71392e-07  local row 3 = 0.913284623777
+  normal Q5   max absolute margin difference 1.70602e-10  local row 3 = 0.913285495050
+  normal Q6   max absolute margin difference 8.43769e-15  local row 3 = 0.913285495169
+  normal Q8   max absolute margin difference 8.32667e-15  local row 3 = 0.913285495169
+  normal Q12  max absolute margin difference 8.43769e-15  local row 3 = 0.913285495169
+alpha=0.08 bend Q8  total, column, intersecting, missed, extra = (3104, 208, 216, 16, 8)
+  normal Q4   max absolute margin difference 8.71392e-07  local row 3 = 0.913284623777
+  normal Q5   max absolute margin difference 1.70603e-10  local row 3 = 0.913285495050
+  normal Q6   max absolute margin difference 1.99840e-15  local row 3 = 0.913285495169
+  normal Q8   max absolute margin difference 2.77556e-15  local row 3 = 0.913285495169
+  normal Q12  max absolute margin difference 2.22045e-15  local row 3 = 0.913285495169
+Checks passed. The bubble is a prescribed FE field. All nine margins stay positive.

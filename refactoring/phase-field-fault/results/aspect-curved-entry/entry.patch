@@ -1,0 +1,637 @@
+--- a/source/material_model/phase_field_fault/stationary_cut_history.cc
++++ b/source/material_model/phase_field_fault/stationary_cut_history.cc
+@@ -1,4 +1,5 @@
+ /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
++#include "entry.h"
+ #include <aspect/material_model/phase_field_fault/cohesive_curve_history.h>
+ #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
+ #include <aspect/material_model/phase_field_fault/stationary_section.h>
+@@ -73,6 +74,9 @@
+         // A ramp ending at the last target has exactly the original v1
+         // meaning and archive. A hold also needs the corner location.
+         const auto &seed=*band.seed;
++        const auto &map=Entry::geometry(lines);
++        archive << std::string("curved entry test 1") << map.alpha << map.strike << map.normal
++                << map.first << map.R << map.cosine;
+         const bool hold=seed.ramp_end<seed.targets.back();
+         archive << std::string(hold ? "stationary growth v2" : "stationary growth v1")
+                 << seed.panel_breaks << seed.targets << seed.loading_rate;
+@@ -99,7 +103,7 @@
+     : band(data),
+       plane(PrescribedCohesiveCurve::plane(curve)),
+       lines(grid_lines(sim)),
+-      rule(band.seed ? StationaryCuts(lines,QGauss<1>(4),band.seed->panel_breaks) :
++      rule(band.seed ? Entry::geometry(lines).rule :
+            band.section ? section_cuts(lines,band) :
+            StationaryCuts(curve.labels().front().position,curve.labels().back().position,band.half_width,lines))
+   {
+--- a/source/material_model/phase_field_fault/stationary_growth.cc
++++ b/source/material_model/phase_field_fault/stationary_growth.cc
+@@ -1,4 +1,5 @@
+ /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
++#include "entry.h"
+ #include <aspect/material_model/phase_field_fault/stationary_growth.h>
+ #include <aspect/phase_field/fracture_rows.h>
+ #include <deal.II/lac/sparse_direct.h>
+@@ -109,29 +110,19 @@
+                     ExcMessage("The initial seed must be interior and strictly below unit damage."));
+       }
+     relax_seed(surface,obstacle,endpoint);
+-    std::vector<bool> live(nx,false);
++    const auto &map=Entry::geometry(layout.lines);
++    const auto live=map.formed(endpoint.phase);
+     for (unsigned int i=0; i<obstacle.size(); ++i)
+-      {
+-        endpoint.lower.push_back(endpoint.phase[i]==obstacle[i]);
+-        if (endpoint.phase[i]>0)
+-          live[i/9%nx]=true;
+-      }
+-    for (unsigned int x=0; x<nx; ++x)
+-      if (live[x])
+-        for (const auto &point : layout.rule.samples.at(
++      endpoint.lower.push_back(endpoint.phase[i]==obstacle[i]);
++    for (unsigned int k=0; k<live.size(); ++k)
++      if (live[k])
+         {
+-          {
+-            layout.lines[0][x],layout.lines[1][0]
+-            }
+-          }))
+-    if (point.index%4==0)
+-      {
+-        const double age=layout.band.initial_age(layout.rule.cuts[point.cut].position);
+-        AssertThrow(age>0,ExcMessage("Initial section age must be positive."));
+-        endpoint.stations.push_back({point.cut,0,age,0,0,0,0,0});
+-      }
++          const double age=layout.band.initial_age(layout.rule.cuts[k].position);
++          AssertThrow(age>0,ExcMessage("Initial section age must be positive."));
++          endpoint.stations.push_back({k,0,age,0,0,0,0,0});
++        }
+     AssertThrow(!endpoint.stations.empty(),ExcMessage("Expected a nonempty finite seed."));
+-    endpoint.local.resize(4*ny*endpoint.stations.size());
++    endpoint.local.resize(map.offsets(endpoint.stations).back());
+     endpoint.variation=endpoint.local;
+     std::vector<unsigned int> slot(layout.rule.cuts.size(),numbers::invalid_unsigned_int);
+     for (unsigned int j=0; j<endpoint.stations.size(); ++j)
+@@ -146,7 +137,7 @@
+               const auto basis=section_basis(q.unit);
+               for (unsigned int i=0; i<9; ++i)
+                 d+=basis[i]*endpoint.phase[first+i];
+-              endpoint.stations[slot[q.cut]].compliance+=q.dr*CohesiveCompliance(d,material.m).F/material.G;
++              endpoint.stations[slot[q.cut]].compliance+=q.dr*map.R[q.index]*map.R[q.index]*CohesiveCompliance(d,material.m).F/material.G;
+             }
+       }
+     midpoint=endpoint;
+@@ -155,6 +146,7 @@
+   void StationaryGrowth::validate(const StationaryLayout &layout, const double time) const
+   {
+     const auto nx=layout.lines[0].size()-1, ny=layout.lines[1].size()-1;
++    const auto &map=Entry::geometry(layout.lines);
+     const auto &targets=layout.band.seed->targets;
+     AssertThrow(endpoint.time==time && target<=targets.size() && (target==0 || targets[target-1]<=time) &&
+                 (target==targets.size() || targets[target]>time) && midpoint.stations.size()==endpoint.stations.size(),
+@@ -170,33 +162,21 @@
+     {
+       AssertThrow(stage->mixed.size()==2*(2*nx+1)*(2*ny+1)+(nx+1)*(ny+1) && stage->phase.size()==9*nx*ny &&
+                   stage->lower.size()==stage->phase.size() && stage->reaction.size()==stage->phase.size() &&
+-                  stage->local.size()==4*ny*stage->stations.size() && stage->variation.size()==stage->local.size(),
++                  stage->local.size()==map.offsets(stage->stations).back() && stage->variation.size()==stage->local.size(),
+                   ExcMessage("Invalid stationary growth field dimensions."));
+-      // A split column still has a single permission. All its panel
+-      // points must be present together once damage has been accepted.
+-      std::vector<bool> formed(nx,false);
+-      for (unsigned int i=0; i<stage->phase.size(); ++i)
+-        {
+-          AssertThrow(stage->phase[i]>=0 && stage->phase[i]<1 && stage->lower[i]<=1,
+-                      ExcMessage("Invalid stationary phase or lower mask."));
+-          if (stage->phase[i]>0)
+-            formed[i/9%nx]=true;
+-        }
++      const auto live=map.formed(stage->phase);
++      for (const auto d : stage->phase)
++        AssertThrow(d>=0 && d<1,ExcMessage("Invalid stationary phase."));
++      for (const auto mask : stage->lower)
++        AssertThrow(mask<=1,ExcMessage("Invalid stationary lower mask."));
+       unsigned int count=0;
+-      for (unsigned int x=0; x<nx; ++x)
+-        if (formed[x])
+-          for (const auto &q : layout.rule.samples.at(
++      for (unsigned int k=0; k<live.size(); ++k)
++        if (live[k])
+           {
+-            {
+-              layout.lines[0][x],layout.lines[1][0]
+-              }
+-            }))
+-      if (q.index%4==0)
+-        {
+-          AssertThrow(count<stage->stations.size() && stage->stations[count].cut==q.cut,
+-                      ExcMessage("Missing stationary growth material station."));
+-          ++count;
+-        }
++            AssertThrow(count<stage->stations.size() && stage->stations[count].cut==k,
++                        ExcMessage("Missing stationary growth material station."));
++            ++count;
++          }
+       AssertThrow(count==stage->stations.size(),ExcMessage("Unexpected intact material station."));
+       for (unsigned int j=0; j<stage->stations.size(); ++j)
+         {
+@@ -211,14 +191,9 @@
+       AssertThrow(midpoint.phase[i]<=endpoint.phase[i] &&
+                   (time==0 || endpoint.lower[i]==(endpoint.phase[i]==midpoint.phase[i])),
+                   ExcMessage("Invalid endpoint obstacle or mask."));
+-    std::set<unsigned int> columns;
+     for (const auto i : ties)
+-      {
+-        AssertThrow(i<endpoint.phase.size() && endpoint.phase[i]==0,
+-                    ExcMessage("Invalid stationary entry row."));
+-        columns.insert(i/9%nx);
+-      }
+-    AssertThrow(std::equal(columns.begin(),columns.end(),pending.begin(),pending.end()),
++      AssertThrow(i<endpoint.phase.size() && endpoint.phase[i]==0,ExcMessage("Invalid entry row."));
++    AssertThrow(map.missing(ties,endpoint.phase)==pending,
+                 ExcMessage("Incomplete stationary entry permissions."));
+   }
+ }
+--- a/source/simulator/solver/phase_field_fault_assembly.cc
++++ b/source/simulator/solver/phase_field_fault_assembly.cc
+@@ -1,4 +1,5 @@
+ /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
++#include "entry.h"
+ #include <aspect/time_stepping/step_interval.h>
+ #include <aspect/material_model/phase_field_fault/prescribed_cohesive_curve.h>
+ #include <aspect/simulator/solver/phase_field_fault_assembly.h>
+@@ -391,7 +392,9 @@
+         {
+           Quadrature<2> panels;
+           const auto layout=material.stationary_layout();
+-          if (layout && layout->band.seed)
++          if (layout && layout->band.seed && Entry::geometry(layout->lines).alpha!=0)
++            panels=QGauss<2>(8); // Cartesian intact mixed form, independent of section lengths.
++          else if (layout && layout->band.seed)
+             {
+               std::vector<Point<2>> points;
+               std::vector<double> weights;
+--- a/source/simulator/solver/stationary_cut_assembly.cc
++++ b/source/simulator/solver/stationary_cut_assembly.cc
+@@ -1,4 +1,5 @@
+ /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
++#include "entry.h"
+ #include <aspect/simulator/solver/phase_field_fault_assembly.h>
+ #include <aspect/simulator/assemblers/stokes.h>
+ #include <aspect/simulator.h>
+@@ -97,8 +98,8 @@
+     const auto &layout=*material.stationary_layout();
+     const auto &fe=sim.get_fe();
+     const auto velocity=sim.introspection().extractors.velocities;
+-    const auto tangent=material.curve_at(material.history().time).segment(0).tangent;
+-    const Tensor<1,2> normal({-tangent[1],tangent[0]});
++    const auto horizontal=material.curve_at(material.history().time).segment(0).tangent;
++    const auto *map=layout.band.seed ? &Entry::geometry(layout.lines) : nullptr;
+     unsigned int invalid=0;
+     for (const auto &cell : sim.get_dof_handler().active_cell_iterators())
+       if (cell->is_locally_owned())
+@@ -129,6 +130,8 @@
+               const double ds=layout.rule.cuts[point.cut].ds;
+               const double dr=native.JxW(q)/ds;
+               invalid |= !(dr>0 && std::abs(dr/point.dr-1)<2.e-13);
++              const auto &tangent=map ? map->tangent[point.cut] : horizontal;
++              const Tensor<1,2> normal({-tangent[1],tangent[0]});
+               CutSample sample {point.cut,(layout.band.section || layout.band.seed) ? point.dr : dr,Values(count)};
+               for (const auto j : data.velocity_shapes)
+                 {
+--- a/source/simulator/solver/stationary_growth.cc
++++ b/source/simulator/solver/stationary_growth.cc
+@@ -1,4 +1,7 @@
+ /* This file is part of ASPECT, distributed under the GNU GPL v2 or later. */
++#include "entry.h"
++#include <aspect/reconstructed_fault/planar_fault_frame.h>
++#include <fstream>
+ #include <aspect/material_model/phase_field_fault/stationary_growth.h>
+ #include <aspect/simulator/solver/phase_field_fault_assembly.h>
+ #include <aspect/simulator/solver/fault_newton.h>
+@@ -24,6 +27,7 @@
+     {
+       const System::CutSample *shape;
+       unsigned int normal;
++      double R;
+       std::array<double,9> phase;
+       long double Z, H, F, derivative, second, A; //!< Engineering shear, H, F, H', H'' and local slip density.
+       long double cross, drive; //!< Partial derivatives of A and H' (tau/G)^2 / 2 with respect to d at fixed f, Z.
+@@ -47,7 +51,8 @@
+       const PhaseField::CartesianAT1 surface;
+       const unsigned int nx, ny, nodes;
+       const double compression, rate;
+-      std::vector<unsigned int> physical, slot, column;
++      const Entry::Geometry &map;
++      Entry::Indices physical, slot, first, old_first;
+       std::vector<Row> solver;
+       std::vector<Element> elements;
+       std::vector<Station> parent;
+@@ -62,24 +67,26 @@
+           surface(layout.lines,s.sim.get_parameters().surface_energy_model,s.sim.get_parameters().phase_discontinuous_penalty),
+           nx(surface.nx), ny(surface.ny), nodes((2*nx+1)*(2*ny+1)), compression(s.material.curve_compression()),
+           rate(layout.band.seed->interval_rate(old.endpoint.time,s.sim.get_time())),
+-          physical(s.n), slot(s.friction_dofs,numbers::invalid_unsigned_int),
+-          column(s.friction_dofs), solver(s.n), permitted(nx)
++          map(Entry::geometry(layout.lines)), physical(s.n), slot(s.friction_dofs,numbers::invalid_unsigned_int),
++          solver(s.n), permitted(nx*ny)
+       {
+         bind_elements();
++        old_first=map.offsets(old.endpoint.stations);
++        select(old.pending);
++      }
++
++      // Incidence is common to the nine positive Bernstein tests of each
++      // cell. Include a cell only if every ray through it has a slot.
++      void select(const Entry::Indices &pending)
++      {
++        std::fill(slot.begin(),slot.end(),numbers::invalid_unsigned_int);
++        parent.clear();
++        inherited.clear();
+         std::map<unsigned int,int> previous;
+         for (unsigned int j=0; j<old.endpoint.stations.size(); ++j)
+           previous.emplace(old.endpoint.stations[j].cut,j);
+-        for (const auto x : old.pending)
+-          permitted.at(x)=true;
+         for (unsigned int k=0; k<slot.size(); ++k)
+-          {
+-            const auto &position=layout.rule.cuts[k].position;
+-            column[k]=std::upper_bound(layout.lines[0].begin(),layout.lines[0].end(),position[0])-layout.lines[0].begin()-1;
+-            if (previous.count(k))
+-              permitted[column[k]]=true;
+-          }
+-        for (unsigned int k=0; k<slot.size(); ++k)
+-          if (permitted[column[k]])
++          if (previous.count(k) || std::binary_search(pending.begin(),pending.end(),k))
+             {
+               slot[k]=parent.size();
+               const int j=previous.count(k) ? previous.at(k) : -1;
+@@ -89,6 +96,43 @@
+               else
+                 parent.push_back({k,old.endpoint.time,layout.band.initial_age(layout.rule.cuts[k].position),0,0,0,0,0});
+             }
++        first=map.offsets(parent);
++        for (unsigned int c=0; c<permitted.size(); ++c)
++          permitted[c]=std::all_of(map.support[c].begin(),map.support[c].end(),
++                                   [&](unsigned int k) { return slot[k]!=numbers::invalid_unsigned_int; });
++      }
++
++      // A provisional station at rest has a midpoint derivative, but no
++      // endpoint equation or clock. Compact before imposing endpoint slip.
++      void retain_positive(SectionEquilibrium &mid)
++      {
++        Entry::Indices fresh;
++        unsigned int count=0;
++        for (unsigned int j=0; j<parent.size(); ++j)
++          if (mid.stations[j].compliance>0)
++            {
++              if (inherited[j]<0)
++                fresh.push_back(parent[j].cut);
++              mid.stations[count++]=mid.stations[j];
++            }
++          else
++            AssertThrow(inherited[j]<0,ExcInternalError());
++        if (count==parent.size())
++          return;
++        const auto reduced=map.formed(mid.phase);
++        unsigned int dest=0;
++        for (unsigned int j=0; j<parent.size(); ++j)
++          if (reduced[parent[j].cut])
++            for (unsigned int q=first[j]; q<first[j+1]; ++q,++dest)
++              {
++                mid.local[dest]=mid.local[q];
++                mid.variation[dest]=mid.variation[q];
++              }
++        mid.stations.resize(count);
++        mid.local.resize(dest);
++        mid.variation.resize(dest);
++        select(fresh);
++        AssertThrow(parent.size()==count && first.back()==dest,ExcInternalError());
+       }
+
+       // Physical displacement and pressure indices include the prescribed
+@@ -149,7 +193,8 @@
+                   const auto &point=samples[q];
+                   NativePoint native {};
+                   native.shape=&data.cut_points[q];
+-                  native.normal=point.index%(4*ny);
++                  native.normal=point.index-map.first[point.cut];
++                  native.R=map.R[point.index];
+                   native.phase=section_basis(point.unit);
+                   element.points.push_back(native);
+                 }
+@@ -212,7 +257,7 @@
+         state.phase=previous.phase;
+         state.mixed=previous.mixed;
+         state.stations=p.parent;
+-        state.local.resize(p.parent.size()*4*p.ny);
++        state.local.resize(p.first.back());
+         state.lower.resize(free.size());
+         // Predictor only. Both stages must solve the full residual.
+         if (!midpoint)
+@@ -240,16 +285,16 @@
+               q.F=law.F;
+               q.derivative=law.first;
+               q.second=law.second;
+-              q.Z=static_cast<long double>(state.shear)/s.G;
++              q.Z=static_cast<long double>(state.shear)/s.G*p.map.cosine[shape.cut];
+               for (const auto j : element.cell->velocity_shapes)
+                 q.Z+=shape.gamma[j]*state.mixed[p.physical[element.cell->indices[j]]];
+               if (q.F>0)
+                 {
+                   auto &cut=moments.at(p.slot[shape.cut]);
+-                  const SectionNumber weight=SectionNumber(shape.dr)*q.F;
+-                  cut.compliance+=weight/s.G;
+-                  cut.strain+=weight*q.Z;
+-                  cut.inventory+=SectionNumber(shape.dr)*q.H;
++                  const SectionNumber line=SectionNumber(shape.dr)*q.R;
++                  cut.compliance+=line*q.F*q.R/s.G;
++                  cut.strain+=line*q.F*q.Z;
++                  cut.inventory+=line*q.H*q.R;
+                 }
+             }
+         StationaryMoments::sum(moments,s.comm);
+@@ -275,7 +320,7 @@
+                   }
+                 else
+                   {
+-                    // A permitted intact column has no inherited inventory.
++                    // A permitted intact section has no inherited inventory.
+                     // Only the one-sided derivative enters its first pivot.
+                     AssertThrow(p.inherited[j]<0,ExcMessage("A formed section lost capacity."));
+                     station.rate=station.resistance=0;
+@@ -327,7 +372,7 @@
+                 const auto &shape=*q.shape;
+                 const unsigned int j=p.slot[shape.cut];
+                 const long double f=j==numbers::invalid_unsigned_int ? 0 : state.stations[j].resistance;
+-                const auto strain=(q.Z-f/s.G)/(1+q.H);
++                const auto strain=(q.Z-q.R*f/s.G)/(1+q.H);
+                 const auto area=shape.dr*p.layout.rule.cuts[shape.cut].ds;
+                 q.A=q.H*strain;
+                 q.cross=q.derivative*(1-q.F)*strain;
+@@ -335,7 +380,7 @@
+                 for (unsigned int i=0; i<9; ++i)
+                   driving[9*element.number+i]+=area*q.phase[i]*q.derivative*strain*strain*s.G/2;
+                 if (j!=numbers::invalid_unsigned_int)
+-                  state.local[j*4*p.ny+q.normal]=q.A;
++                  state.local[p.first[j]+q.normal]=q.A;
+                 if (q.A!=0)
+                   for (const auto i : cell.velocity_shapes)
+                     residual[row(i)]-=area*shape.gamma[i]*q.A;
+@@ -360,7 +405,7 @@
+         for (unsigned int i=0; i<free.size(); ++i)
+           {
+             state.lower[i]=state.phase[i]==previous.phase[i];
+-            free[i]=p.surface.interior[i] && p.permitted[i/9%p.nx] &&
++            free[i]=p.surface.interior[i] && p.permitted[i/9] &&
+                     (!state.lower[i] || state.reaction[i]<-p.surface.tolerance/2);
+             if (free[i])
+               phase=std::max(phase,std::abs(state.reaction[i])/p.surface.tolerance);
+@@ -368,38 +413,40 @@
+         return {{double(bulk),2.e-18},{double(phase),.96}};
+       }
+
+-      // Near zero capacity the normal integral strongly couples all
+-      // phase rows of a column. Release one additional obstacle at a
+-      // time, checking every waiting reaction again after the pivot.
++      // A single stiff section can couple rows on either side of a face.
++      // Let its most negative row pivot once the moving rows balance.
+       void pivot()
+       {
+         const auto &p=problem;
+-        std::vector<bool> stiff(p.nx,true), balanced(p.nx,true);
+-        std::vector<unsigned int> worst(p.nx,numbers::invalid_unsigned_int);
+         const auto threshold=std::sqrt(std::numeric_limits<double>::epsilon())*
+                              s.sim.get_parameters().surface_energy_model.length_scale;
+-        for (unsigned int j=0; j<denominator.size(); ++j)
+-          if (denominator[j]>=threshold)
+-            stiff[p.column[p.parent[j].cut]]=false;
++        std::vector<bool> balanced(denominator.size(),true);
++        Entry::Indices worst(denominator.size(),numbers::invalid_unsigned_int);
+         for (unsigned int i=0; i<free.size(); ++i)
+           if (free[i])
+-            {
+-              const auto x=i/9%p.nx;
+-              if (state.lower[i])
+-                {
+-                  if (worst[x]==numbers::invalid_unsigned_int || state.reaction[i]<state.reaction[worst[x]])
+-                    worst[x]=i;
+-                }
+-              else if (std::abs(state.reaction[i])>=.96*p.surface.tolerance)
+-                balanced[x]=false;
+-            }
++            for (const auto k : p.map.support[i/9])
++              {
++                const auto j=p.slot[k];
++                if (!state.lower[i])
++                  {
++                    if (std::abs(state.reaction[i])>=.96*p.surface.tolerance)
++                      balanced[j]=false;
++                  }
++                else if (worst[j]==numbers::invalid_unsigned_int || state.reaction[i]<state.reaction[worst[j]])
++                  worst[j]=i;
++              }
+         for (unsigned int i=0; i<free.size(); ++i)
+-          if (free[i] && state.lower[i] && stiff[i/9%p.nx] && (!balanced[i/9%p.nx] || i!=worst[i/9%p.nx]))
+-            free[i]=false;
++          if (free[i] && state.lower[i])
++            for (const auto k : p.map.support[i/9])
++              {
++                const auto j=p.slot[k];
++                if (denominator[j]<threshold && (!balanced[j] || worst[j]!=i))
++                  free[i]=false;
++              }
+       }
+
+       // Differentiate with f fixed, then add the station Schur complement
+-      // through [Q^T; -Q] and an identity border. Q differentiates F(Z-f/G)
++      // through [Q^T; -Q] and an identity border. Q integrates the variation of F(Z-Rf/G) with WR
+       // at fixed force, including the variation of compliance. Scale phase rows and
+       // columns together so even the first small capacity is resolvable.
+       System::Evaluation linearization(Field &scale, std::map<Row,double> &fixed) const
+@@ -443,7 +490,7 @@
+                 const auto k=shape.cut;
+                 const double ds=p.layout.rule.cuts[k].ds;
+                 const double area=shape.dr*ds;
+-                const double weight=area/std::sqrt(ds*denominator[p.slot[k]]);
++                const double weight=area*q.R/std::sqrt(ds*denominator[p.slot[k]]);
+                 for (const auto i : cell.velocity_shapes)
+                   {
+                     const auto test=shape.gamma[i];
+@@ -702,12 +749,14 @@
+         for (const auto &element : p.elements)
+           for (const auto &q : element.points)
+             if (const auto j=p.slot[q.shape->cut]; j!=numbers::invalid_unsigned_int)
+-              inventory[j]+=q.shape->dr*q.A;
++              inventory[j]+=q.shape->dr*q.R*q.A;
+         sum(inventory,s.comm);
+         state.variation.resize(state.local.size());
+         for (unsigned int j=0; j<state.stations.size(); ++j)
+           {
+             auto &station=state.stations[j];
++            if (midpoint && p.inherited[j]<0 && station.compliance==0)
++              continue;
+             AssertThrow(station.compliance>0,ExcMessage("Outgoing section has no positive capacity."));
+             const auto &old=p.parent[j];
+             const auto speed=midpoint ? station.rate : previous.stations[j].rate;
+@@ -721,10 +770,10 @@
+             if (!midpoint)
+               station.rate=instantaneous_rate(p.law,station.age,p.compression,station.resistance);
+             const int prior=midpoint ? p.inherited[j] : int(j);
+-            for (unsigned int q=0; q<4*p.ny; ++q)
+-              {
+-                const auto index=j*4*p.ny+q;
+-                const auto before=prior*4*p.ny+q;
++            for (unsigned int q=0; q<p.map.length(station.cut); ++q)
++              {
++                const auto index=p.first[j]+q;
++                const auto before=prior<0 ? 0 : (midpoint ? p.old_first[prior] : p.first[j])+q;
+                 state.variation[index]=(prior<0 ? 0 : previous.variation[before])+
+                                        std::abs(state.local[index]-(prior<0 ? 0 : previous.local[before]));
+               }
+@@ -750,9 +799,28 @@
+           const auto ds=p.layout.rule.cuts[mid.cut].ds;
+           const auto slip=station.slip-old.slip;
+           const auto damping=mid.rate*p.law.damping;
+-          resultant-=s.G*ds*(old.slip+station.slip);
++          if (p.map.alpha==0)
++            resultant-=s.G*ds*(old.slip+station.slip);
+           radiation+=ds*damping*slip;
+           friction+=ds*(mid.resistance-damping)*slip;
++        }
++      if (p.map.alpha!=0)
++        {
++          Field correction(1);
++          for (const auto &element : p.elements)
++            for (const auto &q : element.points)
++              {
++                const auto k=q.shape->cut;
++                const auto j=p.slot[k];
++                if (j==numbers::invalid_unsigned_int)
++                  continue;
++                const int prior=p.inherited[j];
++                const auto before=prior<0 ? 0 : start.local[p.old_first[prior]+q.normal];
++                correction[0]+=q.shape->dr*p.layout.rule.cuts[k].ds*p.map.cosine[k]*
++                               (before+end.local[p.first[j]+q.normal]);
++              }
++          sum(correction,s.comm);
++          resultant-=s.G*correction[0];
+         }
+       const long double work=(end.shear-start.shear)*resultant/(2*s.G);
+       AssertThrow(friction>=0 && radiation>=0,ExcMessage("Negative stationary section dissipation."));
+@@ -775,9 +843,9 @@
+               const auto j=p.slot[shape.cut];
+               if (j==numbers::invalid_unsigned_int)
+                 continue;
+-              const long double A=end.local[j*4*p.ny+q.normal];
++              const long double A=end.local[p.first[j]+q.normal];
+               const auto weight=s.G/2*shape.dr*p.layout.rule.cuts[shape.cut].ds;
+-              long double Z=static_cast<long double>(end.shear)/s.G, d=0;
++              long double Z=static_cast<long double>(end.shear)/s.G*p.map.cosine[shape.cut], d=0;
+               for (const auto i : cell.velocity_shapes)
+                 Z+=shape.gamma[i]*end.mixed[p.physical[cell.indices[i]]];
+               for (unsigned int i=0; i<9; ++i)
+@@ -806,7 +874,7 @@
+         {
+           if (!p.surface.interior[i])
+             AssertThrow(stage.reaction[i]>0,ExcMessage("Exterior obstacle lost stability."));
+-          else if (!p.permitted[i/9%p.nx])
++          else if (!p.permitted[i/9])
+             value=std::min(value,stage.reaction[i]/p.surface.mass);
+         }
+       return value;
+@@ -816,7 +884,10 @@
+     {
+       auto pair=std::make_shared<StationaryGrowth>();
+       pair->target=p.old.target;
++      if (!p.old.pending.empty())
++        p.select(p.old.pending);
+       pair->midpoint=Equilibrium(p,time,nullptr).solve();
++      p.retain_positive(pair->midpoint);
+       pair->endpoint=Equilibrium(p,time,&pair->midpoint).solve();
+       ++p.pairs;
+       std::ostringstream report;
+@@ -833,20 +904,15 @@
+       AssertThrow(a>=0 && a<2.e-9 && b<0 && high->endpoint.time>low.endpoint.time &&
+                   high->endpoint.time-low.endpoint.time<2.e-6*interval && p.old.pending.empty(),
+                   ExcMessage("Ambiguous or overlapping section entry."));
+-      std::set<unsigned int> columns;
+       for (unsigned int i=0; i<low.endpoint.phase.size(); ++i)
+         {
+-          const auto x=i/9%p.nx;
+-          if (p.surface.interior[i] && !p.permitted[x] &&
++          if (p.surface.interior[i] && !p.permitted[i/9] &&
+               low.endpoint.reaction[i]/p.surface.mass<=a+1.e-12 &&
+               high->endpoint.reaction[i]/p.surface.mass<=b+1.e-12)
+-            {
+-              low.ties.push_back(i);
+-              columns.insert(x);
+-            }
++            low.ties.push_back(i);
+         }
+-      AssertThrow(!columns.empty(),ExcMessage("No common tied virgin row across the bracket."));
+-      low.pending.assign(columns.begin(),columns.end());
++      low.pending=p.map.missing(low.ties,low.endpoint.phase);
++      AssertThrow(!low.pending.empty(),ExcMessage("No common tied virgin row across the bracket."));
+       low.high=high;
+     }
+
+@@ -859,7 +925,7 @@
+       unsigned int row=numbers::invalid_unsigned_int;
+       const auto value=minimum(p,stage);
+       for (unsigned int i=0; i<stage.phase.size(); ++i)
+-        if (p.surface.interior[i] && !p.permitted[i/9%p.nx] && stage.reaction[i]/p.surface.mass==value)
++        if (p.surface.interior[i] && !p.permitted[i/9] && stage.reaction[i]/p.surface.mass==value)
+           {
+             row=i;
+             break;
+@@ -868,6 +934,10 @@
+                                << ", normalized reaction " << value << std::endl;
+       throw ExcNonlinearSolverNoConvergence();
+     }
++
++#include "dump.h"
++#include "../aspect-local-time-control/interior.cc"
++#include "fixed.h"
+
+     std::shared_ptr<StationaryGrowth> attempt(Problem &p, const double time)
+     {
+@@ -911,7 +981,7 @@
+             {
+               require_isolated_entry(p,low->midpoint,minimum(p,low->midpoint)>=-tolerance);
+               grant(p,*low,high);
+-              trial->retry_duration=left-start;
++              trial->retry_duration=interior_low(p,time,low,high)-start;
+               if (trial!=high)
+                 trial->high=high;
+               return trial;
+@@ -950,11 +1020,15 @@
+                                                     Balance                    &balance) const
+   {
+     Growth::Problem problem(*this);
++    if (problem.old.endpoint.time==0 && std::ifstream("fixed"))
++      Growth::fixed_fields(problem);
+     trial.step=material.history().step+1;
+     trial.time=sim.get_time();
+     auto &state=trial.stationary.emplace();
+     state.growth=Growth::attempt(problem,trial.time);
+     Growth::balance_pair(problem,*state.growth,balance);
++    if (state.growth->retry_duration==0)
++      state.growth->validate(problem.layout,trial.time);
+     const auto &pair=*state.growth;
+     state.work=pair.friction+pair.radiation;
+     const auto &old=problem.old.endpoint;
+@@ -991,8 +1065,10 @@
+             const auto j=problem.slot[q.cut];
+             if (j!=numbers::invalid_unsigned_int)
+               {
+-                const auto A=pair.endpoint.local[j*4*problem.ny+q.index%(4*problem.ny)];
+-                out.mean_stress-=double(2*G*A*q.dr*problem.layout.rule.cuts[q.cut].ds/area)*problem.layout.plane;
++                const auto A=pair.endpoint.local[problem.first[j]+q.index-problem.map.first[q.cut]];
++                const auto &t=problem.map.tangent[q.cut];
++                const auto plane=PlanarFaultFrame<3>::shear_plane(Tensor<1,3>({t[0],t[1],0.}));
++                out.mean_stress-=double(2*G*A*q.dr*problem.layout.rule.cuts[q.cut].ds/area)*plane;
+               }
+           }
+       }
