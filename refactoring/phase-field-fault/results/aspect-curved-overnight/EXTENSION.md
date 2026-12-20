@@ -177,3 +177,26 @@ two pending audits with the two high inputs. Repeat the analysis
 after the additional observations. Check specifically whether the
 extra measured stages change the sampled, substitution or matched
 span conclusions. No diagnostic endpoint solve changes a reference.
+
+### Separate the two event widths from their overlap
+
+A second inspection of the archived event bounds shows that
+the duration of simultaneous movement and the uncertainty on a
+single stopping time can behave differently. On pending 0.41 at
+four pieces the overlap width reduces from 6.35 to 5.79 ps at
+32 to 64, but the stop width increases from 4.117 to 4.999 ps.
+Keep this exception and report both tests separately. Require
+narrowing of each individual bracket as an additional conservative
+diagnostic. The prospective overlap test remains unchanged.
+
+When the first audit worker finishes, continue precisely this
+placement at 128 and 256. Use the same bounded rule and no parameter
+changes. Check the two new paths separately against both 512
+placements, with the same continuous matched measurements and
+following holds. Record whether the brackets narrow again and
+whether they intersect the corresponding reference bounds. Keep
+these four comparisons outside the initial 68. Even recovery at
+both levels leaves the original widening in the record. Estimate
+seven worker minutes for both candidate runs, three for linked
+checks and about 25 more for the two sets of off-grid observations,
+distributed across the released workers.
