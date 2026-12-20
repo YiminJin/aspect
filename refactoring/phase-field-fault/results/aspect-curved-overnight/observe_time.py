@@ -82,6 +82,15 @@ def destinations(ref, names, tight):
                 requested.update(a.t[i-3:i+5])
         else:
             requested.update(request(ref, token, full))
+    if tight:
+        # Repeat the accepted fine pair when the requested observation
+        # and its endpoint coincide to the same four ulps as a direct match.
+        # A new pair one ulp after that endpoint has no internal clock.
+        times = np.array(sorted(requested))
+        endpoints = b.t[1::2]
+        i, j = clocks(times, endpoints)
+        times[i] = endpoints[j]
+        requested = set(times)
     return sorted(requested)
 
 

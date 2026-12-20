@@ -91,3 +91,81 @@ python3 "$k/time_paths.py" pending_a512 pending_q512 r8_a512 r8_q512
 python3 "$k/rollback.py" pending_64a_g4 r8_64a_g4 pending_64a_u4 r8_64a_u4
 python3 "$k/embedded_load.py" pilot
 ~~~
+
+~~~bash
+python3 "$k/compare_ramps.py" r16 r32 r16:r32
+python3 "$k/loading_probes.py" prefix
+python3 "$k/compare_ramps.py" prefix:r16:23 prefix:r32:23
+python3 "$k/embedded_load.py" grade 0
+python3 "$k/embedded_load.py" offset .31
+python3 "$k/compare_ramps.py" grade offset grade:r16 grade:r32 offset:r16 offset:r32 grade:offset
+python3 "$k/compare_ramps.py" r64 r32:r64 r16:r64 grade:r64 offset:r64
+python3 "$k/force_history.py" r16:r32 r32:r64
+python3 "$k/refine_load.py" 128
+python3 "$k/compare_ramps.py" i128 r64:i128 r32:i128
+python3 "$k/matrix.py" i128 64a old
+for level in 256 512
+do
+  python3 "$k/refine_load.py" "$level"
+  s=i$level
+  python3 "$k/compare_ramps.py" "$s" i128:"$s" r64:"$s"
+  python3 "$k/matrix.py" "$s" 64a old
+  python3 "$k/time_paths.py" "$s"_a512 "$s"_q512
+done
+~~~
+
+The partial forecast also used `python3 "$k/compare_ramps.py" r16:r32:48`.
+It is superseded by the complete result. The probe cache can be queried
+while independent paths are progressing. The commands here put completed
+paths before their observers to make a sequential re-run simpler.
+
+~~~bash
+python3 "$k/run_receipts.py" screen pending_old64a r8_old64a pending_64a_g4 r8_64a_g4 pending_64a_u4 r8_64a_u4
+for f in pending_a512 pending_q512
+do
+  python3 "$k/observe_time.py" "$f" pending_old64a pending_64a_g4 pending_64a_u4
+  python3 "$k/crest.py" "$f" 4 .1 pending_old64a pending_64a_g4 pending_64a_u4
+done
+python3 "$k/intervals.py" pending screen a512 q512 old64a 64a_g4 64a_u4
+python3 "$k/linked_span.py" pending first 4 old64a 64a_g4 64a_u4
+python3 "$k/matrix.py" pending,r8 32a,64v,64q old,g4,u4
+python3 "$k/compact.py"
+python3 "$k/matrix.py" pending,r8 64a,32a,64v,64q,128a p4
+python3 "$k/trigger_check.py" pending_old64a r8_old64a
+python3 "$k/linked_span.py" r8 first 4 old64a 64a_g4 64a_u4 64a_p4
+python3 "$k/matrix.py" pending,r8 64a g2,g8,p2,p8
+python3 "$k/matrix.py" pending,r8 64b,32b,32v,32q old,g4,u4,p4
+python3 "$k/matrix.py" pending,r8 128a old,g4,u4
+python3 "$k/matrix.py" pending,r8 128a,64a,64x,64q,32x c4
+python3 "$k/matrix.py" i128 64a c4
+python3 "$k/loading_probes.py" r16 r32 dense 1
+python3 "$k/loading_probes.py" grade offset lateral 3
+python3 "$k/all_rows.py" pending_old64a r8_old64a pending_a512 pending_q512 r8_a512 r8_q512
+python3 "$k/across.py" observe pending r8
+python3 "$k/check_cases.py" observe pending r8
+python3 "$k/check_cases.py" tight pending r8
+python3 "$k/check_cases.py" compare pending r8
+python3 "$k/across.py" collect pending r8
+~~~
+
+## Failures and restarts
+
+The first free aligned fine run encountered an incoming clock and
+a new window boundary separated by one binary64 ulp. The internal
+clock could not be represented. The assertion stopped the run before
+publishing the invalid pair. The window now drops redundant outer
+clocks within four ulps, consistent with the original matching rule.
+The original failed path remains under `$t/failed/r8_a512`. The actual
+continuation ran `python3 "$k/resume_fine.py" r8_a512`, after moving
+the failed directory intact. This reuses the first 768 pairs, verifies
+their times and charges the additional 21 attempts, 100 factorizations
+and 19.60 seconds. A cold run on the corrected grid needs no recovery.
+
+Three Python import collisions occurred during development. They were
+resolved with local module names. The probe reader initially assumed
+monotonically ordered stages across independent solves and now checks
+ordered endpoints and each individual pair. A reporting key collision
+discarded the first pending crest measurement after 52 attempts. Its
+repeat used 105 factorizations. These failures did not modify the
+physical tests. Timing costs refer to successful measured workloads
+with the stated recovery, excluding development and analysis time.

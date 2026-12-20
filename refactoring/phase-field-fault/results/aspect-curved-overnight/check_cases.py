@@ -23,7 +23,9 @@ def observe(source, plane, names, tag):
         ref = source+"_"+letter+"512"
         targets = []
         for name in names:
-            full = letter == "a" and name.split("_", 1)[1] in ("64a_p4", "64a_c4", "old64a", "64a_g4", "64a_u4")
+            case = name.split("_", 1)[1]
+            full = case == "64a_c4" or (letter == "a" and case in
+                                       ("32a_p4", "64a_p4", "64x_c4", "old64a", "64a_g4", "64a_u4"))
             targets.append(("+" if full else "")+name)
         if tag == "tight":
             targets = [s for s in targets if s.endswith(("64a_p4", "64a_c4", "64a_g4", "old64a", "128a_p4", "128a_c4"))]

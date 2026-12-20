@@ -41,8 +41,8 @@ def receipts():
     for category in ("at", "tight"):
         for p in sorted((root/category).iterdir()):
             yield category, p.name, sorted(p.glob("rows*.csv.gz"))
-    for pattern in ("*_pair_rows", "*_linked*_rows", "*_crest*_stages", "*_halves",
-                    "*_anchor_checks", "local_stages", "pilot_steps"):
+    for pattern in ("*_pair_rows", "*_linked*_rows", "*_crest*_stages", "*_refined_stages", "*_halves",
+                    "*_anchor_checks", "local_stages", "stop_stages", "pilot_steps"):
         for p in sorted(root.glob(pattern+".csv.gz")):
             yield "control", p.name[:-7], [p]
     for label in ("dense", "lateral"):

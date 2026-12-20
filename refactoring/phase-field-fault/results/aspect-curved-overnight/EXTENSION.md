@@ -83,3 +83,18 @@ directly and test one additional candidate resolution of 256 on the
 original two inputs if resources allow. Keep the actual old unbounded
 runs wherever the tighter warning would give exactly the same steps,
 and measure that equivalence with the repeated cases.
+
+## Additional timing resolution
+
+Pending and r8 nominal 0.25 ps paths give positive lower overlap
+bounds above 16 ps on disjoint placements. Their own independent
+endpoint differences can be negative at cessation, down to about
+−4×10⁻⁴⁰. In addition to the linked measurements, carry both switches
+on an uninterrupted local path with smaller spacing of at most
+0.0625 ps, reducing the Newton tolerance by ten for this diagnostic
+only. Use each reference's own earlier checkpoint, independent of
+candidate clocks. Report the resulting uncertainty and changes to
+the sampled classification separately. Keep the original finest
+full-run reference hull and all raw flags for the scheduled tests.
+Expect roughly 350 pairs per path, about 30 worker minutes for the
+four reference pairs. Do this before considering any further ramps.
