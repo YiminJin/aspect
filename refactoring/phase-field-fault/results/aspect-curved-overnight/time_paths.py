@@ -143,7 +143,7 @@ class PathRun(Run):
                                             birth=self.old.birth[keys[0]], **self.meter.cost())])
 
 
-offsets = dict(a=0., b=.5, v=.37, q=.23)
+offsets = dict(a=0., b=.5, v=.37, q=.23, x=.41)
 
 
 def reference(o, source, tag):

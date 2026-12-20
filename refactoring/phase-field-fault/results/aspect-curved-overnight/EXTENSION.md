@@ -42,3 +42,19 @@ same-span checks, the original physical tolerances and the separate
 formation search. No reference clock or individual row is an input.
 Test a separate placement before drawing a conclusion. Do not tune
 the offset to these histories.
+
+## Scope of the warning after the first 128 pilot
+
+The initial warning used the very next proposed spacing, including a
+coarser leaf *between* two refined parts of a group. In the pending
+128 case a 7.63 ps gap caused a 20.35 ps replay step that skipped the
+already scheduled fine part of the stop. This fails the refinement
+requirement. Keep this case and its counts. Test a bounded variant,
+using the smaller of the next spacing and the changed leaf width
+divided by the subdivision count. Keep the 1.5 and 9/8 constants and
+all acceptance criteria. This limits the warning to the resolution
+being tested, independent of position within the group. If an
+unbounded run triggered within this bound already, the decisions are
+identical by induction until that one adjustment and identical
+thereafter. Check that statement by actual repeats. Test the new
+rule on a higher level and on new independent loading states.

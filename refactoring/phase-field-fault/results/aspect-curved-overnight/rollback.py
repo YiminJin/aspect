@@ -127,7 +127,8 @@ class Buffered(PathRun):
                 if min(gate(self.o, s.theta > 0, r)[0] for s, r in zip(following[:2], following[2:])) >= 0:
                     leaves += self.propose(parent, following, 0)
                     index += 1
-            style = "group" if self.mode == "warned" else self.mode
+            warned = self.mode in ("warned", "bounded")
+            style = "group" if warned else self.mode
             first, grid = retry_grid(self.old.time, leaves, self.factor, style)
             for x in leaves[:first]:
                 self.publish(x)
@@ -137,16 +138,23 @@ class Buffered(PathRun):
                                discarded=len(leaves)-first, replacements=len(grid), begin=len(self.clocks),
                                live=np.count_nonzero(self.old.theta), factor=self.factor, mode=self.mode))
             held = []
-            stopping = np.unique([r["row"] for r in self.events if r["depth"] == self.depth
-                                  and self.old.time <= r["start"] < grid[-1]
-                                  and (r["incoming"] or r["internal"]) and not r["last"]]).astype(int)
-            warn = self.mode == "warned" and len(stopping)
+            stops = [r for r in self.events if r["depth"] == self.depth
+                     and self.old.time <= r["start"] < grid[-1]
+                     and (r["incoming"] or r["internal"]) and not r["last"]]
+            stopping = np.unique([r["row"] for r in stops]).astype(int)
+            warn = warned and len(stopping)
+            spacing = np.inf
+            if warn and self.mode == "bounded":
+                # An unrefined gap between two flagged leaves must not
+                # start a long extrapolation across the next refined part.
+                spacing = min(r["end"]-r["start"] for r in stops)/self.factor
+                groups[-1]["spacing"] = spacing
             while grid:
                 t = grid.pop(0)
                 if warn and hasattr(self, "lower"):
                     remaining = self.estimate(stopping)
                     proposed = self.old.time+(9./8)*remaining/float(gamma)
-                    if 0 < remaining <= 1.5*(t-self.old.time) and proposed < groups[-1]["end"]:
+                    if 0 < remaining <= 1.5*min(t-self.old.time, spacing) and proposed < groups[-1]["end"]:
                         groups[-1].update(tau=remaining, prior=self.old.time, original=t,
                                           adjusted=proposed, count=len(stopping))
                         grid = [u for u in grid if u-proposed > 4*np.spacing(proposed)]
@@ -164,8 +172,9 @@ class Buffered(PathRun):
 def calculate(o, arg):
     source, grid, method = arg.split("_")
     n, placement = int(grid[:-1]), grid[-1]
-    run = Buffered(o, arg, source, 4)
-    run.mode = {"g":"group", "u":"uniform", "s":"single", "p":"warned"}[method[0]]
+    # Retain compact parents for the independent incoming-history comparison.
+    run = Buffered(o, arg, source, 4, source.startswith("i") and grid == "64a")
+    run.mode = {"g":"group", "u":"uniform", "s":"single", "p":"warned", "c":"bounded"}[method[0]]
     run.factor = int(method[1:])
     run.run(ordinary(source, run, n, offsets[placement]))
 

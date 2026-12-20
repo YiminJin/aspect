@@ -103,7 +103,7 @@ def load_ramp(o, name, divisions, shift=0.):
             continue
         assert old.time == left
         samples, signs, damage, reactions, rows = [], [], [], [], []
-        for time in grid:
+        for piece, time in enumerate(grid, 1):
             try:
                 pair = solver.trial(old, time, [])
                 validate(o, old, pair)
@@ -120,6 +120,10 @@ def load_ramp(o, name, divisions, shift=0.):
                     rows.append(r)
                 meter.audit += perf_counter()-then
                 old, f = pair[1], y
+                if count >= 256 and piece % 32 == 0 and time != right:
+                    then = perf_counter()
+                    save(folder/f"anchor{index:03}_{piece:04}", pair, empty)
+                    meter.io += perf_counter()-then
             except Exception:
                 if samples:
                     save(folder/"failed", pair, empty)
