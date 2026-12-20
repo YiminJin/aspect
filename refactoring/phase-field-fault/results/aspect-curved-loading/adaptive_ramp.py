@@ -16,7 +16,8 @@ from signals import mismatch
 
 safety = .25
 max_depth = 10
-spacing = dict(plain=3.90625e-9, all=3.90625e-9, screen=3.90625e-9, fine=125.e-9/128, shift=125.e-9/256)
+spacing = dict(plain=3.90625e-9, all=3.90625e-9, screen=3.90625e-9, fine=125.e-9/128,
+               shift=125.e-9/256, deep=125.e-9/512)
 
 
 def usage(delta):
@@ -170,7 +171,7 @@ class Loading(Integrator):
         if self.mode == "plain":
             for end in grid:
                 self.publish(self.solve(self.current, end, "plain"))
-        elif self.mode in ("fine", "shift"):
+        elif self.mode in ("fine", "shift", "deep"):
             for end in grid:
                 self.reference(self.current, end)
         else:
