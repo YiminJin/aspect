@@ -89,7 +89,7 @@ def load_ramp(o, name, divisions, shift=0.):
     f = obs.fields(old, True)
     meter = Meter(solver)
     step = 0
-    for index, (left, right) in enumerate(zip(knots, knots[1:]), 1):
+    for index, (left, right) in enumerate(zip(knots, knots[1:len(divisions)+1]), 1):
         count = int(divisions[index-1])
         end = folder / f"k{index:03}.npz"
         path = folder / f"log{index:03}.csv.gz"

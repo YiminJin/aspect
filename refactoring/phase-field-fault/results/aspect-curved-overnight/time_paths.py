@@ -36,7 +36,10 @@ def reference_grid(source, start, n, shift, spacing):
     left, right = flagged(source)
     count = int(np.ceil((right-left)/spacing))
     grid = nominal(source, start, n, shift)
-    result = [t for t in grid if t < left]+[left, *refine(left, right, count, shift)]+[t for t in grid if t > right]
+    # A coarse knot and a buffer boundary can be the same clock to four ulps.
+    before = [t for t in grid if left-t > 4*np.spacing(left)]
+    after = [t for t in grid if t-right > 4*np.spacing(right)]
+    result = before+[left, *refine(left, right, count, shift)]+after
     assert min(np.diff(result)) > 0
     return result
 

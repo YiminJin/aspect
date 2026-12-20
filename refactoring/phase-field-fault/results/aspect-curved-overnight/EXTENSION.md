@@ -1,0 +1,44 @@
+# Follow-up controls chosen before further refinement
+
+The 16/32 ramps differ by 9.49 Pa at handoff and 2331 Pa inside
+the ramp at 5.2578125 µs. The 4/8 maximum was 4819 Pa at a different
+time. Using the final ratio to predict the worst reduction would be
+unsafe. The peak local mixed-scale usage is 237 on 16/32. Compare
+128 and 256 across all intervals after the measured quiet prefix.
+Charge about 0.7 s per active pair from concurrent runs including
+audits, roughly 2 and 4 worker hours respectively. Use a 512 or
+finer ceiling selectively where changes remain expensive. Monitor
+all other intervals. A shifted graded run uses offset 0.31.
+
+There is a second timing issue. In the pending four-piece group and
+uniform retries a pair holds from 5.742922402093931 µs. Independent
+endpoint probes give opposite signs for the remaining change. The
+two endpoints come from different histories. A branch through both
+clocks gives positive growth about 1.32e−40 on both reflected rows,
+on two placements at finer spacing. Keep raw probe discrepancies.
+Always count a negative difference as unresolved until a linked
+calculation is available. No inserted observation contributes to the
+reference hull.
+
+## One additional grouped warning to test
+
+Test an extra numerical placement rule within the same group rollback.
+When pilot rows go from moving to held, use the sum of their accepted
+phase increments over each of the two preceding physical stage spans.
+Let A and B be the two secant rates, and h the whole previous duration.
+With B positive and smaller than A the local quadratic gives a rate of
+deceleration 2(A−B)/h and an estimated remaining time
+τ = Bh/[2(A−B)] − (t_e−t_g)/2. This is a common warning with no
+individual event solve. Use it once when the estimate is positive and
+within 1.5 proposed steps and there is room in the group. Test moving
+the next internal observation to 9τ/8 after the endpoint. Rebuild
+the whole pair with that duration divided by γ, then retain subsequent
+grid points. The offset is prospective. For a quadratic maximum this
+leaves 1/64 of the height above the start unresolved and a later held
+endpoint. This is a test of capturing growth over the interval. It
+can still fail a stage reaction comparison. Keep two, four and eight
+ordinary subdivisions as controls. Keep both strict checks, the new
+same-span checks, the original physical tolerances and the separate
+formation search. No reference clock or individual row is an input.
+Test a separate placement before drawing a conclusion. Do not tune
+the offset to these histories.
