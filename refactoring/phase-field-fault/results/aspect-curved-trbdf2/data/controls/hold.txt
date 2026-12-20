@@ -1,0 +1,12 @@
+N 1 j 1 f0 -6815909.6 V0 -0.30408667
+name | end force (Pa) | travel (m) | work incl radiation (J/m^2)
+exact long hold 0 3.139385e-44 1.069888e-37
+M 6815909.0 6.278769e-44 1.236079e-44
+TR-BDF2 0.4752776 1.679857e-9 0.01144976
+SDIRK2 0.4752776 1.20189e-43 4.657257e-44
+N 16 j 11 f0 -107834.65 V0 -5.7781046e-30
+name | end force (Pa) | travel (m) | work incl radiation (J/m^2)
+exact long hold 0 2.580932e-46 1.391569e-41
+M 107834.6 5.161863e-46 1.336688e-47
+TR-BDF2 0.06251713 1.994988e-39 2.151288e-34
+SDIRK2 0.06251711 9.880903e-46 5.036324e-47

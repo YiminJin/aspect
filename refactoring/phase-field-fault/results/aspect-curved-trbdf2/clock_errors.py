@@ -156,7 +156,18 @@ def pairs():
                     if suffix:
                         yield name,name[:-2],1
                         yield name,name[:-2].replace(str(n),str(n*2)),1
+    for x,y in (("e","s"),("u","v")):
+        yield x+"64-4",y+"64-4",1
+        for prefix in (x,y):
+            yield prefix+"32-4",prefix+"64-4",1
+            yield prefix+"64-4",prefix+"64",1
+    for a in ("u64-4","v64-4"):
+        yield a,"free64",0
+        yield a,"free64",1
     yield "te16","te32",1
+    for left,right in (("te32","te32-4"),("te32-4","te32-7"),("tu32-4","tv32-4"),
+                       ("tu32","tu32-4"),("tv32","tv32-4")):
+        yield left,right,1
     for level in ("32","64"):
         yield "u"+level,"free64",1
         yield "u"+level,"free64",0
@@ -184,22 +195,36 @@ def pairs():
 
 def local_pairs():
     for x,y,ref in (("e","s","corner"),("u","v","edge")):
-        for name in (x+"32-4",x+"32-7",y+"32-4",x+"32",y+"32",x+"64",y+"64"):
+        for name in (x+"64-4",y+"64-4",x+"32-4",x+"32-7",y+"32-4",x+"32",y+"32",x+"64",y+"64"):
             for stage in (0,1):
                 yield name,ref,stage
+
+
+    for reference in ("same4","other4","same16","other16"):
+        for name in ("e32-7","e32-4","s32-4","e64-4","s64-4","corner"):
+            for stage in (0,1):
+                yield name,reference,stage
+    for n in ("4","16"):
+        yield "same"+n,"other"+n,1
+    for origin in ("same","other"):
+        yield origin+"4",origin+"16",1
+    for case,initial,shift in (("c","e","s"),("b","u","v")):
+        for ref in ("parent","ref"):
+            for name in (initial+"64-4",shift+"64-4"):
+                for stage in (0,1):
+                    yield name,case+ref,stage
+        yield case+"parent",case+"ref",1
 
 
 def assess(pairs,fetch=history):
     differences_table,swaps = [],[]
     for left,right,stage in pairs:
-        if fetch is history and not all((root/"audit"/(s+".npz")).is_file() for s in (left,right)):
-            continue
         a,b = fetch(left),fetch(right)
         p,q = common(a,b,stage)
         if not len(p):
             continue
         result = differences(a,b,stage,p,q)
-        if right in ("edge","corner"):
+        if right.startswith(("edge","corner","same","other","bparent","bref","cparent","cref")):
             # Only the shared part of this local reference has meaning.
             result = {k:v for k,v in result.items() if not any(tag in k for tag in
                       ("peaks_","end_","peak_key","both_","origin","established","from_low"))}

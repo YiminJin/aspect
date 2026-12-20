@@ -1,0 +1,135 @@
+e8 1 5.73860114014165e-06 260 0 0 1 7 0.74 0.14531031673963318 6333.305003852339
+e8 2 5.73957770264165e-06 260 0 0 2 15 1.52 0.325713704637435 14137.264706262584
+e8 3 5.74055426514165e-06 260 0 0 3 24 2.39 0.5759234502293479 24737.97378408614
+e8 4 5.7415308276416505e-06 260 0 0 4 35 3.4 0.9388196758484763 39394.19401428022
+e8 5 5.74250739014165e-06 260 0 0 5 45 4.31 1.4753592443402181 59056.344942743795
+e8 6 5.74348395264165e-06 260 0 0 6 71 6.51 0.00046019540707710905 83473.24952242758
+e8 7 5.74446051514165e-06 260 0 0 7 97 8.71 0.00046052614660202056 112249.17576283134
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 165, in <module>
+    calculate(domain,name)
+    ~~~~~~~~~^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 159, in calculate
+    run.integrate(partition(code,run.old.time))
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 135, in integrate
+    self.advance(time)
+    ~~~~~~~~~~~~^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 106, in advance
+    trial = self.solver.trial(old,time,self.pending)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/stages.py", line 134, in trial
+    g,rg,Ag = self.stage_state(parent,parent,clock,h,stage_base(parent,dt),permitted)
+              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/stages.py", line 113, in stage_state
+    u,d,f,V,rows,A = self.solve(parent,obstacle,clock,h,base,permitted)
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-entry/evolution.py", line 123, in solve
+    raise ArithmeticError(("Newton",time,h,peak(rm),peak(rd[free])))
+ArithmeticError: ('Newton', 5.745032572209645e-06, np.longdouble('2.8602853399755014697e-10'), np.longdouble('1.13737334226041305295e-24'), np.longdouble('1.3980787014200579677e-16'))
+
+tlow 1 5.734375e-06 64 0 0 1 8 0.73 0.0 0.0
+tlow 2 5.7374965810510345e-06 64 196 0 9 56 6.01 0.0 0.0
+te16 1 5.737984862301034e-06 260 0 0 1 6 0.69 0.0703158010872457 3067.2340020019733
+te16 2 5.738473143551035e-06 260 0 0 2 13 1.44 0.14515448799495845 6326.413604026197
+te16 3 5.738961424801034e-06 260 0 0 3 21 2.29 0.22875983213169301 9954.770616433043
+te16 4 5.739449706051035e-06 260 0 0 4 30 3.21 0.3252889062028482 14118.789978550976
+te16 5 5.739937987301034e-06 260 0 0 5 39 4.13 0.43909046661418194 18980.259852712643
+te16 6 5.740426268551035e-06 260 0 0 6 48 5.07 0.5750237210366205 24700.009170158315
+te16 7 5.7409145498010345e-06 260 0 0 7 58 6.11 0.7387608127193808 31434.764431521973
+te16 8 5.741402831051034e-06 260 0 0 8 68 7.14 0.9370864701894227 39325.742534951845
+te16 9 5.741891112301035e-06 260 0 0 9 79 8.2 1.1782208944373729 48479.667091957264
+te16 10 5.742379393551034e-06 260 0 0 10 90 9.24 1.472189936583527 58946.311254489745
+te16 11 5.742867674801035e-06 260 0 0 11 107 10.8 -0.6507887558412608 70299.26696260064
+te16 12 5.743355956051034e-06 260 0 0 12 131 12.8 0.0005360014131151585 83319.77901440318
+te16 13 5.743844237301035e-06 260 0 0 13 157 15.02 0.0005356616858908778 97264.11595426645
+te16 14 5.7443325185510345e-06 260 0 0 14 189 17.64 0.0005356617031659151 112046.44357133507
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 165, in <module>
+    calculate(domain,name)
+    ~~~~~~~~~^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 159, in calculate
+    run.integrate(partition(code,run.old.time))
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 135, in integrate
+    self.advance(time)
+    ~~~~~~~~~~~~^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 106, in advance
+    trial = self.solver.trial(old,time,self.pending)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/stages.py", line 134, in trial
+    g,rg,Ag = self.stage_state(parent,parent,clock,h,stage_base(parent,dt),permitted)
+              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/stages.py", line 113, in stage_state
+    u,d,f,V,rows,A = self.solve(parent,obstacle,clock,h,base,permitted)
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-entry/evolution.py", line 123, in solve
+    raise ArithmeticError(("Newton",time,h,peak(rm),peak(rd[free])))
+ArithmeticError: ('Newton', 5.7446185470850324e-06, np.longdouble('1.4301426699889911859e-10'), np.longdouble('1.2149215246872593975e-24'), np.longdouble('1.2105117255800657006e-16'))
+
+u8 1 5.720703125e-06 64 0 0 1 6 0.64 0.0 0.0
+u8 2 5.72265625e-06 64 0 0 2 12 1.25 0.0 0.0
+u8 3 5.724609375e-06 64 0 0 3 18 1.87 0.0 0.0
+u8 4 5.7265624999999994e-06 64 0 0 4 24 2.49 0.0 0.0
+u8 5 5.728515625e-06 64 0 0 5 30 3.11 0.0 0.0
+u8 6 5.73046875e-06 64 0 0 6 36 3.71 0.0 0.0
+u8 7 5.732421874999999e-06 64 0 0 7 42 4.31 0.0 0.0
+u8 8 5.734375e-06 64 0 0 8 48 4.93 0.0 0.0
+u8 9 5.736328125e-06 64 0 0 9 54 5.54 0.0 0.0
+u8 10 5.737621746767969e-06 64 196 0 16 96 10.41 0.0 0.0
+u8 11 5.738281249999999e-06 260 0 0 17 102 11.08 0.09589991487989316 4182.297964500754
+u8 12 5.7402343749999996e-06 260 0 0 18 111 12.01 0.4844540186861397 20902.0620521601
+u8 13 5.7421875e-06 260 0 0 19 121 13.08 1.27668916857801 52076.25651144841
+u8 14 5.744140625e-06 260 0 0 20 147 15.45 0.00039201344312349924 102517.17631500191
+u8 15 5.74609375e-06 260 0 0 21 169 17.32 0.00039213532961482816 165574.9725717463
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 165, in <module>
+    calculate(domain,name)
+    ~~~~~~~~~^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 159, in calculate
+    run.integrate(partition(code,run.old.time))
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 135, in integrate
+    self.advance(time)
+    ~~~~~~~~~~~~^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/experiment.py", line 106, in advance
+    trial = self.solver.trial(old,time,self.pending)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/stages.py", line 134, in trial
+    g,rg,Ag = self.stage_state(parent,parent,clock,h,stage_base(parent,dt),permitted)
+              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/stages.py", line 113, in stage_state
+    u,d,f,V,rows,A = self.solve(parent,obstacle,clock,h,base,permitted)
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-entry/evolution.py", line 123, in solve
+    raise ArithmeticError(("Newton",time,h,peak(rm),peak(rd[free])))
+ArithmeticError: ('Newton', 5.74723786413599e-06, np.longdouble('5.7205706799485220376e-10'), np.longdouble('1.0339757656912845936e-24'), np.longdouble('1.1422069887134789212e-16'))
+
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/diagnose.py", line 39, in <module>
+    solver.trial(old,end,[])
+    ~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/stages.py", line 183, in trial
+    g,rg,Ag = self.stage_state(parent,parent,clock,h,stage_base(parent,dt),permitted)
+              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-trbdf2/stages.py", line 162, in stage_state
+    u,d,f,V,rows,A = self.solve(parent,obstacle,clock,h,base,permitted)
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c2-integration-9169db03e/refactoring/phase-field-fault/results/aspect-curved-entry/evolution.py", line 123, in solve
+    raise ArithmeticError(("Newton",time,h,peak(rm),peak(rd[free])))
+ArithmeticError: ('Newton', 5.745032572209645e-06, np.longdouble('2.8602853399755014697e-10'), np.longdouble('1.13737334226041305295e-24'), np.longdouble('1.3980787014200579677e-16'))
+
+Relaxed comparison failed e8 6 ('Newton', 5.74348395264165e-06, np.longdouble('2.8602853399755014697e-10'), np.longdouble('2.2787224173908125052e-24'), np.longdouble('0.021381355579371863528'))
+e8 1
+Relaxed comparison failed e16 11 ('Newton', 5.74299567139165e-06, np.longdouble('1.4301426699889911859e-10'), np.longdouble('1.0339757656912845936e-24'), np.longdouble('1.4972832002024816234e-16'))
+e16 2
+Relaxed comparison failed e32 22 ('Newton', 5.74299567139165e-06, np.longdouble('7.1507133499449559295e-11'), np.longdouble('1.2407709188295415123e-24'), np.longdouble('9.9638179651417857485e-17'))
+e32 3
+e32-4 11
+Relaxed comparison failed s32 23 ('Newton', 5.74311774170415e-06, np.longdouble('7.1507133499449559295e-11'), np.longdouble('1.1890721305449772826e-24'), np.longdouble('9.665662367708272029e-17'))
+s32 12
+Relaxed comparison failed u16 26 ('Newton', 5.7431640625e-06, np.longdouble('2.8602853399755014697e-10'), np.longdouble('1.1890721305449772826e-24'), np.longdouble('0.020317900276212406204'))
+u16 13
+Relaxed comparison failed u32 51 ('Newton', 5.7431640625e-06, np.longdouble('1.4301426699889911859e-10'), np.longdouble('1.046900462762425651e-24'), np.longdouble('1.2522535092207576213e-16'))
+u32 14
+u32-4 22
+u64 30
+Relaxed comparison failed v64 102 ('Newton', 5.7430419921875e-06, np.longdouble('7.1507133499449559295e-11'), np.longdouble('1.2536956159006825697e-24'), np.longdouble('2.0328790734103208138e-16'))
+v64 31

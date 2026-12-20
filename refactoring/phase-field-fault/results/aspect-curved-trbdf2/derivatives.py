@@ -65,3 +65,9 @@ if __name__=="__main__":
         for k in (0,1):
             results.extend(test(o,pair[1],g,e,pending,j,k))
     table(root/"derivatives.csv",results)
+    # On the broader incoming ramp the age term is much easier to
+    # separate from subtraction error in the assembled mixed rows.
+    incoming = root/"fe/ramp"
+    pair,pending = restore(incoming/"step085.npz",o)
+    g,e = restore(incoming/"step086.npz",o)[0][:2]
+    table(root/"ramp-tangent.csv",[row for k in (0,1) for row in test(o,pair[1],g,e,pending,86,k)])
