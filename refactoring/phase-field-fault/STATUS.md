@@ -1,5 +1,57 @@
 # Phase-field fault working record
 
+## Stage 20C.7 · loading error and first activation
+
+**Keep the first-growth conclusion conditional. Seek an accuracy
+decision before further campaigns.** The local branch
+`experiment/20c7-loading` starts at c6fee518c. The plan is 102472917,
+step doubling and controls 1ba41f7e7, matching and quiet replay
+988f1768a, diagnostic replays 1e45d3d8d and evidence 4d293699e.
+No previous evidence or production code changed.
+
+Screening by motion missed 16 proposals above the provisional limit.
+Checking every step reduced the worst rate discrepancy to 1.656 times
+the limit against the aligned 512 window and 1.563 against an
+independently shifted control. The two references differed by 0.0932
+times the limit at the worst time. Separate replays reproduced an
+estimator miss from a common parent and a timing difference inherited
+from earlier steps. Loading failed qualification.
+
+The conditional continuation used the checkpoint at 4.875 µs.
+After handoff, nominal 32 and 64 on two histories passed all eight
+matched interval comparisons, with zero passes under either published
+stage test. A shifted fine reference itself missed a positive final
+increment on both tips. The experiment stopped at 5.75 µs.
+
+On four single-thread workers at most, the metered runs used 28,540
+TR-BDF2 pairs, 104,330 factorizations and 22,730 worker seconds. All
+56,710 audited stages met the original physical checks, with maximum
+KKT usage 0.959904. The earlier 125 hashes and 258,826-stage verifier
+passed. A clean export of the evidence passed 98 hashes, the ordinary
+verifier and figure regeneration. The compact replays ran from this
+export. The 32-piece replays on both inherited histories reproduced
+the sample and motion-change tables byte for byte. Loading, original
+and coupled qualification returned the expected failure status.
+The separate interval test passed.
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-loading/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-loading/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-loading/loading.png
+refactoring/phase-field-fault/results/aspect-curved-loading/adaptive_ramp.py
+refactoring/phase-field-fault/results/aspect-curved-loading/verify.py
+~~~
+
+The run record lists the FE environment and complete command sequence.
+For the offline checks from the integration worktree run
+
+~~~bash
+cd refactoring/phase-field-fault/results/aspect-curved-loading
+sha256sum --quiet -c checksums.sha256
+python3 verify.py
+python3 verify.py --strict-interval --strict-relaxed_scale
+~~~
+
 ## Stage 20C.6 · incoming loading and the final growing interval
 
 **Retain the first growth. Hold the private ASPECT comparison.**

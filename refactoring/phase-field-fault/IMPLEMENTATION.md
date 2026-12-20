@@ -93,6 +93,22 @@ at cessation. The fully coupled and force-only rules can disagree
 even when the next equilibria agree. Neither rule has been changed
 in ASPECT.
 
+Stage 20C.7 tests step doubling in the independent FE experiment.
+Loading still fails the proposed rate target. Testing every step
+reduced the worst discrepancy from 90.82 to 1.656 allowances against
+the finest aligned window. Screening on motion changes missed large
+errors on steps with unchanged motion flags. Replays on identical
+short grids reproduced the effect of inherited switch timing.
+The conditional continuation to 5.75 µs confirmed first activation
+with overlapping growth at both tips. The two published stage tests
+still fail. Keep the existing production methods and tolerances.
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-loading/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-loading/METHOD.md
+refactoring/phase-field-fault/results/aspect-curved-loading/RUN.md
+~~~
+
 Stage 20C.6 confirms first activation on two independently loaded
 36 × 24 FE planes through 5.75 µs. The finest local timing check
 gives 16.27–16.37 ps of simultaneous growth on the refined free
