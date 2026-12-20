@@ -1,5 +1,75 @@
 # Phase-field fault working record
 
+## Stage 20C.6 · incoming loading and the final growing interval
+
+**Retain the first growth. Hold the private ASPECT comparison.**
+The local branch `experiment/20c6-overnight` starts at
+a03efb831d1f42bd81b53297a03a03ee28bdc9e4. The prospective checks
+are in e9b327f9e, the independent FE runs in c78e9c501 through
+e7723b3c0, the comparison audit in 75426dd64 and the review archive
+in 61900372d. The work used at most four local single-threaded
+workers. No production source, tolerance, previous evidence or
+ASPECT input changed.
+
+Eight complete TR-BDF2 ramps from zero and 150 short paths test
+the fixed 36 × 24 plane. The two highest independently integrated
+inputs agree within 0.0756 Pa and 3.46×10⁻⁹ m/s at handoff but
+differ by 163.69 Pa and 7.00×10⁻⁶ m/s at shared clocks during
+loading. Out of 13,741 clocks the published absolute speed test
+fails at 8,035. The two diagnostic mixed scales fail at 44 and
+158. A 244 ps pair against its halves costs 16 factorizations
+and 2.68 s and reproduces the rate failure at a 76.1 Pa gap.
+
+Both inputs independently form the same 196 new keys alongside
+64 established keys. The local fine check bounds simultaneous
+growth at 16.27–16.37 ps. Common four-piece rollback using the
+slowing of the previously moving rows retains positive growth
+on both tips in 72 of 72 matched comparisons. On the 24 main
+comparisons both published tests pass four each on different
+subsets. At offset 0.41 one pending stop bracket widens even
+as the overlap bracket contracts. Further refinement narrows it
+again. Keep this result conditional. The signed law has no
+explicit force lag.
+
+All 258,826 stage receipts and 16,901 raw file checks passed.
+The retained transient directory including the export uses about
+5.0 GiB. The local work from 23:49 through verification at 07:29
+Pacific included one resumed diagnostic block after SIGTERM.
+The previous comparison reader shifted four primary loading
+clocks by one ulp. Repeating with native binary64 clocks left
+all 148 initial path summaries and all 296 initial event records
+unchanged. The FE counterexamples, 20C.5 tests, timeline and
+verification modes reproduced from a clean local export. The
+following commands run from this worktree. The run record gives
+the interpreter, UMFPACK environment, exact generators, restart
+commands, full hash checks and expected failures. Next test
+local error estimates through the incoming switches using both
+independent histories and off-grid comparisons. Review the interval
+and speed criteria separately before any private native comparison.
+
+~~~bash
+k=refactoring/phase-field-fault/results/aspect-curved-overnight
+python3 "$k/verify.py"
+for test in growth handoff warning
+do
+  python3 "$k/verify.py" --strict-"$test"
+done
+for test in events loading original coupled interval mixed tight economy
+do
+  rc=0
+  python3 "$k/verify.py" --strict-"$test" || rc=$?
+  test "$rc" = 1 || exit 1
+done
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-overnight/README.md
+refactoring/phase-field-fault/results/aspect-curved-overnight/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-overnight/ACTIVATION.md
+refactoring/phase-field-fault/results/aspect-curved-overnight/METHOD.md
+refactoring/phase-field-fault/results/aspect-curved-overnight/RUN.md
+~~~
+
 ## Stage 20C.5 · coupled timing and incoming uncertainty
 
 **Preserve the first-activation result. Defer a private ASPECT

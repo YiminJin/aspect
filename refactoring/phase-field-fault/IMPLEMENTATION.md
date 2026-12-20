@@ -93,6 +93,20 @@ at cessation. The fully coupled and force-only rules can disagree
 even when the next equilibria agree. Neither rule has been changed
 in ASPECT.
 
+Stage 20C.6 confirms first activation on two independently loaded
+36 × 24 FE planes through 5.75 µs. The finest local timing check
+gives 16.27–16.37 ps of simultaneous growth on the refined free
+inputs. A common four-piece rollback with a bounded warning recovers
+growth on matched spans and passes subsequent reaction checks.
+One shifted stop bracket widens from 32 to 64 before narrowing
+again at 128 and 256. The published stage comparisons still
+fail on the main set. The refined inputs
+agree at handoff within 3.46e−9 m/s while differing by 7.00e−6 m/s
+inside the ramp. The alternative rate scales and interval test
+remain research diagnostics. Keep a private ASPECT comparison on
+hold. The native ASPECT solvers and their supported inputs are
+unchanged.
+
 ~~~text
 refactoring/phase-field-fault/results/aspect-local-time-control/README.md
 refactoring/phase-field-fault/results/aspect-curved-quadrature/GUIDE.md
@@ -108,6 +122,11 @@ refactoring/phase-field-fault/results/aspect-curved-trbdf2/EVIDENCE.md
 refactoring/phase-field-fault/results/aspect-curved-trbdf2/RUN.md
 refactoring/phase-field-fault/results/aspect-curved-timing/README.md
 refactoring/phase-field-fault/results/aspect-curved-timing/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-overnight/README.md
+refactoring/phase-field-fault/results/aspect-curved-overnight/METHOD.md
+refactoring/phase-field-fault/results/aspect-curved-overnight/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-overnight/ACTIVATION.md
+refactoring/phase-field-fault/results/aspect-curved-overnight/RUN.md
 ~~~
 
 ## Run the frozen stationary elastic cuts
