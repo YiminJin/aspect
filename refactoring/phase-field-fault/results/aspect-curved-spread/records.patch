@@ -1,0 +1,53 @@
+--- a/replay.h
++++ b/replay.h
+@@ -105,9 +105,10 @@
+     const double duration=proposal-p.old.endpoint.time;
+     AssertThrow(minimum(p,low.midpoint)>=0,ExcMessage("Failed internal entry gate."));
+     grant(p,low,high,duration);
+-    write_pair("low.bin",low);
+-    write_pair("high.bin",*high);
+-    std::ofstream file("formation.txt");
++    const auto suffix=std::to_string(p.pairs);
++    write_pair("low"+suffix+".bin",low);
++    write_pair("high"+suffix+".bin",*high);
++    std::ofstream file("formation"+suffix+".txt");
+     file << std::setprecision(21) << p.old.endpoint.time << ' ' << proposal << ' '
+          << low.endpoint.time << ' ' << high->endpoint.time << ' '
+          << minimum(p,low.midpoint) << ' ' << minimum(p,low.endpoint) << ' '
+@@ -235,6 +236,9 @@
+       }
+     committed.validate(p.layout,committed.endpoint.time);
+     write_pair("start.bin",committed);
++    std::ofstream opening("opening.txt");
++    opening << std::setprecision(21) << committed.wall_work << ' '
++            << committed.friction << ' ' << committed.radiation << std::endl;
+     if (veto>0)
+       {
+         auto disposable=probe(p,veto);
+@@ -250,7 +254,7 @@
+     for (unsigned int i=0; i<clocks.size();)
+       {
+         const double target=clocks[i];
+-        AssertThrow(committed.endpoint.time<target && target<=5.75e-6,ExcMessage("Out of replay bounds."));
++        AssertThrow(committed.endpoint.time<target && target<=8.e-6,ExcMessage("Out of replay bounds."));
+         p.old_first=p.map.offsets(committed.endpoint.stations);
+         p.select(committed.pending);
+         auto candidate=probe(p,target);
+@@ -258,7 +262,7 @@
+         if (gate<0)
+           {
+             AssertThrow(free_search,ExcMessage("Negative reaction on matched grid."));
+-            write_pair("rejected.bin",*candidate);
++            write_pair("rejected"+std::to_string(step)+".bin",*candidate);
+             candidate=locate(p,candidate);
+           }
+         else
+@@ -302,7 +306,7 @@
+         write_pair("pair"+std::to_string(step)+".bin",committed);
+         if (!committed.pending.empty())
+           {
+-            std::ofstream stream("permission.bin",std::ios::binary);
++            std::ofstream stream("permission"+std::to_string(step)+".bin",std::ios::binary);
+             aspect::oarchive archive(stream);
+             archive << committed;
+           }
