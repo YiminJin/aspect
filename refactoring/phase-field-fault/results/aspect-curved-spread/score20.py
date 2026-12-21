@@ -132,6 +132,12 @@ def probe_agreement(g,name,other,index,left,right,initial_travel):
                        common_hits=np.count_nonzero(np.any(a&b,axis=1)))
 
 
+def step_clocks(start,history):
+    """Compare exact triples of parent, internal and end times, including remainders after a low."""
+    times = history["time"]
+    return set(zip(np.r_[start,times[1:-1:2]],times[::2],times[1::2],strict=True))
+
+
 def rescore(base,g,out):
     failures,maximum,relative = [],[],[]
     groups = defaultdict(list)
@@ -147,7 +153,11 @@ def rescore(base,g,out):
         rows = read(f)
         x,y = trace(a),trace(b)
         scores(x,y,rows,g)
-        coverage.append(dict(left=left,right=right,index=index,shared=len(rows),
+        start = float(rows[0]["start"])
+        matched = step_clocks(start,x)&step_clocks(start,y)
+        aligned = {t for _,internal,end in matched for t in (internal,end)}
+        assert len(aligned)==2*len(matched)
+        coverage.append(dict(left=left,right=right,index=index,shared=len(rows),paired=len(aligned),
                              left_only=len(x["time"])-len(rows),right_only=len(y["time"])-len(rows),
                              smooth=sum(int(r.get("smooth",0)) for r in rows) if "smooth" in rows[0] else ""))
         probes.extend(probe_agreement(g,left,right,index,x,y,initial_travel))
@@ -155,6 +165,7 @@ def rescore(base,g,out):
         stages = [{float(r["time"]):r for r in read(p/"stages.csv.gz")} for p in (a,b)]
         for r in rows:
             r["index"] = index
+            r["paired"] = float(r["time"]) in aligned
             # The historical substitution test acts only on nonzero perturbations.
             # Also require a positive denominator on every held row in each direction.
             for label,records in zip(("left","right"),stages):
@@ -174,6 +185,9 @@ def rescore(base,g,out):
     assert {label for pair in groups for label in pair}==set(expected)
     for (left,right),rows in groups.items():
         native = left.startswith("@") and left[1:]==right
+        paired = [r for r in rows if r["paired"]]
+        if native:
+            assert len(paired)==len(rows)
         blocks = sorted({r["index"] for r in rows})
         assert set(map(int,blocks))==expected[left]&expected[right],(left,right,blocks)
         origins,changes,ends,permissions = [],[],[],[]
@@ -219,6 +233,9 @@ def rescore(base,g,out):
                 source = key+"_row"
             maximum.append(dict(left=left,right=right,metric=key,observations=len(rows),
                                 worst=worst[key],time=worst["time"],station_or_row=worst.get(source,""),
+                                paired_observations=len(paired),
+                                paired_worst=max((wide(r[key]) for r in paired),default=""),
+                                paired_outside=sum(r["paired"] for r in failed) if paired else "",
                                 positive=sum(wide(r[key])>0 for r in rows),
                                 scale=bounds.get(key,""),outside=len(failed),
                                 first_outside=failed[0]["time"] if failed else "",
