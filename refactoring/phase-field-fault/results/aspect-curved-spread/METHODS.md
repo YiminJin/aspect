@@ -148,3 +148,49 @@ physical powers, per-step and cumulative work against the stored ledger.
   number of disjoint runs and the connected length from the centre.
   The observation interval for a threshold is bounded by the last
   below and first at or above, without interpolating a front.
+
+## Reading the retained data
+
+The [campaign](data/campaign.csv) gives each run, its observation
+origin and its first and last 50 ns blocks. An @ prefix denotes the
+single-rank C++ replay. A free run asks for the target grid without
+the inserted low. FE local controls begin with the named source's
+complete pair and ledger on the left boundary of the first block.
+Every local travel increment in the figure still uses the section's
+own 5.75 or later reference. New damage is the pointwise phase
+difference from 5.75 sampled on the section and then maximized
+over its normal.
+
+[Blocks](data/blocks) contain the ordered fields for both stages.
+Use `trace` from [verify20.py](verify20.py) to read an archive.
+The first axis is time and the second follows `keys`. Time is in s.
+C is in m/Pa, D in m, f in Pa, V in m/s, θ and birth in s, slip
+and travel in m, change dimensionless and friction and radiation
+in J/m². Birth is infinite on columns still outside the support.
+The five masks describe instantaneous positive movement, positive
+phase, negative solved reaction, negative independently assembled
+reaction and a held row at or below its physical allowance on either
+evaluation. Each spans 7,776 coefficients. Stage records contain
+all physical tests, individual work terms and cumulative values.
+The endpoint work ledger includes every section and the area sum.
+The reaction and drive tables use the row mass as normalization.
+Locations and weights in [the guide](data/sections.csv) are in m.
+In [the summaries](data/summary) regions and levels give end-of-block
+observations. The same tables in each block include every internal
+and endpoint observation.
+
+All history values use a lossless byte permutation for storage.
+The mirrored predictor is reversed before reading. The travel
+column reuses the slip column only on arrays for which every value
+and sign bit agreed. The writer verifies the inverse before the
+archive is used. Held masks include the original signs even for
+reactions near zero. Full pairs at selected boundaries and around
+entry, the accepted native checkpoints and the rejected probes are
+[retained separately](data/states). The [portable check](verify20.py)
+rebuilds the permission signs from those full fields and recomputes
+the travel and work with the trapezoidal and BDF2 identities.
+The [scoring pass](score20.py) recomputes common times, the rate
+and force errors, net movement from the union of instantaneous
+masks, and the set of bend samples meeting each descriptive level.
+The raw bracket comparison, native replay and all-pair reassembly
+remain reproducible with the [run commands](RUN.md).

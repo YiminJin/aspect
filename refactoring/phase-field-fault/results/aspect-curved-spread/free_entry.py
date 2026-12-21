@@ -1,5 +1,5 @@
 """Do not prescribe the insertion time. Compare the resulting proposal to the fixed replay."""
-import sys
+import argparse
 
 import numpy as np
 
@@ -10,10 +10,10 @@ from native import runs
 from native_audit import audit_stage, costs, incoming, permission, confirm_restart
 
 
-def run(o,label,index):
+def run(o,label,index,tag):
     source = root/label/f"{index:02}"
     matched = runs/f"{label}{index:02}"
-    name = f"free-{label}{index:02}"
+    name = f"free-{tag}{index:02}"
     folder = runs/name
     if not folder.exists():
         targets = np.loadtxt(source/"targets.txt",ndmin=1)
@@ -70,10 +70,10 @@ def run(o,label,index):
     (folder/"complete").touch()
 
 
-def overlap(label,index):
+def overlap(label,index,tag):
     """Compare every serialized value if independent localization gave identical stage clocks."""
     recorded = runs/f"{label}{index:02}"
-    free = runs/("free-"+recorded.name)
+    free = runs/f"free-{tag}{index:02}"
     clocks = read(free/"clocks.csv")
     assert (free/"complete").is_file() and len(clocks)%2==0
     if any(float(r["deviation"])!=0 for r in clocks):
@@ -89,7 +89,15 @@ def overlap(label,index):
 
 
 if __name__=="__main__":
-    if "--overlap" in sys.argv:
-        overlap(sys.argv[1],int(sys.argv[2]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("label",choices=("coarse","fine"))
+    parser.add_argument("index",type=int)
+    parser.add_argument("--tag",help="Name a separate localization interval on the same native history.")
+    parser.add_argument("--overlap",action="store_true")
+    args = parser.parse_args()
+    tag = args.tag or args.label
+    assert tag.replace("-","").isalnum()
+    if args.overlap:
+        overlap(args.label,args.index,tag)
     else:
-        run(ActivationPlane(),sys.argv[1],int(sys.argv[2]))
+        run(ActivationPlane(),args.label,args.index,tag)

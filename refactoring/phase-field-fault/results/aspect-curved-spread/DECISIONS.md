@@ -74,3 +74,77 @@ one numerical thread, within the four-worker limit.
   Coarse and fine differ by 1.18e−8 m/s at 6.327477791 on the left
   entrance station. The corresponding travel difference is
   4.13e−10 Dc.
+* 04:29–04:37. The spread reviewer reintegrated 2,560 stages
+  through 6.90. Both tips reached the same four bend stations with
+  no gap or reversal. The difference in travel reconstruction was
+  at most 3.31e−24 m. Independently substituting the new forces at
+  30,264 points per observation gave negligible changes in the
+  failing 6.818 µs span. A joint held ratio of 0.909 still exceeds
+  0.5. Isolate the fracture balance and test a local time split.
+  The separate nominal 64 input on the equal clocks was interrupted
+  by a process termination (exit 143) in block 13. Kept the prefix.
+  A cold repeat from its own block 12 matched all 2,457,648
+  numerical values and their signs across the parent and 26 pairs.
+  It completed the permission and remaining pairs. There was no
+  scientific rejection at termination. See [the retained overlap
+  hashes](data/inputs/interrupted.csv).
+* 04:38–04:41. Native coarse clocks bracketed the 0.01
+  crossing and the second formation. Through 6.4 µs there is no
+  held sign disagreement. Restarting with the 12 unconsumed keys
+  reproduced all 631,046 native values in three dumps and the
+  ledger exactly. The earlier held-margin discrepancy arises in the
+  fracture derivative. At 6.818102791, row 2746 has a 1.356e−5
+  derivative gap compared with 1.33e−9 in driving force. Refining
+  only 6.80–6.85 from the same fine state leaves the normalized
+  margin at that time within 2e−15 of its previous value. The phase
+  coefficients had already diverged at 6.592. Test that arrest
+  locally using one incoming state.
+* 04:42–04:47. The independent native reviewer decoded all 834
+  coarse stage dumps and 384 fine stages through 5.90, including
+  full support and origins. On the coarse grid, 95 consecutive
+  observations have an uninterrupted interval between 1145 and
+  1226 at 0.01 Dc. Reintegrating the native stages gave maximum
+  slip/travel residual 1.627e−24 m and age residual 2.03e−19 s.
+  The largest error in the accumulated native work updates was
+  4.45e−16 J/m. The reviewer independently rebuilt the virgin
+  incidence. Free localization and the prescribed coarse replay
+  matched 7,013,726 values, including the incoming dumps, though
+  their negative upper probes were different. Retain both.
+  The equal and nested placements from a common 6.55 state lead
+  to different frozen phase values. Two nested placements share
+  their last positive sample. Test a half-offset placement too.
+  The coarse primary run has now exceeded 0.1 Dc at the bend and
+  a third cohort has formed. Proceed with histories and the native
+  extension while capacity permits.
+* 04:47–04:53. All three complete FE histories crossed 5.75
+  without serialization and reproduced the split trajectory and
+  ledger exactly. Independently reloaded the native archived low,
+  high, veto and positive stages. The no-low request and fixed
+  replay agree at all accepted clocks and in all numerical values,
+  including sign bits. The half-offset arrest from the same
+  6.55 state changes the retained phase by 1.22e−9. Sharing the
+  last positive sample can make two nested results appear more
+  accurate than this. The two native nominal grids also reproduce
+  the first large 31,044 Pa error and 1,082 mixed rate score.
+  Continue the coarse C++ replay through the held-row discrepancy
+  since it fits the worker budget.
+* 04:53–04:58. The traction and capacity probes separate the
+  early limitation by loading from the short time for which the
+  next station has slid. At 5.8 the positive capacity alone would
+  have classified all 90 bend samples per side as reached. At
+  6.40 only the first has actually traveled 0.01 Dc. Quoted the
+  differences between the free and prescribed high explicitly.
+  The portable recheck of the first collected cases reproduced
+  all 3,075 paired observations and their original failures.
+* 04:58–05:04. The nominal, shifted and locally refined paths
+  reached 0.1 Dc on both bend entrances at their shared observation
+  7.358727791 µs. The new third cohort appeared later, near
+  7.3850787 µs. All four cold FE controls passed. The time of the
+  last below-level observation moved on refinement. The reference
+  histories were never interchanged. To preserve intermediate pairs
+  while keeping the RAM-backed filesystem usable, moved 1,085,232
+  KiB of closed secondary scratch to a private cache in local
+  temporary storage. All 2,175 SHA-256 hashes matched through the
+  original paths. Recorded the last completed blocks and resume
+  instructions in scratch. Start a portable copy of the decisive
+  states now, ahead of the remaining comparisons.

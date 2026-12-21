@@ -1,0 +1,15 @@
+label,source,first,last,placement
+coarse,coarse,1,33,uniform
+fine,fine,1,33,nested
+shifted,shifted,1,33,nested
+equalFine,fine,1,13,uniform
+doubleAccel,fine,3,3,double
+doubleReach,fine,12,13,double
+equalArrest,fine,17,17,uniform
+doubleArrest,fine,17,17,double
+offsetArrest,fine,17,17,offset
+doubleHold,fine,22,22,double
+doubleTenth,fine,33,33,double
+@coarse,@coarse,1,13,native
+@fine,@fine,1,5,native
+@free-coarse,@coarse,13,13,free
