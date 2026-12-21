@@ -93,6 +93,37 @@ at cessation. The fully coupled and force-only rules can disagree
 even when the next equilibria agree. Neither rule has been changed
 in ASPECT.
 
+Stage 20C.9 continues the same private calculation from each
+solver's own committed state at 5.75 µs. The earlier native run
+imported the corrected FE state at 5.71875 µs and advanced its
+own physical fields from that point. The unchanged guide has
+its seed edges at |s| = 83.3333 mm and bend entrances at 93.75 mm.
+A station belongs to the live support when its capacity is positive.
+Measure sliding separately by integrating signed rate and absolute
+rate from that time or the station's later origin. Neither a positive
+capacity nor a count of sections measures the distance traveled.
+Use the actual sampled arclength and the sum of ds separately.
+The verified observations show entry into both bends on the fixed
+mesh. Pointwise time accuracy still fails. The earlier startup
+failure and production capabilities are unchanged.
+
+The independent continuation reuses the coupled solve and the
+uncondensed audits. The private ASPECT replay reads one native
+checkpoint and a series of times. Its small instrumentation patch
+retains distinct records for every grant and the opening work.
+The comparison checks every material origin, both signs of each
+bracket, all held and moving rows, per-area work and both wall and
+material ledgers. The figure and reproduction commands are in the
+review package.
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-spread/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-spread/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-spread/advance.py
+refactoring/phase-field-fault/results/aspect-curved-spread/records.patch
+refactoring/phase-field-fault/results/aspect-curved-spread/native_audit.py
+~~~
+
 Stage 20C.8 compares the independent calculation with a private
 one-rank ASPECT build on the 36 × 24 rising guide. The ordinary
 stationary growth call supplies the FE system. The private replay

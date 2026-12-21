@@ -1,5 +1,76 @@
 # Phase-field fault working record
 
+## Stage 20C.9 · sliding on the prescribed bend
+
+**Both bend entrances accumulated measurable travel on the unchanged
+ramp.** The local branch `experiment/20c9-curved-spread` starts at
+533e6b5a3. The initial-state tests are 7d70b9c34, the section
+continuation 104f2147e, the comparison controls 2d41ffb4d and
+db2375a9e, the search and observation checks 672588141 and the
+two history archives ca1824533 and 2955f6175. The final
+margin and travel checks are 378d1296e, the observations and figure
+bc676d4d0, the matched interval check 4268936d8 and the review
+package 069eb30c9.
+No installed source, input, default or earlier experiment changed.
+
+Three independently continued FE histories reached 8.00 µs.
+On both sides the last samples above 10 and 100 nm of travel
+since 5.75 µs or later birth were 14.287 and 5.818 mm into the
+bend. Their occupied quadrature lengths were 15.573 and 6.895 mm.
+No new section reached 1 µm. The furthest 10 nm sample has a
+tangent angle of only 0.506°. The result supports entry into the
+shallow part of this prescribed bend on a single spatial grid.
+
+The private ASPECT calculation first imported the 20C.7 FE state
+at 5.71875 µs. The new replay used its own native checkpoints at
+5.75 µs and checked 3,782 stages through 7.40 µs on nominal 32
+and 6.40 µs on nominal 64. Peak differences with independent FE
+on those clocks were 8.59e−14 m/s and
+1.011e−5 Pa. Free localization disagreed on two accepted stage
+times by one floating-point increment on nominal 64. Replaying
+the same times recovered agreement. Startup, pointwise temporal
+and held margin failures remain explicit. At three observations
+replacing fine post-seed forces by coarse ones would reverse six
+held signs in total. All accepted holds after 5.75 µs were positive.
+All three levels had identical station membership at each of
+16,254 pairs of shared observation times. Parent, internal and
+endpoint times also agreed in 10,686 of those comparisons.
+This does not qualify loading accuracy or production growth.
+
+The 207 blocks with controls used 10,678 accepted pairs and
+42,529 direct factorizations. Local single-thread workers were
+limited to four, then two for memory, one rank per ASPECT
+calculation. Native work covered 10 nm on both grids and 100 nm
+on nominal 32. The last two formations and the endpoint have
+FE evidence only.
+The remaining scientific decision is whether to accept qualitative
+entry and require further time-accuracy work before interpreting
+the propagation rate or the effect of curvature.
+
+From this integration root, the read-only command below checks
+both earlier archives and their expected failures, then rechecks
+the recorded states, event witnesses, scores and the single figure.
+A fresh shell reproduced the expected exits, 21,356 stage records,
+16 additional stages on the prescribed native times, all error
+tables and the figure in 186.5 s. Peak child RSS was 1,038,712 KiB.
+The full replay commands include the recovered interruptions.
+The manifest covers all 2,461 other files in the new directory.
+
+~~~bash
+s=refactoring/phase-field-fault/results/aspect-curved-spread
+bash "$s/check.sh"
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-spread/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-spread/reach.png
+refactoring/phase-field-fault/results/aspect-curved-spread/RESULTS.md
+refactoring/phase-field-fault/results/aspect-curved-spread/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-spread/REVIEWS.md
+refactoring/phase-field-fault/results/aspect-curved-spread/check.sh
+~~~
+
+
 ## Stage 20C.8 · coupled ASPECT replay through first activation
 
 **Loaded implementation checks passed. A strict startup margin and
