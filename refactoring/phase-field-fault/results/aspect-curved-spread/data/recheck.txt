@@ -1,0 +1,145 @@
+796 fixed and 488 independently proposed clock observations checked
+38 failed row comparisons independently reassembled
+arrest 356 row observations, 80 reassembled from saved fields
+offset 144 row observations, 32 reassembled from saved fields
+pause37 60 row observations, 28 reassembled from saved fields
+pause41 44 row observations, 22 reassembled from saved fields
+release 360 row observations, 64 reassembled from saved fields
+coarse 2888 verified stages 310 changes of phase motion {'law': '5.46e-12', 'section': '8.95e-15', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '6.94e-18', 'radiation': '1.39e-17'}
+coarse at 6.3953125e-06 virgin rows 5512
+veto 0 minimum 6.2582797068898494476e-05 negative rows none
+veto 1 minimum -0.00054421287492940711306 negative rows 3365=-0.00054421287492 4410=-0.00054421287493
+successor 0 virgin minimum 0.3980049308715818922 least new C 1.0908475501699400574e-32 peak new speed 7.315439739871966164e-08
+successor 1 virgin minimum 0.39795948646687331885 least new C 1.8690960496038930932e-32 peak new speed 3.7166085348811524147e-08
+coarse verified permission 6.3947335346786155e-06 ties 3365 4410 keys 12
+coarse at 7.3859375e-06 virgin rows 5494
+veto 0 minimum -0.0002846078645267820085 negative rows 3041=-0.00028460786452 4734=-0.00028460786453
+veto 1 minimum -0.0011556390746841009061 negative rows 3041=-0.0011556390747 4734=-0.0011556390747
+successor 0 virgin minimum 0.1968969793404009792 least new C 2.9691078131025868005e-32 peak new speed 1.4899676254644581402e-07
+successor 1 virgin minimum 0.19681916191735134678 least new C 5.0727841464160032884e-32 peak new speed 7.494683737347110615e-08
+coarse verified permission 7.385078575148323e-06 ties 3041 4734 keys 12
+coarse at 7.753125e-06 virgin rows 5476
+veto 0 minimum 5.048037222814980372e-05 negative rows none
+veto 1 minimum -0.0005241650559942221083 negative rows 3680=-4.5661305016e-05 3777=-0.00052416505599 3998=-0.00052416505599 4095=-4.5661305017e-05
+successor 0 virgin minimum 0.00048586041033525190184 least new C 8.399586959749257796e-56 peak new speed 1.0138354677118182481e-30
+successor 1 virgin minimum 0.0004911379279935171791 least new C 2.4706014303903401018e-55 peak new speed 1.7576959612424984002e-30
+coarse verified permission 7.752534653338054e-06 ties 3777 3998 keys 264
+coarse at 7.8734375e-06 virgin rows 5110
+veto 0 minimum -0.00010555254657160153752 negative rows 3680=-0.00010555254657 4095=-0.00010555254657
+veto 1 minimum -0.0009427839108995942504 negative rows 3680=-0.0009427839109 4095=-0.0009427839109
+successor 0 virgin minimum 0.09168993974495890805 least new C 2.0320071117764061962e-32 peak new speed 1.8267698101935166908e-07
+successor 1 virgin minimum 0.091619544031679208146 least new C 3.776588325914611196e-32 peak new speed 1.1917849124000227014e-07
+coarse verified permission 7.872703044634386e-06 ties 3680 4095 keys 24
+fine 5768 verified stages 318 changes of phase motion {'law': '5.46e-12', 'section': '9.68e-15', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '6.94e-18', 'radiation': '2.78e-17'}
+fine at 6.3953125e-06 virgin rows 5512
+veto 0 minimum -0.00029040038011630491002 negative rows 3365=-0.00029040038011 4410=-0.00029040038012
+veto 1 minimum -0.00054240641686745229273 negative rows 3365=-0.00054240641686 4410=-0.00054240641687
+successor 0 virgin minimum 0.39800491300235123234 least new C 1.0904557528787761092e-32 peak new speed 7.3157036254249665566e-08
+successor 1 virgin minimum 0.39795948648497445467 least new C 1.8684181045832434538e-32 peak new speed 3.7166981193709406885e-08
+fine verified permission 6.394733763521241e-06 ties 3365 4410 keys 12
+fine at 7.385290291308792e-06 virgin rows 5494
+veto 0 minimum 0.0002251059037695848118 negative rows none
+veto 1 minimum -0.0002844573214066206052 negative rows 3041=-0.0002844573214 4734=-0.00028445732141
+successor 0 virgin minimum 0.19697909428045438391 least new C 7.3078417660741907026e-33 peak new speed 1.4885517516861609267e-07
+successor 1 virgin minimum 0.19695964068188364451 least new C 1.2477957139289519074e-32 peak new speed 7.471061962411956048e-08
+fine verified permission 7.3850786950334054e-06 ties 3041 4734 keys 12
+fine at 7.753125e-06 virgin rows 5476
+veto 0 minimum -0.0002861346162424596437 negative rows 3777=-0.00028613461624 3998=-0.00028613461624
+veto 1 minimum -0.00052416205263546094446 negative rows 3680=-4.565812133e-05 3777=-0.00052416205264 3998=-0.00052416205263 4095=-4.565812133e-05
+successor 0 virgin minimum 0.00048586065482477025748 least new C 8.399850628738486877e-56 peak new speed 1.0138590146754960815e-30
+successor 1 virgin minimum 0.0004911382386044004931 least new C 2.470676691487167689e-55 peak new speed 1.7577340085398112362e-30
+fine verified permission 7.752534648522128e-06 ties 3777 3998 keys 264
+fine at 7.872790291308792e-06 virgin rows 5110
+veto 0 minimum 0.00035238046389726720397 negative rows none
+veto 1 minimum -9.9484419871092892536e-05 negative rows 3680=-9.9484419869e-05 4095=-9.9484419871e-05
+successor 0 virgin minimum 0.09177709783047202697 least new C 1.98632408518117306e-33 peak new speed 1.612598233571042161e-07
+successor 1 virgin minimum 0.09176930243871294057 least new C 3.470428251813397179e-33 peak new speed 8.7282117636017893506e-08
+fine verified permission 7.872708954709997e-06 ties 3680 4095 keys 24
+shifted 5768 verified stages 318 changes of phase motion {'law': '5.46e-12', 'section': '9.68e-15', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '6.94e-18', 'radiation': '2.78e-17'}
+shifted at 6.3953125e-06 virgin rows 5512
+veto 0 minimum -0.00029039949227759442204 negative rows 3365=-0.00029039949227 4410=-0.00029039949228
+veto 1 minimum -0.0005424055234608597868 negative rows 3365=-0.00054240552345 4410=-0.00054240552346
+successor 0 virgin minimum 0.39800491315660361345 least new C 1.0904539561209263247e-32 peak new speed 7.3157035375831392614e-08
+successor 1 virgin minimum 0.39795948671317808392 least new C 1.8684150175335531925e-32 peak new speed 3.7166980175576608815e-08
+shifted verified permission 6.3947337644678765e-06 ties 3365 4410 keys 12
+shifted at 7.385290291308792e-06 virgin rows 5494
+veto 0 minimum 0.00022510969046939280397 negative rows none
+veto 1 minimum -0.000284453530099652647 negative rows 3041=-0.00028445353009 4734=-0.0002844535301
+successor 0 virgin minimum 0.19697909416482204768 least new C 7.3077443635389795554e-33 peak new speed 1.4885517437441280598e-07
+successor 1 virgin minimum 0.19695964082080919564 least new C 1.2477790792502539576e-32 peak new speed 7.4710618484697571346e-08
+shifted verified permission 7.385078697852486e-06 ties 3041 4734 keys 12
+shifted at 7.753125e-06 virgin rows 5476
+veto 0 minimum -0.00028613386019049338564 negative rows 3777=-0.00028613386019 3998=-0.00028613386019
+veto 1 minimum -0.00052416129700512826444 negative rows 3680=-4.5657364403e-05 3777=-0.00052416129701 3998=-0.000524161297 4095=-4.5657364403e-05
+successor 0 virgin minimum 0.00048586064548802300714 least new C 8.399826192548793937e-56 peak new speed 1.01385752918217967e-30
+successor 1 virgin minimum 0.00049113822153607518996 least new C 2.4706694398528976434e-55 peak new speed 1.7577313564380942583e-30
+shifted verified permission 7.75253464937431e-06 ties 3777 3998 keys 264
+shifted at 7.872790291308792e-06 virgin rows 5110
+veto 0 minimum 0.00035238136831724274045 negative rows none
+veto 1 minimum -9.948344987087954084e-05 negative rows 3680=-9.9483449869e-05 4095=-9.9483449871e-05
+successor 0 virgin minimum 0.091777097835572100084 least new C 1.9863041723446774257e-33 peak new speed 1.6125976780041556377e-07
+successor 1 virgin minimum 0.09176930251927166628 least new C 3.4703935490911684892e-33 peak new speed 8.7282094694404182126e-08
+shifted verified permission 7.872708955497341e-06 ties 3680 4095 keys 24
+equalFine 834 verified stages 50 changes of phase motion {'law': '5.46e-12', 'section': '2.94e-15', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '8.67e-19', 'radiation': '6.94e-18'}
+equalFine at 6.3953125e-06 virgin rows 5512
+veto 0 minimum 6.258279561720817652e-05 negative rows none
+veto 1 minimum -0.0005442128763933041167 negative rows 3365=-0.00054421287639 4410=-0.00054421287639
+successor 0 virgin minimum 0.39800493087171744775 least new C 1.0908475531149294711e-32 peak new speed 7.315439739938563457e-08
+successor 1 virgin minimum 0.39795948646688715012 least new C 1.8690960546670855779e-32 peak new speed 3.716608535030954109e-08
+equalFine verified permission 6.394733534677058e-06 ties 3365 4410 keys 12
+doubleAccel 256 verified stages 2 changes of phase motion {'law': '5.46e-12', 'section': '2.94e-15', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '4.34e-19', 'radiation': '8.67e-19'}
+doubleReach 514 verified stages 20 changes of phase motion {'law': '5.46e-12', 'section': '1.86e-15', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '1.73e-18', 'radiation': '6.94e-18'}
+doubleReach at 6.395044417382415e-06 virgin rows 5512
+veto 0 minimum -0.0001428223453469544683 negative rows 3365=-0.00014282234534 4410=-0.00014282234535
+veto 1 minimum -0.00028986310583517119633 negative rows 3365=-0.00028986310583 4410=-0.00028986310584
+successor 0 virgin minimum 0.39803446808787637358 least new C 5.8280448895319446416e-33 peak new speed 7.29834694047589507e-08
+successor 1 virgin minimum 0.39801003871772233563 least new C 9.969372843337018811e-33 peak new speed 3.6869813219417227167e-08
+doubleReach verified permission 6.3947343776674235e-06 ties 3365 4410 keys 12
+equalArrest 64 verified stages 8 changes of phase motion {'law': '5.46e-12', 'section': '1.52e-15', 'travel': '1.65e-24', 'slip': '1.65e-24', 'theta': '3.25e-19', 'friction': '8.67e-19', 'radiation': '3.47e-18'}
+doubleArrest 256 verified stages 8 changes of phase motion {'law': '5.46e-12', 'section': '1.52e-15', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '8.67e-19', 'radiation': '3.47e-18'}
+offsetArrest 130 verified stages 8 changes of phase motion {'law': '5.46e-12', 'section': '1.52e-15', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '8.67e-19', 'radiation': '3.47e-18'}
+doubleHold 256 verified stages 4 changes of phase motion {'law': '5.46e-12', 'section': '1.28e-15', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '1.73e-18', 'radiation': '1.39e-17'}
+doubleTenth 258 verified stages 4 changes of phase motion {'law': '5.46e-12', 'section': '2.24e-15', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '1.73e-18', 'radiation': '6.94e-18'}
+doubleTenth at 7.385290291308792e-06 virgin rows 5494
+veto 0 minimum -7.329066872118846721e-05 negative rows 3041=-7.3290668712e-05 4734=-7.3290668721e-05
+veto 1 minimum -0.00028442329351421841936 negative rows 3041=-0.0002844232935 4734=-0.00028442329351
+successor 0 virgin minimum 0.19697909178741343775 least new C 7.3068701835819330065e-33 peak new speed 1.488554897348040664e-07
+successor 1 virgin minimum 0.19695964071440341234 least new C 1.2476297541083624882e-32 peak new speed 7.471076397115372382e-08
+doubleTenth verified permission 7.385078723612578e-06 ties 3041 4734 keys 12
+doubleEnd 256 verified stages 8 changes of phase motion {'law': '5.46e-12', 'section': '9.88e-16', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '6.94e-18', 'radiation': '2.78e-17'}
+equalEnd 64 verified stages 8 changes of phase motion {'law': '5.46e-12', 'section': '1.14e-15', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '2.17e-19', 'friction': '3.47e-18', 'radiation': '1.39e-17'}
+@coarse 2116 verified stages 170 changes of phase motion {'law': '5.46e-12', 'section': '2.81e-12', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '3.47e-18', 'radiation': '1.39e-17'}
+successor 0 virgin minimum 0.3980049308715819348 least new C 1.0908475501704817283e-32 peak new speed 7.315439739872614915e-08
+successor 1 virgin minimum 0.39795948646687336162 least new C 1.8690960496044116105e-32 peak new speed 3.7166085348803208568e-08
+@coarse verified permission 6.3947335346786155e-06 ties 3365 4410 keys 12
+successor 0 virgin minimum 0.19689697934040103938 least new C 2.9691078130949291754e-32 peak new speed 1.4899676254620360556e-07
+successor 1 virgin minimum 0.19681916191735141011 least new C 5.0727841464083645637e-32 peak new speed 7.494683737354365781e-08
+@coarse verified permission 7.385078575148323e-06 ties 3041 4734 keys 12
+@fine 1666 verified stages 50 changes of phase motion {'law': '5.46e-12', 'section': '2.8e-12', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '3.25e-19', 'friction': '8.67e-19', 'radiation': '6.94e-18'}
+successor 0 virgin minimum 0.39800491300235127503 least new C 1.0904557528793029902e-32 peak new speed 7.315703625425697111e-08
+successor 1 virgin minimum 0.39795948648497449685 least new C 1.868418104583740716e-32 peak new speed 3.7166981193700847905e-08
+@fine verified permission 6.394733763521241e-06 ties 3365 4410 keys 12
+@free-coarse 66 verified stages 16 changes of phase motion {'law': '5.46e-12', 'section': '2.8e-12', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '2.17e-19', 'friction': '8.67e-19', 'radiation': '3.47e-18'}
+@free-coarse 13 nonzero proposals 0 max seconds 0.0
+@free-coarse at 6.3953125e-06 virgin rows 5512
+veto 0 minimum 6.2582797068812912934e-05 negative rows none
+veto 1 minimum -0.00054421287492942277554 negative rows 3365=-0.00054421287492 4410=-0.00054421287493
+successor 0 virgin minimum 0.3980049308715819348 least new C 1.0908475501704817283e-32 peak new speed 7.315439739872614915e-08
+successor 1 virgin minimum 0.39795948646687336162 least new C 1.8690960496044116105e-32 peak new speed 3.7166085348803208568e-08
+@free-coarse verified permission 6.3947335346786155e-06 ties 3365 4410 keys 12
+@free-fine 130 verified stages 16 changes of phase motion {'law': '5.46e-12', 'section': '2.8e-12', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '2.17e-19', 'friction': '8.67e-19', 'radiation': '3.47e-18'}
+@free-fine 13 nonzero proposals 2 max seconds 8.470329472543003e-22
+@free-fine at 6.3953125e-06 virgin rows 5512
+veto 0 minimum -0.00029040038011625646127 negative rows 3365=-0.00029040038011 4410=-0.00029040038012
+veto 1 minimum -0.0005424064168674518056 negative rows 3365=-0.00054240641686 4410=-0.00054240641687
+successor 0 virgin minimum 0.39800491300235127487 least new C 1.09045575287818135535e-32 peak new speed 7.3157036254072665524e-08
+successor 1 virgin minimum 0.3979594864849744971 least new C 1.8684181045837799658e-32 peak new speed 3.716698119373942141e-08
+@free-fine verified permission 6.39473376352124e-06 ties 3365 4410 keys 12
+@free-third 66 verified stages 4 changes of phase motion {'law': '5.46e-12', 'section': '2.44e-12', 'travel': '3.31e-24', 'slip': '3.31e-24', 'theta': '2.17e-19', 'friction': '1.73e-18', 'radiation': '6.94e-18'}
+@free-third 33 nonzero proposals 0 max seconds 0.0
+@free-third at 7.3859375e-06 virgin rows 5494
+veto 0 minimum -0.0002846078645261743945 negative rows 3041=-0.00028460786452 4734=-0.00028460786453
+veto 1 minimum -0.0011556390746834972265 negative rows 3041=-0.0011556390747 4734=-0.0011556390747
+successor 0 virgin minimum 0.19689697934040103938 least new C 2.9691078130949291754e-32 peak new speed 1.4899676254620360556e-07
+successor 1 virgin minimum 0.19681916191735141011 least new C 5.0727841464083645637e-32 peak new speed 7.494683737354365781e-08
+@free-third verified permission 7.385078575148323e-06 ties 3041 4734 keys 12
