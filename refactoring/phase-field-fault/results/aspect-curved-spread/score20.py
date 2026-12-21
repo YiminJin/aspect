@@ -8,8 +8,8 @@ import numpy as np
 
 from common import data, read, write, wide, Dc
 from verify20 import trace, initial, selected
-from timing20 import force_diagnostic, movement, releases, established_transfer
-from reach20 import Guide, levels, probe
+from timing20 import force_diagnostic, movement, releases, established_transfer, endpoint_sums
+from reach20 import Guide, levels, probe, section_values
 
 bounds = dict(force=822.,original=1.,mixed=1.,tight=1.,origins=1.e-9,
               actual=.5,rebuilt=.5,left_sub=.5,right_sub=.5,actual_span=.5,rebuilt_span=.5)
@@ -54,6 +54,13 @@ def scores(left,right,rows,guide):
         for i,r in enumerate(rows):
             r["bend_"+field] = m[i,pos[i]]
             r["bend_"+field+"_key"] = keys[bend][pos[i]]
+    # The compact traces retain every sign bit, even on moving phase rows.
+    # Compare the masks directly, independently of the force substitutions.
+    def check_counts(name,mask):
+        assert np.array_equal(mask.sum(axis=1),[int(r[name]) for r in rows]),name
+
+    check_counts("support",(values(left,j,"theta")>0)!=(values(right,k,"theta")>0))
+    check_counts("signed_reversals",v*w<0)
     net = []
     motion = []
     for h,times in ((left,j),(right,k)):
@@ -62,8 +69,18 @@ def scores(left,right,rows,guide):
         # OR across all the stages in a shared span is the support of net growth.
         net.append(np.logical_or.reduceat(move,np.r_[0,times[:-1]+1]))
     for name,masks in (("net",net),("move",motion)):
-        difference = (masks[0]!=masks[1]).sum(axis=1)
-        assert np.array_equal(difference,[int(r[name]) for r in rows])
+        difference = masks[0]!=masks[1]
+        check_counts(name,difference)
+        for i in np.flatnonzero(difference.any(axis=1)):
+            assert np.array_equal(np.flatnonzero(difference[i]),np.array(rows[i][name+"_ids"].split(),int))
+    held = ~(motion[0]|motion[1])
+    for index,source in ((1,"mask_difference"),(2,"actual"),(3,"rebuilt")):
+        differing = np.unpackbits(left["masks"][j,index]^right["masks"][k,index],axis=1).astype(bool)
+        if index==1:
+            check_counts(source,differing)
+        else:
+            check_counts(source+"_signs",differing)
+            check_counts(source+"_held_signs",differing & held)
 
 
 def comparison_runs(base):
@@ -240,20 +257,42 @@ def profile_edges(g,h,parent):
                    **{k:h[k][-1,i] for k in ("C","D","V","f","theta","change","friction")})
 
 
+def cohort_motion(g,h,parent):
+    """Distinguish geometric permission from measured motion on each cohort, even across panels."""
+    keys = h["keys"]
+    travelled = (h["travel"][-1]-parent["travel"][keys])/Dc
+    birth = h["birth"][-1]
+    for sign in (-1,1):
+        for time in np.unique(birth):
+            use = (g.x[keys]*sign>0)&(birth==time)
+            if not np.any(use):
+                continue
+            stats = section_values(g,h,-1,use,(parent["slip"],parent["travel"]))
+            for level in levels:
+                stats[f"length_{level:g}"] = g.ds[keys[use&(travelled>=level)]].sum()
+            yield dict(time=h["time"][-1],sign=sign,birth=time,
+                       innermost=sign*min(abs(g.s[keys[use]])),outermost=sign*max(abs(g.s[keys[use]])),
+                       **stats)
+
+
 def path_stats(base,g,out):
     physical,controls,passages,costs,near,origins = [],[],[],[],[],[]
-    regions,lengths,profiles = [],[],[]
+    regions,lengths,profiles,cohorts,rectangles = [],[],[],[],[]
     for entry in read(base/"campaign.csv"):
         label = entry["label"]
         directory = base/"blocks"/label
         reference = initial(base/"blocks"/entry["source"]/"01"/"start.npz",g)
+        if int(entry["first"])<=43 and int(entry["last"])==45:
+            rectangles.extend(endpoint_sums(label,directory,g))
         rows = record_set(directory,"stages.csv.gz")
         stages = record_set(directory,"levels.csv.gz")
         passages.extend(first_passages(label,stages))
         for index in range(int(entry["first"]),int(entry["last"])+1):
             block = directory/f"{index:02}"
             cost, = read(block/"cost.csv")
-            profiles.extend(dict(label=label,index=index,**r) for r in profile_edges(g,trace(block),reference))
+            h = trace(block)
+            profiles.extend(dict(label=label,index=index,**r) for r in profile_edges(g,h,reference))
+            cohorts.extend(dict(label=label,index=index,**r) for r in cohort_motion(g,h,reference))
             steps = int(cost["steps"])
             attempts = int(cost["pairs"])
             records = read(block/"stages.csv.gz")
@@ -309,7 +348,10 @@ def path_stats(base,g,out):
                        disconnected=sum(int(r["islands"])>1 for r in times),
                        end=final["time"],front_key=final["front_key"],front_s=final["front_s"],
                        next_s=final["front_next_s"],bend=final["bend"],connected=final["prefix_bend"]))
+    if rectangles:
+        write(out/"last_100ns.csv.gz",rectangles)
     write(out/"profiles.csv.gz",profiles)
+    write(out/"cohort_motion.csv.gz",cohorts)
     for file,records in (("regions",regions),("levels",lengths),("physical",physical),
                          ("cohorts",origins),("costs",costs),("passages",passages),
                          ("near_held",near),("extent",controls)):

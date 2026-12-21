@@ -52,8 +52,15 @@ def retain_history(path,dest):
 
 
 def snapshot(path,target,step):
-    file = f"pair{step}"
-    copy(path/(file+".npz"),target/(file+".npz"))
+    file = f"pair{step}.npz"
+    if (path/file).is_file():
+        copy(path/file,target/file)
+    else:
+        from pack_pairs import reconstruct
+        raw = next(raw for frame,raw in reconstruct(path/"intermediate.npz") if frame==path/file)
+        target.mkdir(exist_ok=True,parents=True)
+        (target/file).write_bytes(raw)
+        assert (target/file).read_bytes()==raw
 
 
 def collect(label,first,last):
@@ -104,6 +111,17 @@ def collect(label,first,last):
                     if free:
                         name = f"rejected{k-1}.bin"
                         compress(path/name,context/(name+".gz"))
+                        # If localization changed either clock, keep the complete
+                        # native suffix so the FE solver can take those times too.
+                        clocks = read(path/"clocks.csv")
+                        if any(float(c["deviation"]) for c in clocks):
+                            for step in range(k+2,len(clocks)//2+1):
+                                name = f"pair{step}.bin"
+                                dump = path/name
+                                if dump.exists():
+                                    compress(dump,context/(name+".gz"))
+                                else:
+                                    copy(path/(name+".gz"),context/(name+".gz"))
                     suffix = int(np.loadtxt(path/"accepted.txt",dtype=wide,ndmin=2)[k-1,3])
                     name = f"formation{suffix}.txt"
                     copy(path/name,context/name)
@@ -119,11 +137,17 @@ def collect(label,first,last):
                         copy(path/"start.npz",context/"start.npz")
                     for index in range(max(1,k-1),k+2):
                         snapshot(path,context,index)
-        # Retain whole pairs about the first large force difference and first travel crossing.
-        if i in (3,12) and label in ("coarse","fine","shifted","doubleAccel","doubleReach"):
-            t = np.load(path/"history.npz")["time"]
-            for instant in ((5.869665291308792e-6,5.8875e-6) if i==3 else (6.328125e-6,)):
-                k = int(np.searchsorted(t,instant))//2+1
+        # Retain the parent and both stages at the large force gaps,
+        # travel crossings and loss and recovery of phase motion.
+        instants = {3:(5.869665291308792e-6,5.8875e-6),6:(6.00625e-6,),
+                    12:(6.328125e-6,),17:(6.5921875e-6,),22:(6.8181027913087914e-6,),
+                    33:(7.358727791308792e-6,),
+                    45:(7.98723e-6,7.997790291308792e-6)}
+        if not native and i in instants:
+            with np.load(path/"history.npz") as h:
+                times = h["time"]
+            for instant in instants[i]:
+                k = int(np.searchsorted(times,instant))//2+1
                 for index in (k-1,k):
                     snapshot(path,context,index)
 

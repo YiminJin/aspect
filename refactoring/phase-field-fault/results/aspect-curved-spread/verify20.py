@@ -183,6 +183,19 @@ def audit_lengths(g,h,path,reference):
             live = h["C"][:,mask]>0
             obs = np.flatnonzero(live.any(axis=1))
             assert len(rows)==len(obs)
+            # These reductions test the absolute state as well as the observation
+            # interval. Newly permitted stations still have zero incoming slip.
+            assert np.all(np.isfinite(h["birth"][:,mask])==live)
+            slip = h["slip"][:,mask]
+            relative_slip = slip-reference["slip"][keys[mask]]
+            for field,values in (("C",h["C"][:,mask]),("force",h["f"][:,mask]),
+                                 ("theta",h["theta"][:,mask]),("slip",slip),("delta_slip",relative_slip)):
+                low = np.min(values,where=live,axis=1,initial=np.inf)
+                high = np.max(values,where=live,axis=1,initial=-np.inf)
+                for suffix,x in (("_min",low),("_max",high)):
+                    assert np.array_equal(x[obs],[wide(r[field+suffix]) for r in rows]),field
+            phase = np.max(h["change"][:,mask],where=live,axis=1,initial=wide(0))
+            assert np.array_equal(phase[obs],[wide(r["phase"]) for r in rows])
             for key,calculated,tol in (
                     ("time",h["time"],1.e-21),("length",live@g.ds[keys[mask]],2.e-15),
                     ("travel_Dc",travel[:,keys[mask]].max(axis=1),1.e-14),
@@ -310,6 +323,10 @@ def proposals(path,matched):
     assert np.array_equal(free["time"],[float(r["time"]) for r in clocks])
     assert np.array_equal(fixed["time"],[float(r["recorded"]) for r in clocks])
     assert np.array_equal(free["time"]-fixed["time"],deviations)
+    prefix = int(np.flatnonzero(deviations)[0])//2 if np.any(deviations) else len(clocks)//2
+    records = read(path/"overlap.csv")
+    assert [int(r["step"]) for r in records]==list(range(prefix+1))
+    assert all(int(r["equal"])>0 for r in records)
     if np.all(deviations==0):
         assert fixed.keys()==free.keys()
         for name,x in fixed.items():
@@ -355,13 +372,35 @@ def verify_entries(o,base,label):
                 rejected,_ = pair("rejected"+str(step-1 if native else event_number))
                 checks = list(check_pair(o,old,rejected,recover(o,old),restricted=True))
                 assert rejected[1].time==float(event["proposal"])
-                assert gate(o,old.theta>0,rejected[3])[0]<0 and checks[1][0]["minimum"]<0
+                raw = np.array([gate(o,old.theta>0,r)[0] for r in rejected[2:]])
+                rebuilt = np.array([trial[0]["minimum"] for trial in checks])
+                assert raw[1]<0 and np.array_equal(np.sign(raw),np.sign(rebuilt))
+                if not native:
+                    attempts = read(file.parent/"attempts.csv")
+                    refused = [r for r in attempts if int(r["accepted"])==0]
+                    proposal = refused[event_number-1]
+                    assert np.array_equal(raw,[wide(proposal[k]) for k in ("internal","endpoint")])
+                else:
+                    assert rebuilt[1]==wide(event["veto"])
+                # A single veto can overshoot more than one future formation.
+                # Only the low/high intersection is permitted to supply keys.
+                virgin = o.allowed & ~o.eligible(old.theta>0)
+                print(label,"at",event["proposal"],"virgin rows",int(virgin.sum()))
+                for stage,trial in enumerate(checks):
+                    solved = rejected[2+stage]/o.mass
+                    assembled = trial[-1]["phase"]/o.mass
+                    negative = np.flatnonzero(virgin & (solved<0))
+                    assert np.array_equal(negative,np.flatnonzero(virgin & (assembled<0)))
+                    print("veto",stage,"minimum",rebuilt[stage],"negative rows",
+                          " ".join(f"{i}={assembled[i]:.11g}" for i in negative) or "none")
             after,pending = pair(f"pair{step+1}")
             assert not len(pending)
             validate(o,accepted[1],after)
             for record,s,C,_,_ in check_pair(o,accepted[1],after,recover(o,accepted[1])):
                 assert np.array_equal(np.flatnonzero((s.theta>0)&(old.theta==0)),keys)
                 assert np.all(s.birth[keys]==accepted[1].time) and np.all(C[keys]>0)
+                print("successor",record["stage"],"virgin minimum",record["minimum"],
+                      "least new C",C[keys].min(),"peak new speed",peak(s.V[keys]))
             print(label,"verified permission",event["low"],"ties",report["ties"],"keys",len(keys))
 
 
@@ -380,13 +419,14 @@ if __name__=="__main__":
     o = ActivationPlane()
     g = Guide()
     assert len(g.ds)==o.ns and peak(g.ds-o.ds)<1.e-15
-    if len(sys.argv)>1:
+    if len(sys.argv)>2:
         base = Path(sys.argv[1])
         for item in sys.argv[2:]:
             label,source,first,last = item.split(":")
             inspect(o,g,base,label,source,int(first),int(last))
     else:
-        inputs(data)
-        restarts(data)
-        for row in read(data/"campaign.csv"):
-            inspect(o,g,data/"blocks",row["label"],row["source"],int(row["first"]),int(row["last"]))
+        directory = Path(sys.argv[1]) if len(sys.argv)>1 else data
+        inputs(directory)
+        restarts(directory)
+        for row in read(directory/"campaign.csv"):
+            inspect(o,g,directory/"blocks",row["label"],row["source"],int(row["first"]),int(row["last"]))

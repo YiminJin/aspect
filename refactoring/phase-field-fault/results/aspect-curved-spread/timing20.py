@@ -94,3 +94,22 @@ def established_transfer(left,right,x,y,parent_x,parent_y,origin="common"):
                    other_start=parent_y["time"],delay=delta,time=x["time"][-1],
                    slip_left=p,slip_right=q,relative=relative,
                    timing_pass=int(delta<1.e-9),transfer_pass=int(relative<.01))
+
+
+def endpoint_sums(label,directory,guide):
+    """Measure just the last 100 ns using endpoint samples and no incoming travel."""
+    parent,first,second = [trace(directory/number) for number in ("43","44","45")]
+    keys = parent["keys"]
+    assert np.array_equal(first["keys"],keys) and np.array_equal(second["keys"],keys)
+    assert np.all(parent["C"][-1]>0)
+    time = np.r_[parent["time"][-1],first["time"][1::2],second["time"][1::2]]
+    speed = np.vstack([parent["V"][-1],first["V"][1::2],second["V"][1::2]])
+    assert time[0]==7.90e-6 and time[-1]==8.e-6 and np.all(np.diff(time)>0)
+    earlier = np.diff(time)@abs(speed[:-1])/Dc
+    later = np.diff(time)@abs(speed[1:])/Dc
+    observed = (second["travel"][-1]-parent["travel"][-1])/Dc
+    for j,key in enumerate(keys):
+        yield dict(label=label,key=key,birth=parent["birth"][-1,j],s_m=guide.s[key],
+                   ds_m=guide.ds[key],V_min=min(speed[:,j]),V_max=max(speed[:,j]),
+                   increasing=int(np.all(np.diff(speed[:,j])>=0)),left_Dc=earlier[j],
+                   right_Dc=later[j],observed_Dc=observed[j])

@@ -1,5 +1,6 @@
 """Compare exact common observations without manufacturing intermediate states."""
 from dataclasses import dataclass
+from io import BytesIO
 import gzip
 from pathlib import Path
 import tempfile
@@ -103,9 +104,10 @@ def differences(o, left, right, base, seed, same_clock=False):
     return row
 
 
-def read_pair(o,path,step):
+def read_pair(o,path,step,packed):
     if path.parent.name!="native":
-        return restore(path/f"pair{step}.npz",o)[0]
+        file = path/f"pair{step}.npz"
+        return restore(BytesIO(packed[file]) if packed else file,o)[0]
     material = path/f"pair{step}.bin"
     if material.exists():
         return as_trial(native_read(material,o))
@@ -117,6 +119,11 @@ def read_pair(o,path,step):
 
 def frames(o, path, common):
     """Read only the steps needed at exact shared times. Retain intervening switches."""
+    packed = {}
+    if (path/"intermediate.npz").exists() and not (path/"pair1.npz").exists():
+        # Every reconstructed npz must match its original byte hash.
+        from pack_pairs import reconstruct
+        packed = dict(reconstruct(path/"intermediate.npz"))
     records = read(path/"stages.csv.gz")
     previous = restore(path/"start.npz",o)[0][1]
     last_pair = 0
@@ -129,10 +136,10 @@ def frames(o, path, common):
             if float(rec["time"]) not in common:
                 continue
             if pair is None:
-                pair = read_pair(o,path,i+1)
+                pair = read_pair(o,path,i+1,packed)
             if k==0 and last_pair!=i:
                 # Read any skipped preceding endpoint directly, without clock arithmetic.
-                previous = read_pair(o,path,i)[1]
+                previous = read_pair(o,path,i,packed)[1]
             before = pair[0] if k else previous
             s = pair[k]
             assert s.time==float(rec["time"]) and before.time<s.time

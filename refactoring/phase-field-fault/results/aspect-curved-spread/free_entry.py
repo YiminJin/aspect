@@ -71,21 +71,21 @@ def run(o,label,index,tag):
 
 
 def overlap(label,index,tag):
-    """Compare every serialized value if independent localization gave identical stage clocks."""
+    """Compare the common serialized prefix up to the first unequal proposal, if any."""
     recorded = runs/f"{label}{index:02}"
     free = runs/f"free-{tag}{index:02}"
     clocks = read(free/"clocks.csv")
     assert (free/"complete").is_file() and len(clocks)%2==0
-    if any(float(r["deviation"])!=0 for r in clocks):
-        print("Independent proposals differ, use only shared observations.")
-        return
+    prefix = next((int(r["step"])-1 for r in clocks if float(r["deviation"])!=0),len(clocks)//2)
+    if prefix<len(clocks)//2:
+        print("Independent proposals differ after pair",prefix)
     rows = []
-    for j in range(len(clocks)//2+1):
+    for j in range(prefix+1):
         name = f"pair{j}.bin" if j else "start.bin"
         count = confirm_restart(recorded/name,free/name)
         rows.append(dict(step=j,name=name,equal=count))
     write(free/"overlap.csv",rows)
-    print(label,index,"identical serialized values",sum(r["equal"] for r in rows))
+    print(label,index,"identical serialized prefix values",sum(r["equal"] for r in rows))
 
 
 if __name__=="__main__":
