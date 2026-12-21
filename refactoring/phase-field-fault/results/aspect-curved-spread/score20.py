@@ -251,7 +251,9 @@ def rescore(base,g,out):
         table = csv.DictWriter(file,["left","right","time","index","minimum"],lineterminator="\n")
         table.writeheader()
         table.writerows(relative)
-    print("Scored",sum(map(len,groups.values())),"paired times, nonpositive held comparisons",len(relative))
+    print("Scored",sum(map(len,groups.values())),"shared times,",
+          sum(row["paired"] for row in coverage),"with identical step clocks,",
+          len(relative),"nonpositive held comparisons")
 
 
 def first_passages(label,series):

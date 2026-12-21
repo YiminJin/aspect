@@ -131,11 +131,27 @@ physical powers, per-step and cumulative work against the stored ledger.
   Zero or negative tested margins have no finite relative score.
   The half-margin bound is 0.5. Same-history, same-clock native
   comparisons require identical movement and support.
+* A shared observation may have different preceding times. In
+  [coverage](data/summary/coverage.csv), `paired` counts only
+  observations for which parent, internal and endpoint times all
+  match exactly. In [the scores](data/summary/scores.csv) the
+  `paired_` columns give the counts, maxima and failures on this
+  subset. The `outside` counts apply only to metrics with a listed
+  scale. For changes in motion or support, use `positive` and the
+  [failure list](data/summary/failures.csv.gz). All prescribed
+  ASPECT versus FE observations must meet the clock condition.
+  Keep the full intersection for assessing timestep effects,
+  even when the stage or duration differs.
 * The time accuracy scales are 822 Pa and \(10^{-8}\) m/s on all
   stations, with two additional rate scores permitting
   \(10^{-8}+\epsilon\max(|V_1|,|V_2|)\) m/s on the original seed
   only, for ε equal to \(10^{-4}\) and \(10^{-5}\). Preserve 1 ns
-  event timing and the 1% established-slip check. Keep failures of
+  event timing and the 1% established-slip check. For the latter
+  include both old tips and all other original seed sections. Take
+  the signed slip increment to the common end of each comparison
+  from its shared start and separately from each pair of corresponding
+  permissions. Compare the difference to the right increment in
+  magnitude. Keep failures of
   the rate, traction, support and margin checks separate from the
   lengths and travel observations. A grid comparison supplies a
   measured difference. It cannot bound all discretization errors.
@@ -162,7 +178,7 @@ difference from 5.75 sampled on the section and then maximized
 over its normal.
 
 [Blocks](data/blocks) contain the ordered fields for both stages.
-Use `trace` from [verify20.py](verify20.py) to read an archive.
+Use `trace` from [common.py](common.py) to read an archive.
 The first axis is time and the second follows `keys`. Time is in s.
 C is in m/Pa, D in m, f in Pa, V in m/s, θ and birth in s, slip
 and travel in m, change dimensionless and friction and radiation
@@ -177,7 +193,14 @@ The reaction and drive tables use the row mass as normalization.
 Locations and weights in [the guide](data/sections.csv) are in m.
 In [the summaries](data/summary) regions and levels give end-of-block
 observations. The same tables in each block include every internal
-and endpoint observation.
+and endpoint observation. In a stage record, grant is an attribute
+of the **pair** and is repeated on both rows. Only acceptance of
+the low at its endpoint issues the permission. The following
+pair's two rows give the number added, and the new origin belongs
+to the preceding low. [Motion by cohort](data/summary/cohort_motion.csv.gz)
+lists each birth separately on both sides. A positive capacity
+and an increase in the number of live keys do not by themselves
+imply any minimum amount of motion.
 
 All history values use a lossless byte permutation for storage.
 The mirrored predictor is reversed before reading. The travel
@@ -191,6 +214,72 @@ rebuilds the permission signs from those full fields and recomputes
 the travel and work with the trapezoidal and BDF2 identities.
 The [scoring pass](score20.py) recomputes common times, the rate
 and force errors, net movement from the union of instantaneous
-masks, and the set of bend samples meeting each descriptive level.
+masks, and the set of samples meeting each descriptive level.
+[Coverage](data/summary/coverage.csv) lists shared stages and
+counts omitted from each side because their clocks differ.
+[Membership](data/summary/agreement.csv) reports differences by
+level on each side of the bend, plus columns prefixed by `all_`
+that include the seed and flat. The `maximum` field gives a
+difference in travel increments divided by Dc. For `fraction`
+divide the difference at a bend key by the nearer distance from
+the two travel values to the probe. Report the largest such ratio
+per side, block and level. An exact hit gives no finite ratio.
 The raw bracket comparison, native replay and all-pair reassembly
 remain reproducible with the [run commands](RUN.md).
+
+### Unequal localization times
+
+[The search trace](localization.py) uses the original FE locator
+from the independently accepted FE pair before the permission.
+It records the refused proposal and the successive endpoint
+estimates, with both stage minima. Each native search writes its
+own candidates to the original run log. The index follows the
+order of the trials and is deliberately separate from the
+comparison of accepted states. Search probes can differ even if
+the accepted times are identical.
+
+Whenever an accepted stage clock differs, keep the comparison of
+equal physical times on the two independently generated trajectories.
+Additionally, restore the two accepted parents immediately before
+the decision and give the FE solver just the native accepted
+**endpoint times**. It constructs the internal times, tests the
+low, solves a fresh high from the same parent and intersects the
+virgin ties. It neither reads the native grant for that operation
+nor uses native fields to start its nonlinear solve. Compare both
+solved stages and all remaining stages of the interval with the
+native dumps, including independent work and half-margin checks.
+This additional prescribed-time calculation is a different test
+from exact equality of the freely generated clocks.
+
+### Brief stops and the force substitution
+
+The [motion changes](data/summary/switches.csv) give the last
+observation in the previous state and the first observation in
+the new state. The event number orders changes on one row. We
+keep the ordinal difference even when the programs see different
+sequences of holds and releases. A timing verdict based on event
+number is then ambiguous. The field `matching_sequence` distinguishes
+these rows and `within_ns` is blank there. The original formation
+timing gate in [the transfer table](data/summary/transfer.csv)
+uses the actual matched sets of newly admitted station identities.
+
+[Direct reaction witnesses](data/reactions.csv) cover every failed
+FE comparison of held margins. Starting with the stored displacement,
+phase and force fields at the exact common clock, recompute the
+fracture derivative and driving force separately with the explicit
+bulk strain and the quotient expression for τ. Exchange all
+post-seed section tractions, retain the seed forces, and repeat
+the complete drive assembly. This independently checks the
+subtraction of squares used in the main comparison. See
+[the direct check](balance20.py) and the earlier
+[independent term calculation](../aspect-curved-replay/forecast.py).
+
+A row belongs to the substitution test on the side where it is
+held. A joint comparison requires both sides held. Each row of
+the witness table fails at least one half-margin test and lists
+the two actual and substituted reactions normalized by phase
+mass. A blank ratio means that the corresponding test does not
+apply to that row. No substituted state enters a solve. A negative
+substituted reaction shows that a traction change at fixed phase
+and displacement could undo a hold. It is not a negative reaction
+in an accepted state.

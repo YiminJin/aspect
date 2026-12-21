@@ -37,9 +37,10 @@ At n, g and e use the same Cartesian Q2/Q1 equilibrium, pinned
 pressure, Bernstein DG2 phase inequality and measures. Check the
 actual uncondensed stationary equations, the independent wall reaction
 and polarized energy identity. The obstacles at g and e are d_n and
-d_g. The state of a virgin section at its solved low has age 1 s
-and zero mechanical histories. At either stage the live support must
-agree with positive capacity. The four-section and single-cohort
+d_g. At its solved low a virgin section still has no active
+history. Its stored age is zero. Use a right-limit age of 1 s
+and zero mechanical histories to start the first positive pair.
+At either stage the live support must agree with positive capacity. The four-section and single-cohort
 diagnostics are retired for this extension. Compare physical station
 IDs and each origin. Recompute all 7776 phase rows including blocked
 and exterior tests, and all normal samples including intact drive.
