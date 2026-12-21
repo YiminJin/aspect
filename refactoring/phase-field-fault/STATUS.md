@@ -1,5 +1,58 @@
 # Phase-field fault working record
 
+## Stage 20C.8 · coupled ASPECT replay through first activation
+
+**Loaded implementation checks passed. A strict startup margin and
+loading accuracy remain unresolved.** The local experiment/20c8-aspect-replay
+branch starts at 22a1241fa. The plan is b2612d478, private native
+equations c551e2550, imports and independent controls 9a5f83d69,
+paired measurements e2749bd5a and review package a3b851d6c.
+No production or earlier experiment files changed.
+
+One direct MPI rank per ASPECT run, at most four single-thread
+workers. On 630 loaded identical stages, the largest signed rate
+and section traction differences were 4.34e−14 m/s and 1.08e−5 Pa.
+Every support and movement decision agreed. A rejected proposal and
+two cold restarts reproduced the clean accepted fields and ledgers.
+The metered runs used 575 ASPECT pairs and 2,195 factorizations
+plus 372 independent FE pairs and 1,478 factorizations.
+
+Both grids and independent searches retain 64 established sections
+and add 196. Nominal 64 gives a positive overlap of 11.44–21.35 ps
+at both tips. The peak on new sections was only 6.14e−28 m/s.
+The replay stopped at 5.75 µs. Both codes reproduced a quiet
+successor error of 28.04 mixed allowances and a difference of
+1.702 allowances inherited from the two incoming histories.
+The leading four release estimates shifted from 327.86 to
+334.03 ps, predominantly from the fracture derivative.
+
+The two startup stages both pass the absolute physical checks.
+Eighteen opposite held-reaction signs were already present at zero
+load. The independent 60-digit check localized roundoff in the
+initial surface variation. The strict relative test remains failed.
+Retain the benchmark and seek a scientific decision on loading
+accuracy and interpretation of vanishing reaction margins before
+extending the study.
+
+The run record contains the exact build, FE and verification
+commands, array layout and the earlier strict exits. A clean export
+passed all 114 checksums, the ordinary and strict loaded checks,
+both expected negative exits and byte-identical figure regeneration.
+The following command executes its read-only verification block from the integration
+root, including both expected negative verdicts and figure regeneration.
+
+~~~bash
+w=refactoring/phase-field-fault/results/aspect-curved-replay
+sed -n '0,/^~~~bash$/d; /^~~~$/q; p' "$w/RUN.md" | bash
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-replay/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-replay/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-replay/replay.png
+refactoring/phase-field-fault/results/aspect-curved-replay/verify.py
+~~~
+
 ## Stage 20C.7 · loading error and first activation
 
 **Keep the first-growth conclusion conditional. Seek an accuracy

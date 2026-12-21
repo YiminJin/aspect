@@ -93,6 +93,30 @@ at cessation. The fully coupled and force-only rules can disagree
 even when the next equilibria agree. Neither rule has been changed
 in ASPECT.
 
+Stage 20C.8 compares the independent calculation with a private
+one-rank ASPECT build on the 36 × 24 rising guide. The ordinary
+stationary growth call supplies the FE system. The private replay
+owns a separate committed pair and disposable trial pairs. It uses
+the same native equilibrium and direct correction at both TR-BDF2
+stages. The implicit-age section equation is in trbdf2.h and the
+permission, retry and publication path in replay.h. This hook
+exists only in the experiment patch.
+
+The loaded implementation checks pass through first activation at
+5.75 µs on nominal 32 and 64. The relaxed seed fails a strict
+relative reaction test at zero load, within the absolute physical
+KKT tolerance. Retain the failed temporal qualification of loading.
+Neither the integrator nor the scheduling and restart mechanisms of
+the installed solver changed.
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-replay/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-replay/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-replay/trbdf2.h
+refactoring/phase-field-fault/results/aspect-curved-replay/replay.h
+refactoring/phase-field-fault/results/aspect-curved-replay/replay.patch
+~~~
+
 Stage 20C.7 tests step doubling in the independent FE experiment.
 Loading still fails the proposed rate target. Testing every step
 reduced the worst discrepancy from 90.82 to 1.656 allowances against
