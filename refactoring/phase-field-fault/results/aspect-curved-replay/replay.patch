@@ -117,7 +117,22 @@
          Field driving(state.phase.size());
          std::fill(residual.begin(),residual.end(),0);
          std::fill(state.local.begin(),state.local.end(),0);
-@@ -759,16 +786,19 @@
+@@ -390,6 +417,14 @@
+         sum(driving,s.comm);
+         sum(state.local,s.comm);
+         state.reaction=p.surface.variation(state.phase);
++        if (reconstruct)
++          {
++            // Record both terms before cancellation. The replay imports
++            // two stages in order, once per fresh process directory.
++            std::ofstream terms("incoming.bin",std::ios::binary | std::ios::app);
++            for (const auto *field : {&state.reaction,&driving})
++              terms.write(reinterpret_cast<const char *>(field->data()),field->size()*sizeof(long double));
++          }
+         for (unsigned int i=0; i<free.size(); ++i)
+           state.reaction[i]-=driving[i];
+       }
+@@ -759,16 +794,19 @@
                continue;
              AssertThrow(station.compliance>0,ExcMessage("Outgoing section has no positive capacity."));
              const auto &old=p.parent[j];
@@ -143,7 +158,7 @@
              const int prior=midpoint ? p.inherited[j] : int(j);
              for (unsigned int q=0; q<p.map.length(station.cut); ++q)
                {
-@@ -792,43 +822,56 @@
+@@ -792,43 +830,56 @@
        const auto &start=p.old.endpoint;
        const auto area=(p.layout.lines[0].back()-p.layout.lines[0].front())*
                        (p.layout.lines[1].back()-p.layout.lines[1].front());
@@ -233,7 +248,7 @@
 
        Field storage(2);
        for (const auto &element : p.elements)
-@@ -897,10 +940,13 @@
+@@ -897,10 +948,13 @@
        return pair;
      }
 
@@ -249,7 +264,7 @@
        AssertThrow(a>=0 && a<2.e-9 && b<0 && high->endpoint.time>low.endpoint.time &&
                    high->endpoint.time-low.endpoint.time<2.e-6*interval && p.old.pending.empty(),
                    ExcMessage("Ambiguous or overlapping section entry."));
-@@ -938,6 +984,7 @@
+@@ -938,6 +992,7 @@
  #include "dump.h"
  #include "../aspect-local-time-control/interior.cc"
  #include "fixed.h"
@@ -257,7 +272,7 @@
 
      std::shared_ptr<StationaryGrowth> attempt(Problem &p, const double time)
      {
-@@ -1019,6 +1066,8 @@
+@@ -1019,6 +1074,8 @@
                                                      History                    &trial,
                                                      Balance                    &balance) const
    {
