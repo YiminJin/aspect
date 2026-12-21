@@ -1,0 +1,8 @@
+count,left,maximum,right
+88424,veto/start,0.0,veto/after
+88424,veto/rejected,0.0,parent/pair1
+88424,veto/pair1,0.0,parent-half/pair1
+88424,veto/pair2,0.0,parent-half/pair2
+88424,first/pair1,0.0,restart/start
+88424,restart/start,0.0,parent-half/pair1
+88424,restart/pair1,0.0,parent-half/pair2
