@@ -8,9 +8,8 @@ from matplotlib.lines import Line2D
 import matplotlib.patheffects as effects
 import numpy as np
 
-from common import data, first_time, Dc, read, wide
+from common import data, first_time, Dc, read, wide, trace
 from reach20 import Guide, levels
-from verify20 import trace
 
 ink = "#142b3f"
 muted = "#445e70"

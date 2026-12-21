@@ -73,3 +73,28 @@ def permissions(o, old, low, high, proposal):
     assert np.array_equal(ids,np.intersect1d(*rebuilt_ties))
     info["spread"] = spread
     return keys,info
+
+
+def mirror_bits(bits):
+    """Reversible XOR across the two halves. No symmetry or equality is assumed."""
+    half = bits.shape[1]//2
+    bits[:,:half] ^= bits[:,::-1][:,:half]
+
+
+def trace(path):
+    """Read native NumPy arrays or their packed ten-byte extended-precision archive."""
+    result = {}
+    with np.load(path/"history.npz") as z:
+        for name,x in z.items():
+            if name.endswith("_x87") or name.endswith("_paired80"):
+                assert sys.byteorder=="little" and np.finfo(wide).nmant==63
+                bits = np.zeros((*x.shape[1:],16),np.uint8)
+                bits[...,:10] = np.moveaxis(x,0,-1)
+                if name.endswith("_paired80"):
+                    mirror_bits(bits)
+                result[name.rsplit("_",1)[0]] = bits.view(wide)[...,0]
+            else:
+                result[name] = x
+    if result.pop("identical_travel",False):
+        result["travel"] = result["slip"].copy()
+    return result

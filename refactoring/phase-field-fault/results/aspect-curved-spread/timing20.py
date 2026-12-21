@@ -3,8 +3,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from common import wide, a, b, eta, compression, Dc
-from verify20 import trace
+from common import wide, a, b, eta, compression, Dc, trace
 
 
 def resistance_terms(theta,rate):
@@ -61,10 +60,11 @@ def movement(series,initial):
 
 
 def releases(name,other,x,y):
-    """Keep unmatched changes. Report observation differences and overlap of brackets."""
+    """Preserve the ordinal comparison and flag rows with ambiguous event correspondence."""
     for row in sorted(set(x)|set(y)):
+        compatible = [u[2] for u in x[row]]==[v[2] for v in y[row]]
         for n in range(max(len(x[row]),len(y[row]))):
-            event = dict(left=name,right=other,row=row,number=n+1)
+            event = dict(left=name,right=other,row=row,number=n+1,matching_sequence=int(compatible))
             for side,data in (("left",x),("right",y)):
                 if n<len(data[row]):
                     lo,hi,moving = data[row][n]
@@ -73,12 +73,16 @@ def releases(name,other,x,y):
                 low,high = x[row][n][:2],y[row][n][:2]
                 event.update(delay=high[1]-low[1],separation=max(0,max(low[0],high[0])-min(low[1],high[1])),
                              same_direction=int(x[row][n][2]==y[row][n][2]))
+                if compatible:
+                    event["within_ns"] = int(abs(event["delay"])<1.e-9)
             yield event
 
 
 def established_transfer(left,right,x,y,parent_x,parent_y,origin="common"):
-    """Use the actual tip slips on both sides, from the specified comparison origin."""
-    for key in (1154,1217):
+    """Compare the signed increment on every original section, retaining both tip identities."""
+    established = np.flatnonzero(parent_x["birth"]==0)
+    assert len(established) and np.array_equal(established,np.flatnonzero(parent_y["birth"]==0))
+    for key in established:
         carries = []
         for h,s in ((x,parent_x),(y,parent_y)):
             i = np.searchsorted(h["keys"],key)
@@ -90,7 +94,8 @@ def established_transfer(left,right,x,y,parent_x,parent_y,origin="common"):
         if origin=="common":
             assert delta==0.
         relative = abs(p/q-1) if q else (np.inf if p else 0.)
-        yield dict(left=left,right=right,key=key,origin=origin,start=parent_x["time"],
+        yield dict(left=left,right=right,key=key,tip=int(key in (established[0],established[-1])),
+                   origin=origin,start=parent_x["time"],
                    other_start=parent_y["time"],delay=delta,time=x["time"][-1],
                    slip_left=p,slip_right=q,relative=relative,
                    timing_pass=int(delta<1.e-9),transfer_pass=int(relative<.01))

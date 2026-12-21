@@ -6,8 +6,8 @@ import sys
 
 import numpy as np
 
-from common import data, read, write, wide, Dc
-from verify20 import trace, initial, selected
+from common import data, read, write, wide, Dc, trace
+from verify20 import initial, selected
 from timing20 import force_diagnostic, movement, releases, established_transfer, endpoint_sums
 from reach20 import Guide, levels, probe, section_values
 
@@ -94,25 +94,39 @@ def comparison_runs(base):
 
 
 def probe_agreement(g,name,other,index,left,right,initial_travel):
-    """Compare the entire set of occupied bend samples on each side at exact shared times."""
+    """Compare every occupied sample by identity, separately recording each curved part."""
     times,j,k = np.intersect1d(left["time"],right["time"],return_indices=True)
     for sign in (-1,1):
-        keys = g.keys[(g.zone=="bend")&(sign*g.x>0)]
+        side = g.keys[sign*g.x>0]
+        curved = g.zone[side]=="bend"
+        keys = side[curved]
         observations = []
         for label,path,obs in ((name,left,j),(other,right,k)):
             travel = np.zeros((len(times),g.ns),wide)
             ids = path["keys"]
             travel[:,ids] = (path["travel"][obs]-initial_travel[label][ids])/Dc
-            observations.append(travel[:,keys])
-        first,second = observations
+            observations.append(travel[:,side])
+        first,second = (v[:,curved] for v in observations)
         error = abs(first-second)
         i,key = np.unravel_index(error.argmax(),error.shape)
         for level in levels:
             a,b = first>=level,second>=level
+            # Compare the observed change with the nearer distance to the travel level.
+            # An exact hit has no positive margin, even when the other history agrees.
+            distance = np.minimum(abs(first-level),abs(second-level))
+            share = np.full_like(error,np.inf)
+            np.divide(error,distance,out=share,where=distance>0)
+            step,col = np.unravel_index(share.argmax(),share.shape)
             mismatch = a!=b
             different = np.flatnonzero(mismatch.any(axis=1))
             measure = mismatch@g.ds[keys]
+            whole = (observations[0]>=level)!=(observations[1]>=level)
+            changed = np.flatnonzero(whole.any(axis=1))
             yield dict(left=name,right=other,index=index,sign=sign,level=level,times=len(times),
+                       all_different=len(changed),all_first=times[changed[0]] if len(changed) else "",
+                       all_length=max(whole@g.ds[side]),
+                       fraction=share[step,col],fraction_time=times[step],fraction_key=keys[col],
+                       fraction_difference=error[step,col],distance=distance[step,col],
                        maximum=error[i,key],time=times[i],key=keys[key],different=len(different),
                        first=times[different[0]] if len(different) else "",length=max(measure),
                        common_hits=np.count_nonzero(np.any(a&b,axis=1)))
@@ -122,8 +136,10 @@ def rescore(base,g,out):
     failures,maximum,relative = [],[],[]
     groups = defaultdict(list)
     gaps,events,transfer,probes = [],[],[],[]
-    initial_travel = {}
+    initial_travel,expected = {},{}
+    coverage = []
     for entry in read(base/"campaign.csv"):
+        expected[entry["label"]] = set(range(int(entry["first"]),int(entry["last"])+1))
         with np.load(base/"blocks"/entry["source"]/"01"/"start.npz") as parent:
             initial_travel[entry["label"]] = parent["etravel"]
     for left,right,index,f in comparison_runs(base):
@@ -131,6 +147,9 @@ def rescore(base,g,out):
         rows = read(f)
         x,y = trace(a),trace(b)
         scores(x,y,rows,g)
+        coverage.append(dict(left=left,right=right,index=index,shared=len(rows),
+                             left_only=len(x["time"])-len(rows),right_only=len(y["time"])-len(rows),
+                             smooth=sum(int(r.get("smooth",0)) for r in rows) if "smooth" in rows[0] else ""))
         probes.extend(probe_agreement(g,left,right,index,x,y,initial_travel))
         gaps.extend(force_diagnostic(left,right,index,x,y,rows,g))
         stages = [{float(r["time"]):r for r in read(p/"stages.csv.gz")} for p in (a,b)]
@@ -152,9 +171,11 @@ def rescore(base,g,out):
                                          stage=r["left_stage"],other=r["right_stage"],
                                          smooth=r["smooth"],failed=" ".join(failed)))
         groups[(left,right)].extend(rows)
+    assert {label for pair in groups for label in pair}==set(expected)
     for (left,right),rows in groups.items():
         native = left.startswith("@") and left[1:]==right
         blocks = sorted({r["index"] for r in rows})
+        assert set(map(int,blocks))==expected[left]&expected[right],(left,right,blocks)
         origins,changes,ends,permissions = [],[],[],[]
         for side in (left,right):
             directory = base/"blocks"/side
@@ -202,6 +223,7 @@ def rescore(base,g,out):
                                 scale=bounds.get(key,""),outside=len(failed),
                                 first_outside=failed[0]["time"] if failed else "",
                                 outside_smooth=sum(int(r.get("smooth",0)) for r in failed)))
+    write(out/"coverage.csv",coverage)
     write(out/"agreement.csv",probes)
     write(out/"switches.csv",events)
     write(out/"transfer.csv",transfer)

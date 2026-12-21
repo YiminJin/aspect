@@ -7,9 +7,9 @@ import sys
 
 import numpy as np
 
-from common import root, read, write, wide
+from common import ActivationPlane, root, read, write, wide, trace, mirror_bits
+from balance20 import failed_margins, reassemble_margins
 from reach20 import Guide, folder
-from verify20 import trace, mirror_bits
 
 destination = Path(os.environ.get("export20",root/"evidence"))
 
@@ -152,6 +152,21 @@ def collect(label,first,last):
                     snapshot(path,context,index)
 
 
+def retain_pause(name):
+    """Keep the first common observation of a brief hold missed on the coarser clock."""
+    rows = read(root/name)
+    holds = {r["time"] for r in rows if r["label"]=="fine" and wide(r["increment"])==0}
+    moves = {r["time"] for r in rows if r["label"]=="coarse" and wide(r["increment"])>0}
+    first = min(holds & moves,key=float)
+    index = rows[0]["index"]
+    for label in sorted({r["label"] for r in rows}):
+        path = root/label/index
+        with np.load(path/"history.npz") as h:
+            j, = np.flatnonzero(h["time"]==float(first))
+        for step in (j//2,j//2+1):
+            snapshot(path,destination/"states"/label/index,step)
+
+
 def controls():
     write(destination/"sections.csv",Guide().describe())
     for name in ("python32","python64","history64"):
@@ -167,11 +182,20 @@ def controls():
     for path in sorted((root/"native").glob("*-permission*")):
         for filename in ("split.csv","replay.in","opening.txt","accepted.txt"):
             copy(path/filename,destination/"split"/path.name/filename)
-    for name in ("release.csv","arrest.csv","offset.csv"):
+    for name in ("release.csv","arrest.csv","offset.csv","pause37.csv","pause41.csv"):
         if (root/name).is_file():
             copy(root/name,destination/"balance"/name)
+            if name.startswith("pause"):
+                retain_pause(name)
     for path in sorted((root/"comparisons").glob("*.csv.gz")):
         copy(path,destination/"comparisons"/path.name)
+    for labels,index,record in failed_margins(destination):
+        for label in labels:
+            path = root/label/index
+            with np.load(path/"history.npz") as h:
+                j, = np.flatnonzero(h["time"]==float(record["time"]))
+            snapshot(path,destination/"states"/label/index,j//2+1)
+    write(destination/"reactions.csv",list(reassemble_margins(ActivationPlane(),destination)))
 
 
 if __name__=="__main__":

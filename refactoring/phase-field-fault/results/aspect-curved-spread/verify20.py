@@ -8,35 +8,11 @@ import numpy as np
 
 from common import (ActivationPlane, data, read, wide, peak, checks, Dc, a, b, eta, compression,
                     first_time, start, loading, as_trial, native_read, restore, same,
-                    permissions, check_pair, recover, gate, validate)
+                    permissions, check_pair, recover, gate, validate, trace)
+from balance20 import reassemble_margins
 from reach20 import Guide, levels
 
 gamma = 2-np.sqrt(wide(2))
-
-
-def mirror_bits(bits):
-    """Reversible XOR across the two halves. No symmetry or equality is assumed."""
-    half = bits.shape[1]//2
-    bits[:,:half] ^= bits[:,::-1][:,:half]
-
-
-def trace(path):
-    """Read native NumPy arrays or their packed ten-byte extended-precision archive."""
-    result = {}
-    with np.load(path/"history.npz") as z:
-        for name,x in z.items():
-            if name.endswith("_x87") or name.endswith("_paired80"):
-                assert sys.byteorder=="little" and np.finfo(wide).nmant==63
-                bits = np.zeros((*x.shape[1:],16),np.uint8)
-                bits[...,:10] = np.moveaxis(x,0,-1)
-                if name.endswith("_paired80"):
-                    mirror_bits(bits)
-                result[name.rsplit("_",1)[0]] = bits.view(wide)[...,0]
-            else:
-                result[name] = x
-    if result.pop("identical_travel",False):
-        result["travel"] = result["slip"].copy()
-    return result
 
 
 def initial(path,o):
@@ -404,6 +380,52 @@ def verify_entries(o,base,label):
             print(label,"verified permission",event["low"],"ties",report["ties"],"keys",len(keys))
 
 
+def verify_balances(o,directory):
+    """Check all targeted row histories and reassemble their retained field witnesses."""
+    reference = read(directory/"reactions.csv")
+    for r,raw in zip(reassemble_margins(o,directory),reference,strict=True):
+        assert {k:str(value) for k,value in r.items()}==raw
+    print(len(reference),"failed row comparisons independently reassembled")
+    for table in sorted((directory/"balance").glob("*.csv")):
+        rows = read(table)
+        observed = checked = 0
+        for label in sorted({r["label"] for r in rows}):
+            records = [r for r in rows if r["label"]==label]
+            index, = {r["index"] for r in records}
+            fields = directory/"states"/label/index
+            h = trace(directory/"blocks"/label/index)
+            masks = np.unpackbits(h["masks"],axis=2).astype(bool)
+            # A single field dump contains both TR-BDF2 stages.
+            for j,t in enumerate(h["time"]):
+                hits = [r for r in records if float(r["time"])==t]
+                if not hits:
+                    continue
+                k = j%2
+                source = fields/f"pair{j//2+1}.npz"
+                available = source.exists()
+                if available:
+                    pair,_ = restore(source,o)
+                    state = pair[k]
+                    assert state.time==t
+                    assembled = recover(o,state)
+                for r in hits:
+                    row = int(r["row"])
+                    assert int(r["stage"])==k and o.allowed[row]
+                    derivative,drive = wide(r["derivative"]),wide(r["drive"])
+                    solved,rebuilt = wide(r["solved"]),wide(r["rebuilt"])
+                    assert abs(derivative-drive-rebuilt)<1.e-13
+                    assert masks[j,0,row]==(wide(r["increment"])>0)
+                    assert masks[j,2,row]==(solved<0) and masks[j,3,row]==(rebuilt<0)
+                    observed += 1
+                    if available:
+                        assert state.d[row]==wide(r["d"]) and solved==pair[k+2][row]/o.mass[row]
+                        assert rebuilt==assembled["phase"][row]/o.mass[row]
+                        assert derivative==assembled["surface"][row]/o.mass[row]
+                        checked += 1
+        assert observed==len(rows) and checked>0
+        print(table.stem,len(rows),"row observations,",checked,"reassembled from saved fields")
+
+
 def inspect(o,g,base,label,source,first,last):
     verify(o,g,base/label,base/source,first,last)
     if label.startswith("@free-"):
@@ -428,5 +450,6 @@ if __name__=="__main__":
         directory = Path(sys.argv[1]) if len(sys.argv)>1 else data
         inputs(directory)
         restarts(directory)
+        verify_balances(o,directory)
         for row in read(directory/"campaign.csv"):
             inspect(o,g,directory/"blocks",row["label"],row["source"],int(row["first"]),int(row["last"]))
