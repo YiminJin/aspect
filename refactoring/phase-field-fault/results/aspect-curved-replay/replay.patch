@@ -1,0 +1,268 @@
+--- a/source/simulator/solver/stationary_growth.cc
++++ b/source/simulator/solver/stationary_growth.cc
+@@ -47,6 +47,7 @@
+       const System &system;
+       const StationaryLayout &layout;
+       const StationaryGrowth &old;
++      const bool replay, predict;
+       const RateAndStateFriction &law;
+       const PhaseField::CartesianAT1 surface;
+       const unsigned int nx, ny, nodes;
+@@ -61,12 +62,16 @@
+       unsigned int corrections=0, solves=0, pairs=0;
+       double worst_bulk=0, worst_phase=0;
+
+-      explicit Problem(const System &s)
+-        : system(s), layout(*s.material.stationary_layout()), old(*s.material.history().stationary->growth),
++      explicit Problem(const System           &s,
++                       const StationaryGrowth *committed=nullptr,
++                       const bool              predict=false)
++        : system(s), layout(*s.material.stationary_layout()),
++          old(committed ? *committed : *s.material.history().stationary->growth),
++          replay(committed!=nullptr), predict(predict),
+           law(dynamic_cast<const CurveRateState &>(s.material.friction()).cut_law()),
+           surface(layout.lines,s.sim.get_parameters().surface_energy_model,s.sim.get_parameters().phase_discontinuous_penalty),
+           nx(surface.nx), ny(surface.ny), nodes((2*nx+1)*(2*ny+1)), compression(s.material.curve_compression()),
+-          rate(layout.band.seed->interval_rate(old.endpoint.time,s.sim.get_time())),
++          rate(replay ? layout.band.seed->loading_rate : layout.band.seed->interval_rate(old.endpoint.time,s.sim.get_time())),
+           map(Entry::geometry(layout.lines)), physical(s.n), slot(s.friction_dofs,numbers::invalid_unsigned_int),
+           solver(s.n), permitted(nx*ny)
+       {
+@@ -236,23 +241,25 @@
+       return 0;
+     }
+
++#include "trbdf2.h"
++
+     struct Equilibrium
+     {
+       Problem &problem;
+       const System &s;
+       const SectionEquilibrium &previous;
+       const bool midpoint;
+-      const double h;
++      const long double h;
+       SectionEquilibrium state;
+       Field residual, denominator;
+       std::vector<bool> free;
+
+       Equilibrium(Problem &p, double end_time, const SectionEquilibrium *middle)
+         : problem(p), s(p.system), previous(middle ? *middle : p.old.endpoint),
+-          midpoint(middle==nullptr), h((end_time-p.old.endpoint.time)/2),
++          midpoint(middle==nullptr), h((p.replay ? TR::alpha : .5L)*(end_time-p.old.endpoint.time)),
+           residual(s.phase_begin), denominator(p.parent.size()), free(previous.phase.size())
+       {
+-        state.time=midpoint ? p.old.endpoint.time+h : end_time;
++        state.time=midpoint ? p.old.endpoint.time+(p.replay ? 2*h : h) : end_time;
+         state.shear=p.layout.band.seed->shear(state.time);
+         state.phase=previous.phase;
+         state.mixed=previous.mixed;
+@@ -260,7 +267,19 @@
+         state.local.resize(p.first.back());
+         state.lower.resize(free.size());
+         // Predictor only. Both stages must solve the full residual.
+-        if (!midpoint)
++        if (p.replay)
++          {
++            const auto &earlier=midpoint ? p.old.midpoint : p.old.endpoint;
++            if (p.predict && previous.time>earlier.time)
++              {
++                const auto ratio=(state.time-previous.time)/(previous.time-earlier.time);
++                for (unsigned int i=0; i<state.phase.size(); ++i)
++                  state.phase[i]+=ratio*(previous.phase[i]-earlier.phase[i]);
++                for (unsigned int i=0; i<state.mixed.size(); ++i)
++                  state.mixed[i]+=ratio*(previous.mixed[i]-earlier.mixed[i]);
++              }
++          }
++        else if (!midpoint)
+           {
+             for (unsigned int i=0; i<state.phase.size(); ++i)
+               state.phase[i]+=previous.phase[i]-p.old.endpoint.phase[i];
+@@ -269,7 +288,7 @@
+           }
+       }
+
+-      void section_returns()
++      void section_returns(const bool reconstruct)
+       {
+         auto &p=problem;
+         std::vector<StationaryMoments> moments(p.parent.size());
+@@ -309,7 +328,15 @@
+             station.compliance=C;
+             AssertThrow(moment.inventory*p.compression*law.evolution_effect<s.G*law.slip_distance,
+                         ExcMessage("Section weakening condition violated."));
+-            if (midpoint)
++            if (reconstruct)
++              continue;
++            if (p.replay)
++              {
++                AssertThrow(C>0 || (midpoint && p.inherited[j]<0),ExcMessage("Section lost capacity."));
++                const TR::Base base(law,old,midpoint ? nullptr : &previous.stations[j],h/TR::alpha);
++                denominator[j]=TR::solve(p,base,h,moment,station);
++              }
++            else if (midpoint)
+               {
+                 if (C>0)
+                   {
+@@ -338,10 +365,10 @@
+           }
+       }
+
+-      void evaluate()
++      void evaluate(const bool reconstruct=false)
+       {
+         auto &p=problem;
+-        section_returns();
++        section_returns(reconstruct);
+         Field driving(state.phase.size());
+         std::fill(residual.begin(),residual.end(),0);
+         std::fill(state.local.begin(),state.local.end(),0);
+@@ -759,16 +786,19 @@
+               continue;
+             AssertThrow(station.compliance>0,ExcMessage("Outgoing section has no positive capacity."));
+             const auto &old=p.parent[j];
+-            const auto speed=midpoint ? station.rate : previous.stations[j].rate;
++            const auto speed=p.replay || midpoint ? station.rate : previous.stations[j].rate;
+             const auto duration=midpoint ? h : 2*h;
+             AssertThrow(h*std::abs(speed)<=.43*p.law.slip_distance,ExcMessage("Section travel exceeds the age increment limit."));
+-            station.age=cut_age(p.law,old.age,speed,duration);
+-            station.slip=old.slip+duration*speed;
++            if (!p.replay)
++              {
++                station.age=cut_age(p.law,old.age,speed,duration);
++                station.slip=old.slip+duration*speed;
++                station.travel=old.travel+duration*std::abs(speed);
++                if (!midpoint)
++                  station.rate=instantaneous_rate(p.law,station.age,p.compression,station.resistance);
++              }
+             AssertThrow(std::abs(station.slip-inventory[j])<1.e-15L,
+                         ExcMessage("Section slip differs from the integrated local shear by at least 1e-15 m."));
+-            station.travel=old.travel+duration*std::abs(speed);
+-            if (!midpoint)
+-              station.rate=instantaneous_rate(p.law,station.age,p.compression,station.resistance);
+             const int prior=midpoint ? p.inherited[j] : int(j);
+             for (unsigned int q=0; q<p.map.length(station.cut); ++q)
+               {
+@@ -792,43 +822,56 @@
+       const auto &start=p.old.endpoint;
+       const auto area=(p.layout.lines[0].back()-p.layout.lines[0].front())*
+                       (p.layout.lines[1].back()-p.layout.lines[1].front());
+-      long double resultant=(start.shear+end.shear)*area, friction=0, radiation=0;
+-      for (unsigned int j=0; j<p.parent.size(); ++j)
++      if (p.replay)
+         {
+-          const auto &old=p.parent[j], &mid=pair.midpoint.stations[j], &station=end.stations[j];
+-          const auto ds=p.layout.rule.cuts[mid.cut].ds;
+-          const auto slip=station.slip-old.slip;
+-          const auto damping=mid.rate*p.law.damping;
+-          if (p.map.alpha==0)
+-            resultant-=s.G*ds*(old.slip+station.slip);
+-          radiation+=ds*damping*slip;
+-          friction+=ds*(mid.resistance-damping)*slip;
++          const auto increment=TR::work(p,pair,false);
++          AssertThrow(increment[1]>=0 && increment[2]>=0,ExcMessage("Negative dissipation."));
++          pair.wall_work=p.old.wall_work+increment[0];
++          pair.friction=p.old.friction+increment[1];
++          pair.radiation=p.old.radiation+increment[2];
++          balance.prescribed_velocity_work=increment[0];
++          balance.friction_work=increment[1]+increment[2];
+         }
+-      if (p.map.alpha!=0)
++      else
+         {
+-          Field correction(1);
+-          for (const auto &element : p.elements)
+-            for (const auto &q : element.points)
+-              {
+-                const auto k=q.shape->cut;
+-                const auto j=p.slot[k];
+-                if (j==numbers::invalid_unsigned_int)
+-                  continue;
+-                const int prior=p.inherited[j];
+-                const auto before=prior<0 ? 0 : start.local[p.old_first[prior]+q.normal];
+-                correction[0]+=q.shape->dr*p.layout.rule.cuts[k].ds*p.map.cosine[k]*
+-                               (before+end.local[p.first[j]+q.normal]);
+-              }
+-          sum(correction,s.comm);
+-          resultant-=s.G*correction[0];
++          long double resultant=(start.shear+end.shear)*area, friction=0, radiation=0;
++          for (unsigned int j=0; j<p.parent.size(); ++j)
++            {
++              const auto &old=p.parent[j], &mid=pair.midpoint.stations[j], &station=end.stations[j];
++              const auto ds=p.layout.rule.cuts[mid.cut].ds;
++              const auto slip=station.slip-old.slip;
++              const auto damping=mid.rate*p.law.damping;
++              if (p.map.alpha==0)
++                resultant-=s.G*ds*(old.slip+station.slip);
++              radiation+=ds*damping*slip;
++              friction+=ds*(mid.resistance-damping)*slip;
++            }
++          if (p.map.alpha!=0)
++            {
++              Field correction(1);
++              for (const auto &element : p.elements)
++                for (const auto &q : element.points)
++                  {
++                    const auto k=q.shape->cut;
++                    const auto j=p.slot[k];
++                    if (j==numbers::invalid_unsigned_int)
++                      continue;
++                    const int prior=p.inherited[j];
++                    const auto before=prior<0 ? 0 : start.local[p.old_first[prior]+q.normal];
++                    correction[0]+=q.shape->dr*p.layout.rule.cuts[k].ds*p.map.cosine[k]*
++                                   (before+end.local[p.first[j]+q.normal]);
++                  }
++              sum(correction,s.comm);
++              resultant-=s.G*correction[0];
++            }
++          const long double work=(end.shear-start.shear)*resultant/(2*s.G);
++          AssertThrow(friction>=0 && radiation>=0,ExcMessage("Negative stationary section dissipation."));
++          pair.wall_work=p.old.wall_work+work;
++          pair.friction=p.old.friction+friction;
++          pair.radiation=p.old.radiation+radiation;
++          balance.prescribed_velocity_work=work;
++          balance.friction_work=friction+radiation;
+         }
+-      const long double work=(end.shear-start.shear)*resultant/(2*s.G);
+-      AssertThrow(friction>=0 && radiation>=0,ExcMessage("Negative stationary section dissipation."));
+-      pair.wall_work=p.old.wall_work+work;
+-      pair.friction=p.old.friction+friction;
+-      pair.radiation=p.old.radiation+radiation;
+-      balance.prescribed_velocity_work=work;
+-      balance.friction_work=friction+radiation;
+
+       Field storage(2);
+       for (const auto &element : p.elements)
+@@ -897,10 +940,13 @@
+       return pair;
+     }
+
+-    void grant(const Problem &p, StationaryGrowth &low, const std::shared_ptr<StationaryGrowth> &high)
++    void grant(const Problem                            &p,
++               StationaryGrowth                         &low,
++               const std::shared_ptr<StationaryGrowth> &high,
++               const double                             replay_interval=0)
+     {
+       const auto a=minimum(p,low.endpoint), b=minimum(p,high->endpoint);
+-      const double interval=p.layout.band.seed->targets[p.old.target]-p.old.endpoint.time;
++      const double interval=p.replay ? replay_interval : p.layout.band.seed->targets[p.old.target]-p.old.endpoint.time;
+       AssertThrow(a>=0 && a<2.e-9 && b<0 && high->endpoint.time>low.endpoint.time &&
+                   high->endpoint.time-low.endpoint.time<2.e-6*interval && p.old.pending.empty(),
+                   ExcMessage("Ambiguous or overlapping section entry."));
+@@ -938,6 +984,7 @@
+ #include "dump.h"
+ #include "../aspect-local-time-control/interior.cc"
+ #include "fixed.h"
++#include "replay.h"
+
+     std::shared_ptr<StationaryGrowth> attempt(Problem &p, const double time)
+     {
+@@ -1019,6 +1066,8 @@
+                                                     History                    &trial,
+                                                     Balance                    &balance) const
+   {
++    if (std::ifstream("replay.in"))
++      Growth::TR::run(*this);
+     Growth::Problem problem(*this);
+     if (problem.old.endpoint.time==0 && std::ifstream("fixed"))
+       Growth::fixed_fields(problem);
