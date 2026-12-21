@@ -34,7 +34,8 @@ class Guide:
         rows = read(prior/"data/sections.csv")
         self.x,self.y,self.ds = (np.array([float(r[k]) for r in rows]) for k in ("x_m","y_m","ds_m"))
         self.s = arclength(self.x)
-        self.keys = np.arange(len(rows))
+        self.ns = len(rows)
+        self.keys = np.arange(self.ns)
         assert all(int(r["key"])==k for k,r in enumerate(rows))
         assert np.all(np.diff(self.s)>0) and np.all(self.ds>0)
         assert np.max(abs(self.s-arclength(self.x,64)))<1.e-15

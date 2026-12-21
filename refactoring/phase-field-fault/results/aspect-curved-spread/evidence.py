@@ -1,0 +1,137 @@
+"""Collect an explicit list of audited intervals. Never infer success from directory names."""
+from pathlib import Path
+import gzip
+import os
+import shutil
+import sys
+
+import numpy as np
+
+from common import root, read, write, wide
+from reach20 import Guide, folder
+from verify20 import trace, mirror_bits
+
+destination = Path(os.environ.get("export20",root/"evidence"))
+
+
+def copy(path,target):
+    target.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(path,target)
+    assert path.read_bytes()==target.read_bytes()
+
+
+def compress(path,target):
+    target.parent.mkdir(parents=True,exist_ok=True)
+    raw = path.read_bytes()
+    target.write_bytes(gzip.compress(raw,compresslevel=6,mtime=0))
+    assert gzip.decompress(target.read_bytes())==raw
+
+
+def retain_history(path,dest):
+    """Keep all ten x87 value bytes, arranging equal-significance bytes together."""
+    observed = trace(path)
+    archive = {}
+    for name,x in observed.items():
+        if x.dtype==wide:
+            assert x.itemsize==16 and np.finfo(wide).nmant==63 and np.little_endian
+            if name=="travel" and np.array_equal(x,observed["slip"]) and np.array_equal(
+                    np.signbit(x),np.signbit(observed["slip"])):
+                archive["identical_travel"] = True
+                continue
+            bits = x.copy(order="C").view(np.uint8).reshape(*x.shape,16)
+            mirror_bits(bits)
+            archive[name+"_paired80"] = np.moveaxis(bits[...,:10],-1,0)
+        else:
+            archive[name] = x
+    np.savez_compressed(dest/"history",**archive)
+    restored = trace(dest)
+    assert restored.keys()==observed.keys()
+    for key,x in observed.items():
+        assert np.array_equal(x,restored[key])
+        assert np.array_equal(np.signbit(x),np.signbit(restored[key]))
+
+
+def snapshot(path,target,step):
+    file = f"pair{step}"
+    copy(path/(file+".npz"),target/(file+".npz"))
+
+
+def collect(label,first,last):
+    native = label.startswith("@")
+    output = destination/"blocks"/label
+    checkpoints = destination/"states"/label
+    for i in range(first,last+1):
+        path = folder(label,i)
+        assert (path/"complete").exists(),path
+        dest = output/f"{i:02}"
+        context = checkpoints/f"{i:02}"
+        for name in ("stages.csv.gz","cost.csv","levels.csv.gz","regions.csv.gz","ledger.npz"):
+            copy(path/name,dest/name)
+        retain_history(path,dest)
+        if native:
+            for name in ("comparison.csv.gz","replay.in","opening.txt"):
+                copy(path/name,dest/name)
+            for name in ("accepted.txt","run.log"):
+                compress(path/name,dest/(name+".gz"))
+        else:
+            for name in ("targets.txt","attempts.csv"):
+                copy(path/name,dest/name)
+        if i==first:
+            copy(path/"start.npz",dest/"start.npz")
+        if i in (1,3,5,11,12,13,last) or (path/"events.csv").exists():
+            copy(path/"end.npz",context/"end.npz")
+            if native:
+                compress(path/"committed.bin",context/"committed.bin.gz")
+        if (path/"events.csv").exists():
+            copy(path/"events.csv",dest/"events.csv")
+            for j,event in enumerate(read(path/"events.csv"),1):
+                k = int(event["step"])
+                if native:
+                    compress(path/f"permission{k}.bin",context/f"permission{k}.bin.gz")
+                    suffix = int(np.loadtxt(path/"accepted.txt",dtype=wide,ndmin=2)[k-1,3])
+                    for label2 in ("low","high"):
+                        f = f"{label2}{suffix}.bin"
+                        compress(path/f,context/(f+".gz"))
+                else:
+                    copy(path/"cold.csv",dest/"cold.csv")
+                    for test in ("low","high","rejected"):
+                        f = f"{test}{j}.npz"
+                        copy(path/f,context/f)
+                    for index in range(max(1,k-1),k+2):
+                        snapshot(path,context,index)
+        # Retain whole pairs about the first large force difference and first travel crossing.
+        if i in (3,12) and label in ("coarse","fine","shifted","doubleAccel","doubleReach"):
+            t = np.load(path/"history.npz")["time"]
+            for instant in ((5.869665291308792e-6,5.8875e-6) if i==3 else (6.328125e-6,)):
+                k = int(np.searchsorted(t,instant))//2+1
+                for index in (k-1,k):
+                    snapshot(path,context,index)
+
+
+def controls():
+    write(destination/"sections.csv",Guide().describe())
+    for name in ("python32","python64","history64"):
+        path = root/(name+"_cross")
+        for filename in ("cost.csv","split.csv","formation.csv"):
+            copy(path/filename,destination/"split"/name/filename)
+    for name in ("across32","across64"):
+        path = root/"native"/name
+        for filename in ("cost.csv","split.csv","opening.txt","replay.in"):
+            copy(path/filename,destination/"split"/name/filename)
+        for filename in ("accepted.txt","run.log"):
+            compress(path/filename,destination/"split"/name/(filename+".gz"))
+    for path in sorted((root/"native").glob("*-permission*")):
+        for filename in ("split.csv","replay.in","opening.txt","accepted.txt"):
+            copy(path/filename,destination/"split"/path.name/filename)
+    for path in sorted((root/"comparisons").glob("*.csv.gz")):
+        copy(path,destination/"comparisons"/path.name)
+
+
+if __name__=="__main__":
+    destination.mkdir(exist_ok=True)
+    for item in sys.argv[1:]:
+        if item=="controls":
+            controls()
+        else:
+            label,first,last = item.split(":")
+            collect(label,int(first),int(last))

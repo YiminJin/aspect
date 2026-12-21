@@ -45,3 +45,32 @@ one numerical thread, within the four-worker limit.
   native opening phase for native changes, including tiny differences
   from the separate FE state. Recomputed both native records after
   correcting this observer reference.
+* 04:04–04:17. The independent history reviewer confirmed the
+  different physical incoming states and all 308 pre-extension
+  observations per nominal-64 and shifted input. All 260 live
+  values in each of V, θ, f, U and L differ at 5.75. The rapid
+  acceleration and 0.01 Dc crossing persisted on the new grids.
+  They checked 1,160 stages around the crossing and reconstructed
+  all 7,776 reactions on 40 sampled stages (maximum normalized
+  difference 1.65e−16). Corrected a transcription of β in the
+  methods against both codes and the accepted formula. Both codes
+  used the correct weights. Reintegrate the records in BDF form.
+* 04:17–04:23. At 6.65 three bend stations per side pass the first
+  probe. A fourth passes by 6.90 on the coarse path. Keep following
+  the growth towards 0.1 Dc. No switch in the scientific conclusion
+  with incoming history has triggered the conditional early loading
+  investigation. Add a trajectory using the fine 5.75 state with the
+  original 32-step placement to isolate history over the whole
+  observed crossing interval. In response to review, check the
+  minima of *all* held rows at compared times, even where a force
+  substitution happens to vanish.
+* 04:24–04:29. Re-loaded 5,448 archived stages from seven
+  trajectories and verified the work, ages, signed slip and travel
+  independently in BDF form. Retained the original clocks, station
+  keys and every movement and sign mask. The native and FE solvers
+  agree on the rapid 5.85–5.90 interval to less than 1e−6 Pa
+  on the coarse clocks. Large discrepancies between clocks remain
+  temporal errors. The rate test even fails close to first crossing.
+  Coarse and fine differ by 1.18e−8 m/s at 6.327477791 on the left
+  entrance station. The corresponding travel difference is
+  4.13e−10 Dc.

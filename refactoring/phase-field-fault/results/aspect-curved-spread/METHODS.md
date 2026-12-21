@@ -1,0 +1,150 @@
+# Reading the experiment
+
+The equations and acceptance tests are the ones in the adjacent
+[replay contract](../aspect-curved-replay/PLAN.md). This investigation
+changes observations, clocks and the length of the private experiment.
+It leaves the installed simulator, material law and input defaults alone.
+
+## State, stages and work
+
+The finite seed is on the same rising guide with fixed curvature
+parameter 0.08. The shear stress boundary lift uses
+\(S(t)=82\,\mathrm{MPa}\,t/(8\,\mu\mathrm{s})\). Use the 36 × 24
+Q2/Q1 Cartesian mixed grid with homogeneous wall corrections and the
+pressure pin. Compare pressures after removing the mean. The phase
+uses nine Bernstein coefficients per cell and zero exterior rows.
+Use the existing penalty, normal quadrature, capacity and area factors.
+At material foot i,
+
+\[
+ Z=Bu+(S/G)\cos(2\vartheta),\quad
+ F=H/(1+H),\quad \tau=(GZ-R f_i)/(1+H),\quad A=H\tau/G,
+\]
+\[
+ C_i=I_i(FR)/G,\quad D_i=I_i(FZ),\qquad I_i(A)=D_i-C_i f_i=U_i .
+\]
+
+Here \(G=80/3\) GPa and \(H\) is the same rational degradation law
+as in 20C.8. The quantity \(C_i\) is a compliance in m/Pa, \(D_i\) is the elastic driving
+displacement in m, \(R=J^{-2}\) and \(I_i\) uses the reciprocal
+normal Jacobian. Use the physical area measure for equilibrium,
+stored energy and fracture drive. Keep every term in the reaction
+\(r=\Gamma_d-N^T W H'\tau^2/(2G)\), including intact material.
+Use the previous accepted d for the internal obstacle and the
+internal d for the final obstacle. Preserve \(d_n\le d_g\le d_e<1\).
+Held reactions must be nonnegative within the original physical
+tolerance. Test virgin minima separately with their strict sign.
+
+Each live section carries its own signed slip U, age θ and absolute
+travel L. The traction f in Pa includes radiation. Report the
+difference between the resistance at +1 µm/s and the actual f.
+Use the observed instantaneous age in both terms of the comparison,
+
+\[
+ f(V,\theta)=\eta V + \sigma a\,
+ \operatorname{asinh}\left[\frac{V}{2V_0}
+ \exp\{(\mu_0+b\log(V_0\theta/D_c))/a\}\right].
+\]
+
+Use \(\sigma=6\) MPa, \(a=0.0137\), \(b=0.0156\), \(\mu_0=0.75\),
+\(\eta=4\,203\,173.4\) Pa s/m, \(D_c=1\,\mu\mathrm m\) and
+\(V_0=1\,\mu\mathrm m/s\).
+At the two physical times \(t_n+\gamma\Delta t,t_n+\Delta t\),
+integrate \( (V,1-|V|\theta/D_c, |V|) \) with weights
+\(\Delta t(\alpha,\alpha)\) on n,g and
+\(\Delta t(\beta,\beta,\alpha)\) on n,g,e. Here
+\(\gamma=2-\sqrt{2},\ \alpha=\gamma/2,\ \beta=1/[2(2-\gamma)]\).
+Use the same weights for wall power, frictional power \((f-\eta V)V\)
+and radiation \(\eta V^2\). The last two are per area. Integrate
+with ds to obtain J/m. The endpoint alone advances the cumulative
+ledger. Work totals carry the original 5.71875 µs reference. The
+section increments and the per-area work series begin at 5.75 µs
+or each section's own later birth. The phase observation is the
+maximum change along the section at fixed normal quadrature points.
+Use each solver's own phase reference.
+
+## Solve, check and publish
+
+The ordinary private ASPECT route enters
+Simulator::solve_coupled_fault_newton, GrowingFault::advance_step and
+the stationary growth system. The finite-seed plugin supplies its
+material and geometry. The private replay binds the actual FE rows
+and material history at the first nonzero solve. The outer input's
+end time ends that harness. All physical times reported here come
+from the TR-BDF2 pairs. See [the small instrumentation patch](records.patch)
+and the original [native stage equations](../aspect-curved-replay/trbdf2.h).
+For the normal parent and assembly path see
+[the material history](../../../../include/aspect/material_model/phase_field_fault/stationary_growth.h)
+and [the stationary system](../../../../source/simulator/solver/stationary_growth.cc). No reference state or mask for a future stage
+enters the native solver.
+
+[The independent driver](advance.py) uses the Cartesian coupled
+FE equations, stores each rejected proposal, and rebuilds both
+stages against the uncondensed residuals before publishing. Check
+equilibrium, divergence, the pressure gauge, connected damage, KKT,
+projection, blocked and exterior rows, positive capacity, the signed
+law, age, slip, travel, variation, displacement inventory, slope,
+material limits, the independent wall reaction and the polarized
+work identity. A small identity error quantifies agreement with the
+discrete energy identity. Preserve the raw residual, obstacle work
+and numerical remainder separately. The identity need not make the
+raw residual zero.
+
+[The permission check](common.py) intersects the ties at the
+nonnegative low and negative high. Repeat with independently
+reassembled rows. Require the same ties, internal sign and low
+above its reassembly spread. Recompute the permitted union by
+incidence, excluding every already live section. At that low,
+the extra sections have no live state yet. Use the right limit
+θ = 1 s with zero slip, travel and incoming rate when they form.
+The subsequent stages must have positive C and an immutable origin.
+[The veto and cold tests](formation20.py) compare all fields, including
+point variation and both sets of reactions. The [native check](native_audit.py)
+rebuilds a separate history and validates its permissions, lower rows,
+physical powers, per-step and cumulative work against the stored ledger.
+
+## Accuracy questions
+
+* Use binary64 physical times and long double fields. Keep exact
+  clock equality in the regenerator. Replaying the listed physical
+  times is a separate operation. Independent localization can have
+  slightly different times. Report the differences even if small.
+* The two FE inputs retain the nominal 32 and 64 histories of the
+  earlier activation. For each 50 ns block, 32 equal pairs give a
+  1.5625 ns step. The nested schedule takes a full step to each
+  nominal internal time and another to each endpoint. It has 64
+  pairs with unequal durations. The shifted **history** uses these
+  same requested clocks from its independent 20C.7 state. New
+  permissions are localized independently. A local refinement
+  repeats the nested split from a fixed accepted state. No internal
+  stage is used as a parent. Count additional lows separately.
+* [Common comparisons](comparison.py) use only equal physical times.
+  Measure immediate movement and net growth since the previous
+  common observation. A smooth span has no change of row motion
+  on either trajectory, including the intervening stages. Preserve
+  all signs. For a joint hold compare the gap to the smaller positive
+  reaction. For a substitution replace the full vector of post-seed
+  forces, keeping phase and displacement fixed. Use the difference
+  of squares \(\Delta\tau(2\tau+\Delta\tau)\) in each direction.
+  The original substitution score uses affected rows. Check the
+  minimum over every held row as well, including zero perturbations.
+  Zero or negative tested margins have no finite relative score.
+  The half-margin bound is 0.5. Same-history, same-clock native
+  comparisons require identical movement and support.
+* The time accuracy scales are 822 Pa and \(10^{-8}\) m/s on all
+  stations, with two additional rate scores permitting
+  \(10^{-8}+\epsilon\max(|V_1|,|V_2|)\) m/s on the original seed
+  only, for ε equal to \(10^{-4}\) and \(10^{-5}\). Preserve 1 ns
+  event timing and the 1% established-slip check. Keep failures of
+  the rate, traction, support and margin checks separate from the
+  lengths and travel observations. A grid comparison supplies a
+  measured difference. It cannot bound all discretization errors.
+* [The spatial reduction](reach20.py) integrates signed arclength
+  from the centre. It compares orders 32 and 64 and the full sum of
+  ds. The original seed footprint extends 83.333333 mm per
+  side. The initial obstacle radius is 78.125 mm. Both flat extensions end at 93.75 mm. The
+  curved part ends at |x| = 250 mm. Count each occupied quadrature
+  weight once and report the furthest actual station, next station,
+  number of disjoint runs and the connected length from the centre.
+  The observation interval for a threshold is bounded by the last
+  below and first at or above, without interpolating a front.
