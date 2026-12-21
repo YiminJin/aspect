@@ -6,13 +6,18 @@ import sys
 
 import numpy as np
 
-from common import data, read, write, wide
+from common import data, read, write, wide, Dc
 from verify20 import trace, initial, selected
 from timing20 import force_diagnostic, movement, releases, established_transfer
-from reach20 import Guide, levels
+from reach20 import Guide, levels, probe
 
 bounds = dict(force=822.,original=1.,mixed=1.,tight=1.,origins=1.e-9,
               actual=.5,rebuilt=.5,left_sub=.5,right_sub=.5,actual_span=.5,rebuilt_span=.5)
+
+
+def outside(name,value):
+    bound = bounds[name]
+    return wide(value)>bound if name in ("mixed","tight") else wide(value)>=bound
 
 
 def record_set(directory,name):
@@ -71,15 +76,45 @@ def comparison_runs(base):
             yield directory.name,directory.name[1:],f.parent.name,f
 
 
+def probe_agreement(g,name,other,index,left,right,initial_travel):
+    """Compare the entire set of occupied bend samples on each side at exact shared times."""
+    times,j,k = np.intersect1d(left["time"],right["time"],return_indices=True)
+    for sign in (-1,1):
+        keys = g.keys[(g.zone=="bend")&(sign*g.x>0)]
+        observations = []
+        for label,path,obs in ((name,left,j),(other,right,k)):
+            travel = np.zeros((len(times),g.ns),wide)
+            ids = path["keys"]
+            travel[:,ids] = (path["travel"][obs]-initial_travel[label][ids])/Dc
+            observations.append(travel[:,keys])
+        first,second = observations
+        error = abs(first-second)
+        i,key = np.unravel_index(error.argmax(),error.shape)
+        for level in levels:
+            a,b = first>=level,second>=level
+            mismatch = a!=b
+            different = np.flatnonzero(mismatch.any(axis=1))
+            measure = mismatch@g.ds[keys]
+            yield dict(left=name,right=other,index=index,sign=sign,level=level,times=len(times),
+                       maximum=error[i,key],time=times[i],key=keys[key],different=len(different),
+                       first=times[different[0]] if len(different) else "",length=max(measure),
+                       common_hits=np.count_nonzero(np.any(a&b,axis=1)))
+
+
 def rescore(base,g,out):
     failures,maximum,relative = [],[],[]
     groups = defaultdict(list)
-    gaps,events,transfer = [],[],[]
+    gaps,events,transfer,probes = [],[],[],[]
+    initial_travel = {}
+    for entry in read(base/"campaign.csv"):
+        with np.load(base/"blocks"/entry["source"]/"01"/"start.npz") as parent:
+            initial_travel[entry["label"]] = parent["etravel"]
     for left,right,index,f in comparison_runs(base):
         a,b = (base/"blocks"/label/index for label in (left,right))
         rows = read(f)
         x,y = trace(a),trace(b)
         scores(x,y,rows,g)
+        probes.extend(probe_agreement(g,left,right,index,x,y,initial_travel))
         gaps.extend(force_diagnostic(left,right,index,x,y,rows,g))
         stages = [{float(r["time"]):r for r in read(p/"stages.csv.gz")} for p in (a,b)]
         for r in rows:
@@ -92,8 +127,8 @@ def rescore(base,g,out):
             if min(r["left_minimum"],r["right_minimum"])<=0:
                 relative.append(dict(left=left,right=right,time=r["time"],index=index,
                                      minimum=min(r["left_minimum"],r["right_minimum"])))
-            if not left.startswith("@"):
-                failed = [k for k,bound in bounds.items() if wide(r[k])>=bound]
+            if not (left.startswith("@") and left[1:]==right):
+                failed = [k for k in bounds if outside(k,r[k])]
                 failed += [k for k in ("net","move","support","signed_reversals") if int(r[k])]
                 if failed:
                     failures.append(dict(left=left,right=right,block=index,time=r["time"],
@@ -101,9 +136,9 @@ def rescore(base,g,out):
                                          smooth=r["smooth"],failed=" ".join(failed)))
         groups[(left,right)].extend(rows)
     for (left,right),rows in groups.items():
-        native = left.startswith("@")
+        native = left.startswith("@") and left[1:]==right
         blocks = sorted({r["index"] for r in rows})
-        origins,changes,ends = [],[],[]
+        origins,changes,ends,permissions = [],[],[],[]
         for side in (left,right):
             directory = base/"blocks"/side
             start = directory/blocks[0]/"start.npz"
@@ -114,8 +149,21 @@ def rescore(base,g,out):
             origins.append(parent)
             changes.append(movement([directory/i for i in blocks],parent))
             ends.append(trace(directory/blocks[-1]))
+            lows = {}
+            for i in blocks:
+                file = directory/i/"events.csv"
+                if file.exists():
+                    path = trace(file.parent)
+                    for event in read(file):
+                        j = 2*int(event["step"])-1
+                        assert path["time"][j]==float(event["low"])
+                        lows[event["keys"]] = selected(path,j,g)
+            permissions.append(lows)
         events.extend(releases(left,right,*changes))
         transfer.extend(established_transfer(left,right,*ends,*origins))
+        for keys in sorted(set(permissions[0]) & set(permissions[1])):
+            transfer.extend(established_transfer(left,right,*ends,permissions[0][keys],
+                                                  permissions[1][keys],"permission "+keys))
         metrics = [*bounds,"speed","new_V","new_f","slip_m","travel_m","bend_speed","bend_travel_m",
                    "bend_force","growth","net","move","mask_difference","support","signed_reversals",
                    "actual_signs","actual_held_signs","actual_near","rebuilt_held_signs","damage",
@@ -125,7 +173,7 @@ def rescore(base,g,out):
                         "external_gap","friction_gap","radiation_gap","raw_gap"]
         for key in metrics:
             worst = max(rows,key=lambda r:wide(r[key]))
-            failed = [r for r in rows if key in bounds and wide(r[key])>=bounds[key]]
+            failed = [r for r in rows if key in bounds and outside(key,r[key])]
             source = key+"_key"
             if key.endswith("_sub"):
                 source = key.replace("_sub","_row")
@@ -137,6 +185,7 @@ def rescore(base,g,out):
                                 scale=bounds.get(key,""),outside=len(failed),
                                 first_outside=failed[0]["time"] if failed else "",
                                 outside_smooth=sum(int(r.get("smooth",0)) for r in failed)))
+    write(out/"agreement.csv",probes)
     write(out/"switches.csv",events)
     write(out/"transfer.csv",transfer)
     write(out/"traction.csv",gaps)
@@ -171,25 +220,71 @@ def first_passages(label,series):
     return summary
 
 
+def profile_edges(g,h,parent):
+    """Keep the boundary samples of every region, cohort and measured front at block ends."""
+    keys = h["keys"]
+    travel = (h["travel"][-1]-parent["travel"][keys])/Dc
+    slip = h["slip"][-1]-parent["slip"][keys]
+    age = h["theta"][-1]
+    resistance = probe(age)
+    assert np.all(age>0)
+    chosen = np.zeros(len(keys),bool)
+    for group in (g.zone[keys],h["birth"][-1],np.sign(g.x[keys]),*[travel>=level for level in levels]):
+        edge = group[1:]!=group[:-1]
+        chosen |= np.r_[True,edge] | np.r_[edge,True]
+    for i in np.flatnonzero(chosen):
+        key = keys[i]
+        yield dict(time=h["time"][-1],key=key,x_m=g.x[key],s_m=g.s[key],ds_m=g.ds[key],
+                   zone=g.zone[key],birth=h["birth"][-1,i],delta_slip_m=slip[i],travel_Dc=travel[i],
+                   probe_Pa=resistance[i],deficit_Pa=resistance[i]-h["f"][-1,i],
+                   **{k:h[k][-1,i] for k in ("C","D","V","f","theta","change","friction")})
+
+
 def path_stats(base,g,out):
     physical,controls,passages,costs,near,origins = [],[],[],[],[],[]
+    regions,lengths,profiles = [],[],[]
     for entry in read(base/"campaign.csv"):
         label = entry["label"]
         directory = base/"blocks"/label
+        reference = initial(base/"blocks"/entry["source"]/"01"/"start.npz",g)
         rows = record_set(directory,"stages.csv.gz")
         stages = record_set(directory,"levels.csv.gz")
         passages.extend(first_passages(label,stages))
         for index in range(int(entry["first"]),int(entry["last"])+1):
             block = directory/f"{index:02}"
             cost, = read(block/"cost.csv")
-            costs.append(dict(label=label,index=index,**cost))
+            profiles.extend(dict(label=label,index=index,**r) for r in profile_edges(g,trace(block),reference))
+            steps = int(cost["steps"])
+            attempts = int(cost["pairs"])
+            records = read(block/"stages.csv.gz")
+            times = [float(r["dt"]) for r in records[1::2]]
+            gates = read(block/"events.csv") if (block/"events.csv").exists() else []
+            assert len(records)==2*steps and attempts>=steps
+            if (block/"attempts.csv").exists():
+                proposals = read(block/"attempts.csv")
+                vetoes = sum(int(r["accepted"])==0 for r in proposals)
+                assert vetoes==len(gates)
+                assert attempts==len(proposals)+sum(int(r["probes"]) for r in proposals)
+            else:
+                vetoes = len(gates) if label.startswith("@free-") else 0
+            costs.append(dict(label=label,index=index,uncommitted=attempts-steps,
+                              permissions=len(gates),vetoes=vetoes,dt_min=min(times),dt_max=max(times),**cost))
+            for filename,output in (("regions",regions),("levels",lengths)):
+                observed = read(block/(filename+".csv.gz"))
+                output.extend(dict(label=label,index=index,**r) for r in observed if r["time"]==observed[-1]["time"])
             if (block/"events.csv").exists():
                 for e in read(block/"events.csv"):
                     origins.append(dict(label=label,index=index,**e))
-        stats = dict(label=label,stages=len(rows),elapsed=sum(float(c["elapsed"]) for c in costs
-                     if c["label"]==label),end=rows[-1]["time"],
+        blocks = [c for c in costs if c["label"]==label]
+        stats = dict(label=label,stages=len(rows),elapsed=sum(float(c["elapsed"]) for c in blocks),
+                     dt_min=min(c["dt_min"] for c in blocks),dt_max=max(c["dt_max"] for c in blocks),
+                     KiB=max(int(c["KiB"]) for c in blocks),end=rows[-1]["time"],
                      switch_rows=sum(int(r["switches"]) for r in rows),
                      near=sum(int(r["near"]) for r in rows),held_signs=sum(int(r["opposed"]) for r in rows))
+        for k in ("steps","pairs","factors","uncommitted","permissions","vetoes"):
+            stats[k] = sum(int(c[k]) for c in blocks)
+        if "true_residual" in blocks[0]:
+            stats["true_residual"] = max(wide(c["true_residual"]) for c in blocks)
         for k in ("ratio","raw_ratio","phase","projection","wall","identity","momentum","divergence",
                   "law","age","travel","slip","variation","inventory","excursion","weak","equation",
                   "gauge","raw","numerical","obstacle","final_bulk","final_phase","accumulated","capacity"):
@@ -214,7 +309,9 @@ def path_stats(base,g,out):
                        disconnected=sum(int(r["islands"])>1 for r in times),
                        end=final["time"],front_key=final["front_key"],front_s=final["front_s"],
                        next_s=final["front_next_s"],bend=final["bend"],connected=final["prefix_bend"]))
-    for file,records in (("physical",physical),("cohorts",origins),("costs",costs),("passages",passages),
+    write(out/"profiles.csv.gz",profiles)
+    for file,records in (("regions",regions),("levels",lengths),("physical",physical),
+                         ("cohorts",origins),("costs",costs),("passages",passages),
                          ("near_held",near),("extent",controls)):
         write(out/(file+".csv"),records)
     print(len(physical),"paths,",len(costs),"blocks,",len(near),"near or opposed held stages")

@@ -76,7 +76,7 @@ def releases(name,other,x,y):
             yield event
 
 
-def established_transfer(left,right,x,y,parent_x,parent_y):
+def established_transfer(left,right,x,y,parent_x,parent_y,origin="common"):
     """Use the actual tip slips on both sides, from the specified comparison origin."""
     for key in (1154,1217):
         carries = []
@@ -85,6 +85,12 @@ def established_transfer(left,right,x,y,parent_x,parent_y):
             assert h["keys"][i]==key
             carries.append(h["slip"][-1,i]-s["slip"][key])
         p,q = carries
-        assert x["time"][-1]==y["time"][-1] and parent_x["time"]==parent_y["time"]
-        yield dict(left=left,right=right,key=key,start=parent_x["time"],time=x["time"][-1],
-                   slip_left=p,slip_right=q,relative=abs(p/q-1) if q else (np.inf if p else 0.))
+        assert x["time"][-1]==y["time"][-1]
+        delta = abs(parent_x["time"]-parent_y["time"])
+        if origin=="common":
+            assert delta==0.
+        relative = abs(p/q-1) if q else (np.inf if p else 0.)
+        yield dict(left=left,right=right,key=key,origin=origin,start=parent_x["time"],
+                   other_start=parent_y["time"],delay=delta,time=x["time"][-1],
+                   slip_left=p,slip_right=q,relative=relative,
+                   timing_pass=int(delta<1.e-9),transfer_pass=int(relative<.01))

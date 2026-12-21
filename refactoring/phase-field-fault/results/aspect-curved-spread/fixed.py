@@ -57,13 +57,11 @@ def compare_fields(o, s, rows, record, side, local_A=None):
         assert np.array_equal(getattr(s,name)[history["keys"]],history[name][j,side]),name
 
 
-def run(label):
+def run(label, cross=False):
     start_cost = perf_counter()
     reference = control_rows(label)
     shifted = label=="history64"
-    if not shifted:
-        print("Unequal regenerated clocks",clock_report(label,reference))
-    folder = root/label
+    folder = root/(label+("_cross" if cross else ""))
     folder.mkdir()
     o = ActivationPlane()
     solver = Coupled(o)
@@ -117,7 +115,38 @@ def run(label):
                                   KiB=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                                   wall=ledger[0],friction=ledger[1],radiation=ledger[2])])
     print(label,len(logs),ledger,"exact committed pair",flush=True)
+    if cross:
+        across(o,label,solver,pair,ledger,folder)
+
+
+def across(o,label,solver,pair,ledger,folder):
+    """Carry the same solver and in-memory parent across the serialized boundary."""
+    from advance import presets, Observations
+    name, = [key for key,value in presets.items() if value[0]==label]
+    split = root/name/"01"
+    stages = read(split/"stages.csv.gz")
+    assert np.array_equal(ledger,np.loadtxt(root/label/"work.txt",dtype=wide))
+    stream = Observations(o,pair[1],(pair,empty,ledger,np.zeros((2,o.ns),wide)))
+    records = []
+    for k in (1,2):
+        last = stages[2*k-1]
+        old = stream.pair[1]
+        solver.incoming_stage = stream.pair[0]
+        trial = solver.trial(old,float(last["time"]),empty)
+        stream.accept(trial,empty,k)
+        expected,pending = restore(split/f"pair{k}.npz",o)
+        same(trial,expected)
+        assert not len(pending)
+        totals = [wide(last[f+"_total"]) for f in ("wall","friction","radiation")]
+        assert np.array_equal(stream.totals,totals)
+        records.append(dict(step=k,time=trial[1].time,equal=1,work=peak(stream.totals-totals)))
+    write(folder/"split.csv",records)
+    print(label,"uninterrupted pairs and total work identical")
 
 
 if __name__=="__main__":
-    run(sys.argv[1])
+    if sys.argv[1]=="proposals":
+        for name in ("python32","python64"):
+            print(name,"unequal regenerated clocks",clock_report(name,control_rows(name)))
+    else:
+        run(sys.argv[1],"--cross" in sys.argv)

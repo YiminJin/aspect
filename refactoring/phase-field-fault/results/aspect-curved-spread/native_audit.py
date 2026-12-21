@@ -1,5 +1,6 @@
 """Audit a native interval against the FE equations, its own ledger and the FE solution."""
 from time import perf_counter
+import gzip
 import re
 import sys
 
@@ -14,8 +15,13 @@ from comparison import Frame, differences
 
 
 def confirm_restart(before, after):
-    x, y = (np.fromfile(path,wide) for path in (before,after))
+    def values(path):
+        if path.is_file():
+            return np.fromfile(path,wide)
+        return np.frombuffer(gzip.decompress(path.with_suffix(".bin.gz").read_bytes()),wide)
+    x,y = values(before),values(after)
     assert np.isfinite(x).all() and np.array_equal(x,y), (before,after)
+    assert np.array_equal(np.signbit(x),np.signbit(y)), (before,after)
     return len(x)
 
 

@@ -58,6 +58,7 @@ def snapshot(path,target,step):
 
 def collect(label,first,last):
     native = label.startswith("@")
+    free = label.startswith("@free-")
     output = destination/"blocks"/label
     checkpoints = destination/"states"/label
     for i in range(first,last+1):
@@ -69,7 +70,10 @@ def collect(label,first,last):
             copy(path/name,dest/name)
         retain_history(path,dest)
         if native:
-            for name in ("comparison.csv.gz","replay.in","opening.txt"):
+            diagnostics = "clocks.csv" if free else "comparison.csv.gz"
+            if free and (path/"overlap.csv").is_file():
+                copy(path/"overlap.csv",dest/"overlap.csv")
+            for name in (diagnostics,"replay.in","opening.txt"):
                 copy(path/name,dest/name)
             for name in ("accepted.txt","run.log"):
                 compress(path/name,dest/(name+".gz"))
@@ -88,7 +92,21 @@ def collect(label,first,last):
                 k = int(event["step"])
                 if native:
                     compress(path/f"permission{k}.bin",context/f"permission{k}.bin.gz")
+                    # A full accepted parent, candidate and first positive successor make
+                    # the uncondensed sign and incidence checks independent of scratch.
+                    for step in (k-1,k,k+1):
+                        name = f"pair{step}.bin" if step else "start.bin"
+                        target = context/(name+".gz")
+                        if (path/name).exists():
+                            compress(path/name,target)
+                        else:
+                            copy(path/(name+".gz"),target)
+                    if free:
+                        name = f"rejected{k-1}.bin"
+                        compress(path/name,context/(name+".gz"))
                     suffix = int(np.loadtxt(path/"accepted.txt",dtype=wide,ndmin=2)[k-1,3])
+                    name = f"formation{suffix}.txt"
+                    copy(path/name,context/name)
                     for label2 in ("low","high"):
                         f = f"{label2}{suffix}.bin"
                         compress(path/f,context/(f+".gz"))
@@ -97,6 +115,8 @@ def collect(label,first,last):
                     for test in ("low","high","rejected"):
                         f = f"{test}{j}.npz"
                         copy(path/f,context/f)
+                    if k==1:
+                        copy(path/"start.npz",context/"start.npz")
                     for index in range(max(1,k-1),k+2):
                         snapshot(path,context,index)
         # Retain whole pairs about the first large force difference and first travel crossing.
@@ -123,6 +143,9 @@ def controls():
     for path in sorted((root/"native").glob("*-permission*")):
         for filename in ("split.csv","replay.in","opening.txt","accepted.txt"):
             copy(path/filename,destination/"split"/path.name/filename)
+    for name in ("release.csv","arrest.csv","offset.csv"):
+        if (root/name).is_file():
+            copy(root/name,destination/"balance"/name)
     for path in sorted((root/"comparisons").glob("*.csv.gz")):
         copy(path,destination/"comparisons"/path.name)
 

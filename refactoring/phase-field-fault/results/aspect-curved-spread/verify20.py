@@ -1,11 +1,14 @@
 """Reintegrate raw station histories and check all recorded motion and reaction masks."""
 from pathlib import Path
+import gzip
 import sys
+import tempfile
 
 import numpy as np
 
 from common import (ActivationPlane, data, read, wide, peak, checks, Dc, a, b, eta, compression,
-                    first_time, start)
+                    first_time, start, loading, as_trial, native_read, restore, same,
+                    permissions, check_pair, recover, gate, validate)
 from reach20 import Guide, levels
 
 gamma = 2-np.sqrt(wide(2))
@@ -230,16 +233,150 @@ def verify(o,g,directory,source,first,last):
                 assert not any(int(row[k]) for k in ("move","net","mask_difference","signed_reversals",
                                                       "actual_held_signs","rebuilt_held_signs"))
                 assert all(wide(row[k])<.5 for k in ("actual","rebuilt","left_sub","right_sub"))
+                assert wide(row["original"])<1 and wide(row["tight"])<=1 and wide(row["force"])<822
+                assert wide(row["new_V"])<1.e-8 and wide(row["origins"])==0
         count += len(rows)
     print(directory.name,count,"verified stages",flips,"changes of phase motion",
           {k:"%.3g"%v for k,v in maximum.items()},flush=True)
 
 
+def inputs(directory):
+    """Keep proposed clocks, prescribed clocks and stage equations distinct."""
+    original = read(loading/"data/stage.csv.gz")
+    regenerated = 0
+    prescribed = 0
+    for label,name in (("python32","iAll_32a_c4"),("python64","iAll_64a_c4"),
+                       ("history64","iShift_64a_c4")):
+        archived = [r for r in original if r["run"]==name]
+        observed = read(directory/"inputs"/(label+"_stages.csv.gz"))
+        totals = np.zeros(3,wide)
+        assert len(observed)>0
+        for row,ref in zip(observed,archived,strict=True):
+            # Age and slip in the physical audit are residuals. Only compare
+            # the matched stage observables with the archived loading series.
+            for field in ("time","dt","stage","ratio","count","external","friction","radiation",
+                          "bulk","fracture","spring","obstacle","raw","numerical",
+                          "r3689","r3768","r4007","r4086"):
+                assert wide(row[field])==wide(ref[field]),(label,field,row[field],ref[field])
+            assert wide(row["max_rate"])==wide(ref["peak"])
+            if int(row["stage"]):
+                totals += np.array([row[k] for k in ("external","friction","radiation")],wide)
+            prescribed += 1
+        assert np.array_equal(totals,np.loadtxt(directory/"inputs"/(label+"_work.txt"),dtype=wide))
+        with np.load(directory/"start"/(label+".npz")) as parent:
+            assert float(parent["etime"])==first_time and not len(parent["pending"])
+        if label!="history64":
+            proposals = read(directory/"inputs"/(label+"_proposals.csv"))
+            for r,ref in zip(proposals,archived,strict=True):
+                assert float(r["recorded"])==float(ref["time"])
+                assert float(r["proposal"])==float(r["recorded"]) and float(r["delta"])==0.
+                regenerated += 1
+    print(prescribed,"fixed and",regenerated,"independently proposed clock observations checked")
+
+
+def restarts(directory):
+    """Cross the original split and revisit every subsequent unconsumed permission."""
+    blocks,split = directory/"blocks",directory/"split"
+    for label,name in (("python32","coarse"),("python64","fine"),("history64","shifted")):
+        history = trace(blocks/name/"01")
+        rows = read(split/label/"split.csv")
+        assert len(rows)==2
+        assert read(split/label/"formation.csv")==read(directory/"inputs"/(label+"_formation.csv"))
+        for j,r in enumerate(rows):
+            assert int(r["equal"]) and wide(r["work"])==0
+            assert float(r["time"])==history["time"][2*j+1]
+        if name=="shifted":
+            continue
+        native = trace(blocks/("@"+name)/"01")
+        rows = read(split/("across"+label[-2:])/"split.csv")
+        assert len(rows)==3
+        for r,time in zip(rows,[first_time,*native["time"][1:4:2]],strict=True):
+            assert int(r["initial_pending"])==196 and int(r["exact"]) and float(r["time"])==time
+            assert int(r["values"])>0 and wide(r["work_difference"])==0
+        for file in sorted((blocks/("@"+name)).glob("*/events.csv")):
+            for event in read(file):
+                j = int(event["step"])
+                record, = read(split/(name+file.parent.name+"-permission"+str(j))/"split.csv")
+                assert int(record["grants"])==len(event["keys"].split())
+                assert int(record["equal_values"])>0 and wide(record["work_difference"])==0
+                assert 1<=int(record["steps"])<=2
+
+
+def proposals(path,matched):
+    """Test numerical proposals separately, including their zero or nonzero deviations."""
+    clocks = read(path/"clocks.csv")
+    fixed,free = trace(matched),trace(path)
+    deviations = np.array([float(r["deviation"]) for r in clocks])
+    assert np.array_equal(free["time"],[float(r["time"]) for r in clocks])
+    assert np.array_equal(fixed["time"],[float(r["recorded"]) for r in clocks])
+    assert np.array_equal(free["time"]-fixed["time"],deviations)
+    if np.all(deviations==0):
+        assert fixed.keys()==free.keys()
+        for name,x in fixed.items():
+            assert np.array_equal(x,free[name]) and np.array_equal(np.signbit(x),np.signbit(free[name]))
+    print(path.parent.name,path.name,"nonzero proposals",np.count_nonzero(deviations),
+          "max seconds",max(abs(deviations)))
+
+
+def archived_trial(o,folder,name,native):
+    if not native:
+        return restore(folder/(name+".npz"),o)
+    with tempfile.NamedTemporaryFile() as stream:
+        stream.write(gzip.decompress((folder/(name+".bin.gz")).read_bytes()))
+        stream.flush()
+        dump = native_read(Path(stream.name),o)
+        return as_trial(dump),dump.pending
+
+
+def verify_entries(o,base,label):
+    """Reassemble the archived bracket, refused proposal and first new stages."""
+    native = label.startswith("@")
+    for file in sorted((base/label).glob("*/events.csv")):
+        folder = base.parent/"states"/label/file.parent.name
+        for event_number,event in enumerate(read(file),1):
+            step = int(event["step"])
+            def pair(name):
+                return archived_trial(o,folder,name,native)
+            previous,pending = pair(f"pair{step-1}" if step>1 else "start")
+            assert not len(pending)
+            old = previous[1]
+            suffix = event_number
+            if native:
+                with gzip.open(file.parent/"accepted.txt.gz","rt") as stream:
+                    suffix = int(np.loadtxt(stream,dtype=wide,ndmin=2)[step-1,3])
+            low,high = (pair(name+str(suffix))[0] for name in ("low","high"))
+            keys,report = permissions(o,old,low,high,float(event["proposal"]))
+            for name,value in report.items():
+                assert event[name]==str(value),(file,name,event[name],value)
+            accepted,grant = pair(f"pair{step}")
+            same(accepted,low)
+            assert np.array_equal(grant,keys)
+            if not native or label.startswith("@free-"):
+                rejected,_ = pair("rejected"+str(step-1 if native else event_number))
+                checks = list(check_pair(o,old,rejected,recover(o,old),restricted=True))
+                assert rejected[1].time==float(event["proposal"])
+                assert gate(o,old.theta>0,rejected[3])[0]<0 and checks[1][0]["minimum"]<0
+            after,pending = pair(f"pair{step+1}")
+            assert not len(pending)
+            validate(o,accepted[1],after)
+            for record,s,C,_,_ in check_pair(o,accepted[1],after,recover(o,accepted[1])):
+                assert np.array_equal(np.flatnonzero((s.theta>0)&(old.theta==0)),keys)
+                assert np.all(s.birth[keys]==accepted[1].time) and np.all(C[keys]>0)
+            print(label,"verified permission",event["low"],"ties",report["ties"],"keys",len(keys))
+
+
 def inspect(o,g,base,label,source,first,last):
     verify(o,g,base/label,base/source,first,last)
+    if label.startswith("@free-"):
+        for i in range(first,last+1):
+            proposals(base/label/f"{i:02}",base/source/f"{i:02}")
+    if (base.parent/"states").is_dir():
+        verify_entries(o,base,label)
 
 
 if __name__=="__main__":
+    if not __debug__:
+        raise RuntimeError("Run with assertions enabled")
     o = ActivationPlane()
     g = Guide()
     assert len(g.ds)==o.ns and peak(g.ds-o.ds)<1.e-15
@@ -249,5 +386,7 @@ if __name__=="__main__":
             label,source,first,last = item.split(":")
             inspect(o,g,base,label,source,int(first),int(last))
     else:
+        inputs(data)
+        restarts(data)
         for row in read(data/"campaign.csv"):
             inspect(o,g,data/"blocks",row["label"],row["source"],int(row["first"]),int(row["last"]))

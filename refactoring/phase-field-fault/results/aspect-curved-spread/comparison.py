@@ -1,12 +1,16 @@
 """Compare exact common observations without manufacturing intermediate states."""
 from dataclasses import dataclass
+import gzip
+from pathlib import Path
+import tempfile
 from time import perf_counter
 import sys
 
 import numpy as np
 
 from common import (ActivationPlane, root, restore, recover, read, write, peak,
-                    rates, compare, G)
+                    rates, compare, G, native_read, as_trial)
+from reach20 import folder
 from stages import magnitude
 
 scores = (("original",0.),("mixed",1.e-4),("tight",1.e-5))
@@ -99,6 +103,18 @@ def differences(o, left, right, base, seed, same_clock=False):
     return row
 
 
+def read_pair(o,path,step):
+    if path.parent.name!="native":
+        return restore(path/f"pair{step}.npz",o)[0]
+    material = path/f"pair{step}.bin"
+    if material.exists():
+        return as_trial(native_read(material,o))
+    with tempfile.NamedTemporaryFile(dir=root) as stream:
+        stream.write(gzip.decompress(material.with_suffix(".bin.gz").read_bytes()))
+        stream.flush()
+        return as_trial(native_read(Path(stream.name),o))
+
+
 def frames(o, path, common):
     """Read only the steps needed at exact shared times. Retain intervening switches."""
     records = read(path/"stages.csv.gz")
@@ -113,10 +129,10 @@ def frames(o, path, common):
             if float(rec["time"]) not in common:
                 continue
             if pair is None:
-                pair = restore(path/f"pair{i+1}.npz",o)[0]
+                pair = read_pair(o,path,i+1)
             if k==0 and last_pair!=i:
                 # Read any skipped preceding endpoint directly, without clock arithmetic.
-                previous = restore(path/f"pair{i}.npz",o)[0][1]
+                previous = read_pair(o,path,i)[1]
             before = pair[0] if k else previous
             s = pair[k]
             assert s.time==float(rec["time"]) and before.time<s.time
@@ -158,5 +174,5 @@ if __name__=="__main__":
     left,right,first,last = sys.argv[1:]
     o = ActivationPlane()
     for i in range(int(first),int(last)+1):
-        compare_paths(o,root/left/f"{i:02}",root/right/f"{i:02}",
+        compare_paths(o,folder(left,i),folder(right,i),
                       root/"comparisons"/f"{left}_{right}_{i:02}.csv.gz")

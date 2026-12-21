@@ -34,6 +34,10 @@ class Guide:
         rows = read(prior/"data/sections.csv")
         self.x,self.y,self.ds = (np.array([float(r[k]) for r in rows]) for k in ("x_m","y_m","ds_m"))
         self.s = arclength(self.x)
+        t = np.clip((abs(self.x)-entrance)/(exit_x-entrance),0.,1.)
+        self.angle = np.degrees(np.arctan(16*.08*t**2*(1-t)**2))
+        y = np.sign(self.x)*16*.08*(exit_x-entrance)*t**3*(1/3-t/2+t**2/5)
+        assert np.max(abs(y-self.y))<1.e-15
         self.ns = len(rows)
         self.keys = np.arange(self.ns)
         assert all(int(r["key"])==k for k,r in enumerate(rows))
@@ -52,7 +56,8 @@ class Guide:
         return keys[::sign]
 
     def describe(self):
-        return [dict(key=k,x_m=self.x[k],y_m=self.y[k],ds_m=self.ds[k],s_m=self.s[k],region=self.zone[k])
+        return [dict(key=k,x_m=self.x[k],y_m=self.y[k],ds_m=self.ds[k],s_m=self.s[k],
+                     tangent_degrees=self.angle[k],region=self.zone[k])
                 for k in self.keys]
 
 

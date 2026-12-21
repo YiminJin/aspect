@@ -21,9 +21,10 @@ def schedule(index, choice):
     return endpoints
 
 
-def run(o, label, choice, first, last, tag):
+def run(o, label, choice, first, last, tag, resume=False):
     source = start_state(o,presets[label][0])
-    incoming = source if first==1 else checkpoint(o,root/label/f"{first-1:02}")
+    previous = tag if resume else label
+    incoming = source if first==1 else checkpoint(o,root/previous/f"{first-1:02}")
     for index in range(first,last+1):
         path = root/tag/f"{index:02}"
         obs = Observations(o,source[0][1],incoming)
@@ -34,5 +35,5 @@ def run(o, label, choice, first, last, tag):
 
 
 if __name__=="__main__":
-    history,placement,first,last,tag = sys.argv[1:]
-    run(ActivationPlane(),history,placement,int(first),int(last),tag)
+    history,placement,first,last,tag = sys.argv[1:6]
+    run(ActivationPlane(),history,placement,int(first),int(last),tag,"--resume" in sys.argv[6:])
