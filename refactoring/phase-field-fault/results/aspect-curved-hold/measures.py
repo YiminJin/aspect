@@ -115,9 +115,35 @@ def marker(grid,side,position,q,extent):
                    **point)
 
 
+def by_birth(origin,q,bend,base):
+    """Keep the work and motion of sections already present at the stop distinct."""
+    grid = origin.grid
+    live = bend[q["theta"][bend]>0]
+    present = origin.end["theta"][live]>0
+    assert np.array_equal(present,q["birth"][live]<corner)
+    for label,mask in (("existing",present),("later",~present)):
+        keys = live[mask]
+        ds = grid.ds[keys]
+        s = abs(grid.s[keys])
+        signed = q["fresh_slip"][keys]
+        travel = q["fresh_travel"][keys]
+        row = dict(**base,birth=label,stations=len(keys),support=sum(ds),
+                   signed_area=ds@signed,travel_area=ds@travel,
+                   max_slip=max(signed,default=0.),min_slip=min(signed,default=0.),
+                   speed=max(abs(q["V"][keys]),default=0.),
+                   friction=ds@q["fresh_friction"][keys],
+                   radiation=ds@q["fresh_radiation"][keys])
+        for level in thresholds:
+            name = str(round(1.e9*level))
+            row["signed"+name] = sum(ds[signed>=level])
+            row["travel"+name] = sum(ds[travel>=level])
+            row["last"+name] = max(s[travel>=level],default=0.)
+        yield row
+
+
 def observations(origin, states):
     grid = origin.grid
-    curve,measures,points = [],[],[]
+    curve,measures,points,groups = [],[],[],[]
     old = origin.end
     for s in states:
         assert np.all(s["d"]>=old["d"]) and np.all(s["travel"]>=old["travel"])
@@ -137,6 +163,8 @@ def observations(origin, states):
                 key = str(round(level*1.e4))
                 row.update({"x"+key:distance_x,"s"+key:distance_s,"r"+key:radius})
             curve.append(row)
+            groups.extend(by_birth(origin,q,bend,base))
+            assert abs(sum(g["friction"] for g in groups[-2:])-row["bend_friction"])<1.e-12
             for key in ("since575","fresh_travel","travel"):
                 for limit in thresholds:
                     measures.append(dict(**base,criterion=key,level=limit,
@@ -147,7 +175,7 @@ def observations(origin, states):
                 for m in marker(grid,side,position,q,x[-1]):
                     points.append(dict(**base,**m))
         old = s
-    return curve,measures,points
+    return curve,measures,points,groups
 
 
 def reduce_path(label,location,blocks,output):
@@ -165,7 +193,7 @@ def reduce_path(label,location,blocks,output):
                 yield s
                 previous = s
     output.mkdir(parents=True,exist_ok=True)
-    for table,rows in zip(("curve","reach","markers"),observations(origin,view())):
+    for table,rows in zip(("curve","reach","markers","birth"),observations(origin,view()),strict=True):
         write(output/(table+".csv.gz"),rows)
     for row in read(output/"curve.csv.gz")[-2:]:
         print(output.name,*[row[k] for k in ("time","side","s200","r200","bend_V","bend_slip")])

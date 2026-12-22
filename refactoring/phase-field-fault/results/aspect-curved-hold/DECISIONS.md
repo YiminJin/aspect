@@ -102,3 +102,39 @@
   and the transitions in row motion before using passage times.
   Next test the 48 × 32 trajectory with denser curved integration,
   then nest its original six-point clock independently.
+* 04:38. The reduced histories pass 2,818 stage inspections in
+  59 blocks. Ten nominal and four finer reassemblies from retained
+  physical states reproduce the stage columns. Compare the shear
+  lift to its original serialized string, since reading a decimal
+  binary64 value directly as long double altered the last bits at
+  a nonterminal ramp stage. The peak early traction discrepancy
+  is rate dominated at tiny compliance. Keep the age term and
+  the absolute rate failures, including the smooth corner.
+* 04:41. The second matched late formation and its cold control
+  pass. The first two successors reproduce 1,177,202 serialized
+  values. The numerical remainder in the existing archive is
+  defined as minus defect minus obstacle work. Show it on the
+  supply side of the energy balance and explicitly check the
+  sign in the independent sum. Separate work on already present
+  and later-born stations in the bends.
+* 04:45. The second free ASPECT search prints a low one double
+  precision increment later than the FE low. Preserve the native
+  trial sequence and FE brackets. Reuse the 20C.9 independent
+  search tracer and re-solve the unequal suffix on the free
+  native times from separate pre-entry states.
+* 04:51. In block 43 the proposals first diverge by 1.694e−21 s
+  on probe 2. Only the low endpoint of pair 15 and the following
+  internal stage differ in the accepted records. The FE replay
+  of the 38-stage native suffix gives at most 3.983e−7 Pa and
+  5.274e−15 m/s with no mask or sign discrepancy. Preserve the
+  original prescribed replay as the native continuation.
+  Eight-point curved quadrature on 48 × 32 also interrupted after
+  the low at 7.016444205222105 µs. Test all 304 permissions.
+* 04:53. The quadrature check gives 272/304 active at the two
+  longest durations and 304/304 at all eight shorter durations.
+  The six-point and eight-point runs select the same low and
+  tied rows. Use the identical outgoing sixteenth and then all
+  original targets. The audit on the reduced archive, including
+  both free searches, passes. The early time grids agree on
+  every travel test at 43,716 bend samples per side and per
+  level and origin. Keep the 175 rate failures.

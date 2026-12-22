@@ -42,6 +42,17 @@ def inspect(folder):
         pending = f["pending"]
         movement = f["ed"]>f["md"]
         opening = f["etravel"][ids]
+    if (folder/"phase.npz").exists():
+        from phase_samples import phases
+        with np.load(folder/"start.npz") as f:
+            previous = f["ed"]
+        for value,masks in zip(phases(folder),h["masks"],strict=True):
+            assert np.all(value>=previous) and np.all(value<1)
+            assert np.array_equal(masks[0],np.packbits(value>previous))
+            assert np.array_equal(masks[1],np.packbits(value>0))
+            previous = value
+        with np.load(folder/"end.npz") as f:
+            assert np.array_equal(previous,f["ed"])
     assert np.all(h["travel"][0]>=opening) and np.all(np.diff(h["travel"],axis=0)>=0)
     assert np.all(h["travel"]>=abs(h["slip"])-1.e-15)
     assert np.all(h["V"]*h["f"]>=0)
@@ -110,6 +121,7 @@ def inspect(folder):
     if (folder/"comparison.csv.gz").exists():
         comparison = read(folder/"comparison.csv.gz")
         assert len(comparison)==len(stages)
+        assert np.array_equal(times,[float(r["time"]) for r in comparison])
         for r in comparison:
             checks(numbers(r))
             assert all(int(r[k])==0 for k in ("support","move","net","mask_difference",

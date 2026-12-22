@@ -34,6 +34,7 @@ stationary prescribed guide and full cuts. In the notation of 20C.2,
 Here \(Bv=2t\cdot\epsilon(v)n\), \(R=J^{-2}\), \(I(a)=\sum w_z a/J\)
 and \(F=H/(1+H)\), \(H=(2GK_f/c^2)d(1+d)/(1-d)^2\) with
 \(K_f=60\) kPa and \(c=85\) MPa. Bulk quadrature uses \(w_s w_z J\).
+C is section compliance in m/Pa. D and U are displacements in m.
 The unscaled phase reaction is the variation of AT1 minus the
 integral of \(N H'(d)\tau^2/(2G)\), with \(\tau=G(Z-A)-Rf\).
 Keep the original interior penalty, \(G_c=10^4\) J/m², exterior zero
@@ -98,11 +99,15 @@ are wall work minus trapezoidal wall work, trapezoidal section
 work minus both losses, and
 \(\sum W\tau_l\tau_r(H_r-H_l)/(2G)-\Delta E_{\rm AT1}\).
 Report \(O=\sum r_{d,r}\cdot(d_r-d_l)\) for the obstacle and
-\(N=-r-O\) for the signed numerical remainder. Thus bulk release
-is spring and fracture changes plus both losses plus O and N at
-fixed displacement. A small identity error does not imply that
-the time discretization conserves energy. The budget adds only
-endpoint increments, while the partial increments are tested too.
+\(N=-r-O\) for the signed numerical remainder. At fixed displacement, the balance is
+\[
+ -\Delta E_{\rm bulk}+O+N=\Delta E_{\rm spring}+
+ \Delta E_{\rm AT1}+W_{\rm fric}+W_{\rm rad}.
+\]
+A positive N adds numerical energy to the supply. Exact
+reconstruction of the identity alone cannot establish small N.
+The budget adds only endpoint increments. Test the partial
+increments as well.
 
 ## Observation conventions
 
@@ -126,7 +131,9 @@ Only the geometry is rotated when observing the negative side.
 * At each station use travel since 5.75 µs or later birth, and
   separately subtract its own value at 8 µs for fresh signed slip,
   travel and dissipated work per area. A later birth has zero
-  prehistory. Fresh phase is the increase of the minimum actual
+  prehistory. Partition bend work, signed motion and passing lengths
+  between sections with positive capacity at the corner and sections
+  born later. Fresh phase is the increase of the minimum actual
   guide trace. Slip rate is instantaneous. No decaying quantity
   is inferred from accumulated travel. First threshold hits have
   the previous observation as a lower time bracket. Hits present

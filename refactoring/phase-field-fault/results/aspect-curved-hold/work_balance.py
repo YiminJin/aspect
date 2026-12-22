@@ -123,6 +123,9 @@ def balance(origin, initial, blocks):
             start[k][ids] = old[k]
         change = {k:before[k]-opening[k] for k in energy}
         assert abs(sum(change.values())+accum["raw"]+accum["friction"]+accum["radiation"])<1.e-9
-        results.append(dict(time=before["time"],stages=total_stages,start_reaction=opening["reaction"],
+        demand = change["spring"]+change["fracture"]+accum["friction"]+accum["radiation"]
+        supply = -change["bulk"]+accum["obstacle"]+accum["numerical"]
+        assert abs(demand-supply)<1.e-9
+        results.append(dict(demand=demand,supply=supply,time=before["time"],stages=total_stages,start_reaction=opening["reaction"],
                             reaction=before["reaction"],**change,**accum,**maxima))
     return results
