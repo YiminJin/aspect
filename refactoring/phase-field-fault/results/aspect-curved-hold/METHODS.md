@@ -251,3 +251,77 @@ The individual table lists failed and retry factorizations and
 the scalar probe count. Block costs include both attempts.
 There is no retry of this kind in ASPECT or in the nominal FE
 runs.
+
+## Separating clock error from history at the largest traction gap
+
+Use the exact common endpoint at 40 µs following the two
+independently located formations. Denote the accepted coarse and
+nested parents there by \(p\) and \(q\). Each is a complete
+physical restart with its own cumulative work. Write \(f_h(p)\)
+for total signed resistance at a later shared observation on
+the original schedule, and \(f_b(p)\) on the schedule with
+each original g promoted to an endpoint. Evaluate
+
+\[
+ f_h(p)-f_b(q)
+ = [f_h(p)-f_b(p)] + [f_b(p)-f_b(q)] .
+\]
+
+The first difference changes the local clock alone. The second
+keeps that clock and varies the incoming history. This split
+is ordered. It does not assign a causal effect to a particular
+earlier grant. The baseline replay must reproduce the original
+full physical pairs exactly. Check every shared observation,
+repeat the bisection and displace the schedule by one half-step.
+Select **both** sides of the guide, taking the union of all
+stations with opposite rate signs or an absolute discrepancy
+of at least 0.1 MPa in the original comparison. This selection
+only localizes the anomaly. The complete error tests still
+include every station.
+
+For the signed constitutive evaluation at those stations, change
+V first at fixed coarse age. Then change age at fixed nested V.
+Verify both tractions from V and age directly. The work comparison
+uses the actual station measures and differences of the cumulative
+friction and radiation ledgers over the entire window. A large
+traction gap cannot by itself establish a large work error.
+
+## When the held-row comparison fails
+
+Native acceptance and cross-solver agreement are different
+tests. The prescribed-time comparison requires exactly equal
+birth clocks, support and motion, the physical field and ledger
+checks, consistent held signs, and all four half-margin ratios
+below 0.5. A failure of either row comparison remains a failure
+even when both physical solves pass. In the review package the
+negative control must reproduce a failure on the recorded low
+and tied row. Its records are excluded from the continued
+trajectory. The independent check reconstructs both low and high
+pairs from their real parents and the signed AT1 variation on
+each tied row. It also repeats the traction substitutions and
+the full comparison at the failed instant.
+
+For the independent search give ASPECT the original 16 targets
+from 27 to 29 µs. Let it veto, bracket and grant with its own
+state. Compare all actual times before computing any gaps.
+Test the common serialized prefix exactly and preserve unequal
+clocks. Subsequently use this native restart with its own
+material histories. At common times in the following interval
+compute the field and work checks, the original error scores
+and both motion masks. Keep the maximum birth-clock discrepancy
+on every row. This is a separate-history comparison. It cannot
+repair the failure at a prescribed time by substituting a more
+favourable comparison.
+
+## Resolving a small section compliance
+
+For the largest relative native compliance residual, use the
+stored pair and the *individual* native cut coordinates and
+area weights. Reconstruct each normal segment on the same cell
+edges at 65 digits. Sum \(C=\sum (w_z/J)R F/G\) at three orders.
+When substituting the exported area per arclength \(w_z J\),
+first form the line weight \((w_z J)R\). The additional \(R\)
+in the compliance formula still applies. Substitute each local
+coordinate separately, then the area, then all three together.
+This distinguishes sensitivity to geometry rounding from
+insufficient normal quadrature without fitting a correction.

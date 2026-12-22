@@ -1,5 +1,86 @@
 # Phase-field fault working record
 
+## Stage 20C.10 · fixed walls and continued damage
+
+**The connected 0.020 contour and fresh sliding advance into
+both bends after the stop.** The isolated local branch
+`experiment/20c10-curved-hold` starts at 5feebe184. The hold
+plan and FE restarts are a888f6744, the connected trace and
+first finer-mesh formation checks 046b057c2, the private native
+work and timing comparisons cdfcc0620, the history observations
+4c36a5f7d, the independent proposals 1a838c715 and the cycle
+and restart diagnostics 17ee0e452 and b45e22a15. The work
+changes only the experiment and working guides.
+
+The single-rank private ASPECT replay takes its own state
+at 7.40 µs to the 8 µs ramp endpoint. The FE histories use
+their own committed endpoints. The interval velocity of the
+prescribed lift controls all three wall powers. No hold stage
+adds wall work. The reaction changes. The first joint entrance
+occurs in (12.70, 12.75] µs on the prescribed native clock
+and matched FE, (12.70, 12.72929] on nested FE, and
+(12.55, 12.57929] on the independently initialized 48 × 32
+nested history. There is no reversal of this finite-interval
+observation. Entry timing and the instantaneous forces and
+rates remain unqualified.
+
+The read-only review independently reintegrated 2,562 stages.
+At 13 µs later-born material already slides ahead of the
+connected front. By 31 µs both nominal FE clocks have 22
+later-born sections per side, with 3.11970 mm of quadrature
+weight, passing all three joint criteria. The native replay
+also gives 22, using its own late formation time. At 44 µs
+both nominal FE runs have 297 per side, weighing 40.271 mm.
+The nested connected distance increases from 76.508 to
+165.932 mm. Bulk release is 921.649 J/m, with signed
+numerical supply 0.000193 J/m. The finer grid stops at 13 µs
+and its higher quadrature check at 9 µs.
+
+The fixed-time ASPECT comparison passes through 27 µs. In
+the next block the prescribed low at 28.594595 µs gives a
+held-row ratio of 1.9350 on row 4761, reconstructed as
+1.9396 against a limit of 0.5. The independent native
+search grants the same stations 1.03 × 10⁻¹⁸ s later.
+That trajectory uses its own history through 31 µs. The
+nominal FE clocks miss the rate target at all 831 shared
+times and the traction target at 296, with a peak gap of
+3.476 MPa. Shortened requests also encounter Newton cycles.
+The evidence supports a finite interval of advance. The
+author's decision concerns accepting that limited conclusion
+while leaving quantitative timing and retry policy open.
+A curvature effect needs a matched straight TR-BDF2 control.
+
+Commit f208e6b5e retains the failed match and displaced
+clocks, 6bbe23e18 the histories and restarts, ecb52b772 the
+tables, figure and independent endpoint check, and dee8e2a42
+the precision study of compliance. Commit f888e163f checks
+the late ASPECT power records independently, finding a
+maximum difference of 4.89 × 10⁻¹² J/m in the cumulative
+energy account at 16 endpoints. The 186 blocks contain
+8,702 stage records including controls and accepted prefixes.
+The extra reaction counterexample remains separate. The
+archive check reconstructs 60 stages, the failed comparison,
+the endpoint observations, 85 decoded tables and the figure.
+The two cold starts repeated 1,191,960 serialized values and
+eight FE stages. Commands for the original calculations are
+in the run guide. From this experiment checkout use one
+thread per job, at most two simultaneous jobs, a single MPI
+rank per native run and new disk scratch. The final combined
+check took 179 s. The manifest covers 2,571 files. Its SHA-256
+is `ebbea7ca9698781a17386f377bdf5c1133d64f415b72764129177902b7d35440`.
+
+~~~bash
+t="$PWD/build-hold-check" bash refactoring/phase-field-fault/results/aspect-curved-hold/check.sh
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-hold/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-hold/hold.png
+refactoring/phase-field-fault/results/aspect-curved-hold/RESULTS.md
+refactoring/phase-field-fault/results/aspect-curved-hold/REVIEW.md
+refactoring/phase-field-fault/results/aspect-curved-hold/RUN.md
+~~~
+
 ## Stage 20C.9 · sliding on the prescribed bend
 
 **Both bend entrances accumulated measurable travel on the unchanged

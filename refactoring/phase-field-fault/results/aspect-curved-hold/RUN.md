@@ -275,6 +275,10 @@ python3 -u "$v/clocks.py" --n 4 mesh48/13:time48/13
 expect_newton_limit time48/14 python3 -u "$v/initial_guess.py" time48/14a time48/14 --previous time48/13 --fraction -1
 mv "$t/time48/14" "$t/time48/14b"
 python3 -u "$v/initial_guess.py" time48/14a time48/14 --previous time48/13 --fraction -1 --per-stage
+python3 -u "$v/spatial.py" time48 4 6 15 16 --nested
+python3 -u "$v/trajectory.py" time48 time48/{10..16}
+python3 -u "$v/check_front.py" "$t"/time48/{13..16}/end.npz
+python3 -u "$v/clocks.py" --n 4 mesh48/14:time48/14 mesh48/15:time48/15 mesh48/16:time48/16
 ```
 
 ### Testing the second marker
@@ -287,6 +291,58 @@ The 31 µs observation includes the first joint passage on
 sections born after the stop. The independent review used the
 data through here on the nominal histories and through 13 µs
 on the native and mesh48 histories.
+
+### End of the nominal hold and local timing tests
+
+```bash
+extend_hold 17 23
+python3 -u "$v/window.py" entryWindow coarse/07 12 5 --depth 2
+python3 -u "$v/window.py" lateWindow coarse/16 1 5 --depth 2
+python3 -u "$v/window.py" outerWindow coarse/22 0 3 --initial coarse/21 --depth 2
+```
+
+All nominal times are at most 44 µs. The last window starts
+from the committed pair at 41.00. Its last endpoint is before
+the next formation. The other two windows start at 12.60 and
+29.125, with the original accepted state at the specified step.
+
+To investigate the largest time-grid traction discrepancy
+use the separate replay starting at the ninth committed step
+of block 21. That block includes a formation before the start
+of the test, which adds an endpoint to the original target list.
+
+```bash
+expect_newton_limit peakWindow/even2 python3 -u "$v/window.py" peakWindow coarse/21 9 5 --depth 2
+expect_newton_limit peakWindow/shift1 python3 -u "$v/window.py" peakWindow coarse/21 9 5 --depth 1
+python3 -u "$v/limit.py" peakWindow/even2 3
+python3 -u "$v/limit.py" peakWindow/shift1 3
+python3 -u "$v/clocks.py" peakWindow/even0:peakWindow/shift0
+python3 -u "$v/traction.py"
+```
+
+### Native comparison failure and independent formation
+
+The prescribed native continuation includes every inserted low.
+Block 15 reaches the native endpoint, then fails comparison on
+the smaller positive reaction margin. Keep the output of this
+calculation intact. It must **not** acquire a complete flag.
+The diagnostic replays the grant, then starts again from the
+same native state at 27 µs with the original targets alone.
+Only the resulting independent native trajectory supplies the
+29 µs restart in the following test. Its endpoint observations
+are conditional on this search. There is no claim of passing
+the prescribed-clock comparison over the entire interval.
+
+```bash
+if python3 -u "$v/native_hold.py" coarse 8 16; then
+  echo 'The expected native half-margin failure was absent' >&2
+  exit 1
+fi
+test ! -e "$t/native/coarse15/complete"
+python3 -u "$v/hold_search.py"
+python3 -u "$v/native_suffix.py"
+python3 -u "$v/trajectory.py" native native/coarse{01..14} native/free-coarse15 native/coarse16
+```
 
 ## Restart from retained evidence
 
@@ -321,3 +377,116 @@ mkdir -p "$t/restart"
 cp "$v/data/fine/07/"{end,ledger}.npz "$t/restart/"
 python3 -u "$v/hold_fe.py" blocks sample:restart:13050:1:nested
 ```
+
+## Reduction and verification
+
+In the original generation tree, close every named case before
+reducing it. The following commands use the local primary outputs.
+The first line fingerprints the actual compiled implementation
+and independent copies. The preflight logs are read from the
+disk temporary directory under the same t. The local timing
+records and generated ZIP padding may vary between machines.
+
+```bash
+(cd "$t" && sha256sum fixed/replay/aspect seed/libfinite_seed.release.so seed/seed.prm fixed/replay/source/simulator/solver/{stationary_growth.cc,replay.h,trbdf2.h} lib/aspect-curved-replay/matched_stages.py lib/aspect-curved-spread/{advance,free_entry}.py lib/aspect-curved-trbdf2/{stages,audit_tr}.py lib/aspect-curved-activation/{activation_plane,precise_rays}.py) > "$t/private.sha256"
+python3 -u "$v/retain.py"
+python3 -u "$v/report.py" --input "$t/reduced" --output "$t/final/summary" --review
+python3 -u "$v/search.py" "$t/reduced" "$t/search"
+```
+
+The complete retained archive in this checkout can also be
+verified without a native build. Supply a **new** directory on
+disk for the copied independent codes, comparison tables and
+image. From the isolated repository root run
+
+```bash
+t="$PWD/build-hold-check" bash refactoring/phase-field-fault/results/aspect-curved-hold/check.sh
+```
+
+This checks the experiment and 20C.9 hashes, compares the
+baseline logs, challenges connected fronts from the retained
+stage fields, restores the packed histories, reassembles the
+selected equation witnesses and reconstructs the time and
+energy tables. It compares all CSV content after decompression,
+the figure byte for byte and the late proposal and replay
+observations. Use the full preflight above to regenerate the
+other archived failures too. The review command runs the
+independent table generator with the `--review` flag, which
+also draws the annotated figure.
+
+The generation tree uses a complete physical pair for each
+intermediate endpoint. The retained package includes the end
+of each block, formation witnesses and selected predecessors.
+It keeps the live station arrays and both phase motion and
+reaction signs at all recorded stages. For observation paths
+the complete active DG coefficients at g and e permit new
+phase thresholds to be tested. The station format stores the
+ten value bytes of each extended number. The inherited archive
+reader reverses the byte-plane and symmetry transforms exactly.
+The reduction checks the values and sign bits after packing.
+Never reset the integrated work when issuing a new block.
+
+### Published restart locations
+
+Paths below are relative to the experiment directory. The
+earliest native stop checkpoint for the hold is
+`data/native/ramp45/committed.bin.gz`. The latest continuous
+native history ends at 31 µs in `data/native/coarse16`. Keep
+`committed.bin.gz` with `accepted.txt.gz` and `ledger.npz`.
+Its parent comes from `data/native/free-coarse15`, which
+performed its own search. The prefix under `data/native/coarse15`
+is evidence of the failed match. It is excluded from this path.
+The last nested 36 × 24 FE checkpoint at 44 µs is the pair
+`data/fine/23/end.npz` and `data/fine/23/ledger.npz`.
+The current observation stops there.
+
+After preparing a fresh tree, the two additional checks run
+without a private ASPECT executable. Both are in the verification
+command above.
+
+```bash
+python3 "$v/late_audit.py" > "$t/terminal.csv"
+cmp "$v/verification/terminal.csv" "$t/terminal.csv"
+python3 "$v/compliance.py" > "$t/compliance"
+cmp "$v/verification/compliance" "$t/compliance"
+```
+
+The first uses no benchmark imports. It reintegrates the 330
+native pairs in decimal arithmetic and checks 16 combinations
+of endpoint and side. The second
+reconstructs section 726 and separates coordinate rounding
+from normal quadrature. The command for the complete archive
+must also recover the failing reaction ratio at 28.594595 µs.
+Absence of that failure is itself a verification error.
+
+## Local disk use
+
+The retained experiment occupies about 1.2 GiB. The separate
+generation tree with the private build, compressed intermediates
+and local checks occupies about 9 GiB at handoff. A fresh
+archive verification used about 16 MiB of additional disk.
+A full new generation needs substantially more room.
+
+After closing blocks in the generation tree and completing
+the dependent tests, these optional lossless reductions saved
+1,376,429,324 bytes on 106 FE blocks and another 570,509,722
+bytes on 30 native blocks. The scripts verify reconstruction
+before removing the redundant pair files. The published archive
+does not depend on those intermediate archives.
+
+```bash
+python3 -u "$s/pack_pairs.py" compact ramp/{34..45} coarse/{01..14} coarse/{16..23} fine/{01..20} fine/{22..23}
+python3 -u "$s/pack_pairs.py" compact mesh36/{01..03} mesh36/{05..12} {mesh48,time48,quad48}/{01..06} {mesh48,time48,quad48}/{08..12} {mesh48,time48}/{13,15,16}
+python3 "$s/compact.py" --pack-closed ramp{34..45} coarse{01..14} coarse16 free-coarse15 free-ramp41 free-ramp43
+```
+
+Only for rereading an intermediate pair in the original
+generation tree, expand the desired block there. For example
+
+```bash
+python3 "$s/pack_pairs.py" expand fine/23
+python3 "$s/compact.py" --expand coarse16
+```
+
+Use the published restart instructions above when starting
+from the retained package.

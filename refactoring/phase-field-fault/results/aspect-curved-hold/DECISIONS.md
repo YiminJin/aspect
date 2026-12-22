@@ -279,3 +279,111 @@
   the whole pair with its starting guesses at both g and e now
   passes the original endpoint too. Both use row 6774. No
   rejected phase, history or work becomes an accepted parent.
+
+* 06:28. The finer nested six-point clock passes at the entrance
+  in (12.550, 12.579289]. Its 13 µs front is within 0.00025 mm
+  of the six-point original clock. The difference between meshes
+  is about 0.368 mm. Keep the timing limits explicit. The late
+  nominal rates are rising. Test displaced windows bracketing
+  the entrance, second marker and first later-born joint hit.
+  Continue single-rank ASPECT with the independent coarse FE
+  schedule, from its own 13 µs checkpoint.
+
+* 06:50. Both nominal histories have reached 44. Stop duration
+  here as specified. The nested 0.020 arclength is 165.932 mm,
+  with the last marker first passing by 41.19823. Add a short
+  displaced and nested window from 41 to 41.375 spanning this
+  marker and ending before the next formation.
+* 06:52. The fixed grids differ by 3.476 MPa at 40.5 µs on
+  key 287, near |x| = 208.055 mm. Membership agrees but
+  two to four rates have opposite signs. Reproduce from the
+  coarse 40 µs parent, then change only the clock. Compare this
+  nested replay to the nested full history, with equal times
+  but different starting states. Measure the effect on work,
+  travel and row motion. Prioritize this test over more
+  quadrature duration. Keep all the original scores.
+
+* 07:02. The prescribed continuation reaches 29 µs and fails
+  the original half-margin comparison on row 4761 at the
+  inserted low near 28.594595. Both physical checks pass, both
+  rows are positive and both codes grant the same 24 stations.
+  Keep the failed comparison separate and leave its complete
+  flag absent. Recheck the cold start from its permission.
+  Start ASPECT again at 27 µs with no prescribed grant time.
+  Allocate the remaining computation to this discrepancy and
+  the large late traction gap. Retain the spatial and quadrature
+  challenge through 9, and the finer six-point runs through 13.
+* 07:03. The phase export correctly refused the incomplete
+  comparison. Export the independently completed observations
+  instead. Keep the failed run's original full endpoints,
+  station observations, ledger and bracket. The cold restart
+  replays 2,470,034 values.
+* 07:08. The independent search reproduces 10,570,248 values
+  in its common prefix then places its low 1.030 × 10⁻¹⁸ s
+  later. The same two tied rows and 24 grants occur. Preserve
+  the discrepancy in the birth clocks of all subsequent
+  observations. Use ASPECT's own search state to examine the
+  29–31 µs interval containing the first overlap. No global
+  matched-discretization pass is possible over this interval.
+
+* 07:09. The second nesting near the large gap reaches the
+  unmodified Newton limit at 40.25 µs. Its first child is
+  sufficient for the same-parent decomposition. Attempt the
+  displaced clocks separately and test shorter requests at
+  the failed parent without changing how the rows are chosen.
+* 07:11. The independent native path reaches 31 µs, including
+  the first later-born joint passage in (29.625, 29.750] and
+  22 later-born passing stations per side. Stop the native
+  trajectory here. No stage exceeds the wall-work limits.
+* 07:13. The displaced grid reaches 40.625. Its nested child
+  fails at the internal stage near 40.291. Preserve both
+  incomplete paths, preceding pairs and failed proposals.
+  The full bracket reconstruction reproduces the native
+  low-row ratios of 1.9350 and 1.9396.
+* 07:15. Reassembly of the critical 40.5 µs pairs shows that
+  the two rows seen in the cycling iteration traces each
+  supply the entire compliance of a worst affected cut.
+  The shift in phase motion causes a large local traction
+  error even on a common parent. Do not infer local accuracy
+  from the small loss on the selected sections. Retain both
+  results. No pivot or timestep policy is chosen here.
+
+* 07:17. Seal the histories with both failed and completed
+  paths. Require reconstruction of the failed fixed-time
+  comparison during archive verification. A passing physical
+  solve cannot replace the comparison that failed.
+* 07:21. The fresh verification recovered 85 decoded tables
+  and the figure. A separate direct calculation on the full
+  endpoints checked 16 cases, including both sides of the
+  late extension beyond the reviewer's snapshot.
+* 07:26. The tightest native section residual uses 99.37% of
+  the compliance tolerance. The 65-digit reconstruction and
+  separate coordinate substitutions locate it in geometry
+  rounding. Keep that evidence and the original tolerance.
+* 07:28. Repeating reduction from compressed scratch reproduces
+  the retained data without a changed file. Retain native
+  checkpoints, FE terminal pairs, stage histories and ledgers.
+* 07:30. Repeat the cold starts from the published archive.
+  The two native pairs and eight FE stages agree exactly.
+  Stop physical trajectories. Recommend accepting only the
+  observation of advance in the fixed-wall interval. Refer the
+  decision on quantitative time accuracy and solver robustness
+  to the author. No change to an equation, physical threshold
+  or production algorithm follows from this experiment.
+
+* 07:33. The full package check completes in 179 s in a
+  second fresh tree. Independently integrate the 330 native
+  pairs directly from their text records as an additional
+  check on the late continuation. The largest cumulative
+  discrepancy is below 5 × 10⁻¹² J/m. Repeat the combined
+  check with this extra test included.
+
+* 07:36. Combined check passed in a third fresh tree (179 s).
+  Identical decoded tables and figure. All 60 stage witnesses,
+  the failed low, two late ramp searches, 16 terminal side
+  observations, native energy check and precision substitution
+  reproduced. Counting directly from the stored comparison
+  records verifies 296 traction misses and 831 rate misses
+  among 831 shared nominal times. Keep the proposal counts
+  separate from accepted stage counts. Close for scientific
+  review with production, settings and archived inputs intact.

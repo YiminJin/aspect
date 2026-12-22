@@ -93,6 +93,31 @@ at cessation. The fully coupled and force-only rules can disagree
 even when the next equilibria agree. Neither rule has been changed
 in ASPECT.
 
+Stage 20C.10 closes the ramp at 8 µs and holds the same wall
+displacement. The private ASPECT replay consumes the 7.40 µs
+native checkpoint. Its coupled pair uses the seed's interval
+velocity for all three wall powers, including the incoming value
+at the corner. The independent FE solver restores its own pair,
+grant and work on each time grid. The mesh study rebuilds the
+seed and all sections from rest. These are local verification
+experiments with the stationary prescribed guide. Production
+settings and the earlier adverse timing tests remain unchanged.
+
+Read the private wall work patch and the independent balance
+first. The measurement code distinguishes fresh motion on
+already active and newly born sections and restricts the DG
+phase to the guide. Keep the entrance test separate from the
+accuracy of instantaneous rate and traction.
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-hold/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-hold/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-hold/wall.patch
+refactoring/phase-field-fault/results/aspect-curved-hold/work_balance.py
+refactoring/phase-field-fault/results/aspect-curved-hold/measures.py
+refactoring/phase-field-fault/results/aspect-curved-hold/front.py
+~~~
+
 Stage 20C.9 continues the same private calculation from each
 solver's own committed state at 5.75 µs. The earlier native run
 imported the corrected FE state at 5.71875 µs and advanced its
