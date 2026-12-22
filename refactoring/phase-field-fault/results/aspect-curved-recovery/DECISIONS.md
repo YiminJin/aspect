@@ -27,3 +27,19 @@ All job times here are UTC, beginning 22 December 2026.
   localized formation. Continue to 31 µs, block by block.
   A new starting point may only supply u and d. A retry uses
   the original parent, stage times, permission and ledger.
+
+* 20:40–42. The previous one-row diagnostic succeeds on the first
+  failed 11.291421 µs stage. On both late requests its scalar
+  roots are insufficient. The first regular-window trace records
+  the same failure after seven pairs. A Python deque indexing
+  error in the new recorder prevented it from starting a second
+  guess. Retain the exception and prefix, use integer indices,
+  cold-start on the recorded endpoint and repeat the full failure.
+* 20:46. The regular partition completes to 40.625 on its original
+  requests. The 40.25 endpoint and the next internal stage each
+  require a new starting point. Run the same bounded procedure on
+  the shifted schedule and independently try the incoming fields
+  on the original failed requests. The large 21.97 µs nominal
+  grant has no simultaneous counterpart at the same time on the
+  48 × 32 grid. Keep times, weights and fixed-position motion
+  separate in the comparison.
