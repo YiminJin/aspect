@@ -1,0 +1,20 @@
+ASPECT trial pairs 575 direct factorizations 2195
+Physical stages per solver 1120 maximum KKT ratio 0.7915724326013063
+iAll native declining 1520 first four ps [327.86420439 327.86420439 327.8642044  327.8642044 ]
+iAll python declining 1520 first four ps [327.86420439 327.86420439 327.8642044  327.8642044 ]
+iDeep native declining 1520 first four ps [334.03341532 334.03341532 334.03341533 334.03341533]
+iDeep python declining 1520 first four ps [334.03341532 334.03341533 334.03341533 334.03341534]
+quiet 2 stages, max absolute m/s and Pa 1.1306863829574024e-46 2.4726887204451486e-12
+iAll-quiet 2 stages, max absolute m/s and Pa 3.107775064310932e-14 2.40511326410342e-07
+alias 2 stages, max absolute m/s and Pa 1.5594378002456444e-14 1.1506972441566177e-07
+alias-half 4 stages, max absolute m/s and Pa 1.5483409910102552e-14 1.1791325960075483e-07
+parent 2 stages, max absolute m/s and Pa 1.9074236683397708e-14 1.8344508134759963e-07
+parent-half 4 stages, max absolute m/s and Pa 2.0558665311592658e-14 2.1364121494116262e-07
+iAll 64 stages, max absolute m/s and Pa 3.185576734582134e-14 2.4653081709402613e-07
+iDeep 64 stages, max absolute m/s and Pa 3.1880990292924676e-14 2.467268132022582e-07
+active32 180 stages, max absolute m/s and Pa 4.325283959661676e-14 9.916957804279036e-06
+free32 176 stages, max absolute m/s and Pa 4.325283959661676e-14 9.440144964401043e-06
+active64 308 stages, max absolute m/s and Pa 4.339958297253088e-14 1.0773572624245276e-05
+free64 304 stages, max absolute m/s and Pa 4.339958297253088e-14 1.0718443671287048e-05
+Startup margin failures 2 temporal mixed failures 4
+Temporal target failed on independently replayed histories.

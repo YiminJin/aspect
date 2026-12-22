@@ -1,0 +1,11 @@
+Measured pairs, factors, summed worker seconds and peak process KiB 28540 104330 22729.56 1301076
+Verified stages and worst physical KKT usage 56710 0.9599038446540096
+Screen missed safety and target 20 16
+window iAll iFine mixed, time, key, max Pa 2.7691415697781028 5.298828125e-06 1154 28.547686557285488
+window iAll iShift mixed, time, key, max Pa 1.5626118766576944 5.349462023097999e-06 1154 16.9532960485667
+resolved iAll iDeep mixed, time, key, max Pa 1.6558142288638902 5.349462023097999e-06 1154 17.964550778269768
+resolved iAll iShift mixed, time, key, max Pa 1.5626118766576944 5.349462023097999e-06 1154 16.9532960485667
+continued iAll iFine mixed, time, key, max Pa 0.021285991163713512 5.61328125e-06 1217 1.3701495416462421
+continued iAll iShift mixed, time, key, max Pa 0.023403509629298082 5.50114411413599e-06 1157 2.3173046708106995
+Activation 8 comparisons {'original': 0, 'coupled': 0, 'interval': 8, 'relaxed_scale': 8}
+Stage 20C.7 qualification failed under the original test.
