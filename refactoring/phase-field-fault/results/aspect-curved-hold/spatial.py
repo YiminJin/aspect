@@ -6,7 +6,8 @@ from hold_fe import ActivationPlane, solve, state, root, targets, write, wide
 
 # Times in ns. The 5.75 and 8 µs breaks preserve the two measurement origins.
 blocks = [(750,48),(4500,30),(5500,8),(5750,16),(6250,32),(6750,32),
-          (7250,32),(7750,32),(8000,16),(8050,4),(8500,18),(9000,20)]
+          (7250,32),(7750,32),(8000,16),(8050,4),(8500,18),(9000,20),
+          (10000,20),(11000,20),(12000,20),(13000,20)]
 
 
 def seed(o):

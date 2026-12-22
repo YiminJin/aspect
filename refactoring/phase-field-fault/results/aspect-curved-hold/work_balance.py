@@ -58,8 +58,20 @@ def mechanics(old,new,h,indices,dt,stage):
 
 
 def balance(origin, initial, blocks):
-    opening = before = record(initial)
+    opening = record(initial)
     accum = defaultdict(wide)
+    # For native runs the stored ramp totals, the restart and the hold must
+    # agree exactly. The FE work sum reassembled on that ramp is a separate
+    # numerical comparison. Preserve its discrepancy at the restart.
+    restart = blocks[0]/"opening.txt"
+    if restart.is_file():
+        totals = np.loadtxt(restart,dtype=wide)
+        for name,total in zip(("wall_total","friction_total","radiation_total"),totals,strict=True):
+            gap = opening[name]-total
+            assert abs(gap)<1.e-9
+            accum["opening_gap_"+name] = gap
+            opening[name] = total
+    before = opening
     start = origin.end
     grid = origin.grid
     assert float(opening["time"])==corner and opening["shear_lift"]==82.e6

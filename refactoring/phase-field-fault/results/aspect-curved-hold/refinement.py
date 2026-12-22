@@ -69,13 +69,32 @@ def late_loading(location,base,labels):
                 queries.append((side,scope,membership,level))
     hits = {}
     last = 5.75e-6
-    positions = []
+    # The nearest station changes under quadrature refinement. Observe
+    # common physical positions with both bracketing samples inside the bend.
+    locations = [(side,x,*grid.locate(side,x/ell)) for side in grid.sides for x in (.095,.100)]
+    assert all(abs(grid.x[i])>entrance for _,_,i,_,_ in locations)
     for label in labels:
         path = label if hasattr(label,"is_dir") else location/label
         h = trace(path)
         ix = h["keys"]
         increment = h["travel"]-o.early[ix]
         assert np.min(increment)>=0 and h["time"][0]>last
+        for side,x,inner,outer,w in locations:
+            length = np.zeros(len(h["time"]),wide)
+            for index,fraction in ((inner,1-w),(outer,w)):
+                columns = np.flatnonzero(ix==index)
+                if len(columns):
+                    length += fraction*increment[:,columns[0]]
+            for level in thresholds:
+                region = f"x{round(x*1000)}"
+                key = side,region,level
+                passed = np.flatnonzero(length>=level)
+                if key in hits or not len(passed):
+                    continue
+                j = passed[0]
+                hits[key] = dict(previous=h["time"][j-1] if j else last,first=h["time"][j],
+                                 stage=j%2,value=length[j],x=x,inner=inner,outer=outer,weight=w,
+                                 inner_birth=o.end["birth"][inner],outer_birth=o.end["birth"][outer])
         for side,scope,mask,level in queries:
             key = side,scope,level
             if key in hits:
@@ -89,9 +108,12 @@ def late_loading(location,base,labels):
                 j = stages[0]
                 k = selected[passed[j]][::side][0]
                 hits[key] = dict(previous=h["time"][j-1] if j else last,first=h["time"][j],
-                                 stage=j%2,key=ix[k],value=increment[j,k],s=abs(grid.s[ix[k]]))
+                                 stage=j%2,key=ix[k],value=increment[j,k],s=abs(grid.s[ix[k]]),
+                                 birth=h["birth"][j,k])
         last = h["time"][-1]
     assert last==8.e-6
+    for side,x,*_ in locations:
+        queries.extend((side,f"x{round(x*1000)}",None,level) for level in thresholds)
     for side,scope,_,level in queries:
         yield dict(name=base,side=side,region=scope,level=level,**hits.get((side,scope,level),{}))
 

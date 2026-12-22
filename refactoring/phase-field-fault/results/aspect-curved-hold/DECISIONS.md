@@ -138,3 +138,81 @@
   both free searches, passes. The early time grids agree on
   every travel test at 43,716 bend samples per side and per
   level and origin. Keep the 175 rate failures.
+* 04:59. Native coarse reached 8.05 from its own committed
+  ramp. Uninterrupted, split and discarded-step continuation
+  pass, with 13,906,200 equal serialized values across the
+  corner and 1,589,280 in rollback. Add the native hold to the
+  trajectory tables using its own 5.75 origin. The first
+  report attempted to read the old opening record in states.
+  In 20C.9 the opening at 5.75 is stored in blocks. Use that
+  native record. Proceed to four nominal 1 µs blocks with
+  50 ns and nested requests, keeping independently inserted lows.
+* 05:03. The 9.24045 µs grants are about 10.4 ps apart, much
+  larger than the individual low-to-high widths. Store both
+  brackets by key alongside the measured changes of support.
+  The next two lows near 10.86256 µs are again distinct.
+* 05:05. The full report initially compared the FE reassembly of
+  cumulative ramp work on native fields (23081.041837535857338)
+  for exact equality to the native opening total
+  (23081.0418375358573879 J/m). The difference is 4.97e−14 J/m.
+  It precedes the hold. Archive that difference under the existing
+  1e−9 comparison and require exact equality separately from the
+  native ramp ledger to its restart and every single hold stage.
+  The FE hold still tests exact equality to its own opening.
+  Higher curved integration reaches 9 µs. Start full nested
+  preparation of the six-point 48 × 32 case.
+* 05:07. The fine 11–12 block hits the 60-iteration limit
+  at the internal stage at 11.29142135623731 µs, with parent
+  11.279289321881345 and target 11.30. Keep its 11 accepted pairs
+  as 06a. A direct trace of the unchanged pivot reproduces the
+  failure and shows a period-two pattern. Inspect the free rows
+  before the pivot, since the exception prints the residual after
+  crossing rows have been excluded. Row 3786 oscillates, with
+  3780, 3783, 3992 and 3995 repeatedly changing classification.
+* 05:11. Shorter requests at fractions γ, 1/2 and 1/4 pass both
+  stage checks. Use the original g as one additional endpoint.
+  Replaying from 11 reproduces all 22 accepted stage records and
+  the complete parent before the insertion. Both paths reach 12
+  at the original tolerances. The reduced native pilot passes
+  including all 22 selected reassemblies on the three spatial rules.
+* 05:14. First 20B joint entry at the bend entrance is in the
+  intervals (12.700,12.750] and (12.700,12.729290] µs for both
+  sides. At 13 the nominal nested longitudinal 0.020 front is
+  94.3438 mm and the transverse radius is 89.1278 mm. About
+  6.67 mm of bend length with at least 10 nm of fresh slip
+  belongs to post-stop births. Continue native from 8.05 on
+  its own state through that observation. Seek the same result
+  independently on the finer mesh.
+
+* 05:24. The independent nested preparation on 48 × 32 also fails
+  the full-use test at its first grant near 7.016445. Half the
+  remaining interval suffices in the trial. Preserve the same
+  sixteenth rule as in the other independent preparations.
+* 05:36. Native through 13.00 matches the full FE clock and
+  observes the same joint interval on both sides, drawing
+  101.98458 J/m from bulk elasticity. The independent quadrature
+  and nested preparations reach 9.00. Spend one worker on
+  extending mesh48 across entry, one on longer paired observations.
+* 05:39–05:43. The 48 × 32 continuation first fails at the
+  internal stage of 10.65 to 10.70 on its original schedule.
+  The phase pivot alternates around rows 6774 and 7049. Target
+  fractions γ, 1/2, 1/4 and 1/8 still fail. A 1/32 step passes,
+  yet the next solve again fails to reach the original target.
+* 05:44–05:48. Bisecting the incoming interval also fails. Three
+  successive 1/32 steps work and the fourth fails. Omitting the
+  10.65 endpoint gives a first-pair failure at 10.658579.
+  Retain the original incoming state even for a zero-step run.
+  Continue the separate nested preparation, which has different
+  clock and activation errors already before the stop.
+* 05:47. At 21 the two nominal longitudinal 0.020 distances are
+  109.24563 and 109.24540 mm. Extend in two-microsecond blocks
+  toward the second marker, with new local clock challenges.
+* 05:50. The repeated alternating pre-pivot reactions motivate an
+  initial-guess diagnostic. After a recorded Newton limit, try
+  one fresh complete pair from the original parent at exactly the
+  requested time. Supply only a convex combination of the last two
+  displacement and phase iterates as the starting iterate for
+  the failed stage. Preserve the solver, every pivot, the 60
+  iterations per attempt and all acceptance tests. Count the
+  original failure. Test sensitivity to the choice of starting
+  iterate if recovery succeeds.

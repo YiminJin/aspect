@@ -62,11 +62,47 @@ def comparative(output,a,b):
                        **{key:abs(wide(r[key])-wide(alt[key])) for key in quantities})
 
 
+def formation_times(location,blocks):
+    """Index first grant by material key. A change in group membership can split a bracket."""
+    events = {}
+    for path in blocks:
+        file = location/path/"events.csv"
+        if not file.exists():
+            continue
+        for r in read(file):
+            for k in map(int,r["keys"].split()):
+                assert k not in events
+                events[k] = (path,float(r["low"]),float(r["high"]),r["ties"])
+    return events
+
+
+def shifts(location,a,b,left,right):
+    first,second = formation_times(location,left),formation_times(location,right)
+    grid = Origins(location,a).grid
+    for key in sorted(first.keys()|second.keys()):
+        row = dict(left=a,right=b,key=key,s=grid.s[key],ds=grid.ds[key])
+        for tag,events in (("a",first),("b",second)):
+            if key in events:
+                path,low,high,ties = events[key]
+                row[tag+"_path"] = path
+                row[tag+"_low"] = low
+                row[tag+"_width"] = high-low
+                row[tag+"_ties"] = ties
+        if key in first and key in second:
+            row["difference"] = first[key][1]-second[key][1]
+            row["overlap"] = int(max(first[key][1],second[key][1])<=min(first[key][2],second[key][2]))
+        yield row
+
+
 def compute(location,paths,output,contrasts):
-    fronts,decisions = [],[]
+    fronts,decisions,events = [],[],[]
     for a,b in contrasts:
         fronts.extend(comparative(output,a,b))
-        for left,right in zip(paths[a],paths[b]):
+        n = min(len(paths[a]),len(paths[b]))
+        events.extend(shifts(location,a,b,paths[a][:n],paths[b][:n]))
+        for left,right in zip(paths[a][:n],paths[b][:n],strict=True):
             decisions.extend(travel_tests(location,a,b,left,right))
     write(output/"common_extents.csv.gz",fronts)
     write(output/"travel_tests.csv",decisions)
+    if events:
+        write(output/"grants.csv",events)

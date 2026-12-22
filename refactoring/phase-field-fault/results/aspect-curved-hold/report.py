@@ -21,11 +21,11 @@ def tables(location,output):
     for name,blocks in paths.items():
         analyze(location,name,name,blocks,output/name)
     report(location,tests,output)
-    compute(location,paths,output,[("coarse","fine")])
+    compute(location,paths,output,[("coarse","fine"),("mesh48","time48"),("native","coarse")])
     ramp = {k:[location/p for p in chain
                if int(p.split("/")[1][:2])>=5 and (location/p/"history.npz").exists()]
             for k,chain in preparation.items()}
-    reduction(location,{k:v[:3] for k,v in paths.items()},ramp,output)
+    reduction(location,paths,ramp,output)
     costs(output,paths,preparation)
     accuracy(location,tests,output)
     decisions(output)

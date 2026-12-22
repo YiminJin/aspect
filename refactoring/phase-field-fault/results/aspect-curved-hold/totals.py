@@ -15,7 +15,8 @@ def costs(output,paths,preparation):
     known = {k for blocks in groups.values() for k in blocks}
     for path in rows:
         if path not in known:
-            groups.setdefault(path.split("/")[0],[]).append(path)
+            group = "failed-prefixes" if int(rows[path]["failed"]) else path.split("/")[0]
+            groups.setdefault(group,[]).append(path)
     assert sum(map(len,groups.values()))==len(rows)
     totals = []
     for name,blocks in groups.items():

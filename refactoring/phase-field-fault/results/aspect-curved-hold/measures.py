@@ -18,7 +18,7 @@ class Origins:
         if label in ("coarse","fine","native"):
             self.grid = Stations(36,*nominal_grid())
             if label=="native":
-                start = data/"states/@coarse/01/start.npz"
+                start = data/"blocks/@coarse/01/start.npz"
                 stop = ledger = location/"native/ramp45"
             else:
                 start = data/("start/python32.npz" if label=="coarse" else "start/python64.npz")
