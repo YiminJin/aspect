@@ -44,3 +44,16 @@
   with independent phase reactions, then retain the next original
   target. The private ASPECT build finished. Started one native
   rank from the archived 7.40 µs native state.
+* 04:05. All 772 independent late stages match every original
+  stage field and all retained full states through 8 µs. The two
+  late grants contain 264 and 24 keys. Cold successors, discarded
+  proposals, a straddling negative control and in-memory continuation
+  through the corner pass. ASPECT matched the first two blocks on
+  its own 7.40 µs history, and the first hold pilots reproduce
+  all six 20C.9 travel measures per time grid at 8 µs.
+* 04:06. At 8.05 µs both histories give 10.635 mm of fresh
+  10 nm travel penetration, and 1.91026 J/m of bulk release.
+  Retain the failures at 64/64 rate and 5/64 force samples. Study
+  the corner and the 8.033728 µs peak from common parents,
+  including shifted clocks. 48 × 32 resumed with all 228 keys,
+  meeting the original request at 7.03125 µs.

@@ -1,0 +1,67 @@
+--- a/replay.h
++++ b/replay.h
+@@ -255,5 +255,5 @@
+       {
+         const double target=clocks[i];
+-        AssertThrow(committed.endpoint.time<target && target<=8.e-6,ExcMessage("Out of replay bounds."));
++        AssertThrow(committed.endpoint.time<target && target<=44.e-6,ExcMessage("Out of replay bounds."));
+         p.old_first=p.map.offsets(committed.endpoint.stations);
+         p.select(committed.pending);
+@@ -287,4 +287,11 @@
+         balance_pair(p,trial,balance);
+         const auto partial=work(p,trial,true);
++        const auto &seed=*p.layout.band.seed;
++        const auto wall_rate=seed.interval_rate(committed.endpoint.time,trial.endpoint.time);
++        if (committed.endpoint.time>=seed.ramp_end)
++          AssertThrow(wall_rate==0 && trial.midpoint.shear==committed.endpoint.shear &&
++                      trial.endpoint.shear==committed.endpoint.shear && partial[0]==0 &&
++                      balance.prescribed_velocity_work==0 && trial.wall_work==committed.wall_work,
++                      ExcMessage("Displacement hold changed the lift or added wall work."));
+         report << ++step << ' ' << trial.midpoint.time << ' ' << trial.endpoint.time
+                << ' ' << p.pairs << ' ' << p.corrections << ' ' << p.solves
+@@ -294,5 +301,5 @@
+           &trial.midpoint,&trial.endpoint
+         })
+-        for (const auto value : power(p,*stage,p.first))
++        for (const auto value : power(p,*stage,p.first,wall_rate))
+           report << ' ' << value;
+         for (const auto value : partial)
+--- a/trbdf2.h
++++ b/trbdf2.h
+@@ -90,10 +90,13 @@
+   // Wall, frictional and radiated powers per unit thickness. The cosine
+   // projects the Cartesian lifting onto the local plane of each section.
+-  Field power(const Problem &p, const SectionEquilibrium &state, const Entry::Indices &offsets)
++  Field power(const Problem            &p,
++              const SectionEquilibrium &state,
++              const Entry::Indices     &offsets,
++              const double              wall_rate)
+   {
+     const auto &grid=p.layout.lines;
+     const long double area=(grid[0].back()-grid[0].front())*(grid[1].back()-grid[1].front());
+     Field result(3);
+-    result[0]=p.rate*area*state.shear/p.system.G;
++    result[0]=wall_rate*area*state.shear/p.system.G;
+     for (const auto &station : state.stations)
+       {
+@@ -112,5 +115,5 @@
+           const int index=&state==&p.old.endpoint ? p.inherited[j] : int(j);
+           if (index>=0)
+-            result[0]-=p.rate*point.shape->dr*p.layout.rule.cuts[k].ds*p.map.cosine[k]*
++            result[0]-=wall_rate*point.shape->dr*p.layout.rule.cuts[k].ds*p.map.cosine[k]*
+                        state.local[offsets[index]+point.normal];
+         }
+@@ -121,7 +124,10 @@
+   {
+     const auto dt=pair.endpoint.time-p.old.endpoint.time;
+-    const auto start=power(p,p.old.endpoint,p.old_first);
+-    const auto middle=power(p,pair.midpoint,p.first);
+-    const auto end=power(p,pair.endpoint,p.first);
++    // One affine interval. At the corner its incoming power uses the
++    // velocity on the right, although the incoming stress is unchanged.
++    const auto wall_rate=p.layout.band.seed->interval_rate(p.old.endpoint.time,pair.endpoint.time);
++    const auto start=power(p,p.old.endpoint,p.old_first,wall_rate);
++    const auto middle=power(p,pair.midpoint,p.first,wall_rate);
++    const auto end=power(p,pair.endpoint,p.first,wall_rate);
+     Field result(3);
+     for (unsigned int i=0; i<3; ++i)
