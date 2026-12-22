@@ -43,11 +43,12 @@ def retain(label,out):
     native = folder.parent==root/"native"
     assert (folder/"complete").is_file()!=(folder/"failure.txt").is_file(),folder
     dest.mkdir(parents=True,exist_ok=True)
-    for filename in ("stages.csv.gz","cost.csv","ledger.npz","end.npz"):
+    has_stages = (folder/"stages.csv.gz").exists()
+    for filename in ("stages.csv.gz" if has_stages else "start.npz","cost.csv","ledger.npz","end.npz"):
         copy(folder/filename,dest/filename)
     for name in ("events.csv","attempts.csv","targets.txt","restart.csv","replay.in","opening.txt",
                  "comparison.csv.gz","clocks.csv","overlap.csv","failure.txt","permission_test.csv",
-                 "unaccepted.npz","cold.csv"):
+                 "unaccepted.npz","cold.csv","iterations.csv","shorter.csv","initial_guess.csv"):
         if (folder/name).exists():
             copy(folder/name,dest/name)
     if (folder/"history.npz").exists():
@@ -71,6 +72,12 @@ def retain(label,out):
             final = len(clocks)//2 if different else step-1
             for j in range(step-1,final+1):
                 keep_dump(folder/f"pair{j}.bin",dest/f"pair{j}.bin.gz")
+    if (folder/"initial_guess.csv").exists():
+        for retry in read(folder/"initial_guess.csv"):
+            if int(retry["recovered"]):
+                stages = read(folder/"stages.csv.gz")
+                j, = [j for j,r in enumerate(stages[1::2],1) if float(r["time"])==float(retry["end"])]
+                copy(folder/f"pair{j}.npz",dest/f"retry{j}.npz")
     if (folder/"phase.npz").exists():
         copy(folder/"phase.npz",dest/"phase.npz")
     print("Retained",label,flush=True)
@@ -150,7 +157,7 @@ def collect(out):
         copy(root/p,out/p)
     for path in (root/"tmp").glob("aspect-spread-check.*/logs/*"):
         copy(path,out/"preflight"/path.name)
-    for name in ("corner.csv","ramp/reproduction.csv"):
+    for name in ("corner.csv","ramp/reproduction.csv","private.sha256"):
         copy(root/name,out/name)
     for label in series("ramp",34,45):
         source = root/label

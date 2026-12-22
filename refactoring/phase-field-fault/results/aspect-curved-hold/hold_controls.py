@@ -88,7 +88,56 @@ def free_search(folder):
                    fixed_high=f["high"],low_gap=low,high_gap=high,equal=count)
 
 
+def retry_checks(location,paths,output):
+    """Identify the common accepted history before changing a clock or an initial guess."""
+    cases = [("fine/06a","fine/06"),("mesh48/14a","mesh48/14"),("time48/14a","time48/14")]
+    findings = []
+    for source,replay in cases:
+        if replay not in paths[replay.split("/")[0]]:
+            continue
+        first,second = location/source,location/replay
+        rows = read(first/"stages.csv.gz")
+        assert read(second/"stages.csv.gz")[:len(rows)]==rows
+        assert "ArithmeticError: ('Newton'" in (first/"failure.txt").read_text()
+        prefix = len(rows)
+        full = trace(second)
+        partial = trace(first)
+        columns = np.searchsorted(full["keys"],partial["keys"])
+        assert np.array_equal(full["keys"][columns],partial["keys"])
+        for key,value in partial.items():
+            if key!="keys":
+                repeated = full[key][:prefix]
+                if key not in ("masks","time"):
+                    repeated = repeated[:,columns]
+                assert np.array_equal(value,repeated),key
+        if (second/"initial_guess.csv").exists():
+            assert (first/"targets.txt").read_bytes()==(second/"targets.txt").read_bytes()
+            for entry in read(second/"initial_guess.csv"):
+                assert int(entry["recovered"]) and 0<float(entry["fraction"])<1
+                assert float(entry["first"])*float(entry["second"])<0
+                findings.append(dict(source=source,replay=replay,prefix=prefix,**entry))
+        else:
+            findings.append(dict(source=source,replay=replay,prefix=prefix))
+    if "mesh48/14" in paths["mesh48"]:
+        for name in ("midpoint","secant","root"):
+            trial = location/"probes"/name
+            beginning(trial,location/"mesh48/14a")
+            entry = read(trial/"initial_guess.csv")[0]
+            assert int(entry["recovered"])==int(name=="root")
+        # The restarted suffix and the complete repeat must have the
+        # same trajectory. The change-from-opening diagnostic uses a
+        # different time origin on these two runs.
+        restarted = trace(location/"probes/root")
+        repeat = trace(location/"mesh48/14")
+        n = len(restarted["time"])
+        for k,x in restarted.items():
+            if k!="change":
+                assert np.array_equal(x,repeat[k] if k=="keys" else repeat[k][-n:]),k
+    write(output/"retry.csv",findings)
+
+
 def verify(location,paths,output):
+    retry_checks(location,paths,output)
     for name,blocks in paths.items():
         if name=="native":
             continue

@@ -44,13 +44,15 @@ def state(o, name):
     return checkpoint(o,root/name)
 
 
-def solve(o, name, parent, times, baseline=None):
+def solve(o, name, parent, times, baseline=None, solver=None):
     old = parent[0][1]
     path = root/name
     if baseline is None:
         baseline = old
     stream = Observations(o,baseline,parent)
     runner = Continuation(o,stream,path)
+    if solver is not None:
+        runner.solver = solver
     runner.run(times)
     end = checkpoint(o,path)
     same(end[0],stream.pair)

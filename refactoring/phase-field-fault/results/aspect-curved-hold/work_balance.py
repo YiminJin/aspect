@@ -106,7 +106,8 @@ def balance(origin, initial, blocks):
                 bogus = dt*(1-1/math.sqrt(2))*(82.e6/8.e-6)/G*before["reaction"]
                 if total_stages==0:
                     accum["wrong_incoming"] = bogus
-                    assert abs(bogus)>1.e-9
+                    accum["wrong_incoming_full"] = dt/(2*np.sqrt(wide(2)))*(82.e6/8.e-6)/G*before["reaction"]
+                    assert abs(accum["wrong_incoming_full"])>abs(bogus)>1.e-9
             for k in ("identity","wall_probe","phase","ratio","raw_ratio","momentum","projection",
                       "inventory","equation","slope","excursion","law","variation","divergence",
                       "obstacle","numerical","raw"):

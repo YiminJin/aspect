@@ -28,6 +28,19 @@ def raw_clock(folder):
 
 def inspect(folder):
     cost, = read(folder/"cost.csv")
+    if not int(cost["steps"]):
+        # A failed first Newton solve has no accepted stages. Check the full
+        # incoming pair and charge its cost without inventing a timestep.
+        assert "ArithmeticError: ('Newton'" in (folder/"failure.txt").read_text()
+        assert not (folder/"stages.csv.gz").exists()
+        with np.load(folder/"start.npz") as start, np.load(folder/"end.npz") as end:
+            assert sorted(start.files)==sorted(end.files)
+            assert all(np.array_equal(start[k],end[k]) for k in start.files)
+            t = float(end["etime"])
+        assert t==float(cost["time"])<min(raw_clock(folder))
+        return dict(start=t,end=t,steps=0,pairs=int(cost["pairs"]),factors=int(cost["factors"]),
+                    rejected=0,formations=0,failed=1,elapsed=float(cost["elapsed"]),
+                    KiB=int(cost["KiB"]),audit=float(cost["audit"]),native=0)
     stages = read(folder/"stages.csv.gz")
     assert len(stages)==2*int(cost["steps"]) and stages
     h = trace(folder)

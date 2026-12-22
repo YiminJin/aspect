@@ -209,6 +209,7 @@ extend_hold () {
     stop=$((13000+2000*(j-7)))
     n=16
     if ((j<=9)); then n=20; fi
+    if ((j==23)); then stop=44000; n=8; fi
     requests+=("coarse/$a:coarse/$b:$stop:$n:equal" "fine/$a:fine/$b:$stop:$n:nested")
     comparisons+=("coarse/$a:fine/$a")
   done
@@ -242,4 +243,81 @@ PYTHONPATH="$v" expect_newton_limit probes/step32 python3 -u -c 'from hold_fe im
 PYTHONPATH="$v" expect_newton_limit probes/incoming python3 -u -c 'from hold_fe import *;from window import parent_at;o=ActivationPlane(6,6,n=4);start=parent_at(o,root/"mesh48/14a",13);a=start[0][1].time;b=10650/1.e9;solve(o,"probes/incoming",start,[(a+b)/2,b,10700/1.e9])'
 PYTHONPATH="$v" expect_newton_limit probes/graded python3 -u -c 'from hold_fe import *;o=ActivationPlane(6,6,n=4);start=state(o,"mesh48/14a");a=start[0][1].time;b=10700/1.e9;solve(o,"probes/graded",start,[a+k*(b-a)/32 for k in (1,2,3,4,5,6,7,8,10,12,16,24,32)])'
 PYTHONPATH="$v" expect_newton_limit probes/wide python3 -u -c 'from hold_fe import *;from window import parent_at;o=ActivationPlane(6,6,n=4);start=parent_at(o,root/"mesh48/14a",13);a=start[0][1].time;b=10650/1.e9;solve(o,"probes/wide",start,[10700/1.e9])'
+```
+
+The nested-from-rest schedule reaches the same last accepted
+time before a failure at a different internal stage. The extra
+initial guesses below are isolated tests with the original
+physical acceptance conditions.
+
+```bash
+expect_newton_limit time48/14 python3 -u "$v/spatial.py" time48 4 6 13 16 --nested
+mv "$t/time48/14" "$t/time48/14a"
+expect_newton_limit probes/midpoint python3 -u "$v/initial_guess.py" mesh48/14a probes/midpoint
+expect_newton_limit probes/secant python3 -u "$v/initial_guess.py" mesh48/14a probes/secant --fraction 0
+python3 -u "$v/initial_guess.py" mesh48/14a probes/root --fraction -1
+python3 -u "$v/initial_guess.py" mesh48/14a mesh48/14 --previous mesh48/13 --fraction -1
+```
+
+### Continuation on the two 48 × 32 schedules
+
+The first nested retry recovers g and fails at e. Request a new
+starting guess once per distinct stage only in the final test.
+Keep the 27 accepted pairs of both failed runs. Compare both
+stages of the continued histories at common physical times.
+
+```bash
+python3 -u "$v/spatial.py" mesh48 4 6 15 16
+python3 -u "$v/trajectory.py" mesh48 mesh48/{10..16}
+python3 -u "$v/check_front.py" "$t"/mesh48/{13..16}/end.npz
+python3 -u "$v/trajectory.py" time48 time48/{10..13}
+python3 -u "$v/clocks.py" --n 4 mesh48/13:time48/13
+expect_newton_limit time48/14 python3 -u "$v/initial_guess.py" time48/14a time48/14 --previous time48/13 --fraction -1
+mv "$t/time48/14" "$t/time48/14b"
+python3 -u "$v/initial_guess.py" time48/14a time48/14 --previous time48/13 --fraction -1 --per-stage
+```
+
+### Testing the second marker
+
+```bash
+extend_hold 12 16
+```
+
+The 31 µs observation includes the first joint passage on
+sections born after the stop. The independent review used the
+data through here on the nominal histories and through 13 µs
+on the native and mesh48 histories.
+
+## Restart from retained evidence
+
+The retained data tree has the same history and checkpoint
+layout as the disk scratch tree. Use at most one copy of a
+named run in one scratch tree. The archive contains every
+complete block endpoint and its work ledger, plus selected
+predecessors and formation witnesses. The compact start file
+retains fields for cross-checks. Resume FE from the full
+previous endpoint **and** ledger. For the native route supply
+the compressed committed checkpoint after decompression.
+Neither an observation table nor a partial trial suffices.
+
+With an empty disk tree, source the environment, prepare the
+independent codes and build the private executable as above.
+A short combined restart check runs with
+
+```bash
+python3 -u "$v/cold_check.py" "$v/data" cold1
+```
+
+It compares two native steps from the serialized stop state and
+re-locates the first post-stop formation from the FE checkpoint
+at 8.05 µs. To continue the nominal FE observations independently
+without ASPECT, copy a closed block's endpoint and ledger into a
+new scratch subdirectory and provide that subdirectory as the
+parent. For example, to observe another 50 ns starting at 13 µs
+on the nested schedule use
+
+```bash
+mkdir -p "$t/restart"
+cp "$v/data/fine/07/"{end,ledger}.npz "$t/restart/"
+python3 -u "$v/hold_fe.py" blocks sample:restart:13050:1:nested
 ```

@@ -28,11 +28,14 @@ def verify(o,folder):
         native = read_saved(folder/"native.bin.gz",o)
         same(final,as_trial(native))
         assert np.array_equal(native.pending,pending)
+    return verify_pair(o,folder,previous,final,read(folder/"stages.csv.gz")[-2:])
+
+
+def verify_pair(o,folder,previous,final,saved):
     old = previous[0][1]
     added = np.flatnonzero((old.theta==0)&(final[0].theta>0))
     assert np.array_equal(added,previous[1])
     validate(o,old,final)
-    saved = read(folder/"stages.csv.gz")[-2:]
     metrics = []
     for row,(r,state,C,D,f) in zip(saved,check_pair(o,old,final,recover(o,old)),strict=True):
         assert state.time==float(row["time"])
@@ -58,6 +61,17 @@ def audit(location,specimens,output):
         for label in labels:
             path = location/label
             rows.extend(dict(path=label,**row) for row in verify(o,path))
+        if (n,q)==(4,6):
+            for name in ("mesh48","time48"):
+                folder = location/name/"14"
+                if not folder.exists():
+                    continue
+                previous = restore(location/name/"14a/end.npz",o)
+                index = int(read(location/name/"14a/cost.csv")[0]["steps"])
+                final,_ = restore(folder/f"retry{index+1}.npz",o)
+                records = read(folder/"stages.csv.gz")[2*index:2*index+2]
+                result = verify_pair(o,folder,previous,final,records)
+                rows.extend(dict(path=name+"/14/retry",**row) for row in result)
         del o
     write(output,rows)
     print(len(rows),"independently reconstructed stages")

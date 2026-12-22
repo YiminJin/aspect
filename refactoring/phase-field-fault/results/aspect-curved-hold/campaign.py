@@ -29,14 +29,21 @@ def ramp(label,repairs=()):
 
 
 def native_blocks():
-    return [f"native/ramp{i:02}" for i in range(34,44)]+["native/free-ramp41","native/free-ramp43"]
+    return [f"native/ramp{i:02}" for i in range(34,46)]+["native/free-ramp41","native/free-ramp43"]
 
 
 def plan():
-    paths = dict(coarse=series("coarse",1,3),fine=series("fine",1,3),
-                 mesh48=series("mesh48",10,12),mesh36=series("mesh36",10,12))
-    loading = dict(mesh48=ramp("mesh48",("07b",)),mesh36=ramp("mesh36",("04a",)))
-    tests = main_comparisons(1,3)
+    last = 16
+    paths = dict(coarse=series("coarse",1,last),fine=series("fine",1,last),
+                 mesh48=series("mesh48",10,16),mesh36=series("mesh36",10,12),
+                 quad48=series("quad48",10,12),time48=series("time48",10,13),
+                 native=[f"native/coarse{i:02}" for i in range(1,8)])
+    loading = dict(mesh48=ramp("mesh48",("07b",)),mesh36=ramp("mesh36",("04a",)),
+                   quad48=ramp("quad48",("07b",)),time48=ramp("time48",("07b",)))
+    tests = main_comparisons(1,last)
+    for a,b in zip(paths["mesh48"],paths["time48"]):
+        name = (a+"_"+b).replace("/","-")
+        tests.append((name,a,b,"mesh48"))
     for window in ("cornerWindow","switchWindow","longerWindow"):
         tests.extend(window_comparisons(window,3))
     return paths,loading,tests
@@ -46,12 +53,20 @@ def histories():
     paths,loading,tests = plan()
     selections = [path for chain in (*paths.values(),*loading.values()) for path in chain]
     selections.extend(item for _,a,b,_ in tests for item in (a,b))
-    return list(dict.fromkeys(native_blocks()+selections))
+    # The accepted prefix of a failed run is independent evidence. Only
+    # its complete replay belongs to the principal trajectory.
+    diagnostics = ["fine/06a","mesh48/14a","time48/14a","time48/14b",
+                "probes/step32","probes/incoming","probes/graded","probes/wide",
+                "probes/midpoint","probes/secant","probes/root"]
+    return list(dict.fromkeys(native_blocks()+selections+diagnostics))
 
 
 def specimens():
-    return {(3,6):["coarse/01","coarse/03","fine/03","mesh36/09","mesh36/12"],
-            (4,6):["mesh48/09","mesh48/12"]}
+    return {(3,6):["coarse/01","coarse/03","fine/03","mesh36/09","mesh36/12",
+                   "native/ramp45","native/coarse01","native/coarse07","coarse/07","fine/07",
+                   "coarse/11","fine/11","coarse/16","fine/16"],
+            (4,6):["mesh48/09","mesh48/12","mesh48/16","time48/09","time48/12"],
+            (4,8):["quad48/09","quad48/12"]}
 
 
 def witnesses():

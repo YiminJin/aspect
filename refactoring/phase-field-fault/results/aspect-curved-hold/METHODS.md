@@ -151,6 +151,12 @@ Only the geometry is rotated when observing the negative side.
   brackets. Record g separately, and check incident traces at an
   exact mesh-line contact as a sensitivity. These measurements
   prescribe neither a rupture law nor a change to the solve.
+* As an additional observation, intersect the passing stations
+  with the set of later births inside each bend. For these stations
+  all signed slip and travel are fresh. Track the first overlap,
+  the length by quadrature and the first and last actual stations.
+  Reports of new sliding and of longitudinal advance can both be
+  true before either front includes a new passing station.
 
 ## Resolution and time tests
 
@@ -203,3 +209,45 @@ Use the reaction difference from
 \(\Delta\tau(2\tau+\Delta\tau)\) and retain sign reversals.
 The ratio limit is 0.5. None of these temporal or substitution
 scores is used to relax a physical stopping criterion.
+
+## Diagnosing a Newton cycle
+
+The physical phase test uses every eligible coefficient and the
+virgin gate. The last linear correction solves a subset. A row
+removed during a pivot can have a large reaction even when the
+printed norm for the correction is tiny. Record the worst free
+reaction **before** the pivot and the rows whose status changes.
+First change only the target list, repeating the accepted prefix.
+A failed first pair publishes no step and preserves the complete
+incoming pair.
+
+For the 48 × 32 extension there is a separate, bounded test of
+the initial iterate. Run the original predictor until its original
+Newton limit. Let the last two pre-pivot trial corrections and
+phase fields be `(u0,d0)` and `(u1,d1)`. Among rows free in both
+trials with a sign change and nonzero movement, take the largest
+reaction change divided by the row tolerance. Keep fixed the
+parent, the stage time, the TR-BDF2 history base, the obstacle
+and the permitted set. Test a new starting point
+
+\[
+ (u,d)=(u_0,d_0)+a\big((u_1,d_1)-(u_0,d_0)\big).
+\]
+
+Compare a half, the linear secant fraction and a scalar zero of
+that one reaction along the line, obtained by Brent's method.
+The zero is just a way to choose a guess. It does not set the
+row's phase, its status, its reaction tolerance or a history.
+Start a fresh pair and apply the usual Newton criterion, pivots,
+gate, stage checks and work checks with no exception. At most
+one new guess per failed proposal is attempted in the first
+test. If g recovers and e separately fails, the second test
+permits one guess per distinct stage. On that last attempt
+recompute both stages from n with their respective initial
+iterates. In that case the factor count of the intermediate
+attempt appears once as retry work and once as failed work
+in the guess table. Use block costs for totals.
+The individual table lists failed and retry factorizations and
+the scalar probe count. Block costs include both attempts.
+There is no retry of this kind in ASPECT or in the nominal FE
+runs.

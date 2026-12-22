@@ -216,3 +216,66 @@
   iterations per attempt and all acceptance tests. Count the
   original failure. Test sensitivity to the choice of starting
   iterate if recovery succeeds.
+
+* 05:53. The independent nested trajectory also stops after
+  10.650000, at g = 10.667157 of the next pair. There are 27
+  accepted pairs in this block. Preserve that second failure.
+* 05:54–05:58. Repeating the same failed six-point proposal
+  with a half and with the linear secant fraction 0.837596
+  both reproduces the failure. The actual scalar zero on the
+  segment between iterates is at fraction 0.042419339. After
+  19 scalar probes the new pair passes with six factorizations,
+  following 85 for the failed pair. All subsequent targets up to
+  11 pass on the ordinary predictor. Repeat the complete block,
+  including the independent low.
+* 06:01. Replay from 10 reproduces the 28 accepted stages and
+  parent fields preceding the intervention and reaches 11.
+  Continue on the same clocks. Keep a full copy of the first
+  recovered pair to reassemble both stages from the failed
+  attempt's unmodified parent.
+
+* 06:06. Mesh48 passes the 1.5 marker at 12.60 by both
+  the 20B and all-incident definitions. Its connected 0.020
+  trace reaches 94.71186 mm at 13. Compare the displaced timing
+  to the nested-from-rest clock before quoting mesh uncertainty.
+  The nominal FE pair reaches 31 with the second joint marker
+  passed by 29.375. Use an additional shifted and nested window
+  around each of the first two marker times. Preserve and
+  independently reconstruct the histories before the last
+  duration extension.
+
+* 06:09. Re-read 138 blocks and 7,056 accepted stages including
+  unsuccessful prefixes, independently rebuilt 44 stages and
+  checked the recovered pair at 10.70. Cold restart from the
+  compressed native ramp gives 1,191,960 equal values. The
+  packed FE restart repeats the first hold formation and eight
+  stage records exactly. Assign one of the two local worker
+  slots to read-only review of this snapshot, including both
+  nominal histories to 31 and mesh48 to 13.
+* 06:10. The nested 48 × 32 replay confirms the 27 accepted
+  pairs. A new guess at g leads to another Newton limit, this
+  time at e. Keep both failures as 14a and 14b. Test one new
+  guess per distinct time, rebuilding the pair again from n.
+  The initial displacement and phase from the g predictor may
+  be reused, never its converged solution or history.
+* 06:11. The reviewer identified ambiguity in the erroneous
+  incoming wall-rate example. Separate the partial contribution
+  with weight α from the accepted contribution with weight β.
+  Report both explicitly.
+* 06:12. Inspect the 10 and 100 nm ramp discrepancies at fixed
+  physical positions, including misses. Record both neighbouring
+  capacities and travels at 6.75 and 8 rather than inferring
+  co-location from a station index.
+
+* 06:14. Independent review reproduced 2,562 physical stages
+  across the four selected paths. The separate check shows
+  later births are still outside the connected front at 13.
+  At 31 the intersection has 22 stations weighing 3.1197 mm
+  per side. Record that intersection explicitly. Separate
+  friction on all later births from friction on the subset
+  above each signed-slip threshold. Prioritize a native replay
+  to 31. See REVIEW for methods and scope.
+* 06:18. The second nested attempt at g recovers. Rebuilding
+  the whole pair with its starting guesses at both g and e now
+  passes the original endpoint too. Both use row 6774. No
+  rejected phase, history or work becomes an accepted parent.
