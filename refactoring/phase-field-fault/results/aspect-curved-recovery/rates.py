@@ -5,7 +5,7 @@ import argparse
 import numpy as np
 
 from hold_fe import root, trace, wide, write, peak
-from front import entrance
+from front import entrance, outside
 from measures import Origins
 from paths import archive, blocks, schedules, describe
 
@@ -79,7 +79,9 @@ def gaps(x, y, origins):
                   slip=peak(x["slip"]-y["slip"]),travel=peak(x["travel"]-y["travel"]),
                   fresh_gap=peak(travel[0]-travel[1]),fresh_abs=ds@abs(travel[0]-travel[1]),
                   friction=ds@(losses[0][0]-losses[1][0]),radiation=ds@(losses[0][1]-losses[1][1]))
-    bend = abs(grid.x)>entrance
+    bend = (abs(grid.x)>entrance)&(abs(grid.x)<outside)
+    # The two straight terminal segments add length but carry no slip here.
+    assert not np.any((abs(grid.x)>=outside)&((x["theta"]>0)|(y["theta"]>0)))
     for label,mask in (("all",np.ones(len(ds),bool)),("bend",bend),
                        ("nm10",common>=1.e-8),("um1",common>=1.e-6),
                        ("later",bend&(common>=1.e-8)&(x["birth"]>=8.e-6)&(y["birth"]>=8.e-6))):

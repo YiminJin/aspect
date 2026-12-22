@@ -6,7 +6,7 @@ import numpy as np
 
 from hold_fe import root, read, wide, write
 from trajectory import analyze
-from front import entrance, levels, first_below, marker_stencil, marker_phase
+from front import entrance, outside, levels, first_below, marker_stencil, marker_phase
 from measures import Origins, samples, marks
 from paths import archive, blocks, describe, families
 
@@ -75,6 +75,7 @@ def grants(paths, origin):
                              total=grid.ds@(live & (grid.x*side>0)),ties=event["ties"],
                              consumed=int(time<final),keys=" ".join(map(str,selected))))
     assert np.array_equal(live,np.isfinite(born))
+    assert np.max(abs(grid.x[live]))<outside
     return rows
 
 
@@ -92,7 +93,7 @@ def histories(paths, grid, output):
             loss = wide(rec["friction"])+wide(rec["radiation"])
             for side in (-1,1):
                 ids = grid.sides[side]
-                bend = ids[abs(grid.x[ids])>entrance]
+                bend = ids[(abs(grid.x[ids])>entrance)&(abs(grid.x[ids])<outside)]
                 key = bend[np.argmax(rate[bend])]
                 row = curves[t,side]
                 traces = incident(s["d"],grid,side)

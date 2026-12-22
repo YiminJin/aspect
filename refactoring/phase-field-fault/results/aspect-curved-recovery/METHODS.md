@@ -262,3 +262,22 @@ and at the final endpoint. Short records are right-censored.
   A separate check of the actual work quadrature remains
   necessary because the raw balance includes the numerical
   defect by definition.
+
+## Independent clocks at a grant
+
+Match the entire set of new keys on each side and the tied
+phase rows. Compare event times only on an identical spatial
+grid. For brackets \([l_A,h_A]\) and \([l_B,h_B]\) the possible
+difference B minus A lies in \([l_B-h_A,h_B-l_A]\), conditional
+on these two trajectories. Record each width in seconds and
+the difference of lows. This localizes a discrete sign change.
+It does not bound the integration error of either history. The
+ratio of independently located low margins describes how close
+each search ended to zero. Use the common-time accuracy test
+only where the two time arguments actually match.
+
+The rate tables distinguish the full guide from
+\(1.5\ell<|x|<4\ell\) and from the two fresh-travel subsets.
+Straight guide extensions beyond 4ℓ have zero compliance across
+the recorded histories. Their geometric weights are excluded
+from the bend length. Test this directly on the full live set.
