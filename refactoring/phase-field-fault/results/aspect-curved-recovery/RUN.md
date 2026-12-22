@@ -1,0 +1,125 @@
+# Reproducing the 20C.11 hold experiment
+
+Use the isolated experiment checkout at the recorded commit. Keep the
+20C.10 tree and outputs read-only. All simulation data below use SI.
+The two lab jobs can proceed independently. Never exceed two jobs in
+total, including numerical postprocessing. Use one thread per process
+and one MPI rank per private ASPECT invocation. No compiler or release
+change is required to reproduce the FE tests.
+
+## Environment
+
+From the repository root set `t` to a **fresh absolute disk path**.
+For a sparse checkout set `src` to the full dab77b871 checkout. The
+two trees must agree on the older inputs. The scratch library is a
+copy of the same small Python overlays prepared by 20C.10. The
+20C.10 data symlinks in that library are read-only inputs. The run
+uses Python 3.14 with NumPy, SciPy and Matplotlib, and the same
+deal.II UMFPACK library as 20C.10. Use Bash and do not optimize away
+assertions. Leave ample disk room for temporary pair files.
+
+```bash
+export t=$PWD/build-20c11-fresh
+export v=refactoring/phase-field-fault/results/aspect-curved-recovery
+source "$v/env.sh"
+bash "$v/preflight.sh"
+```
+
+When replaying with this sparse checkout the source can be set first.
+
+```bash
+export src=/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184
+```
+
+## Recovery and identical-time tests
+
+Use a separate destination per replay. The first two pilot requests
+intentionally reach the Newton limit. The recorded original regular
+window reached that failure and then a recorder indexing exception
+before a retry could begin. The corrected program can replay the
+same failed proposal without reproducing the recorder exception.
+
+```bash
+python3 -u "$v/origin.py"
+python3 -u "$v/previous_guess.py"
+if python3 -u "$v/trials.py" window even2 guard/even2 --mode original; then
+  echo 'Expected the regular cycle at 40.25 microseconds' >&2
+  exit 1
+fi
+grep -F "ArithmeticError: ('Newton'" "$t/guard/even2/failure.txt"
+python3 -u "$v/retry.py" guard/even2 guarded/even2 --n 3
+python3 -u "$v/trials.py" window shift1 guarded/shift1 --mode guard
+for name in even0 even1 shift0; do
+  python3 -u "$v/trials.py" window "$name" "guarded/$name" --mode guard
+done
+python3 -u "$v/assess.py"
+for name in even2 shift1; do
+  python3 -u "$v/trials.py" request "$name" "incoming/$name" --mode incoming
+  index=1
+  if [ "$name" = shift1 ]; then index=6; fi
+  python3 -u "$v/assess.py" "guarded/$name" "incoming/$name" --step "$index"
+done
+for name in early mesh nested; do
+  python3 -u "$v/trials.py" request "$name" "retry/$name" --mode guard
+done
+python3 -u "$v/prefix.py"
+python3 -u "$v/window_checks.py"
+```
+
+Before retrying, inspect `cost.csv` and `failure.txt`. Only the
+endpoint, pending section keys, solved rows and ledger of the last
+accepted pair are restart material. The two cycling iterates, any
+rejected proposal and all unaccepted states are evidence only.
+
+## Data layout
+
+Each FE block stores the incoming and terminal pairs in `start.npz`
+and `end.npz`. Prefix m denotes the internal stage, e the endpoint.
+`pending` is the ordered permission. `ledger.npz` contains totals in
+J/m and station losses in J/m². A restart requires the original
+geometry, endpoint pair and ledger together. The 5.75 and 8 µs
+origins used for the two definitions of travel are defined by
+`Origins` in the 20C.10 measures reader. Keep those archives with
+the block. There is no projection of a mechanical state between grids.
+
+`bundle.py --reduce 3` for the nominal grid or `--reduce 4` for the
+finer grid takes a list of closed FE blocks. This packs intermediate
+steps after the run. For example, to reduce the first five blocks of
+the finer continuation run
+
+```bash
+python3 -u "$v/bundle.py" --reduce 4 mesh48/{17..21}
+```
+
+The original reader handles `history.npz` and `phase.npz`. The local
+`fields.pairs` iterator also restores both mixed fields and signed
+phase residuals, and reconstructs the diagnostic point variation.
+Before removing any generated temporary pair, packing must reproduce
+all fields, including point variation, exactly. The full start and
+end remain readable by `hold_fe.checkpoint`. The clock, material keys
+and sign masks are retained even when a formal comparison fails.
+Reports distinguish independent stage reassembly from time partition
+and mesh comparisons.
+
+## Cold control and continuation
+
+The cold solve and the rejection run in different Python processes.
+The second run discards a complete half-duration proposal after
+testing its fields. It then submits the first run's unchanged target.
+
+```bash
+for name in even0 early mesh nested; do
+  python3 -u "$v/controls.py" cold "$name"
+  python3 -u "$v/controls.py" veto "$name"
+done
+python3 -u "$v/bundle.py" --reduce 3 origin/21 pilot/early guard/even2 \
+  guarded/{even0,even1,even2,shift0,shift1} incoming/{even2,shift1} retry/early
+python3 -u "$v/bundle.py" --reduce 4 retry/{mesh,nested}
+python3 -u "$v/divergence.py"
+python3 -u "$v/recheck.py" guarded/even2 guarded/shift1 incoming/even2 incoming/shift1 retry/early
+python3 -u "$v/recheck.py" --n 4 retry/mesh retry/nested
+for name in even2 shift1 even0 even1 shift0; do
+  python3 -u "$v/trials.py" suffix "$name" "suffix/$name" --mode guard --source "guarded/$name"
+  python3 -u "$v/bundle.py" --reduce 3 "suffix/$name"
+done
+```

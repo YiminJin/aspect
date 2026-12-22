@@ -43,3 +43,39 @@ All job times here are UTC, beginning 22 December 2026.
   grant has no simultaneous counterpart at the same time on the
   48 × 32 grid. Keep times, weights and fixed-position motion
   separate in the comparison.
+
+* 20:50–57. Shifted recovery reaches 40.625 after a single
+  internal-stage retry. All 5, 10 and 6 accepted pairs of the
+  original regular, nested and shifted controls agree exactly.
+  The nominal endpoint exceeds the older traction target relative
+  to the nested partitions. Test the solver path at an identical
+  time separately from this partition effect.
+* 21:00–04. Starting from the incoming fields induces an extra
+  internal cycle on the regular request. Both alternate solutions
+  meet the full criteria and reproduce motion and membership.
+  Recover the three early requests at the original clocks.
+  On the nested 48 × 32 case the second limit is at e after
+  resuming g. Both starting points are independently rebuilt.
+* 21:04–05. The first postprocessing pass tried to read an
+  unpublished g of the failed window. No such entry exists.
+  Correct the audit to use the repeated e problem's actual
+  obstacle to reconstruct the g mask. All 66 regular and 60
+  shifted pre-pivot records match the respective saved traces.
+  Both earlier saved iteration traces also match.
+* 21:05. The endpoint comparison agrees on membership and
+  motion at 40.625. At 40.5 the nominal partition differs
+  from both nested partitions on two rows. Check every common
+  observation, capacities and actual switching before starting the
+  continuations. The finer mesh passed 29 µs. Its 27–29 µs
+  block used 510 full factorizations including three localizations.
+  The nominal and nested mesh comparisons must include these costs.
+
+* 21:07. Four cold restarts and four same-process rejection
+  controls reproduce every state and both ledgers. Reassemble
+  the recovered fields and both sides of the failed late requests.
+  No same-request branch difference is apparent. On the nominal
+  partition, rows 3644 and 4131 move earlier at 40.500 µs. At
+  40.573223 both move on all three regular partitions. The
+  earlier 40.25 difference in net motion involves the same rows.
+  Continue from each separate 40.625 µs endpoint, preserving
+  the 3.47 MPa local traction difference on different partitions.
