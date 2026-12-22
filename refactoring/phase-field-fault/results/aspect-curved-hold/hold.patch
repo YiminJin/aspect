@@ -68,3 +68,12 @@
 @@ -156 +159 @@
 -    return SimpleNamespace(k=k,first=first,foot=x,ds=dx*g,ix=ix,iy=iy,cell=iy*36+ix,
 +    return SimpleNamespace(k=k,first=first,foot=x,ds=dx*g,ix=ix,iy=iy,cell=iy*(len(axis)-1)+ix,
+--- a/aspect-curved-spread/free_entry.py
++++ b/aspect-curved-spread/free_entry.py
+@@ -13 +13 @@
+-def run(o,label,index,tag):
++def run(o,label,index,tag,stream=None):
+@@ -22 +22,2 @@
+-    stream = incoming(o,label,index)
++    if stream is None:
++        stream = incoming(o,label,index)

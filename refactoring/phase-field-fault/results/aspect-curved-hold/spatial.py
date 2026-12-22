@@ -25,7 +25,7 @@ def seed(o):
                 edge=o.ds@(initial.theta>0)/2)
 
 
-def trajectory(tag, n, order, first, last, refinement):
+def trajectory(tag, n, order, first, last, refinement, nested, previous):
     o = ActivationPlane(order,order,n=n)
     path = root/tag
     path.mkdir(exist_ok=True)
@@ -39,10 +39,11 @@ def trajectory(tag, n, order, first, last, refinement):
             assert np.array_equal(f["ds"],o.ds) and np.array_equal(f["d"],o.base)
     for j in range(first,last+1):
         end,count = blocks[j-1]
-        incoming = state(o,"initial" if j==1 else f"{tag}/{j-1:02}")
+        source = "initial" if j==1 else f"{tag}/{j-1:02}"
+        incoming = state(o,previous if j==first and previous else source)
         left = incoming[0][1].time
         assert left==(0 if j==1 else blocks[j-2][0]/1.e9)
-        times = list(targets(left,end/1.e9,count*refinement,False))
+        times = list(targets(left,end/1.e9,count*refinement,nested))
         solve(o,f"{tag}/{j:02}",incoming,times)
 
 
@@ -54,5 +55,7 @@ if __name__=="__main__":
     parser.add_argument("first",type=int)
     parser.add_argument("last",type=int)
     parser.add_argument("--refine",type=int,default=1)
+    parser.add_argument("--nested",action="store_true")
+    parser.add_argument("--previous",help="A failed request completed with shorter initial steps.")
     a = parser.parse_args()
-    trajectory(a.name,a.cells_per_length,a.order,a.first,a.last,a.refine)
+    trajectory(a.name,a.cells_per_length,a.order,a.first,a.last,a.refine,a.nested,a.previous)

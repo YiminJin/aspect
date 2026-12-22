@@ -13,3 +13,34 @@
   Attempt an independently minimized 48 × 32 case before extending
   the main histories. Use a matching preparation schedule to
   separate mesh, clock and quadrature effects.
+* 03:50. Resumed the interrupted incremental build from the objects
+  already present. The 48 × 32 solve independently activated its first
+  new set near 1.79417 µs. Hold pilots at 8.05 µs give 76.94210 mm
+  longitudinally, from 76.50814 at the corner. Independent connected
+  bounds agree within 6e-13 m.
+* 03:52. Use the seed's one-sided interval slope for all three
+  powers in the private native replay. Preserve its external harness
+  and the physical displacement. Add checks for the accumulated
+  wall work and both stages in addition to the Python reassembly.
+* 03:55. The 48 × 32 calculation hit the 20C.9 observation check at
+  7.03125 µs. The preceding low at 7.016444205222105 µs grants
+  228 possible sections through rows 6641 and 7182. Only 204 gain
+  positive capacity in the first trial. Keep the failed history,
+  reassemble independently and test shorter outgoing intervals.
+  The 20C.2 equations and 20C.4 implementation explicitly allow
+  unused possibilities. Require the stronger comparison as well
+  for the principal calculation. No additional clocks at zero C.
+* 03:56. The old archive retains selected full pairs. A request for
+  the missing full state at block 34 failed after that block solved.
+  Verify the station histories, signs, masks and work in every
+  block and every retained full endpoint. Reuse the closed block.
+* 04:00. The first later nominal low is at 7.752534653338054 µs.
+  Track native proposal deviations separately from the fixed replay.
+* 04:02. Ten re-solves of the same successor down to 0.02892 ns
+  show 204/228 at 14.806 and 7.403 ns, then 228/228 on all
+  eight shorter trials. No age, origin or inventory on discarded
+  stations. Keep the original observations as negative evidence.
+  Use a sixteenth (0.92536 ns) for the first outgoing interval,
+  with independent phase reactions, then retain the next original
+  target. The private ASPECT build finished. Started one native
+  rank from the archived 7.40 µs native state.

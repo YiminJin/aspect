@@ -70,11 +70,19 @@ def replay(o, first, last):
         folder = data/"blocks/coarse"/block
         times = np.loadtxt(folder/"targets.txt").tolist()
         name = "ramp/"+block
-        parent = solve(o,name,parent,times)
-        reference = archived(o,"coarse",block)
-        same(reference[0],parent[0])
-        for a,b in zip(reference[1:],parent[1:]):
-            assert np.array_equal(a,b)
+        if (root/name/"complete").exists():
+            same(restore(root/name/"start.npz",o)[0],parent[0])
+            parent = checkpoint(o,root/name)
+        else:
+            parent = solve(o,name,parent,times)
+        # Only selected old blocks retain full mixed fields. All blocks
+        # retain the complete station histories, both masks and work data.
+        if (data/"states/coarse"/block/"end.npz").exists():
+            reference = archived(o,"coarse",block)
+            same(reference[0],parent[0])
+            assert np.array_equal(reference[1],parent[1])
+        with np.load(folder/"ledger.npz") as f:
+            assert np.array_equal(f["totals"],parent[2]) and np.array_equal(f["areas"],parent[3])
         original,now = trace(folder),trace(root/name)
         for key in original.keys()-{"change"}:
             assert np.array_equal(original[key],now[key]),key
