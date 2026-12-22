@@ -101,3 +101,19 @@ side. Direct integration of friction on this set gives
 computed fronts agree with the recorded ones to 10⁻¹² m.
 This supplement does not extend the read-only reviewer's
 scope or qualify the failed half-margin test.
+
+The extended check also starts with the ASPECT text export at
+the stop. Using 45-digit decimal arithmetic on the printed
+powers and times, it recomputes both partial and endpoint losses
+for 330 pairs. After block 14 it reads the independent search
+and its continuation. All 660 hold-stage wall powers and all
+partial wall increments are zero, and the cumulative wall
+ledger is constant. The largest discrepancy in a frictional or
+radiated increment is 8.15 × 10⁻²⁰ J/m or less at g and
+1.56 × 10⁻¹⁸ J/m or less at e. The raw storage changes plus
+the two losses sum to +0.000251429906 J/m at 31 µs.
+The largest gap in any cumulative energy term or net supply
+at the 16 block endpoints compared with the separate field
+and station reconstruction is 4.89 × 10⁻¹² J/m. The printed
+records have their original precision. Extra arithmetic
+digits only limit rounding in this check.

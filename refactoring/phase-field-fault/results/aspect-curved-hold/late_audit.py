@@ -94,7 +94,59 @@ def confirm(name,block,folder,stations,writer):
                              format(area,".15g"),format(loss,".15g")))
 
 
+def native_energy():
+    """Use only the ASPECT text ledgers. Reintegrate g and e in J/m from the ramp corner."""
+    from decimal import Decimal, localcontext
+
+    def records(name):
+        with gzip.open(here/"data/native"/name/"accepted.txt.gz","rt") as rows:
+            for row in rows:
+                yield list(map(Decimal,row.split()))
+
+    with localcontext() as context:
+        context.prec = 45
+        a = 1 - 1/Decimal(2).sqrt()
+        b = (1-a)/2
+        stop = list(records("ramp45"))[-1]
+        assert float(stop[2])==8.e-6 and stop[11]>0
+        previous = stop
+        error_g = error_e = Decimal(0)
+        pairs = 0
+        energy_keys = ("bulk","spring","fracture","friction","radiation")
+        with (here/"summary/native/work.csv").open() as table:
+            reported = list(csv.DictReader(table))
+        assert len(reported)==16
+        gap = Decimal(0)
+        for block,reference in enumerate(reported,1):
+            name = "free-coarse15" if block==15 else f"coarse{block:02}"
+            for row in records(name):
+                assert len(row)==23 and previous[2]<row[1]<row[2]
+                assert row[8]==row[11]==row[14]==0 and row[17]==stop[17]
+                dt = row[2]-previous[2]
+                for k in (1,2):
+                    start,g,end = previous[11+k],row[8+k],row[11+k]
+                    partial = dt*a*(start+g)
+                    increment = dt*(b*(start+g)+a*end)
+                    error_g = max(error_g,abs(partial-row[14+k]))
+                    error_e = max(error_e,abs(increment-(row[17+k]-previous[17+k])))
+                previous = row
+                pairs += 1
+            # The native export ends with bulk, cohesive and fracture energy.
+            energy = [previous[j]-stop[j] for j in (20,21,22,18,19)]
+            assert float(reference["time"])==float(previous[2]) and int(reference["stages"])==2*pairs
+            for value,key in zip(energy,energy_keys,strict=True):
+                gap = max(gap,abs(value-Decimal(reference[key])))
+            supply = Decimal(reference["numerical"])+Decimal(reference["obstacle"])
+            gap = max(gap,abs(sum(energy)-supply))
+        assert pairs==330 and float(previous[2])==31.e-6
+        assert max(error_g,error_e,gap)<Decimal("1e-9")
+        print("Native pairs",pairs,"partial and full work gaps",error_g,error_e,file=sys.stderr)
+        print("Maximum cumulative discrepancy in J/m",gap,file=sys.stderr)
+        print("Bulk, spring, AT1, friction, radiation and net (J/m)",*energy,sum(energy),file=sys.stderr)
+
+
 if __name__=="__main__":
+    native_energy()
     stations = np.genfromtxt(here.parent/"aspect-curved-replay/data/sections.csv",names=True,delimiter=",")
     assert np.array_equal(stations["key"],np.arange(len(stations)))
     x = stations["x_m"]
