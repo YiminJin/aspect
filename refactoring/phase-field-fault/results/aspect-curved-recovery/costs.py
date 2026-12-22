@@ -44,7 +44,8 @@ def one(location,path):
         assert sum(int(r["factors"]) for r in trials)+result["seed_factors"]==result["factors"]
         assert all(int(r["unchanged"]) for r in trials)
         assert len(scalar)==result["scalar"]
-    for k in ("factor","assembly","backsolve","cpu","audit","evaluations","corrections","true_residual"):
+    for k in ("factor","assembly","backsolve","cpu","audit","evaluations","corrections","true_residual",
+              "prefix_factors","prefix_pairs","reported_time","reported_steps"):
         result[k] = cost.get(k,"")
     result["audit_in_elapsed"] = int(not native)
     if attempts:
@@ -72,17 +73,36 @@ def summarize(location, folders, output):
     entries = [one(location,path.parent) for family in folders
                for path in sorted((location/family).glob("*/cost.csv"))]
     assert entries
+    # Never count the four trailing refused pairs as accepted. Charge their
+    # effort to the prefix, and count the separate failed cold replay once.
+    for path in sorted((location/"native").glob("*/failed_cost.csv")):
+        count, = read(path)
+        assert (path.parent/"failure.txt").exists() and not (path.parent/"complete").exists()
+        if count["run"]=="coarse18":
+            prefix, = [r for r in entries if r["path"]=="native/prefix18"]
+            assert all(float(prefix[k])==float(count[k]) for k in ("elapsed","pairs","factors"))
+            assert int(prefix["reported_steps"])==int(count["steps"])==prefix["steps"]+4
+            prefix["unverified_pairs"] = 4
+            continue
+        assert count["run"]=="refused15" and int(count["steps"])==1
+        entry = dict(group="native",path="native/refused15",steps=0,closed=0,unverified_pairs=1,
+                     elapsed=count["elapsed"],KiB=int(count["KiB"]),pairs=int(count["pairs"]),
+                     factors=int(count["factors"]),corrections=count["corrections"],cpu=count["cpu"],
+                     true_residual=count["true_residual"],reported_time=count["time"],reported_steps=1)
+        entries.append(entry)
     groups = defaultdict(list)
     for r in entries:
         groups[r["group"]].append(r)
     totals = []
     for family,rows in groups.items():
-        row = dict(group=family,blocks=len(rows),failures=sum(not r["closed"] for r in rows))
+        row = dict(group=family,blocks=len(rows),
+                   failures=sum(not r["closed"] or "unverified_pairs" in r for r in rows),
+                   unverified_pairs=sum(r.get("unverified_pairs",0) for r in rows))
         for k in ("steps","pairs","factors","failed_newton","formations","seeds","scalar",
                   "seed_factors","search_probes","descent","discarded"):
-            row[k] = sum(int(r[k]) for r in rows)
+            row[k] = sum(int(r.get(k,0)) for r in rows)
         for k in ("elapsed","audit","assembly","factor","backsolve","evaluations"):
-            row[k] = sum(float(r[k]) for r in rows if r[k]!="")
+            row[k] = sum(float(r[k]) for r in rows if r.get(k,"")!="")
         row["peak_KiB"] = max(r["KiB"] for r in rows)
         for k in ("ratio","raw_ratio","law","momentum","age","equation","identity","raw"):
             row[k] = max([r[k] for r in rows if k in r],default="")

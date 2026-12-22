@@ -160,3 +160,62 @@ All job times here are UTC, beginning 22 December 2026.
   as the common observations. Store the native binaries with
   a reversible byte transpose. A repeated 40 MiB text geometry
   dump per native block can be compressed after the audit.
+
+* 22:28. The inherited bend mask tests only the entrance.
+  Its straight terminal extensions have zero rate and work but add
+  0.25 m if one sums all geometric weights over the two sides.
+  Restrict the new bend length diagnostic to 1.5–4ℓ and assert
+  that all living keys stay inside 4ℓ. Recheck the earlier
+  values, leave the older experiment's tables unchanged.
+
+* 22:31–37. Nested 48 × 32 is closed at 31 µs and again at
+  33 µs. The private ASPECT program reported success through
+  35 µs, but the required physical reassembly of block 18
+  stopped at a relative section-equation defect of 1.278397e−11.
+  Its limit is 1e−11. Do not start block 19. Preserve the raw
+  program output, identify the first row, and accept no state
+  in that block without repeating the full independent audit.
+* 22:36–41. The first failure is g of pair 15, after the
+  34.547145906 µs permission. Keys 420 and 1950 fail through
+  every later dumped pair. The 65-digit replay confirms both
+  the equation and capacity discrepancies. Treat all these
+  dumps as refused. Recheck only through pair 14 for a cold
+  restart, including both low/high witnesses and rejected pairs.
+  Then try a single exact replay of the refusal from its
+  original pending permission and isolate the geometric error
+  by fixed-field substitution. No change of rule or tolerance.
+
+* 22:42–45. At fixed fields, exporting the actual weights
+  and coordinates reproduces all 24 new native capacities to
+  3.90e−16 relatively. A nearest-double foot by itself can
+  exceed 1e−11. Rechecking the native prefix first triggered
+  an assertion in the auxiliary net-movement comparison. Its
+  last span included data beyond the last common physical
+  clock of 34.5 µs. Restrict both score inputs to their
+  actual common ending and repeat the same comparison. The
+  two physical masks now agree at every compared time. All
+  witnesses pass through the low at 34.547145906 µs. The
+  serialized permission there reproduces the refused pair
+  exactly in another one-rank process. No further native
+  call. Retain all records including the three later dumps.
+* 22:45–48. The independent contour and ledger checks pass
+  on the verified 361-pair native trajectory. A fixed-sample
+  Cartesian calculation on the four excluded pairs reduces
+  the relative equation gap below 7e−15. Test sensitivity to
+  rounding the final quadrature data only. Check the effect
+  on the held rows of substituting the two precise forces,
+  without advancing the refused state.
+
+* 22:49–53. Discarding and resubmitting the **entire**
+  recovered request on each of two grids is bitwise stable in
+  the physical values and produces identical stage records and
+  work. The independent 48 × 32 nested checkpoint at 35 µs is
+  complete. For the refused native g the leading fifth power
+  of the short intersection length predicts the compliance
+  sensitivity. Using separately rounded final face distances
+  bounds the observed local relative gap by 2.08e−16 on those
+  24 keys. This is evidence for a future geometry experiment
+  only. Two force substitutions change no held decision.
+  On the previous eight comparisons only the diagnostic
+  geometric length changes when the terminal segments are
+  excluded. Recheck the full curves separately.

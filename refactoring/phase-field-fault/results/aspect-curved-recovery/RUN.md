@@ -177,19 +177,31 @@ communication enabled. The executable and plugin are accessed
 read-only. All case files are created in new directories. Set
 `ten` to the previous disk scratch containing the private program
 and retained FE mixed fields. The second argument to the script
-is the last requested block, inclusive.
+is the last requested block, inclusive. The original command
+at df51aa89a requested blocks 17 through 23, stopping at the
+first failed block, 18. The reproduction below sets 18 as its
+upper limit. Never extend the program's final 35 µs file.
 
 ```bash
 export ten=/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184
 ln -s "$ten/fixed" "$t/fixed"
-python3 -u "$v/continue_native.py" 17 23 --prior-scratch "$ten"
+if python3 -u "$v/continue_native.py" 17 18 --prior-scratch "$ten"; then
+  echo 'Expected the independent equation check to stop at block 18' >&2
+  exit 1
+fi
+python3 -u "$v/section_failure.py" "$t/native/coarse18"
+python3 -u "$v/cut_precision.py" "$t/native/coarse18"
+python3 -u "$v/native_boundary.py" extract --prior-scratch "$ten"
+python3 -u "$v/native_boundary.py" cold
+python3 -u "$v/native_boundary.py" pack
+python3 -u "$v/native_restart.py" 18
 ```
 
 The optional `--prior-scratch` is used only after each ASPECT
 process exits to compare the entire mixed fields. It requires
 the previous FE `intermediate.npz` archives. Verify the earlier
 station histories and file hashes before using them. Omit that
-option if rebuilding without these intermediates. This leaves
+option on both commands if rebuilding without these intermediates. This leaves
 the independent ASPECT evolution and its own physical audits
 unchanged. Only the shared-clock mixed-field comparison needs
 the old intermediates.
@@ -203,3 +215,47 @@ different alignment use ordinary gzip. The compressor reads back
 and checks every byte before releasing temporary scratch files.
 A raw native restart must use the committed binary, never the
 diagnostic pair, phase or ledger alone.
+
+The boundary check must reproduce the failure on pair 15, then
+reassemble both physical stages and any formation brackets for
+pairs 1–14. The permission file for pair 14 is the last usable
+serialized parent. The verb `cold` retries only the refused
+proposal from it, with one MPI rank. Save both full processes
+as refused. The original 35 µs binary and the cold 34.625 µs
+binary are forensic evidence. The `pack` step requires the
+verified prefix and the refusal reproduction. It is safe to
+repeat either geometry diagnostic on the packed copy.
+
+## Independent checks after the runs
+
+The following commands operate only on closed results. They
+can share the disk with the other solver while it finishes
+if they occupy one job in total.
+
+```bash
+python3 -u "$v/recheck.py" origin/21 guard/even2 guarded/{even0,even1,shift0} \
+  suffix/{even0,even1,even2,shift0,shift1} cold/{even0,early} veto/{even0,early}
+python3 -u "$v/recheck.py" --n 4 cold/{mesh,nested} veto/{mesh,nested}
+python3 -u "$v/local_return.py" --adjacent
+```
+
+The geometric and section checks use the same fixed fields
+in different ways. A tiny support length remains in the
+normal integration. The residual tests apply even when the
+rate and loss are several orders of magnitude below those
+of the neighboring sections. No row is exempt.
+
+The combined reduction can be run after all physical solves.
+
+```bash
+bash "$v/analyze.sh"
+```
+
+The longer individual reductions for the 48 × 32 comparison
+use `full_compare.py 48 --first 17 --last 26` and then the
+remaining closed block ranges. All ranges write separate
+files. Generating the figure alone uses the following command.
+
+```bash
+python3 "$v/figure.py" "$t/measure" "$t/guarded/focus.csv" "$t/recovery.png"
+```
