@@ -1,0 +1,49 @@
+Tue Dec 22 06:29:25 UTC 2026
+coarse08 Process 0 seconds 165.9301356140004 cpu 164.61576200000002 KiB 886644
+coarse08 42 {'force': 7.249664122355171e-07, 'speed': 5.596627897447651e-15, 'original': 5.596627897447651e-07, 'actual': 0.0888091305616068, 'left_sub': 5.794589491448392e-05, 'right_sub': 6.351991408961743e-05, 'move': 0.0, 'actual_held_signs': 0.0} {'run': 'coarse08', 'elapsed': '165.9301356140004', 'cpu': '164.61576200000002', 'KiB': '886644', 'steps': 21, 'pairs': 22, 'factors': 122, 'corrections': 118, 'true_residual': 1.60053e-14, 'time': np.longdouble('1.500000000000000038e-05'), 'audit': 24.27355203299885}
+coarse08-permission2 Process 0 seconds 30.855896656001278 cpu 29.956694000000002 KiB 877720
+coarse08-permission2 {'run': 'coarse08-permission2', 'elapsed': '30.855896656001278', 'cpu': '29.956694000000002', 'KiB': '877720', 'steps': 2, 'pairs': 2, 'factors': 19, 'corrections': 19, 'true_residual': 8.11271e-15, 'time': np.longdouble('1.3299999999999999716e-05'), 'equal_values': 1790246, 'grants': 12, 'work_difference': 0}
+coarse08-permission2 6 56525284 15252438
+coarse08 22 209804260 58527203
+coarse09 Process 0 seconds 167.411520964999 cpu 165.311545 KiB 896396
+coarse09 42 {'force': 8.567487839172827e-07, 'speed': 9.019328795108195e-15, 'original': 9.019328795108195e-07, 'actual': 0.08627730424534766, 'left_sub': 0.00030689679712610376, 'right_sub': 0.0003348231419186687, 'move': 0.0, 'actual_held_signs': 0.0} {'run': 'coarse09', 'elapsed': '167.411520964999', 'cpu': '165.311545', 'KiB': '896396', 'steps': 21, 'pairs': 22, 'factors': 112, 'corrections': 110, 'true_residual': 1.94409e-14, 'time': np.longdouble('1.6999999999999999866e-05'), 'audit': 25.691755504998582}
+coarse09-permission19 Process 0 seconds 31.08098761600013 cpu 30.443115 KiB 888980
+coarse09-permission19 {'run': 'coarse09-permission19', 'elapsed': '31.08098761600013', 'cpu': '30.443115', 'KiB': '888980', 'steps': 2, 'pairs': 2, 'factors': 18, 'corrections': 18, 'true_residual': 9.55544e-15, 'time': np.longdouble('1.6999999999999999866e-05'), 'equal_values': 1827794, 'grants': 24, 'work_difference': 0}
+coarse09-permission19 6 56766436 15375541
+coarse09 23 219509860 62119708
+coarse10 Process 0 seconds 102.06944165700043 cpu 101.580984 KiB 896460
+coarse10 32 {'force': 8.227459602494491e-07, 'speed': 3.916084036909018e-15, 'original': 3.916084036909018e-07, 'actual': 8.832922647545152e-11, 'left_sub': 2.1582850909743016e-12, 'right_sub': 2.1582850910808007e-12, 'move': 0.0, 'actual_held_signs': 0.0} {'run': 'coarse10', 'elapsed': '102.06944165700043', 'cpu': '101.580984', 'KiB': '896460', 'steps': 16, 'pairs': 16, 'factors': 69, 'corrections': 65, 'true_residual': 1.52278e-14, 'time': np.longdouble('1.9000000000000001046e-05'), 'audit': 17.680122667999967}
+coarse10 20 194365156 56756483
+coarse11 Process 0 seconds 153.3384125979992 cpu 151.535374 KiB 908144
+coarse11 32 {'force': 8.4412272371992e-07, 'speed': 5.171549495065764e-15, 'original': 5.171549495065764e-07, 'actual': 3.2395776835077296e-11, 'left_sub': 6.463795051016278e-12, 'right_sub': 6.463795050708863e-12, 'move': 0.0, 'actual_held_signs': 0.0} {'run': 'coarse11', 'elapsed': '153.3384125979992', 'cpu': '151.535374', 'KiB': '908144', 'steps': 16, 'pairs': 16, 'factors': 95, 'corrections': 91, 'true_residual': 9.4783e-15, 'time': np.longdouble('2.0999999999999998838e-05'), 'audit': 17.581341641000108}
+coarse11 20 194365156 57091452
+coarse12 Process 0 seconds 358.8371873750002 cpu 354.02289299999995 KiB 944808
+coarse12 36 {'force': 5.7527008721081074e-06, 'speed': 5.285106120106464e-15, 'original': 5.285106120106464e-07, 'actual': 0.10928760907480518, 'left_sub': 0.0012792897537215158, 'right_sub': 0.0014156575421130511, 'move': 0.0, 'actual_held_signs': 0.0} {'run': 'coarse12', 'elapsed': '358.8371873750002', 'cpu': '354.02289299999995', 'KiB': '944808', 'steps': 18, 'pairs': 20, 'factors': 209, 'corrections': 203, 'true_residual': 1.23198e-13, 'time': np.longdouble('2.3000000000000000018e-05'), 'audit': 23.101359493999553}
+coarse12-permission8 Process 0 seconds 50.21109506200082 cpu 47.497587 KiB 913204
+coarse12-permission8 {'run': 'coarse12-permission8', 'elapsed': '50.21109506200082', 'cpu': '47.497587', 'KiB': '913204', 'steps': 2, 'pairs': 2, 'factors': 27, 'corrections': 27, 'true_residual': 1.23198e-13, 'time': np.longdouble('2.2124999999999999078e-05'), 'equal_values': 2165078, 'grants': 252, 'work_difference': 0}
+coarse12-permission17 Process 0 seconds 28.685775741001635 cpu 28.217133999999998 KiB 934592
+coarse12-permission17 {'run': 'coarse12-permission17', 'elapsed': '28.685775741001635', 'cpu': '28.217133999999998', 'KiB': '934592', 'steps': 1, 'pairs': 1, 'factors': 15, 'corrections': 15, 'true_residual': 6.51903e-16, 'time': np.longdouble('2.3000000000000000018e-05'), 'equal_values': 1573046, 'grants': 36, 'work_difference': 0}
+coarse12-permission17 5 46937956 12700764
+coarse12-permission8 6 59342308 15976372
+coarse12 18 190163428 56450496
+coarse13 Process 0 seconds 262.2233202620009 cpu 258.469343 KiB 954456
+coarse13 34 {'force': 9.688712907518493e-07, 'speed': 1.277997889806426e-14, 'original': 1.277997889806426e-06, 'actual': 0.13830134173784314, 'left_sub': 0.0004066595139111484, 'right_sub': 0.00044820576958918954, 'move': 0.0, 'actual_held_signs': 0.0} {'run': 'coarse13', 'elapsed': '262.2233202620009', 'cpu': '258.469343', 'KiB': '954456', 'steps': 17, 'pairs': 18, 'factors': 141, 'corrections': 127, 'true_residual': 1.51527e-14, 'time': np.longdouble('2.5000000000000001198e-05'), 'audit': 22.4315229849999}
+coarse13-permission15 Process 0 seconds 42.492332407000504 cpu 41.38538 KiB 943788
+coarse13-permission15 {'run': 'coarse13-permission15', 'elapsed': '42.492332407000504', 'cpu': '41.38538', 'KiB': '943788', 'steps': 2, 'pairs': 2, 'factors': 20, 'corrections': 19, 'true_residual': 7.63121e-15, 'time': np.longdouble('2.5000000000000001198e-05'), 'equal_values': 2423954, 'grants': 24, 'work_difference': 0}
+coarse13-permission15 6 59947492 16457402
+coarse13 19 225630820 66921216
+coarse14 Process 0 seconds 182.30607281000084 cpu 179.362219 KiB 955460
+coarse14 32 {'force': 7.819046459189849e-07, 'speed': 1.026435203109119e-14, 'original': 1.026435203109119e-06, 'actual': 3.2732328248655894e-11, 'left_sub': 1.0293199171368539e-12, 'right_sub': 1.0293199171346518e-12, 'move': 0.0, 'actual_held_signs': 0.0} {'run': 'coarse14', 'elapsed': '182.30607281000084', 'cpu': '179.362219', 'KiB': '955460', 'steps': 16, 'pairs': 16, 'factors': 93, 'corrections': 91, 'true_residual': 3.46808e-14, 'time': np.longdouble('2.699999999999999899e-05'), 'audit': 19.428350095000496}
+coarse14 20 242080996 73522169
+coarse15 Process 0 seconds 190.21463747300004 cpu 188.94743400000002 KiB 963796
+coarse15 34 {'force': 0.00018530582156017772, 'speed': 4.8500122036445985e-12, 'original': 0.00048500122036445985, 'actual': 1.9350318125368802, 'left_sub': 0.000280369024845515, 'right_sub': 0.0008241765920898888, 'move': 0.0, 'actual_held_signs': 0.0} {'run': 'coarse15', 'elapsed': '190.21463747300004', 'cpu': '188.94743400000002', 'KiB': '963796', 'steps': 17, 'pairs': 18, 'factors': 99, 'corrections': 95, 'true_residual': 1.7405e-13, 'time': np.longdouble('2.900000000000000017e-05'), 'audit': 21.195058409999547}
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/native_hold.py", line 160, in <module>
+    previous = matched(o,a.label,i,previous,a.label=="ramp" or a.search)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/native_hold.py", line 83, in matched
+    compare_interval(o,folder,source,stream)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-spread/native_audit.py", line 128, in compare_interval
+    assert max(r[k] for k in ("actual","rebuilt","left_sub","right_sub"))<.5
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

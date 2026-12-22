@@ -1,0 +1,33 @@
+Tue Dec 22 07:02:05 UTC 2026
+/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/peakWindow/even0 {'time': 4.0625e-05, 'steps': 5, 'pairs': 5, 'factors': 119, 'evaluations': 125, 'assembly': 20.799795700999933, 'factor': 56.02789176800007, 'backsolve': 1.0239941999999829, 'audit': 3.031877061997875, 'elapsed': 96.48888027599969, 'KiB': 1015472}
+even1 8 4.05e-05 1820 new m/s 2.0471260282968355 gate 0.030893566475657677 seconds 115.5
+/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/peakWindow/even1 {'time': 4.0625e-05, 'steps': 10, 'pairs': 10, 'factors': 162, 'evaluations': 178, 'assembly': 29.142022907000012, 'factor': 78.71021318300012, 'backsolve': 1.435500756999943, 'audit': 5.92008118800004, 'elapsed': 138.89089184600016, 'KiB': 1024268}
+peakWindow-even1.csv.gz 10 seconds 4.88 {'count': 10, 'force': 3474489.8612687867, 'original': 52097.70873877889, 'mixed': 52097.70873877889, 'tight': 52097.70873877889, 'origins': 0.0, 'actual': 0.19024338847466502, 'rebuilt': 0.19024338847466538, 'left_sub': 0.15983575274400175, 'right_sub': 0.5571062625029304, 'actual_span': 0.19024338847466502, 'rebuilt_span': 0.19024338847466538, 'speed': 0.000520977087387789, 'bend_speed': 0.000520977087387789, 'bend_force': 3474489.8612687867, 'bend_travel_m': 2.942685231758329e-11, 'damage': 1.0418504787266425e-06, 'travel_m': 2.942685231758329e-11, 'new_V': 0.000520977087387789, 'theta_s': 2.3204748493178113e-05, 'support': 0.0, 'actual_held_signs': 0.0, 'move': 2.0, 'net': 2.0, 'left_opposed': 0.0, 'right_opposed': 0.0, 'right_only': 2.0, 'left_only': 2.0, 'mask_difference': 0.0, 'signed_reversals': 4.0, 'force_n': 7, 'original_n': 10, 'mixed_n': 10, 'tight_n': 10, 'origins_n': 0, 'actual_n': 0, 'rebuilt_n': 0, 'left_sub_n': 0, 'right_sub_n': 1, 'actual_span_n': 0, 'rebuilt_span_n': 0, 'speed_n': 10, 'bend_speed_n': 10, 'bend_force_n': 10, 'bend_travel_m_n': 10, 'damage_n': 10, 'travel_m_n': 10, 'new_V_n': 10, 'theta_s_n': 10, 'support_n': 0, 'actual_held_signs_n': 0, 'move_n': 1, 'net_n': 2, 'left_opposed_n': 0, 'right_opposed_n': 0, 'right_only_n': 1, 'left_only_n': 1, 'mask_difference_n': 0, 'signed_reversals_n': 3, 'right_only_sum': 2, 'left_only_sum': 2}
+/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/peakWindow/even2 {'time': 4.022855339059327e-05, 'steps': 7, 'pairs': 8, 'factors': 179, 'evaluations': 166, 'assembly': 33.525924155999576, 'factor': 87.39917276799972, 'backsolve': 1.5948729130001311, 'audit': 4.335505787998045, 'elapsed': 151.91108438300034, 'KiB': 1024268}
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/window.py", line 79, in <module>
+    window(ActivationPlane(),a.name,a.source,a.accepted,a.initial,a.count,a.depth)
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/window.py", line 51, in window
+    solve(o,label,incoming,times)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/hold_fe.py", line 56, in solve
+    runner.run(times)
+    ~~~~~~~~~~^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-spread/advance.py", line 187, in run
+    self.advance(target)
+    ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-spread/advance.py", line 156, in advance
+    trial,(g,e) = self.propose(target)
+                  ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-spread/advance.py", line 145, in propose
+    trial = self.solver.trial(old,end,self.obs.pending)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-trbdf2/stages.py", line 192, in trial
+    e,re,Ae = self.stage_state(parent,parent if relax else g,end,h,stage_base(parent,dt,g),live)
+              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-trbdf2/stages.py", line 162, in stage_state
+    u,d,f,V,rows,A = self.solve(parent,obstacle,clock,h,base,permitted)
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-trbdf2/stages.py", line 157, in solve
+    raise ArithmeticError(("Newton",time,h,peak(rm),peak(rd[free])))
+ArithmeticError: ('Newton', 4.025e-05, np.longdouble('6.2815664617718569105e-09'), np.longdouble('5.169878828456422968e-24'), np.longdouble('2.080150288130688807e-15'))

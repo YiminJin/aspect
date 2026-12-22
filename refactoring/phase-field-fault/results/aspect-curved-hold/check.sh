@@ -15,6 +15,8 @@ python3 "$v/check_front.py" "$s/data/states/"{coarse,fine}/45/end.npz \
   "$v/data/native/free-coarse15/end.npz"
 python3 -u "$v/report.py" --input "$v/data" --output "$t/summary" --review --compare "$v/summary"
 cmp "$v/hold.png" "$t/hold.png"
+python3 "$v/late_audit.py" > "$t/terminal.csv"
+cmp "$v/verification/terminal.csv" "$t/terminal.csv"
 python3 -u "$v/search.py" "$v/data" "$t/search"
 diff -r "$v/search" "$t/search"
 echo 'Stage 20C.10 histories, retained equations, tables and figure reproduced.'

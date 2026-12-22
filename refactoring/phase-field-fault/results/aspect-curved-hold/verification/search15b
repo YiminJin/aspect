@@ -1,0 +1,10 @@
+Tue Dec 22 07:03:24 UTC 2026
+coarse15-permission13 Process 0 seconds 38.58326579400091 cpu 38.028296000000005 KiB 956664
+coarse15-permission13 {'run': 'coarse15-permission13', 'elapsed': '38.58326579400091', 'cpu': '38.028296000000005', 'KiB': '956664', 'steps': 2, 'pairs': 2, 'factors': 19, 'corrections': 19, 'true_residual': 1.81823e-14, 'time': np.longdouble('2.875000000000000087e-05'), 'equal_values': 2470034, 'grants': 24, 'work_difference': 0}
+coarse15-permission13 6 60193252 16689381
+free-coarse15 Process 0 seconds 219.77930698599994 cpu 218.424083 KiB 981900
+free-coarse15 unequal stages 3 max |s| 1.0299920638612292e-18 low delta s [1.0299920638612292e-18]
+Independent proposals differ after pair 12
+coarse 15 identical serialized prefix values 10570248
+free-coarse15 18 216307684 65883915
+Tue Dec 22 07:08:00 UTC 2026

@@ -1,0 +1,8 @@
+Tue Dec 22 04:50:11 UTC 2026
+Retained native/free-ramp41
+Retained native/free-ramp43
+41 3 proposal comparisons, 0 unequal stage times
+43 10 proposal comparisons, 2 unequal stage times
+43 38 matched stages. Largest gaps (m/s, Pa) 5.2736542346595860487e-15 3.98240899812662974e-07
+elapsed 70.99228207200031 cpu 71.154887 KiB 1039116
+Tue Dec 22 04:51:33 UTC 2026

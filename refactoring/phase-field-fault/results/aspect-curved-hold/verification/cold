@@ -1,0 +1,7 @@
+Tue Dec 22 06:09:25 UTC 2026
+cold1 Process 0 seconds 11.60858091999944 cpu 9.431806 KiB 808772
+Cold ASPECT 1191960 equal serialized values {'run': 'cold1', 'elapsed': '11.60858091999944', 'cpu': '9.431806', 'KiB': '808772', 'steps': 2, 'pairs': 2, 'factors': 8, 'corrections': 8, 'true_residual': 9.60661e-16, 'time': np.longdouble('8.003124999999999714e-06')}
+cold1 2 8.06758584094469e-06 572 new m/s 1.0294438179854388 gate 1.8483214958564533e-13 seconds 8.9
+/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/cold1 {'time': 8.0875e-06, 'steps': 4, 'pairs': 10, 'factors': 50, 'evaluations': 70, 'assembly': 1.631636881999996, 'factor': 3.6700924519999982, 'backsolve': 0.18434594800000337, 'audit': 2.3170464009981515, 'elapsed': 13.053499072000704, 'KiB': 984876}
+Cold FE 8 equal stage records and matching formation
+Tue Dec 22 06:09:52 UTC 2026
