@@ -100,3 +100,63 @@ All job times here are UTC, beginning 22 December 2026.
   worker for checks and a continuation of the private binary
   after the first full mesh history. Disk free 2.6 GiB and
   available memory about 21 GiB, no material swap use.
+
+* 21:30. The 20C.10 starts within older blocks are compact.
+  Check all eleven stored opening fields against the preceding
+  endpoint and the full arrays on the new restarts. Compare
+  a manifest and packed history with their originals before
+  using the older FE intermediate fields. The main checkout
+  acquired two unrelated untracked files during the experiment.
+  Leave these and all previous work in place.
+* 21:37. All five continuations reached 44 µs and passed
+  lossless recovery of the closed pair files. They use exactly
+  the same tied rows and keys for the two later grants, with
+  low spreads of 16.513 and 7.767 ps. The first 48 × 32 path
+  passed 39 µs. Start the nested 48 × 32 history from its own
+  13 µs checkpoint on the now available worker.
+* 21:52. On the finer nominal clock, 300 new sections appear
+  following the 39.300347 µs grant. The permission and subsequent
+  activation times must be distinguished. Both the 40.173074 µs
+  low and the 40.625 µs target pass on that grid. The nested
+  clock has reached 18.823 µs. Leave both solvers undisturbed.
+
+* 22:11. The independent nominal-clock fine grid reaches 44 µs
+  without a Newton failure. Keep the high, low and rejected
+  fields as well as every accepted mixed solution.
+* 22:13. **Correction to the 21:19–25 interpretation.** The
+  running count at 34.281927 µs includes the change consumed
+  after 33.944555 µs. The fourth large grant belongs to the
+  earlier low and weighs 10.65178 mm per side. The later low
+  itself grants only 1.14294 mm. Use the low's actual key list,
+  verify birth and consumption, and never infer grant time or
+  size by differencing sparse progress messages. The complete
+  finer history gives six large groups. The 2.5ℓ joint
+  bracket moves from (41.125, 41.25] to (40.625, 40.75] µs.
+
+* 22:14–18. The late grant and physical histories reduce on
+  both grids, including the two earlier absolute failures. A
+  mapping-update error stopped the first group reduction.
+  Correct only table construction, rerun it and compare the
+  keys with projected cells. The first independent readback
+  terminated with status 143 after seven histories. The new
+  pass completed all eight requested paths. At fixed inputs
+  the 65-digit calculation gives the same signed rate on
+  220 section observations. The 28.594595 µs low comparison
+  fails again with the archived values. Start the one-rank
+  private program on its **own** 31 µs committed binary.
+* 22:20. The two maxima at 40.25 and 40.260723 µs are on
+  289 and 288, adjacent to the original focus. The shifted
+  clocks even disagree about the sign of traction on 287
+  at 40.3125 µs. Add a high-precision check of these two
+  adjacent keys and their mirrors. Retain the signed stage
+  base and D minus this base to attribute any reversal.
+
+* 22:24–26. ASPECT passes its first 17 accepted pairs and one
+  newly localized grant from the independent native restart.
+  The 31 common post-restart samples through 33 µs agree within
+  1.62e−13 m/s and 6.81e−6 Pa. The 48 × 32 nested run has
+  closed its own 29 µs block. Keep separate clocks even at the
+  same tied keys. Compare the two low/high intervals as well
+  as the common observations. Store the native binaries with
+  a reversible byte transpose. A repeated 40 MiB text geometry
+  dump per native block can be compressed after the audit.

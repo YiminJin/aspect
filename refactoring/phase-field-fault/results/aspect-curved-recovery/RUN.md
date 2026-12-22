@@ -123,3 +123,83 @@ for name in even2 shift1 even0 even1 shift0; do
   python3 -u "$v/bundle.py" --reduce 3 "suffix/$name"
 done
 ```
+
+Pack the control histories too. Two additional tests reject the
+**recovered** proposal itself and submit the same target again in
+the same process. Compare with a separate process that restored
+the same incoming pair.
+
+```bash
+python3 -u "$v/bundle.py" --reduce 3 {cold,veto}/{even0,early}
+python3 -u "$v/bundle.py" --reduce 4 {cold,veto}/{mesh,nested}
+python3 -u "$v/seed_checks.py"
+python3 -u "$v/local_return.py"
+for name in even2 nested; do
+  python3 -u "$v/controls.py" repeat "$name"
+done
+python3 -u "$v/bundle.py" --reduce 3 repeat/even2
+python3 -u "$v/bundle.py" --reduce 4 repeat/nested
+```
+
+## Two independent 48 × 32 histories
+
+Start with the two original 13 µs checkpoints, separately.
+The mesh label selects the origin as well as the schedule.
+The initial quiet segment ends at 15 µs and the first leg
+at 31 µs. The 20C.10 input list ends at 44 µs. A logical stop
+for diagnosis is the most recent complete block. On the first
+clock the run was launched in the following parts.
+
+```bash
+python3 -u "$v/mesh.py" mesh48 17 17
+python3 -u "$v/mesh.py" mesh48 18 25
+python3 -u "$v/bundle.py" --reduce 4 mesh48/{17..25}
+python3 -u "$v/measure_paths.py" mesh48 --through 25 --output "$t/at31"
+python3 -u "$v/mesh.py" mesh48 26 32
+python3 -u "$v/bundle.py" --reduce 4 mesh48/{26..32}
+python3 -u "$v/mesh.py" time48 17 32 --pack
+```
+
+The initial campaign packed 17–21 and 22–25 in two groups.
+Packing these together after 25 produces the same numerical
+archive. The `--pack` option checks each completed block before
+starting the next. Reproduction can run the two mesh schedules
+in separate processes if all other jobs are stopped. Do not
+transfer a field between meshes or reset the work at a restart.
+
+## Private single-rank ASPECT
+
+Use the unchanged private 20C.10 executable and seed plugin on
+the same machine. A rebuild uses the private build instructions
+in the preceding hold experiment. Run the ASPECT executable
+directly, in singleton MPI mode on one thread, with local MPI
+communication enabled. The executable and plugin are accessed
+read-only. All case files are created in new directories. Set
+`ten` to the previous disk scratch containing the private program
+and retained FE mixed fields. The second argument to the script
+is the last requested block, inclusive.
+
+```bash
+export ten=/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184
+ln -s "$ten/fixed" "$t/fixed"
+python3 -u "$v/continue_native.py" 17 23 --prior-scratch "$ten"
+```
+
+The optional `--prior-scratch` is used only after each ASPECT
+process exits to compare the entire mixed fields. It requires
+the previous FE `intermediate.npz` archives. Verify the earlier
+station histories and file hashes before using them. Omit that
+option if rebuilding without these intermediates. This leaves
+the independent ASPECT evolution and its own physical audits
+unchanged. Only the shared-clock mixed-field comparison needs
+the old intermediates.
+
+Each native block retains its incoming and outgoing physical
+records, accepted-step list, native work, vetoes, witnesses and
+cost. A compressed `.bin.zst` file stores a transpose of the
+raw bytes in groups of 16. Restore it by decompressing, reshaping
+as 16 rows of unsigned bytes and transposing. Files with a
+different alignment use ordinary gzip. The compressor reads back
+and checks every byte before releasing temporary scratch files.
+A raw native restart must use the committed binary, never the
+diagnostic pair, phase or ledger alone.
