@@ -1,0 +1,70 @@
+--- a/aspect-curved-trbdf2/stages.py
++++ b/aspect-curved-trbdf2/stages.py
+@@ -117 +117 @@
+-        shear = float(time)*(82.e6/8.e-6)
++        shear = min(float(time),8.e-6)*(82.e6/8.e-6)
+@@ -171 +171 @@
+-        state = State(clock,clock*(82.e6/8.e-6),u,d,f,V,theta,slip,travel,None,birth)
++        state = State(clock,min(clock,8.e-6)*(82.e6/8.e-6),u,d,f,V,theta,slip,travel,None,birth)
+@@ -177 +177 @@
+-        assert dt>0
++        assert dt>0 and (end<=8.e-6 or parent.time>=8.e-6)
+--- a/aspect-curved-trbdf2/audit_tr.py
++++ b/aspect-curved-trbdf2/audit_tr.py
+@@ -48 +48,2 @@
+-    assert abs(s.shear-s.time*(82.e6/8.e-6))<1.e-6
++    expected = 82.e6 if s.time>=8.e-6 else s.time*(82.e6/8.e-6)
++    assert abs(s.shear-expected)<1.e-6
+@@ -81 +82 @@
+-                  count=sum(live),added=sum(live&~prior),width=o.ds@(live & np.isin(np.arange(o.ns),keys)),
++                  count=sum(live),added=sum(live&~prior),width=o.ds@(live & (s.birth>0)),
+@@ -105,2 +106,7 @@
+-    work = sum(q*r["resultant"] for q,r in zip(w,fields))*dt*(82.e6/8.e-6)/G
+-    reaction = sum(q*r["reaction"] for q,r in zip(w,fields))*dt*(82.e6/8.e-6)/G
++    assert s.time<=8.e-6 or old.time>=8.e-6
++    rate = 82.e6/8.e-6 if s.time<=8.e-6 else 0.
++    work = sum(q*r["resultant"] for q,r in zip(w,fields))*dt*rate/G
++    reaction = sum(q*r["reaction"] for q,r in zip(w,fields))*dt*rate/G
++    if old.time>=8.e-6:
++        assert all(p.shear==82.e6 for p in states)
++        assert work==reaction==0
+--- a/aspect-curved-spread/advance.py
++++ b/aspect-curved-spread/advance.py
+@@ -20 +20 @@
+-    assert left<right<=8.e-6 and 0<=offset<1
++    assert left<right<=44.e-6 and 0<=offset<1
+@@ -88 +88,2 @@
+-            r.update(step=step,width=widths,max_rate=peak(s.V),max_new_rate=peak(s.V[~self.seed]),
++            r.update(resultant=f['resultant'],reaction=f['reaction'],shear_lift=s.shear,
++                     step=step,width=widths,max_rate=peak(s.V),max_new_rate=peak(s.V[~self.seed]),
+--- a/aspect-curved-replay/matched_stages.py
++++ b/aspect-curved-replay/matched_stages.py
+@@ -25 +25,2 @@
+-    return np.array([f["resultant"]*(82.e6/8.e-6)/G,
++    rate = 0. if s.time>8.e-6 else 82.e6/8.e-6
++    return np.array([f["resultant"]*rate/G,
+--- a/aspect-curved-activation/activation_plane.py
++++ b/aspect-curved-activation/activation_plane.py
+@@ -25,2 +25,2 @@
+-    def __init__(self,strike=6,normal=6):
+-        Domain.__init__(self,split=True)
++    def __init__(self,strike=6,normal=6,n=3):
++        Domain.__init__(self,n=n,split=True)
+@@ -29 +29 @@
+-        q = ray_grid(Chart(strike,normal))
++        q = ray_grid(Chart(strike,normal,columns=self.nx))
+--- a/aspect-curved-activation/precise_rays.py
++++ b/aspect-curved-activation/precise_rays.py
+@@ -32 +32 @@
+-    def __init__(self, strike=6, normal=6, ideal=False):
++    def __init__(self, strike=6, normal=6, ideal=False, columns=36):
+@@ -33,0 +34,3 @@
++        assert columns in (36,48)
++        if columns==48:
++            x,y = np.linspace(-.375,.375,49),np.linspace(-.25,.25,33)
+@@ -112 +115 @@
+-                yield (iy*36+ix,span,u,U,v,V,right-left,high-low,(1-p*p)/g**2,
++                yield (iy*(len(self.x)-1)+ix,span,u,U,v,V,right-left,high-low,(1-p*p)/g**2,
+@@ -156 +159 @@
+-    return SimpleNamespace(k=k,first=first,foot=x,ds=dx*g,ix=ix,iy=iy,cell=iy*36+ix,
++    return SimpleNamespace(k=k,first=first,foot=x,ds=dx*g,ix=ix,iy=iy,cell=iy*(len(axis)-1)+ix,
