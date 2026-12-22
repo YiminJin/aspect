@@ -79,3 +79,24 @@ All job times here are UTC, beginning 22 December 2026.
   earlier 40.25 difference in net motion involves the same rows.
   Continue from each separate 40.625 µs endpoint, preserving
   the 3.47 MPa local traction difference on different partitions.
+
+* 21:08–10. Continue the five windows to 44 µs on one worker.
+  The uninterrupted 48 × 32 run passes the two-length marker
+  in (28.875, 29] µs and reaches 31 µs. Retain this reading
+  separately. Continue on the same grid with the same endpoint
+  and work totals. Compare only on matched, independently
+  reached times. No stage from the coarse solution is an input.
+* 21:19–25. The recovered regular and shifted windows and the
+  original control reach 44 µs. The finer grid releases another
+  large group at 34.281927 µs. It reaches 35 µs with intact
+  restart ledgers. To distinguish a geometric permission from
+  a pulse, predict which physical normals hit the tied cells by
+  projecting their corners. Check the station sets independently
+  and compare the projected interval with the sum of weights.
+* 21:26. Prepare a second independent test of the 287 and 2084
+  returns with high precision and direct Cartesian interpolation.
+  Keep the separate nested 48 × 32 history as the next long job.
+  Close each of its blocks before packing. Reserve the second
+  worker for checks and a continuation of the private binary
+  after the first full mesh history. Disk free 2.6 GiB and
+  available memory about 21 GiB, no material swap use.

@@ -14,7 +14,7 @@ from phase_samples import store_phase
 archive = Path(hold_fe.__file__).parent/"data"
 
 
-def mesh(label, first, last, incoming=None):
+def mesh(label, first, last, incoming=None, pack=False):
     nested = label=="time48"
     o = ActivationPlane(n=4)
     print(seed(o))
@@ -36,6 +36,9 @@ def mesh(label, first, last, incoming=None):
         print("Restart",tag,left,len(times),"steps requested through",times[-1],flush=True)
         parent = solve(o,tag,parent,times)
         store_phase(root/tag)
+        if pack:
+            from bundle import reduce_block
+            reduce_block(root/tag,o)
 
 
 if __name__=="__main__":
@@ -44,5 +47,6 @@ if __name__=="__main__":
     p.add_argument("first",type=int)
     p.add_argument("last",type=int)
     p.add_argument("--incoming")
+    p.add_argument("--pack",action="store_true",help="Verify and compact each closed block before proceeding")
     a = p.parse_args()
-    mesh(a.label,a.first,a.last,a.incoming)
+    mesh(a.label,a.first,a.last,a.incoming,a.pack)
