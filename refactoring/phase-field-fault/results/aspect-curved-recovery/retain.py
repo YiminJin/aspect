@@ -61,7 +61,8 @@ def pack_native(source, target):
 
 def compact_stage(folder):
     """Retain ASPECT's setup record, including repeated geometry dumps, in closed scratch only."""
-    assert folder.parent==root/"native" and (folder/"complete").is_file()
+    assert folder.parent==root/"native"
+    assert (folder/"complete").is_file() != (folder/"failure.txt").is_file()
     stage = folder/"stage"
     for source in sorted(stage.iterdir()):
         if source.suffix in (".zst",".gz") or source.stat().st_size<500_000:
@@ -92,7 +93,7 @@ def seal(folder, destination):
             assert count==n
         for k in ("start.npz","end.npz","ledger.npz"):
             assert (folder/k).is_file()
-    if folder.parent.name=="native":
+    if folder.parent.name=="native" and (folder/"stage").exists():
         for path in sorted((folder/"stage").iterdir()):
             link(path,target/"stage"/path.name)
     for source in sorted(folder.iterdir()):

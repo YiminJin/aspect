@@ -69,7 +69,7 @@ def close(folder):
 
 def compare_scratch(o, prior, folder):
     """Only after the solver exits, compare the two independently localized continuations."""
-    index = folder.name.removeprefix("coarse")
+    index = folder.name.removeprefix("coarse").removeprefix("prefix")
     saved = archive/"coarse"/index
     for name in ("stages.csv.gz","targets.txt"):
         if name.endswith(".gz"):
@@ -79,10 +79,11 @@ def compare_scratch(o, prior, folder):
     a,b = trace(prior),trace(saved)
     assert a.keys()==b.keys() and all(np.array_equal(a[k],b[k]) for k in a)
     # The 20C.10 frame reader checks byte hashes when unbundling the archived mixed solutions.
-    match(o,prior,folder,root/"comparisons"/f"native-{index}.csv.gz",reader=frames)
+    match(o,prior,folder,root/"comparisons"/f"native-{index}.csv.gz",
+          reader=frames,verified_prefix=folder.name=="prefix18")
 
 
-def audit(o, folder, previous, target, prior=None):
+def audit(o, folder, previous, target, prior=None, stopped=None):
     """Form the uncondensed equations even at both sides of a local veto."""
     start = perf_counter()
     stream = incoming(o,folder,previous)
@@ -116,7 +117,14 @@ def audit(o, folder, previous, target, prior=None):
         write(folder/"events.csv",events)
     stream.store(folder)
     hold_audit(folder)
-    cost = costs(folder)
+    if stopped is None:
+        cost = costs(folder)
+    else:
+        # Charge the entire process once, including all rows beyond the verified prefix.
+        cost = costs(stopped)
+        assert len(times)<cost["steps"] and len(stream.pending)>0
+        cost.update(reported_steps=cost["steps"],reported_time=cost["time"],prefix_factors=int(times[-1,5]),
+                    prefix_pairs=int(times[-1,3]),steps=len(times),time=times[-1,2],run=folder.name)
     cost["audit"] = perf_counter()-start
     write(folder/"cost.csv",[cost])
     print("Native audit",cost,flush=True)
@@ -133,7 +141,7 @@ if __name__=="__main__":
     p.add_argument("last",type=int)
     p.add_argument("--prior-scratch",type=Path,help="Optional 20C.10 mixed fields for post-solve comparisons")
     a = p.parse_args()
-    assert 17<=a.first<=a.last<=23
+    assert 17<=a.first<=a.last<=18  # No reuse of the independently failed block.
     opening()
     for j in range(a.first,a.last+1):
         previous = f"coarse{j-1}"

@@ -1,12 +1,14 @@
 """Rebuild the complete 20C.10 clock tests from losslessly retained FE fields."""
 import argparse
 from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from types import SimpleNamespace
 
 import numpy as np
 
-from hold_fe import ActivationPlane, read, root, restore, recover, write
+from hold_fe import ActivationPlane, read, root, restore, recover, trace, write
 from fields import states
 from comparison import Frame, differences
 from clocks import independent_scores, summary
@@ -27,7 +29,7 @@ def frames(o, path, common):
         previous = s
 
 
-def match(o, left, right, dest, reader=frames):
+def match(o, left, right, dest, reader=frames, verified_prefix=False):
     start = perf_counter()
     before = [restore(path/"start.npz",o)[0][1] for path in (left,right)]
     seed = before[0].birth==0
@@ -37,7 +39,12 @@ def match(o, left, right, dest, reader=frames):
         with np.load(path/"history.npz") as h:
             times.append(h["time"])
     common = set(np.intersect1d(*times))
-    assert common and times[0][-1]==times[1][-1]
+    assert common
+    if verified_prefix:
+        assert right.name=="prefix18" and times[1][-1]<times[0][-1]
+        assert max(common)==34.5e-6 and max(common)<times[1][-1]
+    else:
+        assert times[0][-1]==times[1][-1]
     rows = []
     for (x,nx),(y,ny) in zip(reader(o,left,common),reader(o,right,common),strict=True):
         row = differences(o,x,y,before,seed)
@@ -53,7 +60,25 @@ def match(o, left, right, dest, reader=frames):
     assert len(rows)==len(common)
     x = abs(o.rays.foot)*.0625
     guide = SimpleNamespace(seed=seed,zone=np.where((x>entrance)&(x<outside),"bend","other"))
-    independent_scores(rows,left,right,guide)
+    if verified_prefix:
+        # The archived mask scorer uses reduceat through the end of each input
+        # for its last span. End both temporary inputs at the last common time.
+        with TemporaryDirectory(dir=root) as tmp:
+            aligned = []
+            for path in (left,right):
+                view = Path(tmp)/path.name
+                view.mkdir()
+                copyfile(path/"start.npz",view/"start.npz")
+                h = trace(path)
+                keep = h["time"]<=max(common)
+                assert h["time"][keep][-1]==max(common)
+                print("Rows moving beyond the last shared time",path.name,
+                      np.flatnonzero(np.unpackbits(h["masks"][~keep,0],axis=1).any(axis=0)),flush=True)
+                np.savez(view/"history.npz",**{k:x if k=="keys" else x[keep] for k,x in h.items()})
+                aligned.append(view)
+            independent_scores(rows,*aligned,guide)
+    else:
+        independent_scores(rows,left,right,guide)
     dest.parent.mkdir(exist_ok=True,parents=True)
     write(dest,rows)
     report = summary(rows)

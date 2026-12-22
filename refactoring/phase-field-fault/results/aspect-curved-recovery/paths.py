@@ -19,7 +19,8 @@ def blocks(name, upto=None, location=root):
         base = name
     elif name=="native":
         sequence = [archive/name/("free-coarse15" if j==15 else f"coarse{j:02}") for j in range(1,17)]
-        sequence.extend(location/name/f"coarse{j:02}" for j in range(17,(upto or 23)+1))
+        assert upto is None or upto<=18
+        sequence.extend(location/name/("prefix18" if j==18 else f"coarse{j:02}") for j in range(17,(upto or 18)+1))
         base = name
     else:
         assert name in schedules and not upto
