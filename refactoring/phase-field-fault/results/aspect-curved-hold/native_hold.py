@@ -69,7 +69,7 @@ def hold_audit(folder):
     assert np.all(ledger[:,[8,11,14]]==0) and np.all(ledger[:,17]==opening[0])
 
 
-def matched(o, label, index, previous):
+def matched(o, label, index, previous, search):
     tag = f"{index:02}"
     name = label+tag
     source,folder = root/label/tag,runs/name
@@ -87,18 +87,19 @@ def matched(o, label, index, previous):
     if label!="ramp":
         hold_audit(folder)
     if (source/"events.csv").exists():
-        # Ask the same native solver to select its own bracket on the
-        # unsplit requests. It does not see the FE event time.
+        # Replay the next two pairs from the serialized permission.
         expand(root,name)
         replay_native(o,name)
         for control in runs.glob(name+"-permission*"):
             compact(root,control.name)
-        free = f"free-{label}{tag}"
-        if not (runs/free/"complete").is_file():
-            independent_search(o,label,index,label,stream=incoming(o,folder,previous))
-        expand(root,free)
-        overlap(label,index,label)
-        compact(root,free)
+        if search:
+            # On the unsplit requests ASPECT does not see the FE event time.
+            free = f"free-{label}{tag}"
+            if not (runs/free/"complete").is_file():
+                independent_search(o,label,index,label,stream=incoming(o,folder,previous))
+            expand(root,free)
+            overlap(label,index,label)
+            compact(root,free)
     compact(root,name)
     return name
 
@@ -148,6 +149,7 @@ if __name__=="__main__":
     p.add_argument("first",type=int,nargs="?")
     p.add_argument("last",type=int,nargs="?")
     p.add_argument("--previous")
+    p.add_argument("--search",action="store_true",help="Also localize hold formations on unsplit requests.")
     a = p.parse_args()
     o = ActivationPlane()
     if a.label=="corner":
@@ -155,4 +157,4 @@ if __name__=="__main__":
     else:
         previous = a.previous or f"{a.label}{a.first-1:02}"
         for i in range(a.first,a.last+1):
-            previous = matched(o,a.label,i,previous)
+            previous = matched(o,a.label,i,previous,a.label=="ramp" or a.search)

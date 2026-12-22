@@ -1,0 +1,198 @@
+# What the hold tests
+
+The baseline is 5feebe184f537285e8cdf46016ea3e97047dfa79. All
+changes here are private benchmark files. The growing stationary
+solver, the prescribed guide, the material and the ordinary simulator
+defaults are unchanged. The ASPECT result refers to the single-rank
+private replay of the actual coupled finite-element system. The
+simulator builds that system and runs its original short wrapper
+step. The wrapper clock is separate from physical time in this test.
+
+## Loading and physical stages
+
+In the 0.75 m by 0.50 m box use a Q2 displacement correction with zero
+wall trace, Q1 pressure with the lower-left datum, and Bernstein DG2
+phase. The affine displacement in metres is
+
+\[
+  u_{\rm lift}=(S(t)y/G,0),\qquad G=80/3\ {\rm GPa},\quad
+  S=82\ {\rm MPa}\min(t/(8\ \mu{\rm s}),1).
+\]
+
+The imposed value of S is the intact elastic shear associated with the
+lift. The actual wall reaction evolves. The compression in the signed
+friction law stays at 6 MPa. The calculation retains the 20C.9
+equations, including reciprocal area and inventory measures, the
+stationary prescribed guide and full cuts. In the notation of 20C.2,
+
+\[
+ Z=Bu_h+(S/G)\cos 2\vartheta,\quad
+ A=F(Z-Rf/G),\quad U=I(A)=D-Cf,\quad
+ C=I(FR)/G,\quad D=I(FZ).
+\]
+
+Here \(Bv=2t\cdot\epsilon(v)n\), \(R=J^{-2}\), \(I(a)=\sum w_z a/J\)
+and \(F=H/(1+H)\), \(H=(2GK_f/c^2)d(1+d)/(1-d)^2\) with
+\(K_f=60\) kPa and \(c=85\) MPa. Bulk quadrature uses \(w_s w_z J\).
+The unscaled phase reaction is the variation of AT1 minus the
+integral of \(N H'(d)\tau^2/(2G)\), with \(\tau=G(Z-A)-Rf\).
+Keep the original interior penalty, \(G_c=10^4\) J/m², exterior zero
+layer and coefficient constraints \(0\le d_n\le d_g\le d_e<1\).
+The local constitutive parameters in SI are
+
+\[
+ f=\eta V+\sigma a\operatorname{asinh}\left[
+   \frac{V}{2V_0}\exp\frac{0.75+b\log(V_0\theta/D_c)}{a}\right],
+\quad (\eta,a,b)=(4203173.4,0.0137,0.0156),
+\quad D_c=1\ \mu{\rm m},\ V_0=1\ \mu{\rm m/s}.
+\]
+
+For a TR-BDF2 pair, \(\gamma=2-\sqrt{2},\ \alpha=\gamma/2,\
+\beta=1/[2(2-\gamma)]\). At \(g=n+\gamma\Delta t\) use
+\(\Delta t(\alpha,\alpha)\) on n and g. At \(e=n+\Delta t\)
+use \(\Delta t(\beta,\beta,\alpha)\) on n, g and e. Apply these
+integrals to \(V,\,1-|V|\theta/D_c,\,|V|\) for signed slip in m,
+age in s and travel in m. Positive capacity defines existence.
+A strict negative virgin reaction rejects a candidate. Rebuild
+the bracket from the unchanged parent. The common tied rows on
+the low and high define the permitted union by cell incidence.
+At the low no new material history is created. The first positive
+solve uses right limits of one second and zero incoming velocity,
+slip and travel. The origin is that low's time. A subsequent
+positive endpoint preserves the exact same membership and birth
+times. Only acceptance publishes the pair, integrated histories,
+work and any permission for the next solve.
+
+### Audit of the corner
+
+* Neither code may step across 8 µs. Native equilibrium already
+  used the seed's capped shear at each stage. The 20C.8 header
+  used the wrapper's constant rate for wall power. In the private
+  copy the seed's physical interval slope now multiplies **all**
+  three resultants, even at the incoming endpoint of the first hold.
+  The driver also checks the reported powers, partial work,
+  prescribed work and cumulative work. The original slope in
+  the problem constructor checks the wrapper velocity.
+* The independent coupled solve uses the capped shear in both
+  the residual and the stored state. Separate physical checks
+  impose 82 MPa after the corner and zero interval work. The
+  single-stage native power comparator observes g and e only,
+  so an observation at exactly 8 µs there closes the ramp.
+* The reaction is checked twice. One evaluation uses the exterior
+  virtual displacement. The other is the volume integral
+  \(R_w=|\Omega| S-G\sum W A\cos 2\vartheta\), conjugate to S/G.
+  The work code independently reintegrates the stored line
+  histories and evaluates the effect of leaving the loading rate
+  on for the incoming term alone. These are negative controls.
+  Zero work by itself would hide an erroneous reaction.
+
+For each stage use the weights above on the powers
+\((R_w\dot S/G,(f-\eta V)V,\eta V^2)\), with the latter two integrated
+in arclength. In J/m the signed defect is
+\[
+ r=W_{\rm wall}-\Delta(E_{\rm bulk}+E_{\rm spring}+E_{\rm AT1})
+      -W_{\rm fric}-W_{\rm rad}.
+\]
+Compare against the polarized identity on n–g and g–e. Its terms
+are wall work minus trapezoidal wall work, trapezoidal section
+work minus both losses, and
+\(\sum W\tau_l\tau_r(H_r-H_l)/(2G)-\Delta E_{\rm AT1}\).
+Report \(O=\sum r_{d,r}\cdot(d_r-d_l)\) for the obstacle and
+\(N=-r-O\) for the signed numerical remainder. Thus bulk release
+is spring and fracture changes plus both losses plus O and N at
+fixed displacement. A small identity error does not imply that
+the time discretization conserves energy. The budget adds only
+endpoint increments, while the partial increments are tested too.
+
+## Observation conventions
+
+Distances are outward from the centre, evaluated separately on
+each side. Put \(\ell=62.5\) mm. The bend starts at
+\(x_b=1.5\ell\) and ends at \(4\ell\). With \(l=4\ell-x_b\),
+\(z=\mathrm{clip}((|x|-x_b)/l,0,1)\),
+\(y=\mathrm{sign}(x)16(0.08)l z^3(1/3-z/2+z^2/5)\).
+Integrate \(\sqrt{1+y'^2}\) for s, splitting at the joins.
+Only the geometry is rotated when observing the negative side.
+
+* Restrict each intersected DG2 polynomial to the actual curve.
+  Its degree is at most 12. Search all monotone pieces up to
+  the first loss of the component containing the centre, including
+  both incident traces on a face. At a mesh-aligned bend entrance
+  include the isolated trace in the lower cell too. Compare with
+  independent Bernstein-hull subdivision, a manufactured interior
+  crossing and deliberate gaps. Repeat at 0.010, 0.0125, 0.015,
+  0.0175 and 0.020. Widening is the connected distance from the
+  centre along x = 0 with both traces, in the same units.
+* At each station use travel since 5.75 µs or later birth, and
+  separately subtract its own value at 8 µs for fresh signed slip,
+  travel and dissipated work per area. A later birth has zero
+  prehistory. Fresh phase is the increase of the minimum actual
+  guide trace. Slip rate is instantaneous. No decaying quantity
+  is inferred from accumulated travel. First threshold hits have
+  the previous observation as a lower time bracket. Hits present
+  at the corner are left censored in the hold tables.
+* For each level list the outermost passing station and its next
+  neighbour, the connected passing prefix and its first miss, and
+  the sum of quadrature weights of **all** passing stations. They
+  can differ on a contiguous set and even more so across a gap.
+  Counts are especially sensitive to short panels near a join.
+* For 20B joint passage use the connected 0.020 front at the given
+  marker, lifetime signed slip at least 10 nm and lifetime travel
+  at least 1 µm. No reset at either observation origin. As in
+  20B, observe the first outward station and linear interpolation
+  at each marker in x. Use accepted endpoints for the primary time
+  brackets. Record g separately, and check incident traces at an
+  exact mesh-line contact as a sensitivity. These measurements
+  prescribe neither a rupture law nor a change to the solve.
+
+## Resolution and time tests
+
+The nominal mesh has 36 × 24 cells. The independent 48 × 32 system
+rebuilds the Cartesian basis, constraint maps, surface operator, cut
+intersections, reciprocal weights, station addresses and the relaxed
+AT1 seed. On both grids sample \(0.2[1-(r/0.078125)^2]_+^2\)
+at the physical Bernstein coefficient positions. Check the integrated
+area of 0.375 m² and the zero-load obstacle residual. No phase,
+permission or material state crosses grids. The support edge is a
+discrete consequence of this seed and of which rays touch positive
+cells. It need not equal the physical radius.
+
+The nominal curved quadrature uses six Gauss points in strike
+per panel and six along each normal span. Flats retain the original
+eight and four. Break panels at mesh vertices projected on the guide,
+and split normals at faces. A change to the curved Gauss order
+also changes the material sample locations. Compare physical
+positions, interpolation and integrated lengths, never station
+numbers across grids. Regenerate the higher-order trajectory from
+rest, with no interpolation of histories.
+
+Every nested test takes full TR-BDF2 pairs ending at the original
+g and e times. A nested endpoint can therefore be compared directly
+with an original internal stage. When the solves independently
+insert lows, score the exact common physical times only. Also
+displace a clock by half a nominal interval in bounded windows and
+nest **that** shifted partition. Restart a window using an endpoint
+and its incoming internal stage, lower rows, permission and work.
+Check that the unshifted baseline repeats the actual original states.
+No accepted state is manufactured at an intermediate time.
+
+The original traction test is a maximum absolute difference below
+822 Pa. The original rate limit is \(10^{-8}\) m/s. The two
+additional scores divide \(|\Delta V|\) by \(10^{-8}+\epsilon
+\max(|V_1|,|V_2|)\) on seed stations only, with \(\epsilon=10^{-4}\)
+and \(10^{-5}\). Everywhere else the absolute denominator remains.
+Keep every station and both stages, including very low capacities.
+Report instantaneous changes of active status and net increments
+since the previous common observation. Count changes of motion
+per coefficient between observations, including a pause and restart
+that the endpoints alone would miss. A smooth span has no change
+of row motion on either grid.
+
+For jointly held rows use the gap divided by the smaller positive
+margin, on both the solved and independently reconstructed rows.
+A nonpositive tested margin fails. Also replace the entire post-seed
+traction vector in each direction at fixed phase and displacement.
+Use the reaction difference from
+\(\Delta\tau(2\tau+\Delta\tau)\) and retain sign reversals.
+The ratio limit is 0.5. None of these temporal or substitution
+scores is used to relax a physical stopping criterion.

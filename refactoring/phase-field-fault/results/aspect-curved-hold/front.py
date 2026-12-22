@@ -138,3 +138,28 @@ def check(o,d):
             error = max(error,abs(x[k]-along),abs(r[k]-across),abs(s[k]-domain.chart.arc(x[k])))
     assert error<2.e-12,error
     return error
+
+
+@lru_cache(None)
+def marker_stencil(nx,position):
+    """All incident DG traces at a comparison point, including joins and vertices."""
+    ny = 2*nx//3
+    x = ell*position
+    t = np.clip((x-entrance)/(outside-entrance),0.,1.)
+    y = 16*.08*(outside-entrance)*t**3*(1/3-t/2+t**2/5)
+    # Exact quarter multiples of ell. A coordinate on a grid line has
+    # both its upper and lower trace, even if only one touches the curve.
+    u,v = nx//2+position*(nx/12),ny//2+y*(nx/.75)
+    values = []
+    for j in range(int(np.ceil(v))-1,int(v)+1):
+        for i in range(int(np.ceil(u))-1,int(u)+1):
+            weights = np.outer(basis(v-j),basis(u-i))
+            values.append((j,i,weights))
+    return values
+
+
+def marker_phase(d,nx,side,position):
+    field = np.asarray(d,dtype=float).reshape(-1,nx,3,3)
+    if side<0:
+        field = field[::-1,::-1,::-1,::-1]
+    return min(np.sum(field[j,i]*weights) for j,i,weights in marker_stencil(nx,position))

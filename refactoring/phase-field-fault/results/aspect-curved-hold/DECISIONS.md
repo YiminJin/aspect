@@ -57,3 +57,48 @@
   the corner and the 8.033728 µs peak from common parents,
   including shifted clocks. 48 × 32 resumed with all 228 keys,
   meeting the original request at 7.03125 µs.
+* 04:15. The independently initialized mesh passed through 9 µs
+  after the one short insertion. Its 0.020 front moved from
+  76.7136 to 83.0565 mm. At 8 µs the 1 µm travel set extends
+  beyond this mesh's 78.125 mm seed support edge, unlike the
+  83.333 mm edge on the nominal mesh. Report both the physical
+  locations and the moving designation of seed membership.
+* 04:20. Both nominal histories pass the physical checks to 9 µs.
+  The 0.020 front at 82.6573 mm is behind the bend by 11.09 mm.
+  At the interpolated entrance signed slip passes, lifetime travel
+  and connected phase do not. Compare a separately prepared nominal
+  mesh on the pilot requests and two independent challenges to
+  the 48 × 32 observations. Do not infer arrest.
+* 04:21. The 8.00–9.00 µs comparison fails the original rate
+  test at 175/175 shared observations and the traction test at
+  22/175. The largest 20.64 kPa gap is on station 894 at
+  8.589644661 µs. Include it in the longer-step shifted study.
+  The one-micrometre observation at the stop is sensitive to
+  naming the reference edge. Both meshes pass beyond 78.125 mm,
+  neither beyond 83.333 mm. The apparent reversal of seed
+  confinement is not a reversal of entry into a bend.
+* 04:22. The matched 36 × 24 preparation has the same outgoing
+  sensitivity. It grants 196 keys at 5.737496581051033 µs. At
+  12.5034 ns 172 become positive, at every halving tested all
+  196 do. Preserve this first attempt as 04a, take one sixteenth
+  of the remainder, then advance to the original 5.75 µs request.
+* 04:29. At 9 µs the independently prepared nominal run gives
+  82.65745 mm, compared with 82.65730 mm from the archived fine
+  state and 83.05649 mm with the matched finer mesh. This
+  separates the observed mesh difference from sensitivity to
+  preparing the initial state on this particular schedule.
+  Re-read 2,164 accepted stages including the prefixes preceding
+  both failed checks. The first native free search is running.
+* 04:31. On the unsplit request list ASPECT localized the first
+  late low at exactly the FE time. All 66 stage times coincide,
+  as do 12,519,482 serialized values between the two native paths.
+  The first two successors from the cold permission agree on
+  985,538 values and their cumulative work. Keep the free search
+  separate from the prescribed-clock comparison.
+* 04:36. From a common parent the maximum force discrepancy
+  near 8.59 µs survives, even increasing under the next split.
+  The corner study's last pair of levels falls below 822 Pa but
+  still fails in rate. Analyze the actual rate and age contributions
+  and the transitions in row motion before using passage times.
+  Next test the 48 × 32 trajectory with denser curved integration,
+  then nest its original six-point clock independently.

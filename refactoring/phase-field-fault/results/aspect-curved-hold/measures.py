@@ -6,7 +6,7 @@ import numpy as np
 
 from hold_fe import corner, data, root, read, trace, write, wide
 from phase_samples import Stations, phases, store_phase, nominal_grid
-from front import front, arclength, ell, entrance, levels
+from front import front, arclength, ell, entrance, levels, marker_phase
 
 marks = (1.5,2.,2.25,2.5)
 thresholds = (1.e-8,1.e-7,1.e-6)
@@ -98,6 +98,7 @@ def marker(grid,side,position,q,extent):
     inner,outer,w = grid.locate(side,position)
     xi = position*ell
     phase_ok = extent>=xi
+    incident = marker_phase(q["d"],grid.nx,side,position)
     for linear in (0,1):
         # As in 20B, the phase test is made at the physical marker even
         # when the mechanical sample comes from the first outward station.
@@ -109,6 +110,7 @@ def marker(grid,side,position,q,extent):
         signed,travel = point["slip"]>=1.e-8,point["travel"]>=1.e-6
         yield dict(x_over_ell=position,x=xi,s=float(arclength(xi)),linear=linear,
                    inner=inner,outer=outer,outward_s=abs(grid.s[outer]),trace=int(phase_ok),
+                   incident=incident,strict=int(phase_ok and incident>=.020 and signed and travel),
                    signed=int(signed),passed=int(travel),joint=int(phase_ok and signed and travel),
                    **point)
 
