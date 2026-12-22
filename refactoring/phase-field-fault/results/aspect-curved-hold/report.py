@@ -7,7 +7,8 @@ from hold_fe import root
 from campaign import histories, plan
 from contrast import report
 from inspect_records import collect
-from trajectory import analyze
+from trajectory import analyze, shifted_passage
+from traction import inspect as inspect_traction
 from refinement import reduction
 from sensitivity import compute
 from hold_controls import verify
@@ -20,6 +21,8 @@ def tables(location,output):
     verify(location,paths,output)
     for name,blocks in paths.items():
         analyze(location,name,name,blocks,output/name)
+    shifted_passage(location,tests,output)
+    inspect_traction(location,output)
     report(location,tests,output)
     compute(location,paths,output,[("coarse","fine"),("mesh48","time48"),("native","coarse")])
     ramp = {k:[location/p for p in chain

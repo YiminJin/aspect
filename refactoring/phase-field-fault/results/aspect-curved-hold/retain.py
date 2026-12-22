@@ -8,7 +8,7 @@ import numpy as np
 
 from hold_fe import root, read
 from evidence import retain_history
-from campaign import plan, histories, series, witnesses
+from campaign import plan, histories, series, witnesses, failed_match, peak_pairs
 
 
 def copy(source,target):
@@ -41,13 +41,17 @@ def start_record(source,dest):
 def retain(label,out):
     folder,dest = root/label,out/label
     native = folder.parent==root/"native"
-    assert (folder/"complete").is_file()!=(folder/"failure.txt").is_file(),folder
+    if label==failed_match:
+        assert not (folder/"complete").exists()
+        assert (folder/"comparison.csv.gz").exists() and (folder/"committed.bin").exists()
+    else:
+        assert (folder/"complete").is_file()!=(folder/"failure.txt").is_file(),folder
     dest.mkdir(parents=True,exist_ok=True)
     has_stages = (folder/"stages.csv.gz").exists()
     for filename in ("stages.csv.gz" if has_stages else "start.npz","cost.csv","ledger.npz","end.npz"):
         copy(folder/filename,dest/filename)
     for name in ("events.csv","attempts.csv","targets.txt","restart.csv","replay.in","opening.txt",
-                 "comparison.csv.gz","clocks.csv","overlap.csv","failure.txt","permission_test.csv",
+                 "comparison.csv.gz","common_stages.csv.gz","clocks.csv","overlap.csv","failure.txt","permission_test.csv",
                  "unaccepted.npz","cold.csv","iterations.csv","shorter.csv","initial_guess.csv"):
         if (folder/name).exists():
             copy(folder/name,dest/name)
@@ -64,7 +68,7 @@ def retain(label,out):
         for pattern in ("permission*.bin","low*.bin","high*.bin","rejected*.bin"):
             for path in folder.glob(pattern):
                 compress(path,dest/(path.name+".gz"))
-        if folder.name.startswith("free-ramp"):
+        if folder.name.startswith("free-"):
             event, = read(folder/"events.csv")
             step = int(event["step"])
             clocks = read(folder/"clocks.csv")
@@ -150,6 +154,16 @@ def collect(out):
                 keep_dump(root/"native/coarse01"/f"pair{j}.bin",out/"native/coarse01"/f"hold{j}.bin.gz")
         for key in ("start","after","rejected"):
             keep_dump(root/"native/rollback"/(key+".bin"),out/"native/rollback"/(key+".bin.gz"))
+    # Preserve the full incoming pair on both sides of the failed
+    # comparison. The low and high states are already retained.
+    event, = read(root/failed_match/"events.csv")
+    pair = "pair"+str(int(event["step"])-1)
+    keep_dump(root/failed_match/(pair+".bin"),out/failed_match/(pair+".bin.gz"))
+    copy(root/"coarse/15"/(pair+".npz"),out/"coarse/15"/(pair+".npz"))
+    for label,step in peak_pairs.items():
+        for index in (step-1,step):
+            pair = f"pair{index}.npz"
+            copy(root/label/pair,out/label/pair)
     for label in witnesses():
         retain_previous(label,out)
     for name,_,_,_ in tests:

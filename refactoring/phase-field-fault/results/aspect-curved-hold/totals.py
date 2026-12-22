@@ -1,15 +1,16 @@
 """Totals by solver and interval, with brackets, failed attempts and audits kept visible."""
 from collections import defaultdict
 
-from campaign import native_blocks
+from campaign import native_blocks, failed_match
 from clocks import summary
 from hold_fe import read, write, wide
 
 
 def costs(output,paths,preparation):
     rows = {r["path"]:r for r in read(output/"blocks.csv")}
-    groups = {"native-ramp":[p for p in native_blocks() if "/ramp" in p],
-              "native-free":[p for p in native_blocks() if "/free-" in p]}
+    groups = {"failed-native-match":[failed_match],
+              "native-ramp":[p for p in native_blocks() if "/ramp" in p],
+              "native-free-ramp":[p for p in native_blocks() if "/free-" in p]}
     groups.update({name+"-loading":labels for name,labels in preparation.items()})
     groups.update({name+"-hold":labels for name,labels in paths.items()})
     known = {k for blocks in groups.values() for k in blocks}
@@ -30,7 +31,7 @@ def costs(output,paths,preparation):
             return [wide(r[key]) for r in records if r.get(key)]
         item = dict(name=name,blocks=len(records),start=min(values("start")),end=max(values("end")),
                     min_dt=min(values("min_dt")),max_dt=max(values("max_dt")),KiB=max(values("KiB")))
-        for key in ("steps","pairs","factors","rejected","failed","formations","corrections"):
+        for key in ("steps","pairs","factors","rejected","failed","formations","corrections","margin_failures"):
             if values(key):
                 item[key] = int(sum(values(key)))
         for key in ("elapsed","audit","cpu"):

@@ -4,13 +4,9 @@ from collections import defaultdict
 import numpy as np
 
 from hold_fe import root, read, write, trace, corner, wide
-from measures import Origins, reduce_path, thresholds
-from front import entrance
+from measures import Origins, reduce_path, thresholds, observations, samples
+from front import levels, front, ell
 from work_balance import balance
-
-
-def channel(folder,side,name):
-    return [r for r in read(folder/(name+".csv.gz")) if int(r["side"])==side]
 
 
 def passage(folder):
@@ -34,7 +30,92 @@ def passage(folder):
                                  **{k:after[k] for k in ("x","s","outward_s","slip","travel","incident",
                                                           "since575","fresh_slip","fresh_travel","V","f")}))
     write(folder/"passage.csv",rows)
+    level_sensitivity(folder,series)
     return rows
+
+
+def level_sensitivity(folder,series):
+    """Vary only the phase observation at the physical markers, retaining the slip tests."""
+    profiles = {(int(r["side"]),r["time"]):r for r in read(folder/"curve.csv.gz")}
+    rows = []
+    for (side,marker,linear),observations in series.items():
+        if not linear:
+            continue
+        samples = [r for r in observations if int(r["stage"])]
+        for level in levels:
+            field = "x"+str(round(1.e4*level))
+            # The reported reach is the supremum of the component.
+            # The point itself can still fail on a discontinuous face.
+            reach = [float(profiles[side,r["time"]][field])>=float(r["x"]) for r in samples]
+            closed = [hit and float(r["incident"])>=level for hit,r in zip(reach,samples)]
+            joint = [hit and int(r["signed"]) and int(r["passed"])
+                     for hit,r in zip(closed,samples)]
+            if level==.020:
+                assert reach==[int(r["trace"]) for r in samples]
+                assert joint==[int(r["strict"]) for r in samples]
+            entry = dict(side=side,marker=marker,level=level)
+            for name,test in (("reach",reach),("closed",closed),("joint",joint)):
+                j = next((j for j,hit in enumerate(test) if hit),len(samples))
+                entry[name+"_previous"] = samples[j-1]["time"] if j else ""
+                entry[name+"_first"] = samples[j]["time"] if j<len(samples) else ""
+            rows.append(entry)
+    write(folder/"phase_levels.csv",rows)
+
+
+def later_passage(folder):
+    """When do the passing stations first include a section born after the stop?"""
+    records = read(folder/"birth.csv.gz")
+    results = []
+    for side in (-1,1):
+        later = [r for r in records if int(r["side"])==side and r["birth"]=="later"]
+        for endpoints_only in (1,0):
+            samples = [r for r in later if not endpoints_only or int(r["stage"])]
+            passed = [j for j,r in enumerate(samples) if int(r["joint_count"])>0]
+            if passed:
+                j = passed[0]
+                assert j>0
+                results.append(dict(endpoints=endpoints_only,previous=samples[j-1]["time"],
+                                    first=samples[j]["time"],persistent=int(len(passed)==len(samples)-j),
+                                    **samples[j]))
+            else:
+                results.append(dict(endpoints=endpoints_only,previous=samples[-1]["time"],
+                                    first="",persistent=0,**samples[-1]))
+    write(folder/"later_passage.csv",results)
+
+
+def shifted_passage(location,tests,output):
+    """Compare actual endpoint passage times on short, independently displaced windows."""
+    from campaign import passage_windows
+    origin = Origins(location,"coarse")
+    rows = []
+    windows = sorted({label for _,a,b,_ in tests for label in (a,b)
+                      if label.split("/")[0] in passage_windows})
+    for name in windows:
+        position = passage_windows[name.split("/")[0]]
+        folder = location/name
+        with np.load(folder/"start.npz") as f:
+            left = float(f["etime"])
+            for side in (-1,1):
+                assert front(f["ed"],origin.grid.nx,side)[0][-1]<position*ell
+        _,_,points,groups = observations(origin,samples(folder,origin.grid))
+        for side in (-1,1):
+            marker = [r for r in points if r["x_over_ell"]==position and r["side"]==side and r["linear"]]
+            later = [r for r in groups if r["birth"]=="later" and r["side"]==side]
+            # The first overlap on the nominal paths falls in the
+            # second marker window. It precedes the outer window.
+            events = [("joint",marker)]
+            if position==2.:
+                events.append(("joint_count",later))
+            for event,records in events:
+                for endpoints_only in (1,0):
+                    track = [r for r in records if not endpoints_only or r["stage"]]
+                    hit = next((j for j,r in enumerate(track) if r[event]),len(track))
+                    first = track[hit]["time"] if hit<len(track) else ""
+                    rows.append(dict(window=name,side=side,marker=position,start=left,end=track[-1]["time"],
+                                     event=event,endpoints=endpoints_only,first=first,
+                                     previous=track[hit-1]["time"] if hit else left))
+    if rows:
+        write(output/"window_passage.csv",rows)
 
 
 def crossings(origin,paths,folder):
@@ -114,6 +195,7 @@ def analyze(location,base,name,blocks,output):
     records = crossings(origin,paths,output)
     check_reach(output,records)
     passages = passage(output)
+    later_passage(output)
     curve = read(output/"curve.csv.gz")
     for side in (-1,1):
         start,finish = [r for r in (curve[0],curve[1],curve[-2],curve[-1]) if int(r["side"])==side]

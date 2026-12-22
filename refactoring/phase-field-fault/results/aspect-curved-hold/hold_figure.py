@@ -71,17 +71,19 @@ def plot(location, tables, output, label, blocks, controls, titles):
     base = tables/label
     both = read(base/"curve.csv.gz")
     stop = float(both[-1]["time"])*1.e6
-    ymax = max(150,25*np.ceil(1.16*max(float(r["s100"]) for r in both)*1.e3/25))
-    values = profiles(location,label,blocks,stop,ymax)
     details = read(base/"reach.csv.gz")
+    farthest = max(max(float(r["s100"]) for r in both),max(float(r["last_s"]) for r in details))
+    ymax = max(150,25*np.ceil(1.05*farthest*1.e3/25))
+    values = profiles(location,label,blocks,stop,ymax)
     passage = read(base/"passage.csv")
+    later = read(base/"later_passage.csv")
     plt.rcParams.update({"font.family":"DejaVu Sans","font.size":9.5,"axes.labelcolor":ink,
                          "text.color":ink,"xtick.color":ink,"ytick.color":ink,
                          "figure.facecolor":"white","axes.facecolor":"#F1F4F5"})
     fig = plt.figure(figsize=(13,16.4))
     grid = fig.add_gridspec(7,3,left=.103,right=.893,top=.869,bottom=.084,
                             width_ratios=(1,1,.032),height_ratios=(1.25,1,1,1,1,1,1),
-                            wspace=.11,hspace=.23)
+                            wspace=.11,hspace=.265)
     fig.text(.037,.973,"STAGE 20C.10     /     DISPLACEMENT HOLD",fontsize=10,
              fontweight="bold",color=green)
     fig.text(.037,.940,titles[0],fontsize=20,fontweight="bold")
@@ -117,6 +119,7 @@ def plot(location, tables, output, label, blocks, controls, titles):
         for other,title,color in controls:
             other_rows = [r for r in read(tables/other/"curve.csv.gz") if int(r["side"])==side]
             lines.append(line(ax,other_rows,"s200",label=title,color=color,ls="--",lw=1.25))
+        endpoints = []
         for mark in (1.5,2.,2.25,2.5):
             height = float(arclength(mark*ell))*1.e3
             if height>=ymax:
@@ -126,21 +129,36 @@ def plot(location, tables, output, label, blocks, controls, titles):
                     and r["event"]=="joint" and int(r["linear"]) and int(r["endpoints"]) and r["first"]]
             if hits:
                 when = float(hits[0]["first"])*1.e6
+                endpoints.append(f"{mark:g}ℓ   {when:.3f}")
                 ax.scatter([when],[height],marker="o",s=34,c=clay,edgecolors="white",zorder=10)
                 ax.annotate(f"{mark:g}ℓ",xy=(when,height),xytext=(-6,5),textcoords="offset points",
-                            ha="right",fontsize=8,color=clay,fontweight="bold")
+                            ha="right",fontsize=8,color=clay,fontweight="bold",
+                            bbox=dict(facecolor="#F1F4F5",edgecolor="none",pad=.45))
+        if endpoints:
+            ax.text(.032,.16,"First passing endpoints (µs)",color=grey,fontsize=8,transform=ax.transAxes)
+            ax.text(.032,.066,"     ".join(endpoints),fontweight="bold",color=ink,fontsize=8.3,
+                    transform=ax.transAxes)
+        overlap, = [r for r in later if int(r["side"])==side and int(r["endpoints"])]
+        if overlap["first"]:
+            first = 1.e6*float(overlap["first"])
+            ax.text(.032,.25,f"First joint passage on a later birth   {first:.3f} µs",
+                    color=green,fontsize=8.1,transform=ax.transAxes)
         if not col:
             ax.set_ylabel("Extent (mm)")
             fig.legend(handles=lines,loc="upper center",bbox_to_anchor=(.50,.914),frameon=False,
                        ncol=len(lines),fontsize=8.8,handlelength=2.4,columnspacing=1.4)
         ax.set_ylim(0,ymax)
         axes_style(ax,stop,ymax)
-        ax.tick_params(labelbottom=False,labelleft=not col)
+        ax.tick_params(labelbottom=True,labelleft=not col)
         curves = [r for r in details if int(r["side"])==side]
         for i,(factor,scale,cmap,name,unit) in enumerate(scales):
             ax = fig.add_subplot(grid[i+1,col])
             field = values[side][i]*factor
-            image = ax.imshow(field,extent=(8,stop,0,ymax),origin="lower",aspect="auto",
+            # The samples at 8 µs and the last endpoint are pixel centres.
+            half_dt = .5*(stop-8)/(field.shape[1]-1)
+            half_ds = .5*ymax/(field.shape[0]-1)
+            image = ax.imshow(field,extent=(8-half_dt,stop+half_dt,-half_ds,ymax+half_ds),
+                              origin="lower",aspect="auto",
                               interpolation="nearest",cmap=cmap,norm=scale)
             axes_style(ax,stop,ymax)
             ax.axhline(entrance*1.e3,color=clay,lw=1.,ls="--")

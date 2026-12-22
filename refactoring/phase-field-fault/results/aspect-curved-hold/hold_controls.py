@@ -4,7 +4,7 @@ import numpy as np
 from hold_fe import corner, data, peak, read, trace, wide, write
 from inspect_records import read_text
 from native_audit import confirm_restart
-from campaign import native_blocks
+from campaign import native_blocks, failed_match
 
 
 def ledger(folder):
@@ -62,7 +62,14 @@ def contrast(folder,reference):
     assert np.array_equal(left["masks"][:,:2],right["masks"][:,:2])
     assert np.array_equal(np.isfinite(left["birth"]),np.isfinite(right["birth"]))
     both = np.isfinite(left["birth"])
-    assert np.array_equal(left["birth"][both],right["birth"][both])
+    if (folder/"common_stages.csv.gz").exists():
+        errors = read(folder/"common_stages.csv.gz")
+        for j,row in enumerate(errors):
+            live = both[j]
+            gap = peak(left["birth"][j,live]-right["birth"][j,live])
+            assert gap==wide(row["origins"])>0
+    else:
+        assert np.array_equal(left["birth"][both],right["birth"][both])
     return {k:peak(left[k]-right[k]) for k in
             ("slip","travel","theta","V","f","friction","radiation","C","D")}
 
@@ -154,6 +161,21 @@ def verify(location,paths,output):
         folder = location/path
         if folder.name.startswith("free-"):
             search.extend(free_search(folder))
+            if path in paths["native"]:
+                # The cross-code test on the prescribed clock failed.
+                # Both continuations start at the same accepted instant.
+                fixed = location/failed_match
+                for trial in (folder,fixed):
+                    beginning(trial,previous)
+                    opening = np.loadtxt(trial/"opening.txt",dtype=wide)
+                    assert np.array_equal(opening,ledger(previous)[-1,17:20])
+                permission_restarts(fixed)
+                failed, = read(fixed/"restart.csv")
+                assert int(failed["equal"])>0 and failed["previous"]==previous.name
+                assert wide(failed["work"])<1.e-9
+                write(output/"failed_native_match.csv",
+                      [dict(path=failed_match,**contrast(fixed,location/"coarse/15"))])
+                previous = folder
             continue
         beginning(folder,previous)
         restart, = read(folder/"restart.csv")
@@ -167,7 +189,9 @@ def verify(location,paths,output):
         reference = (data/"blocks/coarse" if folder.name.startswith("ramp") else location/"coarse")
         reference /= folder.name[-2:]
         permission_restarts(folder)
-        comparisons.append(dict(path=path,restart=restart["equal"],**contrast(folder,reference)))
+        common = int((folder/"common_stages.csv.gz").exists())
+        comparisons.append(dict(path=path,restart=restart["equal"],independent_birth=common,
+                                **contrast(folder,reference)))
         previous = folder
     write(output/"native_histories.csv",comparisons)
     write(output/"native_search.csv",search)

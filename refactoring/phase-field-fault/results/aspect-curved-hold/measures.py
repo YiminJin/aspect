@@ -115,7 +115,7 @@ def marker(grid,side,position,q,extent):
                    **point)
 
 
-def by_birth(origin,q,bend,base):
+def by_birth(origin,q,bend,base,joint):
     """Keep the work and motion of sections already present at the stop distinct."""
     grid = origin.grid
     live = bend[q["theta"][bend]>0]
@@ -133,9 +133,24 @@ def by_birth(origin,q,bend,base):
                    speed=max(abs(q["V"][keys]),default=0.),
                    friction=ds@q["fresh_friction"][keys],
                    radiation=ds@q["fresh_radiation"][keys])
+        # Observe actual overlap. At early times the sliding sections
+        # born during the hold can all be ahead of the phase front.
+        passing = keys[joint[keys]]
+        if label=="later":
+            assert np.array_equal(q["slip"][keys],signed)
+            assert np.array_equal(q["travel"][keys],travel)
+        row.update(joint_count=len(passing),joint_length=sum(grid.ds[passing]),
+                   joint_work=grid.ds[passing]@q["fresh_friction"][passing])
+        if len(passing):
+            assert min(q["phase"][passing])>=.020
+            row.update(first_key=passing[0],first_s=abs(grid.s[passing[0]]),
+                       last_key=passing[-1],last_s=abs(grid.s[passing[-1]]),
+                       joint_min=min(q["fresh_slip"][passing]),joint_max=max(q["fresh_slip"][passing]),
+                       joint_phase=min(q["phase"][passing]))
         for level in thresholds:
             name = str(round(1.e9*level))
             row["signed"+name] = sum(ds[signed>=level])
+            row["signed_work"+name] = ds[signed>=level]@q["fresh_friction"][keys[signed>=level]]
             row["travel"+name] = sum(ds[travel>=level])
             row["last"+name] = max(s[travel>=level],default=0.)
         yield row
@@ -163,13 +178,13 @@ def observations(origin, states):
                 key = str(round(level*1.e4))
                 row.update({"x"+key:distance_x,"s"+key:distance_s,"r"+key:radius})
             curve.append(row)
-            groups.extend(by_birth(origin,q,bend,base))
+            joint = (abs(grid.x)<=x[-1]) & (s["slip"]>=1.e-8) & (s["travel"]>=1.e-6)
+            groups.extend(by_birth(origin,q,bend,base,joint))
             assert abs(sum(g["friction"] for g in groups[-2:])-row["bend_friction"])<1.e-12
             for key in ("since575","fresh_travel","travel"):
                 for limit in thresholds:
                     measures.append(dict(**base,criterion=key,level=limit,
                                          **distance(grid,side,q[key]>=limit)))
-            joint = (abs(grid.x)<=x[-1]) & (s["slip"]>=1.e-8) & (s["travel"]>=1.e-6)
             measures.append(dict(**base,criterion="joint",level=.02,**distance(grid,side,joint)))
             for position in marks:
                 for m in marker(grid,side,position,q,x[-1]):

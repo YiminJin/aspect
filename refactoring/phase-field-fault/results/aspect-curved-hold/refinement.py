@@ -73,6 +73,7 @@ def late_loading(location,base,labels):
     # common physical positions with both bracketing samples inside the bend.
     locations = [(side,x,*grid.locate(side,x/ell)) for side in grid.sides for x in (.095,.100)]
     assert all(abs(grid.x[i])>entrance for _,_,i,_,_ in locations)
+    fixed = {(side,x):{} for side,x,*_ in locations}
     for label in labels:
         path = label if hasattr(label,"is_dir") else location/label
         h = trace(path)
@@ -85,6 +86,17 @@ def late_loading(location,base,labels):
                 columns = np.flatnonzero(ix==index)
                 if len(columns):
                     length += fraction*increment[:,columns[0]]
+            # At 6.75 µs the two meshes need not have the same active
+            # sections. At the stop retain both samples even for a miss.
+            record = fixed[side,x]
+            for time,stamp in ((6.75e-6,"early"),(8.e-6,"stop")):
+                if time in h["time"]:
+                    j, = np.flatnonzero(h["time"]==time)
+                    record[stamp+"_travel"] = length[j]
+                    for k,index in (("inner",inner),("outer",outer)):
+                        column = np.flatnonzero(ix==index)
+                        record[stamp+"_"+k+"_C"] = h["C"][j,column[0]] if len(column) else 0.
+                        record[stamp+"_"+k+"_travel"] = increment[j,column[0]] if len(column) else 0.
             for level in thresholds:
                 region = f"x{round(x*1000)}"
                 key = side,region,level
@@ -93,8 +105,7 @@ def late_loading(location,base,labels):
                     continue
                 j = passed[0]
                 hits[key] = dict(previous=h["time"][j-1] if j else last,first=h["time"][j],
-                                 stage=j%2,value=length[j],x=x,inner=inner,outer=outer,weight=w,
-                                 inner_birth=o.end["birth"][inner],outer_birth=o.end["birth"][outer])
+                                 stage=j%2,value=length[j])
         for side,scope,mask,level in queries:
             key = side,scope,level
             if key in hits:
@@ -112,8 +123,17 @@ def late_loading(location,base,labels):
                                  birth=h["birth"][j,k])
         last = h["time"][-1]
     assert last==8.e-6
-    for side,x,*_ in locations:
-        queries.extend((side,f"x{round(x*1000)}",None,level) for level in thresholds)
+    for side,x,inner,outer,w in locations:
+        record = fixed[side,x]
+        assert record["stop_travel"]>=record["early_travel"]>=0
+        for level in thresholds:
+            region = f"x{round(x*1000)}"
+            key = side,region,level
+            assert (key in hits)==(record["stop_travel"]>=level)
+            hits.setdefault(key,{}).update(record,x=x,inner=inner,outer=outer,weight=w,
+                                           inner_x=abs(grid.x[inner]),outer_x=abs(grid.x[outer]),
+                                           inner_birth=o.end["birth"][inner],outer_birth=o.end["birth"][outer])
+            queries.append((side,region,None,level))
     for side,scope,_,level in queries:
         yield dict(name=base,side=side,region=scope,level=level,**hits.get((side,scope,level),{}))
 

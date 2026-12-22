@@ -6,6 +6,7 @@ import numpy as np
 
 from hold_fe import read, write, trace, wide, gamma, corner, peak
 from common import checks
+from campaign import failed_match
 from entry_limits import limits
 
 
@@ -26,7 +27,7 @@ def raw_clock(folder):
     return np.array([float(line) for line in lines[1:]])
 
 
-def inspect(folder):
+def inspect(folder,expected_mismatch=False):
     cost, = read(folder/"cost.csv")
     if not int(cost["steps"]):
         # A failed first Newton solve has no accepted stages. Check the full
@@ -131,15 +132,30 @@ def inspect(folder):
     else:
         assert t<clocks[-1]
     comparison = []
-    if (folder/"comparison.csv.gz").exists():
-        comparison = read(folder/"comparison.csv.gz")
+    failed_margins = []
+    scores = "common_stages.csv.gz" if (folder/"common_stages.csv.gz").exists() else "comparison.csv.gz"
+    if (folder/scores).exists():
+        comparison = read(folder/scores)
+        if scores=="common_stages.csv.gz":
+            assert all(wide(r["clock"])==wide(r["origins"])>0 for r in comparison)
         assert len(comparison)==len(stages)
         assert np.array_equal(times,[float(r["time"]) for r in comparison])
         for r in comparison:
             checks(numbers(r))
             assert all(int(r[k])==0 for k in ("support","move","net","mask_difference",
                                               "signed_reversals","actual_held_signs","rebuilt_held_signs"))
-            assert max(wide(r[k]) for k in ("actual","rebuilt","left_sub","right_sub"))<.5
+            assert max(wide(r[k]) for k in ("left_sub","right_sub"))<.5
+            if max(wide(r[k]) for k in ("actual","rebuilt"))>=.5:
+                failed_margins.append(r)
+    if expected_mismatch:
+        # This negative control must still fail on the recorded row.
+        mismatch, = failed_margins
+        event, = read(folder/"events.csv")
+        assert mismatch["time"]==event["low"]
+        assert mismatch["actual_row"]==mismatch["rebuilt_row"]=="4761"
+        assert min(wide(mismatch[k]) for k in ("actual","rebuilt"))>=.5
+    else:
+        assert not failed_margins,folder
     native = (folder/"accepted.txt").exists() or (folder/"accepted.txt.gz").exists()
     if native:
         native_rows = np.loadtxt(read_text(folder,"accepted.txt").splitlines(),dtype=wide,ndmin=2)
@@ -169,6 +185,7 @@ def inspect(folder):
     for k in ("min_C","slope","virgin","minimum","min_held","min_rebuilt"):
         record["least_"+k] = min(wide(r[k]) for r in stages)
     if comparison:
+        record["margin_failures"] = len(failed_margins)
         for k in (*limits,"original","actual","rebuilt","left_sub","right_sub"):
             samples = [wide(r[k]) for r in comparison if k in r and r[k]!=""]
             if samples:
@@ -179,7 +196,7 @@ def inspect(folder):
 def collect(location,labels,output):
     blocks = []
     for label in labels:
-        row = inspect(location/label)
+        row = inspect(location/label,expected_mismatch=label==failed_match)
         blocks.append(dict(path=label,**row))
     output.mkdir(exist_ok=True,parents=True)
     write(output/"blocks.csv",blocks)

@@ -6,6 +6,8 @@ import numpy as np
 from hold_fe import (root, ActivationPlane, restore, solve, read, trace, wide, state, gamma,
                      same, work)
 from clocks import compare
+from campaign import passage_windows
+from phase_samples import store_phase
 
 
 def parent_at(o,folder,step):
@@ -47,6 +49,8 @@ def window(o,name,source,step,initial,count,depth):
             path = root/label
             if not (path/"complete").exists():
                 solve(o,label,incoming,times)
+            if name in passage_windows:
+                store_phase(path)
             if tag=="even" and level==0:
                 for i in range(1,count+1):
                     reproduced = restore(path/f"pair{i}.npz",o)
