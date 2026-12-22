@@ -17,6 +17,8 @@ python3 -u "$v/report.py" --input "$v/data" --output "$t/summary" --review --com
 cmp "$v/hold.png" "$t/hold.png"
 python3 "$v/late_audit.py" > "$t/terminal.csv"
 cmp "$v/verification/terminal.csv" "$t/terminal.csv"
+python3 "$v/compliance.py" > "$t/compliance"
+cmp "$v/verification/compliance" "$t/compliance"
 python3 -u "$v/search.py" "$v/data" "$t/search"
 diff -r "$v/search" "$t/search"
 echo 'Stage 20C.10 histories, retained equations, tables and figure reproduced.'

@@ -128,6 +128,23 @@ def record_case(path,out):
         compress(path/name,out/path.name/(name+".gz"))
 
 
+def compliance_sample(out):
+    """Keep the native rule used by the tightest relative C check."""
+    folder = root/"native/coarse10"
+    destination = out/"native/coarse10"
+    keep_dump(folder/"pair14.bin",destination/"pair14.bin.gz")
+    geometry = folder/"stage/geometry0.txt"
+    source = geometry.open("rb") if geometry.exists() else gzip.open(geometry.with_suffix(".txt.gz"))
+    with source:
+        rows = [row for row in source if row.split(None,2)[1]==b"726"]
+    assert len(rows)==156
+    payload = b"".join(sorted(rows,key=lambda s:int(s.split()[0])))
+    sample = destination/"section726.txt"
+    if not sample.exists():
+        sample.write_bytes(payload)
+    assert sample.read_bytes()==payload
+
+
 def collect(out):
     paths,loading,tests = plan()
     for name in ("coarse","fine"):
@@ -164,6 +181,7 @@ def collect(out):
         for index in (step-1,step):
             pair = f"pair{index}.npz"
             copy(root/label/pair,out/label/pair)
+    compliance_sample(out)
     for label in witnesses():
         retain_previous(label,out)
     for name,_,_,_ in tests:
