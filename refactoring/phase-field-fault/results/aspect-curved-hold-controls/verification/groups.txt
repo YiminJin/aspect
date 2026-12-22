@@ -1,0 +1,19 @@
+2026-12-22T14:20:15 waiting (0, 0, 0, 20928, 1758) ['python3', '-u']
+2026-12-22T14:20:15 running (0, 0, 0, 20928, 1758)
+Sections, total length, max ds error (m) 2372 0.75040587121116738786 8.571338151503078706e-18
+coarse A 882 stages. Max |errors| U, travel, age, friction, radiation, loss, mean U, speed [9.26442286e-23 9.26442286e-23 3.79470760e-18 5.55111512e-17
+ 1.11022302e-16 1.29618538e-14 2.40544122e-21 0.00000000e+00]
+First g, bends alone vs whole specimen (J/m) 6.73417793102470166e-05 0.0075428120805343865356
+coarse B 882 stages. Max |errors| U, travel, age, friction, radiation, loss, mean U, speed [6.94831715e-23 6.94831715e-23 1.29020059e-17 1.38777878e-17
+ 1.38777878e-17 8.20957885e-16 2.61802664e-22 0.00000000e+00]
+Min remaining, largest loss minus available (J/m) 0.2733690752692787898 -0.27316847459403031462
+coarse locked warm and cold, unchanged inventory and ledger
+fine A 1732 stages. Max |errors| U, travel, age, friction, radiation, loss, mean U, speed [1.19114008e-22 1.19114008e-22 4.17417836e-18 5.55111512e-17
+ 1.11022302e-16 1.27675648e-14 2.39220633e-21 0.00000000e+00]
+First g, bends alone vs whole specimen (J/m) 4.149663567798972428e-05 0.004423415825178908479
+fine B 1732 stages. Max |errors| U, travel, age, friction, radiation, loss, mean U, speed [8.93355062e-23 8.93355062e-23 2.07082615e-17 1.38777878e-17
+ 1.38777878e-17 8.21391566e-16 2.57873556e-22 0.00000000e+00]
+Min remaining, largest loss minus available (J/m) 0.27336987848275615814 -0.27331432722271879927
+fine locked warm and cold, unchanged inventory and ledger
+Review 9.388981194000735 9.283365322000002 163216
+2026-12-22T14:20:25 done 0 waited 0 (0, 0, 0, 20866, 1746)

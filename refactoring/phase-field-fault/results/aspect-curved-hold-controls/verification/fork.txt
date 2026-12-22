@@ -1,0 +1,62 @@
+2026-12-22T13:39:47 waiting (0, 0, 0, 20194, 2259) ['python3', '-u']
+2026-12-22T13:39:47 running (0, 0, 0, 20194, 2259)
+Traceback (most recent call last):
+  File "refactoring/phase-field-fault/results/aspect-curved-hold-controls/fork.py", line 10, in <module>
+    from hold_fe import (ActivationPlane, archived, corner, energy, read, recover, solve,
+                         trace, wide, write, G, data, peak, gamma)
+  File "refactoring/phase-field-fault/results/aspect-curved-hold/hold_fe.py", line 12, in <module>
+    from common import (data, same, restore, trace, empty, peak, recover, check_pair, wide,
+                        ActivationPlane, write, read, gamma, gate, G, work, energy, validate, save)
+  File "build-controls/lib/aspect-curved-spread/common.py", line 13, in <module>
+    from cases import ActivationPlane, read, write, root, peak, wide, validate, recover
+  File "build-controls/lib/aspect-curved-replay/cases.py", line 13, in <module>
+    from adaptive_ramp import restored
+  File "build-controls/lib/aspect-curved-loading/adaptive_ramp.py", line 12, in <module>
+    from fe_stream import (ActivationPlane, Meter, Observer, Unpredicted, base, empty,
+                           established, knots, observe, refine, restore,
+                           save, validate, write)
+  File "build-controls/lib/aspect-curved-overnight/fe_stream.py", line 14, in <module>
+    from timing_audit import Observer
+  File "build-controls/lib/aspect-curved-timing/timing_audit.py", line 7, in <module>
+    from stages import ActivationPlane, restore, G, gamma, magnitude, peak, wide, table, tips
+  File "build-controls/lib/aspect-curved-trbdf2/stages.py", line 10, in <module>
+    from activation_plane import ActivationPlane
+  File "build-controls/lib/aspect-curved-activation/activation_plane.py", line 7, in <module>
+    from windows import root
+  File "build-controls/lib/aspect-curved-activation/windows.py", line 10, in <module>
+    from evolution import window
+  File "build-controls/lib/aspect-curved-entry/evolution.py", line 13, in <module>
+    from plane import Plane, State, Mechanics, wide, G, ell, magnitude, b, Dc, eta, peak, age, balance, compression
+  File "build-controls/lib/aspect-curved-entry/plane.py", line 11, in <module>
+    from operators import Domain
+  File "build-controls/lib/prescribed-curved-growth/operators.py", line 8, in <module>
+    from chart import Axis, Chart, L, H, ell, density, G, columns, peak, wide, product, grid, scale
+  File "build-controls/lib/prescribed-curved-growth/chart.py", line 13, in <module>
+    import loading
+  File "refactoring/phase-field-fault/results/loading-timescale/loading.py", line 12, in <module>
+    from hold import (Plane, State, Dc, audit, peak, reconstruct, bracket, minimum, columns,
+                      argument, read, save, same)
+  File "refactoring/phase-field-fault/results/directional-seed-growth/hold.py", line 9, in <module>
+    from slab import Slab, columns, peak, save, ell, G, surface_rows, wide
+  File "refactoring/phase-field-fault/results/finite-seed-entry/slab.py", line 11, in <module>
+    from driver_checks import surface_rows
+  File "refactoring/phase-field-fault/results/first-finite-slip-damage/driver_checks.py", line 10, in <module>
+    from mixed_path import (Continuation, D, G, Snapshot, advance, age, beta, fork, inverse,
+                            label, peak, speed_target, travel_target)
+  File "refactoring/phase-field-fault/results/first-finite-slip-damage/mixed_path.py", line 12, in <module>
+    from damage_reference import D, G, Problem, State, age, direct_effect, peak, wide
+  File "refactoring/phase-field-fault/results/first-coupled-damage-increment/damage_reference.py", line 13, in <module>
+    from mixed import D, G, Strip, peak
+  File "refactoring/phase-field-fault/results/overnight-matched-sliding/mixed.py", line 13, in <module>
+    from history import Law, ref
+  File "refactoring/phase-field-fault/results/stationary-cut-weakening/history.py", line 12, in <module>
+    from space import (Grid, Projected, masks, Square, ref, D, probes, center,
+                       memory, c, peak)
+  File "refactoring/phase-field-fault/results/stationary-cut-weakening/space.py", line 21, in <module>
+    from model import Square, ref, normals, mixed_problem, F, c, k, peak
+  File "refactoring/phase-field-fault/results/stationary-cut-qualification/model.py", line 12, in <module>
+    import reduced as ref
+  File "refactoring/phase-field-fault/results/inclined-cut-equilibrium/reduced.py", line 18, in <module>
+    from section import age, midpoint, inverse, r, scale
+ModuleNotFoundError: No module named 'section'
+2026-12-22T13:39:48 done 1 waited 0 (0, 0, 0, 20247, 2259)

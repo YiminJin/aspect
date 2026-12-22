@@ -1,0 +1,7 @@
+2026-12-22T13:50:54 waiting (0, 0, 0, 19837, 2053) ['python3', '-u']
+2026-12-22T13:50:54 running (0, 0, 0, 19837, 2053)
+coarse A 441 pairs 17 extra endpoints
+coarse B 441 pairs 17 extra endpoints
+fine A 866 pairs 17 extra endpoints
+Comparison 16.99475958399853 16.806562408999998 909592
+2026-12-22T13:51:12 done 0 waited 0 (0, 0, 0, 20066, 2041)

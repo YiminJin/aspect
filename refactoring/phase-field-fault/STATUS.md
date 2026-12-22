@@ -1,5 +1,53 @@
 # Phase-field fault working record
 
+## 20C.10 controls · sliding on the sections present at the stop
+
+**Continued damage renews sliding on the original 572 sections.**
+On the nested clock, fresh mean slip at 44 µs is 44.63352 µm in
+the coupled calculation and 1.93089 µm with phase held fixed.
+Of the additional 132.09986 J/m of friction and radiation,
+127.70539 J/m occurs on those same sections. Their mean slip
+difference changes by at most 0.57 nm across 831 common times
+when the clock changes. Pointwise traction and rate tests fail.
+At the worst frozen traction discrepancy the incoming rate term
+acts on a compliance of 3.50 × 10⁻²⁶ m/Pa. The short common-parent
+refinement retains the bend slip difference.
+
+The fixed-phase static energy difference agrees with half the
+signed section work to 2.36 × 10⁻¹³ J/m. Available energy is
+6.032224 J/m on both ramp histories. Frozen sliding stays below
+this bound at every stage, reaching 5.75891 J/m on the nested
+clock. Locking integrated slip with finite reactions leaves
+damage stationary for three pairs and after cold perturbation.
+The independent review reintegrates 5228 stages. Nine pairs
+also agree with the original full Newton corrections.
+
+Local branch `experiment/20c10-hold-controls` starts at
+dab77b871ec49893bb1ee7956c43b94a3416d750. The independent
+36 × 24 FE calculation uses each archived ramp block 45,
+one worker with one numerical thread and no MPI. The two
+frozen runs take 581 and 1125 s with peak RSS 1067400 KiB.
+The commands below replay the serial study from the worktree
+root. The run guide includes the retained-data checks and the
+review records the failed tests, costs and scope.
+
+```bash
+export t="$PWD/build-hold-control-replay"
+c=refactoring/phase-field-fault/results/aspect-curved-hold-controls
+nice -n 19 taskset -c 20 bash "$c/run.sh"
+```
+
+```text
+refactoring/phase-field-fault/results/aspect-curved-hold-controls/README.md
+refactoring/phase-field-fault/results/aspect-curved-hold-controls/controls.png
+refactoring/phase-field-fault/results/aspect-curved-hold-controls/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-hold-controls/REVIEW.md
+```
+
+Stop here for scientific review. Resolve the small-capacity
+time dependence before using individual forces. No model or
+production change follows from this fixed-mesh experiment.
+
 ## Stage 20C.10 · fixed walls and continued damage
 
 **The connected 0.020 contour and fresh sliding advance into

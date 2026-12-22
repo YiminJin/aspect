@@ -1,0 +1,25 @@
+--- audit_tr.py
++++ control_audit.py
+@@ -40 +40 @@
+-def physical(o,old,g,s,previous,before,f,rows,dt,k,restricted=False):
++def physical(o,old,g,s,previous,before,f,rows,dt,k,restricted=False,control=None):
+@@ -85,0 +86,10 @@
++    if control=="B":
++        # All rows are equality reactions. Still report the free-growth scores.
++        assert np.array_equal(s.d,old.d) and np.array_equal(live,prior)
++        result["free_ratio"] = result.pop("ratio")
++        result["free_projection"] = result.pop("projection")
++    if control=="C":
++        # A Lagrange multiplier replaces the signed resistance law.
++        assert not old.V.any() and not s.V.any()
++        assert np.array_equal(s.slip,old.slip) and np.array_equal(s.travel,old.travel)
++        result["reaction_Pa"] = result.pop("law")
+@@ -88 +98 @@
+-    if not restricted:
++    if not restricted and control!="B":
+@@ -168 +178 @@
+-def check_pair(o,old,trial,start,restricted=False):
++def check_pair(o,old,trial,start,restricted=False,control=None):
+@@ -176 +186 @@
+-        result,C,D = physical(o,old,g,state,states[-1],fields[-1],current,r,dt,k,restricted)
++        result,C,D = physical(o,old,g,state,states[-1],fields[-1],current,r,dt,k,restricted,control)
