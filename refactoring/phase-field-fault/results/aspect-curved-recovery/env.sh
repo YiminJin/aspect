@@ -3,7 +3,10 @@
 export src=${src:-$PWD}
 export d=refactoring/phase-field-fault
 export h=$src/$d/results/aspect-curved-hold
-source "$h/env.sh"
+integration=$PWD
+cd "$src" || return 1
+source "$h/env.sh" || return 1
+cd "$integration" || return 1
 export v=$d/results/aspect-curved-recovery
 export r=$src/$d/results s=$src/$d/results/aspect-curved-spread
 export w=$src/$d/results/aspect-curved-replay
