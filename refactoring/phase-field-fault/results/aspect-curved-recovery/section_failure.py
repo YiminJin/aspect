@@ -63,7 +63,7 @@ def diagnose(o, step, name, pair):
 def crosscheck(o,folder):
     """Hold the ASPECT mixed and phase fields fixed. Rebuild the projected moments at 65 digits."""
     p = precision
-    p.chart = p.Chart()
+    chart = p.Chart()
     val = p.value
     incoming = load(o,folder/"pair14.bin")
     previous = incoming.end.s
@@ -78,8 +78,8 @@ def crosscheck(o,folder):
             drives = o.integral(f["F"]*f["Z"])
             for key in keys:
                 key = int(key)
-                C,D = p.section(s.u,s.d,key,6)
-                c12,d12 = p.section(s.u,s.d,key,12)
+                C,D = p.section(chart,s.u,s.d,key,6)
+                c12,d12 = p.section(chart,s.u,s.d,key,12)
                 U,T,V = val(previous.slip[key]),val(previous.theta[key]),val(previous.V[key])
                 T = T or p.mp.one
                 if not k:

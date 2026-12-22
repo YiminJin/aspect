@@ -219,3 +219,52 @@ All job times here are UTC, beginning 22 December 2026.
   On the previous eight comparisons only the diagnostic
   geometric length changes when the terminal segments are
   excluded. Recheck the full curves separately.
+
+* 22:55–59. Seeding from the other bracketed row reproduces
+  both late failed requests exactly. Using the incoming fields
+  at the two original 48 × 32 requests also works, including an
+  extra e recovery on the nominal grid. At g of 11.291421 µs,
+  however, the incoming fields lead to a different two-cycle.
+  After the only permitted replacement the solve returns to
+  the initial alternating reactions on 3786. It spends 187
+  factorizations without an accepted pair. Keep this result.
+  Test the reverse orientation at all three earlier requests
+  and the following late g. For that following request use the
+  accepted cold repeat, not a new reconstruction of its start.
+
+* 23:02–03. The nested 48 check is now closed at 37 µs.
+  On the failed incoming start at 11.291421 µs, the trial
+  correction repeatedly omits 4746 after the stiff-ray pivot
+  despite a large negative held reaction. The extrapolated
+  solution moves this row. In one control keep the incoming
+  predictor and the identical scalar bracket, change only the
+  seed direction by omitting that pivot, and still remove
+  every crossing row. Require the standard fresh two-stage
+  solve with its original pivots. Leave the primary retry,
+  failures, state and acceptance unchanged.
+
+* 23:06–13. The five independent post-window paths and all
+  cold and veto controls pass Cartesian reassembly. The
+  diagnostic change to the seed direction succeeds at g in
+  seven full steps from the identical scalar start. A separate
+  scalar start is needed at e. Both stages then pass on the
+  unchanged solve. Leave the failed incoming path in place.
+  At 39 µs the 48 × 32 nested history has closed and packed
+  block 29. The subsequent 40.275126 µs g challenge on the
+  36 × 24 grid also converges from incoming fields, with
+  140 factors. Compare this pair separately from the original
+  request to 40.25 µs.
+
+* 23:14–18. All 16 successful extra requests and the pilot on
+  the earlier failure pass independent reassembly. The control
+  without the stiff-ray pivot in the seed matches all 60 prior
+  iterations and the complete scalar trace up to that change.
+  The refused incoming start has its original ledger and fields.
+  Four same-request compliance discrepancies exceed the scale
+  used for a fixed-field comparison. Independently integrate
+  both fields and the change due to the phase derivative.
+  The 32 reconstructions, including the worst traction keys,
+  agree at fixed fields. The measured phase change accounts for
+  all four differences. Generalizing the high-precision Q2
+  derivatives to the 48 grid preserves all 660 original records
+  and the separate ASPECT diagnosis byte for byte.

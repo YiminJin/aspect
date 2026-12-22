@@ -11,8 +11,11 @@ content than pointwise convergence.
 ## One physical attempt
 
 Retain Q2 displacement with zero correction on the walls, Q1
-pressure with the original point gauge, Bernstein DG2 phase
-with the original penalty and AT1 surface variation. On the
+pressure and Bernstein DG2 phase with the original penalty and
+AT1 surface variation. The factorization eliminates the lower-left
+pressure coordinate. For the physical residual recover nodal
+pressure in Pa with its volume mean removed, then check every
+divergence row including the one omitted from the solve. On the
 0.75 × 0.50 m box hold the affine lift at \(S/G\), \(S=82\)
 MPa after 8 µs. All three wall velocities in every hold pair
 are zero. The pressure convention, shear modulus \(G=80/3\)
@@ -99,6 +102,13 @@ e. Count seed factorizations with all other factorizations,
 record scalar probes, trial step lengths and failed searches
 separately, and retain the actual alternating iterates.
 
+One diagnostic control on a stalled incoming-field start
+uses all classified free rows for the initial search direction,
+including rows sharing stiff rays. This changes only the
+candidate initial guess. It still reassembles after each
+bound crossing and uses the same merit and search limits. The
+fresh two-stage solve still applies every original pivot.
+
 The independent challenges use the incoming mixed and phase
 fields at both stages, or reverse the segment and choose a
 different bracketed row where available. On a pair without
@@ -115,7 +125,16 @@ time leaves the discrete problem unchanged. Compare both stages,
 including individual virgin signs and ties, changing phase rows,
 absolute signed stress components, pointwise history and each
 material ledger. The stopping test still belongs to the 20C.10
-solver. The safeguarded step is a candidate for a diagnostic retry
+solver. Require the reassembled momentum and divergence
+maxima below \(10^{-13}\) in the original scaled mixed units,
+the pressure mean below \(10^{-5}\) Pa, phase projection below
+\(5\,10^{-10}\), and solved-to-rebuilt normalized row difference
+below \(10^{-12}\). The slip, travel and inventory limits are
+\(10^{-15}\) m, age \(10^{-13}\) s, the signed law \(10^{-4}\) Pa,
+the relative section equation \(10^{-11}\), and the energy
+identity \(10^{-9}\) J/m. These physical tests apply on top of
+the restricted Newton convergence test. The safeguarded step
+is a candidate for a diagnostic retry
 on that reference FE implementation. This experiment gives no
 general convergence or uniqueness theorem.
 

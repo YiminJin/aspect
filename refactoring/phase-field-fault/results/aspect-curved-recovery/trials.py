@@ -72,13 +72,14 @@ def experiment(a):
     saved = archive/failed.get(a.case,"peakWindow/"+a.case)
     if a.test=="window":
         assert o.nx==36 and a.case!="early"
-        run(o,a.label,root/"origin/21",requests(saved),a.mode,saved if a.mode!="incoming" else None)
+        run(o,a.label,root/"origin/21",requests(saved),a.mode,saved if a.mode not in ("incoming","unpivoted") else None)
     elif a.test=="request":
         run(o,a.label,saved,[next_target(saved,o)],a.mode)
-    elif a.test=="resume":
+    elif a.test in ("resume","next"):
         source = root/a.source
         left = checkpoint(o,source)[0][1].time
-        run(o,a.label,source,[x for x in requests(saved) if x>left],a.mode)
+        remaining = [x for x in requests(saved) if x>left]
+        run(o,a.label,source,remaining[:1] if a.test=="next" else remaining,a.mode)
     elif a.test=="suffix":
         source = root/a.source
         left = checkpoint(o,source)[0][1].time
@@ -92,9 +93,9 @@ def experiment(a):
 
 if __name__=="__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("test",choices=("window","request","resume","suffix"))
+    p.add_argument("test",choices=("window","request","resume","next","suffix"))
     p.add_argument("case",choices=(*failed,"even0","even1","shift0"))
     p.add_argument("label")
-    p.add_argument("--mode",choices=("original","root","guard","opposite","incoming"),default="original")
+    p.add_argument("--mode",choices=("original","root","guard","opposite","incoming","unpivoted"),default="original")
     p.add_argument("--source")
     experiment(p.parse_args())

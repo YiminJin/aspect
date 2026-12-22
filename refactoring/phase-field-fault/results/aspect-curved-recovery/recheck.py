@@ -30,13 +30,23 @@ def verify_events(o, folder, previous, low, serial, event):
     assert (old.time,low[1].time,high[1].time,denied[1].time)==tuple(
         float(event[k]) for k in ("parent","low","high","proposal"))
     assert 0<(high[1].time-low[1].time)/(denied[1].time-old.time)<2.e-6
+    attempt, = [r for r in read(folder/"attempts.csv") if not int(r["accepted"])
+                and float(r["parent"])==old.time and float(r["end"])==denied[1].time]
     ties = [[],[]]
     out = []
     for label,trial in (("low",low),("high",high),("denied",denied)):
         for k,(r,s,C,D,f) in enumerate(check_pair(o,old,trial,recover(o,old),restricted=True)):
             assert np.array_equal(live,s.theta>0)
             a,b = (virgin(o,live,v) for v in (trial[k+2],f["phase"]))
-            if label=="low" or k==0:
+            if label=="denied":
+                # The thrown-away proposal can have crossed at g already. Neither
+                # stage can be published. Check the recorded signs without assuming
+                # the same g sign as the two short, localized witnesses.
+                assert a[0]==wide(attempt[("internal","endpoint")[k]])
+                assert (a[0]<0)==(b[0]<0)
+                if k:
+                    assert a[0]<0
+            elif label=="low" or k==0:
                 assert a[0]>=0 and b[0]>=0
             else:
                 assert a[0]<0 and b[0]<0
@@ -52,6 +62,7 @@ def verify_events(o, folder, previous, low, serial, event):
                             energy=r["identity"],mixed=r["momentum"]))
     ids = np.fromstring(event["ties"],dtype=int,sep=" ")
     assert len(ids) and all(np.array_equal(np.intersect1d(*t),ids) for t in ties)
+    assert 0<=wide(event["spread"])<min(wide(event["low1_"+key]) for key in ("solved","rebuilt"))
     touched = np.asarray(o.meet[ids//9,:].getnnz(axis=0)).ravel()>0
     grant = np.flatnonzero(touched & ~live)
     assert np.array_equal(grant,np.fromstring(event["keys"],dtype=int,sep=" "))

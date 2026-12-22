@@ -109,7 +109,7 @@ class ObservedNewton(Coupled):
         earlier = self.incoming_stage if previous is parent else parent
         self.mask = previous.d>earlier.d
         self.reference_guess = self.guesses.get(time)
-        if self.reference_guess is None and self.mode=="incoming":
+        if self.reference_guess is None and self.mode in ("incoming","unpivoted"):
             self.reference_guess = SimpleNamespace(time=time,u=previous.u,d=previous.d)
         result = super().solve(parent,previous,time,h,target,live)
         rd = self.residual[1]
@@ -189,7 +189,7 @@ class ObservedNewton(Coupled):
         u,d = fields(q)
         assert 0<q<1 and self.probes[first]["reaction"]==r0[i] and self.probes[first+1]["reaction"]==r1[i]
         count = self.corrections
-        if self.mode in ("guard","opposite","incoming"):
+        if self.mode in ("guard","opposite","incoming","unpivoted"):
             u,d = self.safeguard(u,d)
         self.guesses[self.time] = SimpleNamespace(time=self.time,u=u,d=d)
         self.seeds.append(dict(pair=self.pairs,time=self.time,stage=self.stage,row=i,weight=q,
@@ -227,8 +227,12 @@ class ObservedNewton(Coupled):
             free = self.allowed & ((d>lower)|(rd<-.5*self.domain.tol))
             self.point = u,d
             self.changed("seed classification",self.mask,free,rd,[worst])
-            Coupled.pivot(self,free,lower,d,rd,data[4])
-            self.changed("seed pivot",self.mask,free,rd)
+            # Test whether postponing a competing row on a stiff ray is
+            # responsible for a stalled search. Only change the direction
+            # used for seeding. The fresh Newton solve keeps its own pivot.
+            if self.mode!="unpivoted":
+                Coupled.pivot(self,free,lower,d,rd,data[4])
+                self.changed("seed pivot",self.mask,free,rd)
             # Obtain the same feasible full update as in Coupled.solve.
             # As in that solve, reassemble after each bound crossing.
             current = d
