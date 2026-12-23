@@ -268,3 +268,65 @@ All job times here are UTC, beginning 22 December 2026.
   all four differences. Generalizing the high-precision Q2
   derivatives to the 48 grid preserves all 660 original records
   and the separate ASPECT diagnosis byte for byte.
+
+* 23:19–29. Replaying all eight earlier contour and signal
+  tables after restricting the bend to its curved part gives
+  identical decompressed data. The independent 48 × 32 nested
+  history closes at 41 µs and packs 35 accepted pairs and
+  their physical witnesses from block 30. Its three grants
+  use the nominal grid's same tied rows at different times.
+  Keep event brackets separate from the marker clocks.
+* 23:33. The repeated field audit has passed the nominal
+  late blocks 27 through 32 and nested 27 through 29. Extend
+  that read-only pass to every earlier new FE block. Account
+  for it separately from live checks. Use hard links to
+  retain the new records and a complete inventory including
+  the local dense companions. Preserve disk space for the
+  last time-refined blocks.
+
+* 23:39–50. The nested block from 41 to 43 µs passed and
+  packed all 33 accepted pairs. In the last block the low at
+  43.563579204 µs granted the final large group. The nested
+  history then reached 43.625 µs at step 11. The unmodified
+  solver exhausted its endpoint correction budget on the
+  request to 43.698223305 µs. Keep the 11 pairs and all
+  witnesses. Request exactly the same times on a cold start
+  from that prefix, allowing only the existing bounded seed
+  diagnostic on a cycle. Charge the first failure separately.
+  Add a signed high-precision section check at the attempted
+  endpoint if recovered, and at the largest new traction
+  discrepancy between these two clocks.
+
+* 23:55–00:00 on 23 December. The cold endpoint failure on
+  the nested clock matches the same 92 factors. Row 7245 has
+  a sign-changing bracket. Sixteen probes suffice to seed the
+  fresh solve. That pair and the five further requests all
+  pass through 44 µs. The two 48 × 32 histories now cover
+  the entire nominal interval. Include both pieces of the
+  final block in the closed-field reassembly and all common
+  clock comparisons. Preserve the failed attempt separately.
+
+* 00:01–06. Both full histories on each grid and the five
+  individual windows have passed the readback. The nested
+  48-grid trajectory gives the same 27 groups and a final
+  contour 1.304 µm behind its nominal history. Its worst
+  common traction gap is 0.425214 MPa. Signed bisection on
+  each field reproduces both tractions. All 729 common
+  rates still miss the absolute test. Retain the records of
+  32 coefficients with different net growth at 27.323223 µs
+  despite agreement of the instantaneous masks. Recompute
+  peaks with the two station ledgers and vary the inspection
+  window. No peak within ±0.25 µs of a large group on any
+  of the four clocks. The repeat FE assembly covers 2,094
+  accepted stages and 318 witness stages. No omission.
+
+* 00:06–09. Reopened the sealed data using a fresh scratch
+  directory. Both older manifests and all retained files
+  checked. The new independent pass reproduced the failures,
+  8 rate tables, 28 summaries, mixed comparison through
+  the restart, fixed-position results, changed rows, peaks
+  and figure. Keep the full record on the isolated branch
+  including a list of all disk companions. The evidence
+  supports a matched straight control next. Leave the
+  geometry qualification, policy for retries and eventual
+  direction choice open. No change to the accepted model.

@@ -1,5 +1,75 @@
 # Phase-field fault working record
 
+## Stage 20C.11 · nonlinear recovery and prescribed bend advance
+
+**Both prescribed bends sustain fresh sliding and connected
+advance through 44 µs in the independent FE histories.**
+The isolated branch `experiment/20c11-curved-recovery` starts
+at dab77b871. The parent reconstruction and cycle diagnostic
+are 1c9564d45 and 17574d22a, the field archive and partition
+comparisons 16ae9e41a and c0fa4b0d7, and the mesh and independent
+checks 7de24bae0 and 029a0459f. Private ASPECT continuation,
+refusal and corner geometry are df51aa89a, 66fd6d763 and
+09dab3a1d. Full vetoes and the stalled starting direction
+are 9f976a3f0 and 00c4caddc. The final
+clock, residual and history audits are 45f8525f9. The archived
+results and companion inventory are c464a170d.
+
+The two late Newton failures on the 36 × 24 mesh are recoverable
+at unchanged target times. The scalar seed alone fails. The
+five partitions move the final connected arclength by 27.11 nm
+across their range. Local traction on section 287 still differs
+by 3.47 MPa. One incoming guess fails at 11.291421 µs. A diagnostic
+change of the seed direction recovers it. The safeguarded retry
+has no general qualification.
+
+Reducing h from 20.833 to 15.625 mm changes the number of
+large eligibility steps from four to six. Cell projections
+predict the admitted sections. No coincident peak is resolved
+in the sampled bend maximum, specimen maximum or loss power.
+Nominal 0.020 gains are 89.425 and 90.904 mm per side. The
+outer joint endpoint brackets separate by at least 0.375 µs.
+On 48 × 32 the time refinement changes final reach
+by 1.304 µm. All 27 grants retain their members and all 729
+absolute rate tests fail. A further e failure at 43.698223 µs
+recovers on the same request. Reassembly of every new FE run
+includes 2,094 accepted and 318 witness stages. Independent
+readback covers 5,089 physical pairs across ten overlapping
+histories. Forty prior files were compared byte for byte.
+
+The old 28.594595 µs failure remains. The private one-rank
+replay now verifies only to 34.547145906 µs, with 24 keys
+pending. At g of the next request both the original run and
+a cold repeat fail the relative section equation and compliance
+checks on keys 420 and 1950. The independent reconstruction
+isolates sensitivity to corner clipping. Exclude that pair
+and its three successors.
+
+The following commands run from the isolated worktree using
+the retained disk companions. Full reproduction, costs,
+restart locations, plots and the verification scope accompany
+the one-page decision.
+
+~~~bash
+export src=/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184
+export v=refactoring/phase-field-fault/results/aspect-curved-recovery
+t="$PWD/build-verify-20c11" bash "$v/check.sh"
+~~~
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-recovery/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-recovery/recovery.png
+refactoring/phase-field-fault/results/aspect-curved-recovery/RESULTS.md
+refactoring/phase-field-fault/results/aspect-curved-recovery/REVIEW.md
+refactoring/phase-field-fault/results/aspect-curved-recovery/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-recovery/COSTS.md
+~~~
+
+**Next decision.** Compare with a straight guide at matched
+physical and numerical controls before inferring any preference
+or opening free path selection. Qualify cut precision before
+extending the private native history. No production code changed.
+
 ## Stage 20C.10 · fixed walls and continued damage
 
 **The connected 0.020 contour and fresh sliding advance into

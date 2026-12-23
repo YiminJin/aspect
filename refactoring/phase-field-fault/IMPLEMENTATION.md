@@ -93,6 +93,35 @@ at cessation. The fully coupled and force-only rules can disagree
 even when the next equilibria agree. Neither rule has been changed
 in ASPECT.
 
+Stage 20C.11 tests nonlinear recovery and spatial refinement
+on the same prescribed bends. The only new solver operation
+is a private FE initial guess. The 20C.10 `hold_fe.solve` calls
+`Continuation.advance`, which submits a pair to `Coupled.trial`.
+After a cycle `ObservedNewton` can supply a bracketed and
+damped displacement, pressure and phase guess. A fresh solve
+retains the old obstacle, material origins, times and signs.
+`Observations.accept` checks the resulting pair and ledger.
+The private ASPECT binary uses its own native pair through
+`CohesiveFaultSystem::solve_stationary_growth`, `Growth::TR::run`,
+`probe` and `locate`. It contains no new recovery logic.
+
+The growth evidence uses connected phase, travel, signed slip
+and work measured with physical arclength weights. Permission
+grants depend on the cells touched by the section normals.
+Counting newly permitted sections is insufficient to infer a
+sliding event. Local clock accuracy, retry policy and a choice
+of path remain open. No production setting changes.
+
+~~~text
+refactoring/phase-field-fault/results/aspect-curved-recovery/EVIDENCE.md
+refactoring/phase-field-fault/results/aspect-curved-recovery/RUN.md
+refactoring/phase-field-fault/results/aspect-curved-recovery/cycling.py
+refactoring/phase-field-fault/results/aspect-curved-recovery/recheck.py
+refactoring/phase-field-fault/results/aspect-curved-recovery/measure_paths.py
+refactoring/phase-field-fault/results/aspect-curved-recovery/projection.py
+refactoring/phase-field-fault/results/aspect-curved-recovery/readback.py
+~~~
+
 Stage 20C.10 closes the ramp at 8 µs and holds the same wall
 displacement. The private ASPECT replay consumes the 7.40 µs
 native checkpoint. Its coupled pair uses the seed's interval

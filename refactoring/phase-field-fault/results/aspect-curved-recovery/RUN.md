@@ -1,5 +1,10 @@
 # Reproducing the 20C.11 hold experiment
 
+For verification of the existing evidence, go directly to
+**Verify the retained experiment** below. The full solve
+commands also document failed requests. They require a new
+disk directory with enough space for both histories.
+
 Use the isolated experiment checkout at the recorded commit. Keep the
 20C.10 tree and outputs read-only. All simulation data below use SI.
 The two lab jobs can proceed independently. Never exceed two jobs in
@@ -157,8 +162,23 @@ python3 -u "$v/bundle.py" --reduce 4 mesh48/{17..25}
 python3 -u "$v/measure_paths.py" mesh48 --through 25 --output "$t/at31"
 python3 -u "$v/mesh.py" mesh48 26 32
 python3 -u "$v/bundle.py" --reduce 4 mesh48/{26..32}
-python3 -u "$v/mesh.py" time48 17 32 --pack
+if python3 -u "$v/mesh.py" time48 17 32 --pack; then
+  echo 'Expected the failed 43.698223 microsecond endpoint' >&2
+  exit 1
+fi
+grep -F "ArithmeticError: ('Newton'" "$t/time48/32/failure.txt"
+python3 -u "$v/retry.py" time48/32 time48/32b --n 4 --mode guard
+python3 -u "$v/bundle.py" --reduce 4 time48/{32,32b}
 ```
+
+Block 32 of the nested history is a verified prefix ending
+at 43.625 µs. The first attempt at the following endpoint
+failed. Its restart replays that same request, including the
+Newton limit, before seeding the new solve. Each part has
+its own cost, parent, final pair, steps and ledger. At the
+common endpoint the mixed comparison closes the switch
+count and then streams the resumed fields. It concatenates
+only accepted station histories for the independent scorer.
 
 The initial campaign packed 17–21 and 22–25 in two groups.
 Packing these together after 25 produces the same numerical
@@ -245,6 +265,128 @@ normal integration. The residual tests apply even when the
 rate and loss are several orders of magnitude below those
 of the neighboring sections. No row is exempt.
 
+## Changes of initial fields and bracket orientation
+
+Use the already saved exact parents for these controls. Each
+command writes a fresh folder. The following zero-step Newton failures must show a
+recorded iteration limit. Check its failure record explicitly
+before interpreting any comparison. The extra "next" target is
+the 40.2928932188 µs request following the first recovered pair.
+The separate post-veto and cold first pairs agree exactly.
+
+~~~bash
+for name in even2 shift1;do
+  if python3 -u "$v/trials.py" request "$name" "opposite/$name" --mode opposite;then
+    step=1
+    if [ "$name" = shift1 ];then step=6;fi
+    python3 -u "$v/assess.py" "guarded/$name" "opposite/$name" --step "$step"
+  else
+    test -f "$t/opposite/$name/failure.txt"
+  fi
+done
+for name in early mesh nested; do
+  n=4
+  if [ "$name" = early ];then n=3;fi
+  if python3 -u "$v/trials.py" request "$name" "incoming/$name" --mode incoming; then
+    python3 -u "$v/assess.py" "retry/$name" "incoming/$name" --n "$n"
+  else
+    test -f "$t/incoming/$name/failure.txt"
+  fi
+done
+for name in even0 early mesh nested; do
+  n=4
+  if [ "$name" = early ] || [ "$name" = even0 ];then n=3;fi
+  if python3 -u "$v/controls.py" other "$name";then
+    python3 -u "$v/assess.py" "cold/$name" "other/$name" --n "$n"
+  else
+    test -f "$t/other/$name/failure.txt"
+  fi
+done
+python3 -u "$v/bundle.py" --reduce 3 opposite/{even2,shift1} incoming/early other/{even0,early}
+python3 -u "$v/bundle.py" --reduce 4 incoming/{mesh,nested} other/{mesh,nested}
+
+for name in early mesh nested;do
+  n=4
+  if [ "$name" = early ];then n=3;fi
+  if python3 -u "$v/trials.py" request "$name" "opposite/$name" --mode opposite;then
+    python3 -u "$v/assess.py" "retry/$name" "opposite/$name" --n "$n"
+  else
+    grep -F "ArithmeticError: ('Newton'" "$t/opposite/$name/failure.txt"
+  fi
+done
+for mode in incoming opposite;do
+  if python3 -u "$v/trials.py" next even2 "$mode/next" --mode "$mode" --source repeat/even2;then
+    python3 -u "$v/assess.py" guarded/even2 "$mode/next" --step 2
+  else
+    grep -F "ArithmeticError: ('Newton'" "$t/$mode/next/failure.txt"
+  fi
+done
+python3 -u "$v/bundle.py" --reduce 3 opposite/{early,next} incoming/next
+python3 -u "$v/bundle.py" --reduce 4 opposite/{mesh,nested}
+~~~
+
+For an unsuccessful branch the packer finds zero completed
+steps. It retains the incoming and unchanged terminal pair
+and the recorded ledger. The physical reassembly commands
+below consume only successful pairs or a verified prefix.
+
+One additional diagnostic isolates the stiff-ray pivot during
+seed construction. Run it on the refused incoming predictor
+before creating the final challenge table. Run neither solve
+in an existing destination.
+
+~~~bash
+if python3 -u "$v/trials.py" request early unpivoted/early --mode unpivoted;then
+  python3 -u "$v/assess.py" retry/early unpivoted/early
+  python3 -u "$v/bundle.py" --reduce 3 unpivoted/early
+else
+  test -f "$t/unpivoted/early/failure.txt"
+  tail -n4 "$t/unpivoted/early/failure.txt"
+fi
+python3 -u "$v/challenge_checks.py"
+python3 -u "$v/local_return.py" --matched
+~~~
+
+## Closed-archive verification
+
+Use the unchanged preparation variables above. Each of the
+following takes one single-thread worker. The first reassembles
+both stages on each **successful** extra attempt. A zero-step
+failure contributes to the cost and rollback checks only.
+
+~~~bash
+python3 -u "$v/recheck.py" pilot/early
+for grid in 3 4;do
+  labels=()
+  for folder in "$t"/{repeat,opposite,incoming,other,unpivoted}/*;do
+    if [ ! -f "$folder/complete" ];then
+      test -f "$folder/failure.txt"
+      continue
+    fi
+    label=${folder#"$t"/}
+    case "${label##*/}" in
+      mesh|nested) n=4 ;;
+      *) n=3 ;;
+    esac
+    if [ "$grid" = "$n" ]; then labels+=("$label");fi
+  done
+  python3 -u "$v/recheck.py" --n "$grid" "${labels[@]}"
+done
+~~~
+
+Reassemble the completed 48 × 32 blocks from the archived fields.
+In the original run the most expensive late blocks were read back
+first. Independent reassembly can overlap a single simulation on
+a different, still open block. Do not repeat those parts of the
+reduction that write files while their readers are running.
+
+~~~bash
+python3 -u "$v/prior_checks.py"
+python3 -u "$v/recheck.py" --n 4 mesh48/{30..32} time48/{27..29} mesh48/{27..29}
+python3 -u "$v/recheck.py" --n 4 mesh48/{17..26} time48/{17..26}
+python3 -u "$v/recheck.py" --n 4 time48/{30..32} time48/32b
+~~~
+
 The combined reduction can be run after all physical solves.
 
 ```bash
@@ -259,3 +401,105 @@ files. Generating the figure alone uses the following command.
 ```bash
 python3 "$v/figure.py" "$t/measure" "$t/guarded/focus.csv" "$t/recovery.png"
 ```
+
+After the clocks close, `retain.py` records every block except
+the inherited native input, which is already in the pinned tree.
+The code refuses an FE block with unreduced accepted pairs.
+All shared bytes are immutable after sealing. In this experiment
+the scratch and result directories share disk blocks by hard link.
+The source benchmark and the solver build are never destinations.
+The following is the archival recipe for a **new** result tree.
+Never copy a new simulation over an existing result.
+
+~~~bash
+python3 -u "$v/retain.py" "$v/data" origin pilot guard guarded incoming retry cold veto suffix mesh48 native repeat opposite other unpivoted
+python3 -u "$v/retain.py" "$v/data" time48
+cp -al "$t"/{checks,review,summary,measure,rates,comparisons,original,logs,native_failure} "$v/"
+cp -al "$t"/{local_return,adjacent,matched,conditioning,prior_rows,native_restart,refined_sections}.csv "$v/checks/"
+cp -al "$t/recovery.png" "$v/"
+~~~
+
+The full on-disk record includes dense companions. To avoid a
+second multi-gigabyte copy in the local object store, the data
+directory has scoped exclusions for dense arrays and repeated
+native binaries. These files are present locally and covered by
+the same SHA-256 checks as the tracked files. The list of disk
+companions is in `companions.txt`. Keep the complete experiment
+directory for verification or copy it as a unit with the pinned
+20C.10 inputs. A checkout containing only the tracked files
+cannot perform the full verification. Repeating a physical run
+can change elapsed times and unused long-double padding.
+
+From inside the experiment results directory, after finalizing
+the documentation, generate the inventory and manifest as follows.
+
+~~~bash
+git ls-files -oi --exclude-standard -- data | LC_ALL=C sort >companions.txt
+find . -type f ! -path ./checksums.sha256 -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >checksums.sha256
+sha256sum --quiet --check checksums.sha256
+~~~
+
+## Verify the retained experiment
+
+Run the following from the root of the isolated checkout to verify
+the delivered evidence. This creates only the indicated fresh
+scratch directory. No ASPECT replay or Newton solve is needed.
+
+~~~bash
+export src=/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184
+export v=refactoring/phase-field-fault/results/aspect-curved-recovery
+t="$PWD/build-verify-20c11" bash "$v/check.sh"
+~~~
+
+This verifies the two older manifests and the whole new record,
+reproduces the earlier failed relative comparison, opens the
+native restart chain including the failed cold request, checks
+the two geometric calculations, challenges the scalar starts and
+the local signed law, and verifies the measured rate, cost,
+crossing, projection and impact tables. It independently reads
+the full stage records and compares the figure byte for byte.
+The archived run reproduced eight rate tables and 28 summary
+tables. It repeated the last mixed comparison across the cold
+restart and reconstructed the row motions and all peak counts.
+The separate high-precision checks use the archived coefficients.
+The verification transcript is in `logs/verification`.
+For mixed-equation reassembly use the commands in this guide
+with `--data "$PWD/$v/data"` added to each call of `recheck.py`.
+The more expensive complete FE comparison arrays can be
+regenerated with the two `full_compare.py` commands in
+`analyze.sh` using that same source.
+
+### Resumable checkpoints
+
+Each FE restart uses `end.npz` and `ledger.npz` from the listed
+directory. Open both with the indicated geometry using
+`hold_fe.checkpoint`. The early controls, nominal and nested
+histories keep the prior stage for the predictor. The restart
+never uses a comparison result. Recover the station rules and
+the 5.75 and 8 µs origins from the respective original grid
+in the pinned 20C.10 data. Each trajectory's `blocks.csv`
+lists its immutable ancestry.
+
+| State | Directory relative to this experiment | Use |
+|---|---|---|
+| Common 40 µs pair | `data/origin/21` | Five schedules |
+| Last accepted 20-pair prefix before the error | `data/guard/even2` | Reproduce 40.25 µs only from the stored accepted pair |
+| Recovered 40.25 µs pair | `data/repeat/even2` | Next g challenge |
+| Independent 40.625 µs states | `data/guarded/{even0,even1,even2,shift0,shift1}` | Individual continuations |
+| Five terminal states | `data/suffix/{even0,even1,even2,shift0,shift1}` | 44 µs |
+| 48 × 32 nominal | `data/mesh48/25` and `data/mesh48/32` | 31 and 44 µs |
+| 48 × 32 nested | `data/time48/25`, `data/time48/32` and `data/time48/32b` | 31 µs, 43.625 µs before the failed request and 44 µs after the cold continuation |
+| Private ASPECT | `data/native/coarse17` and `data/native/prefix18` | 33 µs and the verified low at 34.547145906 µs |
+
+The last native binary is the pending permission after pair 14.
+The raw restart reader checks both the original and the cold
+request before extracting it. Keep the complete ledger and key
+arrays. The following diagnostic is safe with a **new** output
+directory and a prepared library. It does not launch ASPECT.
+
+~~~bash
+python3 "$v/native_restart.py" 18 --data "$PWD/$v/data" --extract "$t/last_verified"
+~~~
+
+Never restart from `native/coarse18` or `native/refused15`.
+No failed request is a valid parent.
