@@ -1,0 +1,9 @@
+Tue Dec 22 22:43:35 UTC 2026
+Quarantined coarse18 starting 3.4592751778558503e-05 {'run': 'coarse18', 'elapsed': '572.8526206360002', 'cpu': '570.060919', 'KiB': '1029840', 'steps': 18, 'pairs': 31, 'factors': 252, 'corrections': 245, 'true_residual': 1.80464e-14, 'time': np.longdouble('3.4999999999999996934e-05'), 'first_failure': 3.4592751778558503e-05}
+Native audit {'run': 'prefix18', 'elapsed': '572.8526206360002', 'cpu': '570.060919', 'KiB': '1029840', 'steps': 14, 'pairs': 31, 'factors': 252, 'corrections': 245, 'true_residual': 1.80464e-14, 'time': np.longdouble('3.454714590643352104e-05'), 'reported_steps': 18, 'reported_time': np.longdouble('3.4999999999999996934e-05'), 'prefix_factors': 221, 'prefix_pairs': 27, 'audit': 15.247571191001043}
+Rows moving beyond the last shared time 18 [1762 1763 1770 ... 6005 6012 6013]
+Rows moving beyond the last shared time prefix18 [1762 1763 1770 ... 6005 6012 6013]
+native-18.csv.gz 23 seconds 14.82 {'speed': 1.357127944908148e-13, 'force': 6.425731271519908e-06, 'net_n': 0, 'actual_n': 0, 'actual_held_signs_n': 0}
+Prefix verified through 3.454714590643352e-05 with pending keys [ 420  421  422  423  424  425  426  427  428  429  430  431 1940 1941
+ 1942 1943 1944 1945 1946 1947 1948 1949 1950 1951]
+Tue Dec 22 22:44:10 UTC 2026

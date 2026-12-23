@@ -1,0 +1,14 @@
+Tue Dec 22 21:05:04 UTC 2026
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/cold/even0 {'time': 4.0125e-05, 'steps': 1, 'pairs': 1, 'factors': 17, 'evaluations': 19, 'assembly': 3.265174784000001, 'factor': 8.450440032, 'backsolve': 0.16035789600000294, 'audit': 0.6534786570000506, 'elapsed': 15.295596367000144, 'KiB': 978832}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/veto/even0 {'time': 4.0125e-05, 'steps': 1, 'pairs': 2, 'factors': 32, 'evaluations': 36, 'assembly': 6.313893090000004, 'factor': 16.152663676999993, 'backsolve': 0.2956004250000097, 'audit': 0.6914206299998114, 'elapsed': 29.551639950000208, 'KiB': 1027652}
+Exact cold and post-veto match even0 4.0125e-05
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/cold/early {'time': 1.1329289321881344e-05, 'steps': 1, 'pairs': 1, 'factors': 11, 'evaluations': 13, 'assembly': 0.6510207180000003, 'factor': 1.2668894400000004, 'backsolve': 0.05014323199999948, 'audit': 0.5998578880007699, 'elapsed': 3.552593295999941, 'KiB': 973160}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/veto/early {'time': 1.1329289321881344e-05, 'steps': 1, 'pairs': 2, 'factors': 21, 'evaluations': 25, 'assembly': 1.2338097459999982, 'factor': 2.4126912239999996, 'backsolve': 0.0954169880000002, 'audit': 0.6458165989997724, 'elapsed': 6.798724683000728, 'KiB': 994404}
+Exact cold and post-veto match early 1.1329289321881344e-05
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/cold/mesh {'time': 1.075e-05, 'steps': 1, 'pairs': 1, 'factors': 14, 'evaluations': 16, 'assembly': 1.3551753390000014, 'factor': 3.6751013459999973, 'backsolve': 0.12081527900000122, 'audit': 1.4804764139998952, 'elapsed': 8.609493981000014, 'KiB': 1769076}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/veto/mesh {'time': 1.075e-05, 'steps': 1, 'pairs': 2, 'factors': 26, 'evaluations': 30, 'assembly': 2.5423483450000055, 'factor': 6.749883916999997, 'backsolve': 0.22473022400000087, 'audit': 1.5385747420004918, 'elapsed': 16.46133927699975, 'KiB': 1767468}
+Exact cold and post-veto match mesh 1.075e-05
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/cold/nested {'time': 1.07e-05, 'steps': 1, 'pairs': 1, 'factors': 10, 'evaluations': 11, 'assembly': 0.9779364059999995, 'factor': 2.644953867999998, 'backsolve': 0.08958920100000078, 'audit': 1.4884061319999091, 'elapsed': 6.9365186670002, 'KiB': 1764236}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/veto/nested {'time': 1.07e-05, 'steps': 1, 'pairs': 2, 'factors': 19, 'evaluations': 22, 'assembly': 1.876910039999999, 'factor': 4.968155676999995, 'backsolve': 0.16898202300000342, 'audit': 1.4862386069999047, 'elapsed': 13.442120701000022, 'KiB': 1756512}
+Exact cold and post-veto match nested 1.07e-05
+Tue Dec 22 21:07:06 UTC 2026

@@ -1,0 +1,15 @@
+Tue Dec 22 22:14:35 UTC 2026
+early 1 matching scalar interventions and identical both-stage solution
+mesh 1 matching scalar interventions and identical both-stage solution
+nested 2 matching scalar interventions and identical both-stage solution
+Original request against split clock 1.129142135623731e-05 8.656202447384200914e-06 5777.4409160024893026 3.2334162295529135782e-13 0.018112326553258420604 0 0
+Original request against split clock 1.13e-05 7.34353922505880734e-06 14221.890818409229269 4.8350116246096658107e-13 0.0393630029972022787 0 0
+guard/even2 28 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.353201640699645e-16 1.1872889469919312e-16 5.988367980599381e-15 2.411005467053447e-10 1.5698373517118122e-13
+guarded/even0 20 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.352978111682537e-16 1.1883998452903064e-16 1.8054946082655176e-13 1.494258917114816e-08 1.0745648286424228e-11
+guarded/even1 40 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3533223093947047e-16 1.1884498813919024e-16 1.7988554436627342e-13 1.4904838299334672e-08 2.4187260465195178e-11
+guarded/even2 52 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3534089573493534e-16 1.1887095977361102e-16 1.7986125178881593e-13 1.4903158286105695e-08 3.25425530420435e-11
+guarded/shift0 24 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3543345957522424e-16 1.1907533258589288e-16 3.1143773352701824e-13 1.500389583547519e-08 4.457807455369198e-11
+guarded/shift1 48 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.352947726583001e-16 1.1883835773565555e-16 5.884717632129216e-11 1.5011455803178082e-08 3.987361832787374e-11
+incoming/even2 4 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3529885553221786e-16 1.1865472179934822e-16 1.7458950420634001e-15 1.674655271028134e-10 1.82060139949119e-12
+incoming/shift1 4 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3527215332493528e-16 1.1878061313689316e-16 1.614482355420475e-14 1.4457753151875215e-09 7.761380558464778e-12
+Tue Dec 22 22:14:42 UTC 2026

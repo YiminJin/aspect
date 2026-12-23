@@ -1,0 +1,5 @@
+Tue Dec 22 22:44:16 UTC 2026
+refused15 Process 0 seconds 32.10021643800064 cpu 31.197832 KiB 993968
+Quarantined refused15 starting 3.4592751778558503e-05 {'run': 'refused15', 'elapsed': '32.10021643800064', 'cpu': '31.197832', 'KiB': '993968', 'steps': 1, 'pairs': 1, 'factors': 12, 'corrections': 12, 'true_residual': 9.10338e-15, 'time': np.longdouble('3.462500000000000137e-05'), 'first_failure': 3.4592751778558503e-05}
+Cold match of the parent and refused pair 988610 1003656
+Tue Dec 22 22:44:51 UTC 2026

@@ -1,0 +1,4 @@
+# Preserve verbatim solver tables and console transcripts, including
+# blank final columns for cases with no failed comparison.
+data/native/*/stage/statistics -text whitespace=-blank-at-eol
+logs/* -text whitespace=-blank-at-eol

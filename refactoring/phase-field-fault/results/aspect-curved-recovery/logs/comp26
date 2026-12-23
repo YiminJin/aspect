@@ -1,0 +1,12 @@
+Tue Dec 22 22:37:02 UTC 2026
+mesh48-17.csv.gz 39 seconds 38.06 {'speed': 0.00018192458265094317, 'force': 25106.74261623689, 'net_n': 2, 'actual_n': 2, 'actual_held_signs_n': 0}
+mesh48-18.csv.gz 40 seconds 39.02 {'speed': 0.0003473383368088787, 'force': 23668.101719084472, 'net_n': 1, 'actual_n': 3, 'actual_held_signs_n': 0}
+mesh48-19.csv.gz 29 seconds 28.57 {'speed': 0.00023022906669262178, 'force': 16368.205175822375, 'net_n': 1, 'actual_n': 0, 'actual_held_signs_n': 0}
+mesh48-20.csv.gz 31 seconds 31.05 {'speed': 0.00033004609129661525, 'force': 61614.99685418707, 'net_n': 1, 'actual_n': 1, 'actual_held_signs_n': 0}
+mesh48-21.csv.gz 31 seconds 30.88 {'speed': 0.00037334504505991145, 'force': 40302.63566804326, 'net_n': 0, 'actual_n': 0, 'actual_held_signs_n': 0}
+mesh48-22.csv.gz 32 seconds 31.98 {'speed': 0.00017706001782227815, 'force': 28608.17460919825, 'net_n': 2, 'actual_n': 5, 'actual_held_signs_n': 0}
+mesh48-23.csv.gz 31 seconds 30.97 {'speed': 0.0002532612952203614, 'force': 37458.393002402656, 'net_n': 0, 'actual_n': 0, 'actual_held_signs_n': 0}
+mesh48-24.csv.gz 29 seconds 29.77 {'speed': 0.00039243614103877736, 'force': 15494.695110132312, 'net_n': 2, 'actual_n': 2, 'actual_held_signs_n': 0}
+mesh48-25.csv.gz 31 seconds 31.55 {'speed': 0.0005248294261760623, 'force': 39694.4664701384, 'net_n': 0, 'actual_n': 0, 'actual_held_signs_n': 0}
+mesh48-26.csv.gz 32 seconds 34.15 {'speed': 0.0007307967219666411, 'force': 63437.33474563307, 'net_n': 2, 'actual_n': 3, 'actual_held_signs_n': 0}
+Tue Dec 22 22:42:31 UTC 2026

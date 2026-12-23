@@ -1,0 +1,31 @@
+Tue Dec 22 22:42:37 UTC 2026
+Quarantined coarse18 starting 3.4592751778558503e-05 {'run': 'coarse18', 'elapsed': '572.8526206360002', 'cpu': '570.060919', 'KiB': '1029840', 'steps': 18, 'pairs': 31, 'factors': 252, 'corrections': 245, 'true_residual': 1.80464e-14, 'time': np.longdouble('3.4999999999999996934e-05'), 'first_failure': 3.4592751778558503e-05}
+Native audit {'run': 'prefix18', 'elapsed': '572.8526206360002', 'cpu': '570.060919', 'KiB': '1029840', 'steps': 14, 'pairs': 31, 'factors': 252, 'corrections': 245, 'true_residual': 1.80464e-14, 'time': np.longdouble('3.454714590643352104e-05'), 'reported_steps': 18, 'reported_time': np.longdouble('3.4999999999999996934e-05'), 'prefix_factors': 221, 'prefix_pairs': 27, 'audit': 15.43147300199962}
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/native_boundary.py", line 100, in <module>
+    extract(ActivationPlane(),a.prior_scratch)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/native_boundary.py", line 61, in extract
+    audit(o,prefix,"coarse17",clocks[:12],prior/"coarse/18" if prior else None,stopped=block)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/continue_native.py", line 132, in audit
+    compare_scratch(o,prior,folder)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/continue_native.py", line 82, in compare_scratch
+    match(o,prior,folder,root/"comparisons"/f"native-{index}.csv.gz",
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+          reader=frames,verified_prefix=folder.name=="prefix18")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/full_compare.py", line 61, in match
+    independent_scores(rows,left,right,guide)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/clocks.py", line 31, in independent_scores
+    scores(*histories,rows,guide)
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/score20.py", line 73, in scores
+    check_counts(name,difference)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/score20.py", line 60, in check_counts
+    assert np.array_equal(mask.sum(axis=1),[int(r[name]) for r in rows]),name
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: net

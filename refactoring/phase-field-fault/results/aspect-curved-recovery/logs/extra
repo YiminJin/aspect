@@ -1,0 +1,98 @@
+Tue Dec 22 22:52:34 UTC 2026
+Limit {'pair': 1, 'parent': 4.022855339059327e-05, 'end': 4.025e-05, 'time': 4.025e-05, 'stage': 'e', 'seeds': 0, 'limit': 1, 'factors': 94, 'evaluations': 67, 'unchanged': 1, 'seconds': 73.18992943400008}
+Seed {'pair': 1, 'time': 4.025e-05, 'stage': 'e', 'row': 4131, 'weight': 0.6439278248456112, 'first': np.longdouble('0.003013544710568648137'), 'second': np.longdouble('-0.16748072192195030748'), 'lower': np.longdouble('5.106769661495302144e-20'), 'd0': np.longdouble('3.0509523807116140844e-19'), 'd1': np.longdouble('5.106769661495302144e-20'), 'probes': 11, 'factors': 4, 'seconds': 6.756111859998782}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/opposite/even2 {'time': 4.025e-05, 'steps': 1, 'pairs': 2, 'factors': 111, 'evaluations': 81, 'assembly': 20.763026458999946, 'factor': 53.03207142500005, 'backsolve': 1.017179524999996, 'audit': 0.5912267040002916, 'elapsed': 91.5026812619999, 'KiB': 1023672}
+Same parent guarded/even2 opposite/even2 4.024111652351682e-05 0.0 0.0 0.0 0 0.0 
+Same parent guarded/even2 opposite/even2 4.025e-05 0.0 0.0 0.0 0 0.0 
+Limit {'pair': 1, 'parent': 4.026072330470336e-05, 'end': 4.03125e-05, 'time': 4.029105339059327e-05, 'stage': 'g', 'seeds': 0, 'limit': 1, 'factors': 85, 'evaluations': 60, 'unchanged': 1, 'seconds': 65.00639416599915}
+Seed {'pair': 1, 'time': 4.029105339059327e-05, 'stage': 'g', 'row': 4131, 'weight': 0.20314137591893627, 'first': np.longdouble('-0.19000891568809637026'), 'second': np.longdouble('0.0045971364434458795566'), 'lower': np.longdouble('3.0549222640408525006e-20'), 'd0': np.longdouble('3.0549222640408525006e-20'), 'd1': np.longdouble('4.4304412211900006604e-17'), 'probes': 12, 'factors': 8, 'seconds': 8.199081202999878}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/opposite/shift1 {'time': 4.03125e-05, 'steps': 1, 'pairs': 2, 'factors': 100, 'evaluations': 69, 'assembly': 18.494709942999982, 'factor': 47.298662996000004, 'backsolve': 0.922135430999997, 'audit': 0.6012839860013628, 'elapsed': 80.28602487399985, 'KiB': 1009728}
+Same parent guarded/shift1 opposite/shift1 4.029105339059327e-05 0.0 0.0 0.0 0 0.0 
+Same parent guarded/shift1 opposite/shift1 4.03125e-05 0.0 0.0 0.0 0 0.0 
+Limit {'pair': 1, 'parent': 1.1279289321881345e-05, 'end': 1.13e-05, 'time': 1.129142135623731e-05, 'stage': 'g', 'seeds': 0, 'limit': 1, 'factors': 91, 'evaluations': 60, 'unchanged': 1, 'seconds': 18.88047101200027}
+Seed {'pair': 1, 'time': 1.129142135623731e-05, 'stage': 'g', 'row': 3786, 'weight': 0.11072764424033964, 'first': np.longdouble('-0.22652582301026508702'), 'second': np.longdouble('0.0084288253876860740315'), 'lower': np.longdouble('1.1479022013779131695e-19'), 'd0': np.longdouble('1.1479022013779131695e-19'), 'd1': np.longdouble('2.28474458746104933e-18'), 'probes': 12, 'factors': 7, 'seconds': 3.140626070999133}
+Limit {'pair': 2, 'parent': 1.1279289321881345e-05, 'end': 1.13e-05, 'time': 1.129142135623731e-05, 'stage': 'g', 'seeds': 1, 'limit': 1, 'factors': 89, 'evaluations': 60, 'unchanged': 1, 'seconds': 18.55672801000037}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/incoming/early {'time': 1.1279289321881345e-05, 'steps': 0, 'pairs': 2, 'factors': 187, 'evaluations': 120, 'assembly': 10.16681687800001, 'factor': 20.08880820800001, 'backsolve': 0.8300910810000452, 'audit': 0.0, 'elapsed': 40.736018686000534, 'KiB': 900420}
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/trials.py", line 100, in <module>
+    experiment(p.parse_args())
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/trials.py", line 77, in experiment
+    run(o,a.label,saved,[next_target(saved,o)],a.mode)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/trials.py", line 49, in run
+    solve(o,label,initial,times,solver=solver)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/hold_fe.py", line 56, in solve
+    runner.run(times)
+    ~~~~~~~~~~^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 187, in run
+    self.advance(target)
+    ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 156, in advance
+    trial,(g,e) = self.propose(target)
+                  ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 145, in propose
+    trial = self.solver.trial(old,end,self.obs.pending)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/cycling.py", line 144, in trial
+    raise failure
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/cycling.py", line 129, in trial
+    result = super().trial(parent,end,pending,relax)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 183, in trial
+    g,rg,Ag = self.stage_state(parent,parent,clock,h,stage_base(parent,dt),permitted)
+              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 162, in stage_state
+    u,d,f,V,rows,A = self.solve(parent,obstacle,clock,h,base,permitted)
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/cycling.py", line 114, in solve
+    result = super().solve(parent,previous,time,h,target,live)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 157, in solve
+    raise ArithmeticError(("Newton",time,h,peak(rm),peak(rd[free])))
+ArithmeticError: ('Newton', 1.129142135623731e-05, np.longdouble('6.066017177982316964e-09'), np.longdouble('8.8127543449537993985e-24'), np.longdouble('1.7587493961190858727e-14'))
+Limit {'pair': 1, 'parent': 1.065e-05, 'end': 1.07e-05, 'time': 1.0679289321881344e-05, 'stage': 'g', 'seeds': 0, 'limit': 1, 'factors': 83, 'evaluations': 60, 'unchanged': 1, 'seconds': 34.90985371699935}
+Seed {'pair': 1, 'time': 1.0679289321881344e-05, 'stage': 'g', 'row': 6774, 'weight': 0.957580660957286, 'first': np.longdouble('0.009849369799738776359'), 'second': np.longdouble('-0.05079805977925961149'), 'lower': np.longdouble('4.0895016848049538422e-26'), 'd0': np.longdouble('9.577143823416758149e-25'), 'd1': np.longdouble('4.0895016848049538422e-26'), 'probes': 19, 'factors': 0, 'seconds': 1.5316669080002612}
+Limit {'pair': 2, 'parent': 1.065e-05, 'end': 1.07e-05, 'time': 1.07e-05, 'stage': 'e', 'seeds': 1, 'limit': 1, 'factors': 82, 'evaluations': 61, 'unchanged': 1, 'seconds': 34.94025866599986}
+Seed {'pair': 2, 'time': 1.07e-05, 'stage': 'e', 'row': 6774, 'weight': 0.3034072118742988, 'first': np.longdouble('-0.05201768797626355747'), 'second': np.longdouble('0.002358715899939320057'), 'lower': np.longdouble('7.978588835384959557e-26'), 'd0': np.longdouble('7.978588835384959557e-26'), 'd1': np.longdouble('2.4678170099188502797e-25'), 'probes': 12, 'factors': 0, 'seconds': 0.9080657809990953}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/incoming/mesh {'time': 1.07e-05, 'steps': 1, 'pairs': 3, 'factors': 165, 'evaluations': 123, 'assembly': 14.743420818000008, 'factor': 40.66412775499998, 'backsolve': 1.4083584869999437, 'audit': 1.4481790419995377, 'elapsed': 74.66839678399992, 'KiB': 1759716}
+Same parent retry/mesh incoming/mesh 1.0679289321881344e-05 4.8030156241107846427e-17 2.8779822969227097929e-10 5.176899690512889973e-31 0 5.3261296329171065518e-15 
+Same parent retry/mesh incoming/mesh 1.07e-05 5.160802341031001106e-17 4.9521986511535942554e-10 5.176899690512889973e-31 0 1.3583263667584235146e-13 
+Limit {'pair': 1, 'parent': 1.065e-05, 'end': 1.0679289321881344e-05, 'time': 1.066715728752538e-05, 'stage': 'g', 'seeds': 0, 'limit': 1, 'factors': 81, 'evaluations': 60, 'unchanged': 1, 'seconds': 34.51081540799896}
+Seed {'pair': 1, 'time': 1.066715728752538e-05, 'stage': 'g', 'row': 6774, 'weight': 0.9584109750260549, 'first': np.longdouble('0.012075133171196594491'), 'second': np.longdouble('-0.048447034779436066293'), 'lower': np.longdouble('2.7362254036638023516e-26'), 'd0': np.longdouble('5.3443068746242672144e-25'), 'd1': np.longdouble('2.7362254036638023516e-26'), 'probes': 19, 'factors': 0, 'seconds': 1.5389769920002436}
+Limit {'pair': 2, 'parent': 1.065e-05, 'end': 1.0679289321881344e-05, 'time': 1.0679289321881344e-05, 'stage': 'e', 'seeds': 1, 'limit': 1, 'factors': 81, 'evaluations': 61, 'unchanged': 1, 'seconds': 34.42678309199982}
+Seed {'pair': 2, 'time': 1.0679289321881344e-05, 'stage': 'e', 'row': 6774, 'weight': 0.9167239435914092, 'first': np.longdouble('0.0062523222952276182214'), 'second': np.longdouble('-0.04761771557312432406'), 'lower': np.longdouble('4.8450735777882378743e-26'), 'd0': np.longdouble('1.3015251422057437984e-25'), 'd1': np.longdouble('4.8450735777882378743e-26'), 'probes': 15, 'factors': 0, 'seconds': 1.091938644000038}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/incoming/nested {'time': 1.0679289321881344e-05, 'steps': 1, 'pairs': 3, 'factors': 162, 'evaluations': 123, 'assembly': 14.525782770000017, 'factor': 40.024661111000015, 'backsolve': 1.4049835580000076, 'audit': 1.4491702840005019, 'elapsed': 73.91810605000137, 'KiB': 1761680}
+Same parent retry/nested incoming/nested 1.066715728752538e-05 3.3610267347050637454e-17 5.0755488700815476477e-10 5.9164567891575885406e-31 0 7.375101532813373844e-15 
+Same parent retry/nested incoming/nested 1.0679289321881344e-05 3.6754453647258600313e-17 7.5601747084874659777e-10 5.9164567891575885406e-31 0 6.7070304609707398856e-15 
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/other/even0 {'time': 4.0125e-05, 'steps': 1, 'pairs': 1, 'factors': 59, 'evaluations': 49, 'assembly': 10.816160826999967, 'factor': 27.19321846800002, 'backsolve': 0.5236215559999935, 'audit': 0.6009274760017433, 'elapsed': 45.58861177899962, 'KiB': 979392}
+Same parent cold/even0 other/even0 4.007322330470336e-05 8.7169854667834556494e-17 3.839432622498861747e-06 3.7963931063761193135e-30 0 1.8635400701833385917e-11 
+Same parent cold/even0 other/even0 4.0125e-05 6.348003719902628461e-17 4.82154172232185374e-06 2.415886522239348654e-30 0 3.2879194367561626855e-11 
+Limit {'pair': 1, 'parent': 1.13e-05, 'end': 1.1329289321881344e-05, 'time': 1.1317157287525381e-05, 'stage': 'g', 'seeds': 0, 'limit': 1, 'factors': 84, 'evaluations': 60, 'unchanged': 1, 'seconds': 17.44082982600048}
+Seed {'pair': 1, 'time': 1.1317157287525381e-05, 'stage': 'g', 'row': 3786, 'weight': 0.910785093344004, 'first': np.longdouble('0.009317719657432306426'), 'second': np.longdouble('-0.23452318253732185949'), 'lower': np.longdouble('4.09303856632304566e-19'), 'd0': np.longdouble('1.0979338219465833755e-17'), 'd1': np.longdouble('4.09303856632304566e-19'), 'probes': 13, 'factors': 0, 'seconds': 0.5566768589997082}
+Limit {'pair': 2, 'parent': 1.13e-05, 'end': 1.1329289321881344e-05, 'time': 1.1329289321881344e-05, 'stage': 'e', 'seeds': 1, 'limit': 1, 'factors': 84, 'evaluations': 61, 'unchanged': 1, 'seconds': 17.70145243600018}
+Seed {'pair': 2, 'time': 1.1329289321881344e-05, 'stage': 'e', 'row': 3786, 'weight': 0.7037636667833845, 'first': np.longdouble('0.004559881872398893147'), 'second': np.longdouble('-0.23553764748322915628'), 'lower': np.longdouble('1.352308485663167631e-18'), 'd0': np.longdouble('7.760394214161612183e-18'), 'd1': np.longdouble('1.352308485663167631e-18'), 'probes': 11, 'factors': 0, 'seconds': 0.47405131500090647}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/other/early {'time': 1.1329289321881344e-05, 'steps': 1, 'pairs': 3, 'factors': 168, 'evaluations': 123, 'assembly': 9.123856762999973, 'factor': 18.166080621999953, 'backsolve': 0.72834810700002, 'audit': 0.5531950860004144, 'elapsed': 37.201081618999524, 'KiB': 987264}
+Same parent cold/early other/early 1.1317157287525381e-05 2.808083626737456484e-17 4.5339675125433132052e-08 2.9582283945787942703e-31 0 1.0278125892760069804e-13 
+Same parent cold/early other/early 1.1329289321881344e-05 2.5045070184415152426e-17 9.698878784547559917e-07 4.4373425918681914054e-31 0 2.1767114431539845923e-12 
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/other/mesh {'time': 1.075e-05, 'steps': 1, 'pairs': 1, 'factors': 88, 'evaluations': 80, 'assembly': 7.812282567999989, 'factor': 21.643530542000015, 'backsolve': 0.7525170490000148, 'audit': 1.4740347229999315, 'elapsed': 38.837493087999974, 'KiB': 1757292}
+Same parent cold/mesh other/mesh 1.0729289321881345e-05 5.258380536554696505e-17 7.77544073571334593e-08 8.628166150854816622e-31 0 2.2582012941444245387e-13 
+Same parent cold/mesh other/mesh 1.075e-05 4.082021179407924194e-17 1.0772877203635289334e-06 5.176899690512889973e-31 0 2.9680044521480660193e-12 
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/other/nested {'time': 1.07e-05, 'steps': 1, 'pairs': 1, 'factors': 69, 'evaluations': 62, 'assembly': 6.268784182000011, 'factor': 16.985790488999992, 'backsolve': 0.5889524509999893, 'audit': 1.4707703049989505, 'elapsed': 30.94929383300041, 'KiB': 1758496}
+Same parent cold/nested other/nested 1.0691421356237309e-05 6.472686969738461471e-17 1.08356061900849454105e-08 6.656013887802287108e-31 0 3.323027127163278971e-14 
+Same parent cold/nested other/nested 1.07e-05 5.4752209710517973917e-17 1.1683677030305261724e-06 4.4373425918681914054e-31 0 3.662331680787423347e-12 
+Verified opposite/even2 1 steps 2573158 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified opposite/shift1 1 steps 3188321 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified other/even0 1 steps 2908694 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified other/early 1 steps 992201 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified incoming/mesh 1 steps 1591572 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified incoming/nested 1 steps 1469718 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified other/mesh 1 steps 1718170 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified other/nested 1 steps 1548830 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Tue Dec 22 23:02:11 UTC 2026

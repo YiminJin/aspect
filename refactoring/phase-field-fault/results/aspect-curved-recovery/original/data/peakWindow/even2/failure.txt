@@ -1,0 +1,18 @@
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-spread/advance.py", line 187, in run
+    self.advance(target)
+    ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-spread/advance.py", line 156, in advance
+    trial,(g,e) = self.propose(target)
+                  ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-spread/advance.py", line 145, in propose
+    trial = self.solver.trial(old,end,self.obs.pending)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-trbdf2/stages.py", line 192, in trial
+    e,re,Ae = self.stage_state(parent,parent if relax else g,end,h,stage_base(parent,dt,g),live)
+              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-trbdf2/stages.py", line 162, in stage_state
+    u,d,f,V,rows,A = self.solve(parent,obstacle,clock,h,base,permitted)
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-scratch-5feebe184/lib/aspect-curved-trbdf2/stages.py", line 157, in solve
+    raise ArithmeticError(("Newton",time,h,peak(rm),peak(rd[free])))
+ArithmeticError: ('Newton', 4.025e-05, np.longdouble('6.2815664617718569105e-09'), np.longdouble('5.169878828456422968e-24'), np.longdouble('2.080150288130688807e-15'))

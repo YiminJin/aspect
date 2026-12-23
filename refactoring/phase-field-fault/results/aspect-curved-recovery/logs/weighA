@@ -1,0 +1,14 @@
+Tue Dec 22 22:14:30 UTC 2026
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/groups.py", line 123, in <module>
+    report(name,a.measure,a.data.resolve(),a.through)
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/groups.py", line 104, in report
+    for row,ids in series(measure/name,name,side,origin.grid):
+                   ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/groups.py", line 81, in series
+    row.update(signatures(times,peak,time,"specimen"),signatures(times,bend,time,"bend"),
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+               signatures(middle,power,time,"power"))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: update expected at most 1 argument, got 3

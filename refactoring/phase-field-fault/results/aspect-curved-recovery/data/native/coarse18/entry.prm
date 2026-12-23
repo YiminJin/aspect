@@ -1,0 +1,3 @@
+include seed.prm
+set Output directory = stage
+set End time = 1.5625e-8

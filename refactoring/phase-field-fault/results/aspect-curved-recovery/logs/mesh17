@@ -1,0 +1,4 @@
+Tue Dec 22 20:31:34 UTC 2026
+Traceback (most recent call last):
+  File "<stdin>", line 4, in <module>
+ImportError: cannot import name 'seed' from 'spatial' (/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-entry/spatial.py)

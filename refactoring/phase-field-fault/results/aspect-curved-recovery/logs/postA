@@ -1,0 +1,69 @@
+Tue Dec 22 22:17:31 UTC 2026
+coarse 10.862565 18.516293 mm 0.8888 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+coarse 21.968558 16.518562 mm 0.7929 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+coarse 24.85315 1.663462 mm 0.0798 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+coarse 28.594595 1.665588 mm 0.0799 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+coarse 32.625167 15.810427 mm 0.7589 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+coarse 39.969852 17.534148 mm 0.8416 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+mesh48 10.502794 13.937369 mm 0.892 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+mesh48 18.067889 11.739194 mm 0.7513 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+mesh48 27.059976 10.779496 mm 0.6899 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+mesh48 33.944555 10.651781 mm 0.6817 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+mesh48 39.300347 12.160685 mm 0.7783 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+mesh48 43.563315 13.742247 mm 0.8795 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 right-censored
+fine 10.862564 18.516293 mm 0.8888 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+fine 21.968657 16.518562 mm 0.7929 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+fine 24.85329 1.663462 mm 0.0798 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+fine 28.594767 1.665588 mm 0.0799 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+fine 32.625583 15.810427 mm 0.7589 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+fine 39.970105 17.534148 mm 0.8416 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even0 10.862565 18.516293 mm 0.8888 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even0 21.968558 16.518562 mm 0.7929 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even0 24.85315 1.663462 mm 0.0798 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even0 28.594595 1.665588 mm 0.0799 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even0 32.625167 15.810427 mm 0.7589 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even0 39.969852 17.534148 mm 0.8416 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even2 10.862565 18.516293 mm 0.8888 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even2 21.968558 16.518562 mm 0.7929 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even2 24.85315 1.663462 mm 0.0798 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even2 28.594595 1.665588 mm 0.0799 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even2 32.625167 15.810427 mm 0.7589 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even2 39.969852 17.534148 mm 0.8416 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift1 10.862565 18.516293 mm 0.8888 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift1 21.968558 16.518562 mm 0.7929 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift1 24.85315 1.663462 mm 0.0798 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift1 28.594595 1.665588 mm 0.0799 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift1 32.625167 15.810427 mm 0.7589 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift1 39.969852 17.534148 mm 0.8416 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even1 10.862565 18.516293 mm 0.8888 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even1 21.968558 16.518562 mm 0.7929 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even1 24.85315 1.663462 mm 0.0798 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even1 28.594595 1.665588 mm 0.0799 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even1 32.625167 15.810427 mm 0.7589 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+even1 39.969852 17.534148 mm 0.8416 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift0 10.862565 18.516293 mm 0.8888 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift0 21.968558 16.518562 mm 0.7929 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift0 24.85315 1.663462 mm 0.0798 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift0 28.594595 1.665588 mm 0.0799 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift0 32.625167 15.810427 mm 0.7589 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+shift0 39.969852 17.534148 mm 0.8416 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+{'name': 'coarse', 'time': np.float64(4.4e-05), 'pairs': 441, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.2795450100429646846e-23'), 'travel': np.longdouble('1.2795450100429646846e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('1.9641116996002118413e-18'), 'radiation': np.longdouble('2.9915147586710869674e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+{'name': 'mesh48', 'time': np.float64(4.4e-05), 'pairs': 405, 'formations': 27, 'traces': 106, 'slip': np.longdouble('1.3454609651057840774e-23'), 'travel': np.longdouble('1.3454609651057840774e-23'), 'theta': np.longdouble('2.8927244021182139945e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.997292251542411119e-15'), 'friction': np.longdouble('1.9605149458273530714e-18'), 'radiation': np.longdouble('3.2797452679887174127e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': np.float64(3.885780586188048e-15)}
+{'name': 'fine', 'time': np.float64(4.4e-05), 'pairs': 866, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.3716334766748447187e-23'), 'travel': np.longdouble('1.3716334766748447187e-23'), 'theta': np.longdouble('3.1541726546416852268e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.718584147392459589e-15'), 'friction': np.longdouble('1.9514095190275148749e-18'), 'radiation': np.longdouble('3.3104852830542913752e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': np.float64(5.1209037010835345e-15)}
+{'name': 'even0', 'time': np.float64(4.4e-05), 'pairs': 441, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.2795450100429646846e-23'), 'travel': np.longdouble('1.2795450100429646846e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('1.9641116996002118413e-18'), 'radiation': np.longdouble('2.9915147586710869674e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+{'name': 'even2', 'time': np.float64(4.4e-05), 'pairs': 456, 'formations': 17, 'traces': 90, 'slip': np.longdouble('1.30668687389236090515e-23'), 'travel': np.longdouble('1.30668687389236090515e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('1.9160605987884708701e-18'), 'radiation': np.longdouble('3.163868343465513038e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+{'name': 'shift1', 'time': np.float64(4.4e-05), 'pairs': 448, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.2317236308797427721e-23'), 'travel': np.longdouble('1.2317236308797427721e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('1.957643149461679606e-18'), 'radiation': np.longdouble('2.9051662851428880437e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+{'name': 'even1', 'time': np.float64(4.4e-05), 'pairs': 446, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.2317236308797427721e-23'), 'travel': np.longdouble('1.2317236308797427721e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('2.0029018573811045584e-18'), 'radiation': np.longdouble('3.1451737822375276675e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+{'name': 'shift0', 'time': np.float64(4.4e-05), 'pairs': 442, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.2950546465283339535e-23'), 'travel': np.longdouble('1.2950546465283339535e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('1.9145252007537578736e-18'), 'radiation': np.longdouble('2.8493202395464099362e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+usage: continue_native.py [-h] [--prior-scratch PRIOR_SCRATCH] first last
+
+positional arguments:
+  first
+  last
+
+options:
+  -h, --help            show this help message and exit
+  --prior-scratch PRIOR_SCRATCH
+                        Optional 20C.10 mixed fields for post-solve
+                        comparisons
+Tue Dec 22 22:17:59 UTC 2026

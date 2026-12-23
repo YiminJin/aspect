@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/native_boundary.py", line 30, in verify_failure
+    list(check_pair(o,old,as_trial(native),recover(o,old)))
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/audit_tr.py", line 176, in check_pair
+    result,C,D = physical(o,old,g,state,states[-1],fields[-1],current,r,dt,k,restricted)
+                 ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/audit_tr.py", line 86, in physical
+    checks(result)
+    ~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-entry/check_entry.py", line 29, in checks
+    raise AssertionError((record.get("run"),record.get("step"),record.get("stage"),key,record[key],bound))
+AssertionError: (None, None, None, 'equation', np.longdouble('1.2783972580886694846e-11'), 1e-11)

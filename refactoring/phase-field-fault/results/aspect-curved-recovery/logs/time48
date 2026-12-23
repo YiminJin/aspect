@@ -1,0 +1,172 @@
+Tue Dec 22 21:37:13 UTC 2026
+{'nx': 48, 'ny': 32, 'stations': 3908, 'points': 774088, 'active': np.int64(80), 'seed_radius': 0.078125, 'peak': np.longdouble('0.2000000000000000111'), 'kkt': np.longdouble('0.0042576359104984361052'), 'area': np.longdouble('0.37499999999999999387'), 'edge': np.float64(0.07812499999999994)}
+Restart time48/17 1.3e-05 40 steps requested through 1.5e-05
+17 8 1.3399999999999999e-05 1176 new m/s 0.5796533883204166 gate 0.057241877515636023 seconds 37.0
+17 15 1.3748880399181553e-05 1176 new m/s 0.5778892959348968 gate 2.0484387519559275e-13 seconds 88.3
+17 16 1.3758578643762691e-05 1200 new m/s 0.5778606659225766 gate 0.05703854698931901 seconds 96.9
+17 24 1.415857864376269e-05 1200 new m/s 0.5792540059869994 gate 0.056814380243081386 seconds 137.0
+17 32 1.4558578643762692e-05 1200 new m/s 0.5839275928355497 gate 0.05659247640283756 seconds 174.4
+17 40 1.4958578643762691e-05 1200 new m/s 0.5869897484866011 gate 0.05637121224088837 seconds 212.9
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/17 {'time': 1.5e-05, 'steps': 41, 'pairs': 47, 'factors': 216, 'evaluations': 301, 'assembly': 25.82661515100016, 'factor': 76.80713267199994, 'backsolve': 2.16158701000005, 'audit': 61.04033433899713, 'elapsed': 217.9654072379999, 'KiB': 1761768}
+Verified time48/17 41 steps 90439773 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 41
+Restart time48/18 1.5e-05 40 steps requested through 1.7e-05
+18 8 1.54e-05 1200 new m/s 0.5895304574543812 gate 0.056128339040301706 seconds 38.8
+18 16 1.58e-05 1200 new m/s 0.5921377236049401 gate 0.05590947479254619 seconds 80.6
+18 24 1.62e-05 1200 new m/s 0.5948929491372923 gate 0.05569176297585326 seconds 122.0
+18 32 1.66e-05 1200 new m/s 0.5974674975452443 gate 0.05547480130172155 seconds 168.4
+18 40 1.7e-05 1200 new m/s 0.5999497004875826 gate 0.025209547904756966 seconds 211.1
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/18 {'time': 1.7e-05, 'steps': 40, 'pairs': 40, 'factors': 196, 'evaluations': 268, 'assembly': 27.432740130999406, 'factor': 73.28434049000023, 'backsolve': 2.21920967899959, 'audit': 62.75273931799893, 'elapsed': 211.50232507799956, 'KiB': 1761768}
+Verified time48/18 40 steps 95239013 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 40
+Restart time48/19 1.7e-05 32 steps requested through 1.9e-05
+19 3 1.713906876155443e-05 1200 new m/s 0.6009045241724319 gate 1.0912897252524089e-13 seconds 39.2
+19 8 1.744822330470336e-05 1224 new m/s 0.6032650243843859 gate 0.046039588806234696 seconds 76.5
+19 16 1.7948223304703364e-05 1224 new m/s 0.6080461436061974 gate 0.00897774513184048 seconds 117.3
+19 18 1.806802417006708e-05 1224 new m/s 0.6093737339465647 gate 9.860579019971282e-14 seconds 147.0
+19 24 1.8375e-05 1524 new m/s 0.612890293438586 gate 0.009806532693094923 seconds 216.2
+19 31 1.8818377646344336e-05 1524 new m/s 0.6184568540401358 gate 1.59002944144504e-13 seconds 414.1
+19 32 1.8823223304703365e-05 1572 new m/s 0.6185186042915198 gate 0.05426904080236417 seconds 427.4
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/19 {'time': 1.9e-05, 'steps': 35, 'pairs': 58, 'factors': 502, 'evaluations': 591, 'assembly': 79.84447685899909, 'factor': 202.66285699200034, 'backsolve': 5.913189769000155, 'audit': 55.13304745899404, 'elapsed': 450.3819102090001, 'KiB': 1810272}
+Verified time48/19 35 steps 89430012 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 35
+Restart time48/20 1.9e-05 32 steps requested through 2.1e-05
+20 8 1.95e-05 1572 new m/s 0.6296664718686081 gate 0.05389628701070311 seconds 60.5
+20 15 1.9900276423954082e-05 1572 new m/s 0.6384449342315799 gate 8.87471429678044e-14 seconds 138.0
+20 16 1.994822330470336e-05 1608 new m/s 0.6394970775343762 gate 0.053644216510534 seconds 152.4
+20 24 2.0448223304703363e-05 1608 new m/s 0.6506593280268425 gate 0.05335950268978666 seconds 211.2
+20 32 2.0948223304703362e-05 1608 new m/s 0.6624829027151778 gate 0.053070038035567715 seconds 263.2
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/20 {'time': 2.1e-05, 'steps': 33, 'pairs': 39, 'factors': 217, 'evaluations': 291, 'assembly': 40.270125369998254, 'factor': 110.0790761890014, 'backsolve': 2.841726594000079, 'audit': 53.83233346899942, 'elapsed': 271.3295698889997, 'KiB': 1810272}
+Verified time48/20 33 steps 95429317 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 33
+Restart time48/21 2.1e-05 32 steps requested through 2.3e-05
+21 8 2.15e-05 1608 new m/s 0.6771136297050911 gate 0.05274142048891805 seconds 61.0
+21 16 2.2e-05 1608 new m/s 0.6925281833988859 gate 0.04557927867172238 seconds 110.6
+21 21 2.225949922832805e-05 1608 new m/s 0.701186964388656 gate 1.0231508973390645e-13 seconds 181.7
+21 24 2.244822330470336e-05 1644 new m/s 0.7073338667153676 gate 0.05216152218124591 seconds 210.5
+21 32 2.2948223304703363e-05 1644 new m/s 0.7233138945480061 gate 0.051847322897137726 seconds 265.5
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/21 {'time': 2.3e-05, 'steps': 33, 'pairs': 41, 'factors': 195, 'evaluations': 272, 'assembly': 41.302956030001496, 'factor': 107.46236260799856, 'backsolve': 2.698077804001514, 'audit': 54.41678264399707, 'elapsed': 272.5838048530004, 'KiB': 1810272}
+Verified time48/21 33 steps 98363605 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 33
+Restart time48/22 2.3e-05 32 steps requested through 2.5e-05
+22 8 2.3500000000000002e-05 1644 new m/s 0.7410341428363926 gate 0.05149350330987961 seconds 54.7
+22 16 2.4e-05 1644 new m/s 0.7574972070690826 gate 0.051165767507534064 seconds 107.3
+22 24 2.45e-05 1644 new m/s 0.7762038605935231 gate 0.05082262795969987 seconds 166.1
+22 32 2.5e-05 1644 new m/s 0.7956540668167578 gate 0.050469871846424964 seconds 223.3
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/22 {'time': 2.5e-05, 'steps': 32, 'pairs': 32, 'factors': 143, 'evaluations': 199, 'assembly': 31.492521433999627, 'factor': 88.71991927800059, 'backsolve': 2.0908238039999105, 'audit': 52.22776269600217, 'elapsed': 223.80796591599938, 'KiB': 1810272}
+Verified time48/22 32 steps 100703288 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 32
+Restart time48/23 2.5e-05 32 steps requested through 2.7e-05
+23 8 2.55e-05 1644 new m/s 0.8157077254426025 gate 0.050107155616355016 seconds 70.1
+23 15 2.591867151420766e-05 1644 new m/s 0.8328948258485838 gate 1.5214522974815736e-13 seconds 167.4
+23 16 2.5948223304703365e-05 1668 new m/s 0.8341264768180898 gate 0.049773544515674735 seconds 186.6
+23 24 2.6448223304703364e-05 1668 new m/s 0.8559537348960801 gate 0.04938790555721695 seconds 263.7
+23 32 2.6948223304703362e-05 1668 new m/s 0.8797051660538553 gate 0.009571740379910564 seconds 322.1
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/23 {'time': 2.7e-05, 'steps': 33, 'pairs': 40, 'factors': 220, 'evaluations': 281, 'assembly': 51.285307497000986, 'factor': 153.613941029, 'backsolve': 3.2772744770004465, 'audit': 52.345516937002685, 'elapsed': 330.15485221699964, 'KiB': 1810272}
+Verified time48/23 33 steps 109063715 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 33
+Restart time48/24 2.7e-05 32 steps requested through 2.9e-05
+24 1 2.7060235662890273e-05 1668 new m/s 0.885184906751641 gate 8.566793940900652e-14 seconds 73.7
+24 8 2.744822330470336e-05 1932 new m/s 0.9051919941200102 gate 0.013303822729503853 seconds 228.3
+24 11 2.7586110743059183e-05 1932 new m/s 0.9128549269027255 gate 1.3867000880907198e-13 seconds 404.5
+24 16 2.7875e-05 1980 new m/s 0.9293394100104627 gate 0.04818764873725359 seconds 471.6
+24 24 2.8375e-05 1980 new m/s 0.9592570797284137 gate 0.024387822245969883 seconds 569.2
+24 26 2.8488536294274793e-05 1980 new m/s 0.9662999205814006 gate 9.238509957043561e-14 seconds 670.8
+24 32 2.8823223304703364e-05 2016 new m/s 0.98760407309323 gate 0.0472973011545945 seconds 738.7
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/24 {'time': 2.9e-05, 'steps': 35, 'pairs': 65, 'factors': 513, 'evaluations': 628, 'assembly': 124.23609963400168, 'factor': 432.851501268995, 'backsolve': 7.342823028002385, 'audit': 53.29927609999504, 'elapsed': 765.523007875001, 'KiB': 1833056}
+Verified time48/24 35 steps 125351928 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 35
+Restart time48/25 2.9e-05 32 steps requested through 3.1e-05
+25 8 2.95e-05 2016 new m/s 1.0331552424305521 gate 0.04661695286726379 seconds 78.0
+25 16 3e-05 2016 new m/s 1.068984780680855 gate 0.04608929175371551 seconds 147.1
+25 23 3.0394138117778113e-05 2016 new m/s 1.0985029385153333 gate 1.0153884399954904e-13 seconds 253.6
+25 24 3.0448223304703366e-05 2052 new m/s 1.1026455705103504 gate 0.04559797041474139 seconds 272.8
+25 32 3.0948223304703365e-05 2052 new m/s 1.1419839329296106 gate 0.04502801710832488 seconds 348.1
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/25 {'time': 3.1e-05, 'steps': 33, 'pairs': 41, 'factors': 201, 'evaluations': 280, 'assembly': 53.25081077599816, 'factor': 176.37273439200362, 'backsolve': 2.864794103996701, 'audit': 49.45239588699587, 'elapsed': 357.00754663099906, 'KiB': 1845748}
+Verified time48/25 33 steps 128847047 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 33
+Restart time48/26 3.1e-05 32 steps requested through 3.3e-05
+26 8 3.15e-05 2052 new m/s 1.187491483774966 gate 0.04437200911352197 seconds 71.9
+26 16 3.2000000000000005e-05 2052 new m/s 1.230641829593978 gate 0.0437520171632982 seconds 139.9
+26 24 3.2500000000000004e-05 2052 new m/s 1.2756004638129517 gate 0.04310657741144766 seconds 220.4
+26 32 3.3e-05 2052 new m/s 1.3223528553966997 gate 0.04243455571816424 seconds 313.2
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/26 {'time': 3.3e-05, 'steps': 32, 'pairs': 32, 'factors': 159, 'evaluations': 216, 'assembly': 44.57067974800111, 'factor': 160.4535872330016, 'backsolve': 2.4545317479969526, 'audit': 47.72588797399294, 'elapsed': 313.85061257099915, 'KiB': 1845748}
+Verified time48/26 32 steps 133747620 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 32
+Restart time48/27 3.3e-05 32 steps requested through 3.5e-05
+27 7 3.338852616643438e-05 2052 new m/s 1.3599071564810497 gate 8.852831800965078e-14 seconds 143.6
+27 8 3.3448223304703364e-05 2088 new m/s 1.3657615857051593 gate 0.04180924193396694 seconds 168.4
+27 16 3.394487017438171e-05 2088 new m/s 1.4154545550241597 gate 2.7295086191259085e-13 seconds 314.6
+27 23 3.428235838469983e-05 2340 new m/s 1.4502577366757636 gate 1.0231975267060988e-13 seconds 675.4
+27 24 3.432322330470336e-05 2388 new m/s 1.4545292784453328 gate 0.04052336032540562 seconds 709.4
+27 32 3.482322330470336e-05 2388 new m/s 1.5077996119150991 gate 0.03974684799199556 seconds 833.8
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/27 {'time': 3.5e-05, 'steps': 35, 'pairs': 57, 'factors': 415, 'evaluations': 521, 'assembly': 132.60926344900054, 'factor': 531.370995015006, 'backsolve': 7.567203165988758, 'audit': 53.27573470000243, 'elapsed': 874.5649978839992, 'KiB': 1857252}
+Verified time48/27 35 steps 157021185 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 35
+Restart time48/28 3.5e-05 32 steps requested through 3.7e-05
+28 1 3.5004304408451305e-05 2388 new m/s 1.5275482887178058 gate 1.397806537184465e-13 seconds 79.4
+28 8 3.544822330470336e-05 2424 new m/s 1.5770138695275164 gate 0.03873057371154126 seconds 194.1
+28 16 3.594822330470336e-05 2424 new m/s 1.6345148571351187 gate 0.03787997080342466 seconds 298.7
+28 24 3.644822330470336e-05 2424 new m/s 1.6939534338558682 gate 0.025060929349558846 seconds 391.2
+28 26 3.654341017767364e-05 2424 new m/s 1.7055048965671082 gate 1.0059186816846476e-13 seconds 495.0
+28 32 3.6874999999999995e-05 2448 new m/s 1.7462680582723205 gate 0.036212554216860954 seconds 589.7
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/28 {'time': 3.7e-05, 'steps': 34, 'pairs': 50, 'factors': 276, 'evaluations': 358, 'assembly': 92.57016104100512, 'factor': 343.9817304620019, 'backsolve': 4.848184463997313, 'audit': 50.407168378995266, 'elapsed': 611.185570005, 'KiB': 1858168}
+Verified time48/28 34 steps 168813210 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 34
+Restart time48/29 3.7e-05 32 steps requested through 3.9e-05
+29 8 3.75e-05 2448 new m/s 1.8253264821660904 gate 0.03501893383086677 seconds 90.6
+29 16 3.8e-05 2448 new m/s 1.890639326562135 gate 0.034023338015045264 seconds 172.3
+29 24 3.85e-05 2448 new m/s 1.957709685881499 gate 0.03299029595969273 seconds 299.2
+29 32 3.9e-05 2448 new m/s 2.0266667864861905 gate 0.025340660586748335 seconds 413.1
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/29 {'time': 3.9e-05, 'steps': 32, 'pairs': 32, 'factors': 168, 'evaluations': 226, 'assembly': 62.82785068099838, 'factor': 227.77542614800404, 'backsolve': 3.257338314992012, 'audit': 47.826344024997525, 'elapsed': 413.8724728950001, 'KiB': 1858168}
+Verified time48/29 32 steps 166890733 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 32
+Restart time48/30 3.9e-05 32 steps requested through 4.1e-05
+30 2 3.9092769683030944e-05 2448 new m/s 2.039667881142514 gate 1.0177958476020875e-13 seconds 96.0
+30 6 3.930066924100129e-05 2472 new m/s 2.0690298177524826 gate 1.0599388033938339e-13 seconds 265.3
+30 8 3.9375e-05 2772 new m/s 2.0796050385041482 gate 0.031084996360574203 seconds 329.1
+30 16 3.9875e-05 2772 new m/s 2.1517724429494263 gate 0.029939265873527864 seconds 607.6
+30 21 4.017375914100733e-05 2772 new m/s 2.1956753201899897 gate 1.1150620427002876e-13 seconds 839.4
+30 24 4.032322330470336e-05 2784 new m/s 2.217862952443145 gate 0.028875486310949026 seconds 911.2
+30 32 4.082322330470336e-05 2784 new m/s 2.293264288377091 gate 0.027645382371190318 seconds 1056.9
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/30 {'time': 4.1e-05, 'steps': 35, 'pairs': 60, 'factors': 455, 'evaluations': 554, 'assembly': 185.33300479499303, 'factor': 674.3982628220101, 'backsolve': 9.353585340996688, 'audit': 53.28923587099962, 'elapsed': 1109.8279986180005, 'KiB': 1932456}
+Verified time48/30 35 steps 198924264 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 35
+Restart time48/31 4.1e-05 32 steps requested through 4.3e-05
+31 8 4.1453435421485866e-05 2784 new m/s 2.3908427609204375 gate 2.3017427963623047e-13 seconds 206.9
+31 16 4.194822330470337e-05 2808 new m/s 2.4693587953431333 gate 0.02470635177695293 seconds 358.2
+31 24 4.2448223304703366e-05 2808 new m/s 2.550370994729112 gate 0.02332273219034216 seconds 471.7
+31 32 4.2948223304703365e-05 2808 new m/s 2.6330765415479056 gate 0.02189014009704177 seconds 615.0
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/31 {'time': 4.3e-05, 'steps': 33, 'pairs': 41, 'factors': 206, 'evaluations': 281, 'assembly': 92.3637117080034, 'factor': 381.0680080780012, 'backsolve': 4.763628355007313, 'audit': 50.14047766899421, 'elapsed': 636.1795968439983, 'KiB': 1974744}
+Verified time48/31 33 steps 201197425 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 33
+Restart time48/32 4.3e-05 16 steps requested through 4.4e-05
+32 8 4.35e-05 2808 new m/s 2.726137017387673 gate 0.008956382518083013 seconds 164.8
+32 9 4.356357920380628e-05 2808 new m/s 2.7369756638823004 gate 1.6685492987278392e-13 seconds 317.1
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/32 {'time': 4.3625e-05, 'steps': 11, 'pairs': 19, 'factors': 215, 'evaluations': 227, 'assembly': 106.33844963499905, 'factor': 448.3320470619965, 'backsolve': 5.200391859004412, 'audit': 16.73288494499502, 'elapsed': 661.6677247109983, 'KiB': 1995308}
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/mesh.py", line 52, in <module>
+    mesh(a.label,a.first,a.last,a.incoming,a.pack)
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/mesh.py", line 37, in mesh
+    parent = solve(o,tag,parent,times)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/hold_fe.py", line 56, in solve
+    runner.run(times)
+    ~~~~~~~~~~^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 187, in run
+    self.advance(target)
+    ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 156, in advance
+    trial,(g,e) = self.propose(target)
+                  ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 145, in propose
+    trial = self.solver.trial(old,end,self.obs.pending)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 192, in trial
+    e,re,Ae = self.stage_state(parent,parent if relax else g,end,h,stage_base(parent,dt,g),live)
+              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 162, in stage_state
+    u,d,f,V,rows,A = self.solve(parent,obstacle,clock,h,base,permitted)
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 157, in solve
+    raise ArithmeticError(("Newton",time,h,peak(rm),peak(rd[free])))
+ArithmeticError: ('Newton', 4.369822330470336e-05, np.longdouble('2.1446609406725168418e-08'), np.longdouble('7.0310352067007352364e-24'), np.longdouble('0.032731177398606324134'))

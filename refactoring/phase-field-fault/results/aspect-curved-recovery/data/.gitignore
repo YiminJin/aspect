@@ -1,0 +1,37 @@
+# Bulky numerical records live next to the tracked tables in this local
+# experiment. Every companion is named and hashed in the full manifest.
+mesh48/*/*.npz
+time48/*/*.npz
+suffix/*/*.npz
+!*/25/end.npz
+!*/32/end.npz
+!time48/32b/end.npz
+!time48/32b/bracket*.npz
+!suffix/*/end.npz
+# The repeated single-pair control dumps and dense station histories
+# remain in the local package. Keep the original failed window pairs.
+cold/*/start.npz
+veto/*/start.npz
+veto/*/end.npz
+veto/*/discard.npz
+other/*/start.npz
+other/*/end.npz
+opposite/*/start.npz
+opposite/*/end.npz
+repeat/*/start.npz
+repeat/*/discard.npz
+incoming/*/start.npz
+!incoming/early/start.npz
+!*/**/ledger.npz
+!*/**/phase.npz
+native/*/*.bin.zst
+native/*/*.bin.gz
+!native/*/start.bin.zst
+!native/*/restart.bin.gz
+!native/coarse17/committed.bin.gz
+!native/coarse17/pair17.bin.zst
+!native/prefix18/committed.bin.gz
+!native/prefix18/pair14.bin.zst
+!native/coarse18/pair1[4-8].bin.zst
+!native/coarse18/permission14.bin.gz
+!native/refused15/pair1.bin.zst

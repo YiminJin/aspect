@@ -1,0 +1,6 @@
+Tue Dec 22 20:31:54 UTC 2026
+{'nx': 48, 'ny': 32, 'stations': 3908, 'points': 774088, 'active': np.int64(80), 'seed_radius': 0.078125, 'peak': np.longdouble('0.2000000000000000111'), 'kkt': np.longdouble('0.0042576359104984361052'), 'area': np.longdouble('0.37499999999999999387'), 'edge': np.float64(0.07812499999999994)}
+17 8 1.3748772178993052e-05 1176 new m/s 0.5778961017047942 gate 1.1745771022475536e-13 seconds 59.1
+17 16 1.45e-05 1200 new m/s 0.5834211848745673 gate 0.05662483694763998 seconds 101.7
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/mesh48/17 {'time': 1.5e-05, 'steps': 21, 'pairs': 28, 'factors': 140, 'evaluations': 188, 'assembly': 16.110707310999995, 'factor': 48.867142712000046, 'backsolve': 1.3178952609999923, 'audit': 28.969820426001206, 'elapsed': 126.47029962499983, 'KiB': 1760168}
+Tue Dec 22 20:34:04 UTC 2026

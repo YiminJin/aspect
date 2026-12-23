@@ -1,0 +1,69 @@
+-----------------------------------------------------------------------------
+--                             This is ASPECT                              --
+-- The Advanced Solver for Planetary Evolution, Convection, and Tectonics. --
+-----------------------------------------------------------------------------
+--     . version 3.1.0 (experiment/20c10-curved-hold, a888f6744)
+--     . using deal.II 9.6.2 (dealii-9.6, 6890ca740b)
+--     .       with 32 bit indices
+--     .       with vectorization level 2 (AVX, 4 doubles, 256 bits)
+--     . using Trilinos 14.2.0
+--     . using p4est 2.8.7
+--     . using Geodynamic World Builder 1.1.1
+--     . running in OPTIMIZED mode
+--     . running with 1 MPI process
+-----------------------------------------------------------------------------
+
+   Fault Maxwell material (cohesive curves): shear modulus = 2.66667e+10 Pa, viscosity = inf Pa s.
+-----------------------------------------------------------------------------
+-- For information on how to cite ASPECT, see:
+--   https://aspect.geodynamics.org/citing.html?ver=3.1.0&NewtonSolver=1&dg=1&sha=a888f6744&src=code
+-----------------------------------------------------------------------------
+Number of active cells: 864 (on 1 levels)
+Number of degrees of freedom: 42,760 (7,154+925+3,577+7,776+7,776+7,776+7,776)
+
+   Stationary cohesive band: 2372 cuts, 350904 native samples.
+*** Timestep 0:  t=0 seconds, dt=0 seconds
+
+   Postprocessing:
+
+*** Timestep 1:  t=1.5625e-08 seconds, dt=1.5625e-08 seconds
+   Growing fault midpoint linear solver: UMFPACK direct factorization (separate velocity and pressure blocks), bordered size 18227, MPI ranks 1
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 9.10338e-15 (border force scaled by G), final condensed free residual 5.72039e-15, residual polishes 0, setup 1.3488 s, solve 0.475027 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.28442e-15 (border force scaled by G), final condensed free residual 2.77454e-15, residual polishes 0, setup 1.28241 s, solve 0.497644 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 5.98343e-17 (border force scaled by G), final condensed free residual 8.88259e-16, residual polishes 0, setup 1.31717 s, solve 0.471947 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.58944e-17 (border force scaled by G), final condensed free residual 1.74506e-15, residual polishes 0, setup 1.31941 s, solve 0.494564 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.88447e-17 (border force scaled by G), final condensed free residual 5.49994e-16, residual polishes 0, setup 1.38338 s, solve 0.498015 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.44088e-16 (border force scaled by G), final condensed free residual 3.99165e-16, residual polishes 0, setup 1.34875 s, solve 0.513058 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 5.91916e-15 (border force scaled by G), final condensed free residual 3.42361e-15, residual polishes 0, setup 1.31815 s, solve 0.492739 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.08868e-15 (border force scaled by G), final condensed free residual 2.67268e-15, residual polishes 0, setup 1.32016 s, solve 0.497313 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.38529e-15 (border force scaled by G), final condensed free residual 1.98007e-15, residual polishes 0, setup 1.34087 s, solve 0.501274 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.06885e-15 (border force scaled by G), final condensed free residual 3.73605e-15, residual polishes 0, setup 1.33556 s, solve 0.506556 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.54685e-15 (border force scaled by G), final condensed free residual 2.39113e-15, residual polishes 0, setup 1.36852 s, solve 0.499505 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.23677e-15 (border force scaled by G), final condensed free residual 2.16088e-15, residual polishes 0, setup 1.33682 s, solve 0.490545 s
+   Stationary pair 3.4625000000000001e-05 virgin minima 0.041753536929913786 0.041706845045762227
+   Private TR-BDF2 replay complete 1
+   Stationary pair 1.5624999999999999e-08 virgin minima 0.84874577912291221 0.84874311649165288
+   Stationary attempt 1 pairs 1 corrections 0 solves 0 stations 64 grants 0 retry 0 phase ratio 0
+
+   Postprocessing:
+
+Termination requested by criterion: end time
+
+
++---------------------------------------------+------------+------------+
+| Total wallclock time elapsed since start    |      29.7s |            |
+|                                             |            |            |
+| Section                         | no. calls |  wall time | % of total |
++---------------------------------+-----------+------------+------------+
+| Initialization                  |         1 |     0.111s |      0.37% |
+| Postprocessing                  |         2 |  0.000349s |         0% |
+| Setup dof systems               |         1 |     0.004s |         0% |
+| Setup initial conditions        |         1 |     0.122s |      0.41% |
+| Setup matrices                  |         1 |    0.0844s |      0.28% |
++---------------------------------+-----------+------------+------------+
+
+-- Total wallclock time elapsed including restarts: 30s
+-----------------------------------------------------------------------------
+-- For information on how to cite ASPECT, see:
+--   https://aspect.geodynamics.org/citing.html?ver=3.1.0&NewtonSolver=1&dg=1&sha=a888f6744&src=code
+-----------------------------------------------------------------------------

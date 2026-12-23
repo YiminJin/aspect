@@ -1,0 +1,29 @@
+Tue Dec 22 20:50:10 UTC 2026
+Verified mesh48/17 21 steps 46147040 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 21
+Verified mesh48/18 20 steps 46994588 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 20
+Verified mesh48/19 19 steps 48034062 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 19
+Verified mesh48/20 17 steps 48410516 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 17
+Verified mesh48/21 17 steps 51316698 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 17
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/guarded/even0 {'time': 4.0625e-05, 'steps': 5, 'pairs': 5, 'factors': 119, 'evaluations': 125, 'assembly': 22.212803059000013, 'factor': 58.439831191000074, 'backsolve': 1.1221929379998823, 'audit': 3.1096146300005785, 'elapsed': 101.24198542300019, 'KiB': 1008788}
+Matched all 5 prefix pairs, final state, permission and ledger
+even1 8 4.05e-05 1820 new m/s 2.0471260282968355 gate 0.030893566475657677 seconds 118.1
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/guarded/even1 {'time': 4.0625e-05, 'steps': 10, 'pairs': 10, 'factors': 162, 'evaluations': 178, 'assembly': 30.1558443499999, 'factor': 79.2145892, 'backsolve': 1.5329087269998962, 'audit': 6.345707905998097, 'elapsed': 142.2934971859995, 'KiB': 1016800}
+Matched all 10 prefix pairs, final state, permission and ledger
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/guarded/shift0 {'time': 4.0625e-05, 'steps': 6, 'pairs': 6, 'factors': 133, 'evaluations': 141, 'assembly': 24.596980709999972, 'factor': 65.25583010400001, 'backsolve': 1.2465221709999588, 'audit': 3.763224291998995, 'elapsed': 113.08177035600056, 'KiB': 1005716}
+Matched all 6 prefix pairs, final state, permission and ledger
+even0 even1 0.0005209770873877889703 3799.2381826054224803 3.3812152467834250836e-19 0 0 0.009119442132908562299 pressure force shear spring_Pa normal damage speed history theta energy
+even0 even2 0.0005928524016174631375 4253.0503900845328644 4.3444368345967662603e-19 0 0 0.010231073312273528573 pressure force shear spring_Pa normal damage speed history theta energy
+even0 shift0 0.00028201687812213778705 2104.5848339412955283 1.8646456237687375314e-19 0 0 0.004580684295317192491 pressure force shear spring_Pa normal damage speed history theta energy
+even0 shift1 0.000583976472311358073 4194.517270051640935 4.1191790284997047156e-19 0 0 0.009261694802309544806 pressure force shear spring_Pa normal damage speed history theta energy
+even1 even2 0.00011658716647101400647 663.52443497867761835 9.7882837775589593225e-20 0 0 0.0011015853356421173284 pressure force shear spring_Pa damage speed theta energy
+even1 shift0 0.0002417090082038231928 1721.1956200877266383 1.5197973528644826158e-19 0 0 0.0045180620219610950194 pressure force shear spring_Pa normal damage speed history theta energy
+even1 shift1 8.432317149199087118e-05 609.1572680000881519 7.8181140530600333794e-20 0 0 0.0011631150186548338303 force shear spring_Pa damage speed theta energy
+even2 shift0 0.0003253902917011390634 2211.3374659265773516 2.4929598181968000668e-19 0 0 0.0056246243884383793743 pressure force shear spring_Pa normal damage speed history theta energy
+even2 shift1 3.237162840441806615e-05 283.86843592170862394 2.4003091231571005765e-20 0 0 0.0009604828113442049921 force shear spring_Pa speed theta energy
+shift0 shift1 0.00030887992364947343212 2148.7657514911575163 2.277088747948700206e-19 0 0 0.0046596660479485176348 pressure force shear spring_Pa normal damage speed history theta energy
+Tue Dec 22 20:57:10 UTC 2026

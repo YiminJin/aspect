@@ -1,0 +1,26 @@
+Tue Dec 22 22:18:08 UTC 2026
+Starting coarse17 16 3.3e-05
+coarse17 Process 0 seconds 371.0438329289991 cpu 368.56332 KiB 997344
+Native audit {'run': 'coarse17', 'elapsed': '371.0438329289991', 'cpu': '368.56332', 'KiB': '997344', 'steps': 17, 'pairs': 24, 'factors': 172, 'corrections': 164, 'true_residual': 1.16981e-13, 'time': np.longdouble('3.300000000000000253e-05'), 'audit': 14.507492293001633}
+native-17.csv.gz 31 seconds 18.97 {'speed': 1.6179436534025787e-13, 'force': 6.806131978009944e-06, 'net_n': 0, 'actual_n': 0, 'actual_held_signs_n': 0}
+Starting coarse18 16 3.5e-05
+coarse18 Process 0 seconds 572.8526206360002 cpu 570.060919 KiB 1029840
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/continue_native.py", line 150, in <module>
+    audit(ActivationPlane(),folder,previous,times,prior)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/continue_native.py", line 110, in audit
+    stream.accept(trial,native.pending,step,inspect)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 71, in accept
+    for k,(r,s,C,D,f) in enumerate(check_pair(o,old,trial,self.fields)):
+                         ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/audit_tr.py", line 176, in check_pair
+    result,C,D = physical(o,old,g,state,states[-1],fields[-1],current,r,dt,k,restricted)
+                 ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/audit_tr.py", line 86, in physical
+    checks(result)
+    ~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-entry/check_entry.py", line 29, in checks
+    raise AssertionError((record.get("run"),record.get("step"),record.get("stage"),key,record[key],bound))
+AssertionError: (None, None, None, 'equation', np.longdouble('1.2783972580886694846e-11'), 1e-11)

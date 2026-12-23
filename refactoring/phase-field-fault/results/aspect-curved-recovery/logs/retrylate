@@ -1,0 +1,15 @@
+Tue Dec 22 20:41:40 UTC 2026
+Unchanged parent 4.022855339059327e-05 first target 4.025e-05 insertions []
+Limit {'pair': 1, 'parent': 4.022855339059327e-05, 'end': 4.025e-05, 'time': 4.025e-05, 'stage': 'e', 'seeds': 0, 'limit': 1, 'factors': 94, 'evaluations': 67, 'unchanged': 1, 'seconds': 70.53612297500058}
+Seed {'pair': 1, 'time': 4.025e-05, 'stage': 'e', 'row': 3644, 'weight': 0.35607217515447354, 'first': np.longdouble('-0.16748072192200110452'), 'second': np.longdouble('0.0030135447105674407695'), 'lower': np.longdouble('5.1067696615412811857e-20'), 'd0': np.longdouble('5.1067696615412811857e-20'), 'd1': np.longdouble('3.0509523807389057025e-19'), 'probes': 11, 'factors': 4, 'seconds': 6.6725048750004134}
+Limit {'pair': 3, 'parent': 4.025e-05, 'end': 4.0292893218813455e-05, 'time': 4.0275126265847085e-05, 'stage': 'g', 'seeds': 0, 'limit': 1, 'factors': 86, 'evaluations': 60, 'unchanged': 1, 'seconds': 65.48376576099963}
+Seed {'pair': 3, 'time': 4.0275126265847085e-05, 'stage': 'g', 'row': 3644, 'weight': 0.17182792956007106, 'first': np.longdouble('-0.1817572624197508202'), 'second': np.longdouble('0.0051132421022620044675'), 'lower': np.longdouble('5.1067696615412811857e-20'), 'd0': np.longdouble('5.1067696615412811857e-20'), 'd1': np.longdouble('9.296432030996657028e-18'), 'probes': 12, 'factors': 10, 'seconds': 10.476980962000198}
+even2 8 4.047855339059327e-05 1820 new m/s 2.04406538205446 gate 0.03094232882040917 seconds 237.1
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/guarded/even2 {'time': 4.0625e-05, 'steps': 13, 'pairs': 15, 'factors': 337, 'evaluations': 294, 'assembly': 61.21646627900017, 'factor': 160.74110638500008, 'backsolve': 3.116330031000191, 'audit': 8.239698305000275, 'elapsed': 284.46435727100015, 'KiB': 1040092}
+Recovered regular second subdivision
+Limit {'pair': 6, 'parent': 4.026072330470336e-05, 'end': 4.03125e-05, 'time': 4.029105339059327e-05, 'stage': 'g', 'seeds': 0, 'limit': 1, 'factors': 85, 'evaluations': 60, 'unchanged': 1, 'seconds': 66.26695750899944}
+Seed {'pair': 6, 'time': 4.029105339059327e-05, 'stage': 'g', 'row': 3644, 'weight': 0.7968586240842668, 'first': np.longdouble('0.004597136443493069673'), 'second': np.longdouble('-0.19000891568846926599'), 'lower': np.longdouble('3.0549222640683128241e-20'), 'd0': np.longdouble('4.4304412215196906277e-17'), 'd1': np.longdouble('3.0549222640683128241e-20'), 'probes': 12, 'factors': 8, 'seconds': 8.720539400000234}
+shift1 8 4.04375e-05 1820 new m/s 2.0382157682345596 gate 0.03103545745550802 seconds 174.9
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/guarded/shift1 {'time': 4.0625e-05, 'steps': 12, 'pairs': 13, 'factors': 255, 'evaluations': 243, 'assembly': 47.42152742399982, 'factor': 123.53731079400019, 'backsolve': 2.454811852999896, 'audit': 7.679906375000428, 'elapsed': 220.00498620800045, 'KiB': 1037852}
+Matched all 5 prefix pairs, final state, permission and ledger
+Tue Dec 22 20:50:08 UTC 2026

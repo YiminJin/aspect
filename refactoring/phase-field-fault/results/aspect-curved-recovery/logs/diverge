@@ -1,0 +1,25 @@
+Tue Dec 22 21:07:06 UTC 2026
+{'first': 'even0', 'second': 'even1', 'time': np.float64(4.025e-05), 'different': 0, 'moving': '', 'net': np.int64(2), 'net_ids': '3644 4131', 'extra_left': np.int64(0), 'extra_right': np.int64(0), 'transitions': ''}
+{'first': 'even0', 'second': 'even1', 'time': np.float64(4.05e-05), 'different': 2, 'moving': '3644 4131', 'net': np.int64(2), 'net_ids': '3644 4131', 'extra_left': np.int64(2), 'extra_right': np.int64(0), 'transitions': '3644:1 4131:1'}
+{'first': 'even0', 'second': 'even1', 'time': np.float64(4.057322330470336e-05), 'different': 0, 'moving': '', 'net': np.int64(0), 'net_ids': '', 'extra_left': np.int64(0), 'extra_right': np.int64(2), 'transitions': '3644:-1 4131:-1'}
+{'first': 'even0', 'second': 'even2', 'time': np.float64(4.025e-05), 'different': 0, 'moving': '', 'net': np.int64(2), 'net_ids': '3644 4131', 'extra_left': np.int64(0), 'extra_right': np.int64(0), 'transitions': ''}
+{'first': 'even0', 'second': 'even2', 'time': np.float64(4.05e-05), 'different': 2, 'moving': '3644 4131', 'net': np.int64(2), 'net_ids': '3644 4131', 'extra_left': np.int64(2), 'extra_right': np.int64(0), 'transitions': '3644:1 4131:1'}
+{'first': 'even0', 'second': 'even2', 'time': np.float64(4.057322330470336e-05), 'different': 0, 'moving': '', 'net': np.int64(0), 'net_ids': '', 'extra_left': np.int64(0), 'extra_right': np.int64(2), 'transitions': '3644:-1 4131:-1'}
+{'first': 'even1', 'second': 'even2', 'time': np.float64(4.025e-05), 'different': 0, 'moving': '', 'net': np.int64(2), 'net_ids': '3644 4131', 'extra_left': np.int64(0), 'extra_right': np.int64(0), 'transitions': ''}
+{'first': 'shift0', 'second': 'shift1', 'time': np.float64(4.026072330470336e-05), 'different': 0, 'moving': '', 'net': np.int64(2), 'net_ids': '3644 4131', 'extra_left': np.int64(0), 'extra_right': np.int64(0), 'transitions': ''}
+even0 4.05e-05 1 9.02409770529680962e-08 1.5829351718288364737e-17 2.3730181980953281296e-24 4067297.0720592035925 5.1744265611981837527e-09 1.8944430637790256441e-16 0.15437085023572802
+even0 4.0625e-05 1 3.5728431630166979532e-05 -9.360958189152945863e-14 9.395312648411501367e-22 4516681.5188138125422 1.224919208539250006e-06 7.459121161249010422e-14 0.1547485565873739
+even1 4.05e-05 0 1.865399141296388332e-20 0.00068309537241400186333 4.9053392964654326187e-37 592807.21079041679906 2.2739691116272495489e-27 4.086497357666444353e-29 0.15437085483656568
+even1 4.0625e-05 1 3.517769350637364593e-05 1.626303258728256651e-17 9.250488017820264202e-22 4516916.506796943744 1.2284257155982861391e-06 7.344120368967456227e-14 0.15474849064148236
+even2 4.05e-05 0 5.1067696615412811857e-20 0.0013298635798990273739 1.3428996156472297813e-36 690172.3900473263017 7.4336615034968466624e-27 1.1174236043827396081e-28 0.15437085203916526
+even2 4.0625e-05 1 3.5115457923877669008e-05 -1.5833688526978306754e-15 9.234122262747869637e-22 4516682.820697992691 1.2249386059720024343e-06 7.331148888236178392e-14 0.15474846963815778
+shift0 4.0625e-05 1 3.5455329116245315464e-05 1.3444106938820254982e-17 9.323496354992485041e-22 4516571.5568697247477 1.2232817865076060403e-06 7.402115075872920445e-14 0.15474854381242661
+shift1 4.0625e-05 1 3.517714773418935192e-05 -9.677805432040109679e-15 9.250344499055991106e-22 4516482.793632020723 1.2219616267397408557e-06 7.344046533162720838e-14 0.1547484696865849
+guarded/even2 26 stages 0 witness stages max independent KKT 0.88138465276221823427
+guarded/shift1 24 stages 0 witness stages max independent KKT 0.823179337194890347
+incoming/even2 2 stages 0 witness stages max independent KKT 0.002693782696905344697
+incoming/shift1 2 stages 0 witness stages max independent KKT 0.0020939500133820843327
+retry/early 2 stages 0 witness stages max independent KKT 0.0071133723911209757208
+retry/mesh 2 stages 0 witness stages max independent KKT 0.00081060158585444238954
+retry/nested 2 stages 0 witness stages max independent KKT 0.0009159339953157541125
+Tue Dec 22 21:07:54 UTC 2026

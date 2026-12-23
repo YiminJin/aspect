@@ -1,0 +1,13 @@
+Tue Dec 22 20:31:20 UTC 2026
+2571 checksums.sha256
+ebbea7ca9698781a17386f377bdf5c1133d64f415b72764129177902b7d35440  checksums.sha256
+2461 checksums.sha256
+patching file aspect-curved-trbdf2/stages.py
+patching file aspect-curved-trbdf2/audit_tr.py
+patching file aspect-curved-spread/advance.py
+patching file aspect-curved-replay/matched_stages.py
+patching file aspect-curved-activation/activation_plane.py
+patching file aspect-curved-activation/precise_rays.py
+patching file aspect-curved-spread/free_entry.py
+verified binary and overlays
+Tue Dec 22 20:31:23 UTC 2026

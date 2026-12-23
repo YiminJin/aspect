@@ -1,0 +1,47 @@
+Tue Dec 22 22:52:08 UTC 2026
+early 1 matching scalar interventions and identical both-stage solution
+mesh 1 matching scalar interventions and identical both-stage solution
+nested 2 matching scalar interventions and identical both-stage solution
+Original request against split clock 1.129142135623731e-05 8.656202447384200914e-06 5777.4409160024893026 3.2334162295529135782e-13 0.018112326553258420604 0 0
+Original request against split clock 1.13e-05 7.34353922505880734e-06 14221.890818409229269 4.8350116246096658107e-13 0.0393630029972022787 0 0
+even0 even1 10 first 4.007322330470336e-05 force failure 4.025e-05 movement mismatch 4.05e-05 membership 0 worst travel 2.942685231758329193e-11
+even0 even2 10 first 4.007322330470336e-05 force failure 4.025e-05 movement mismatch 4.05e-05 membership 0 worst travel 3.823848346533453635e-11
+even0 shift0 1 first 4.0625e-05 force failure 4.0625e-05 movement mismatch None membership 0 worst travel 1.6792253728367661283e-11
+even0 shift1 1 first 4.0625e-05 force failure 4.0625e-05 movement mismatch None membership 0 worst travel 3.6084938015565923924e-11
+even1 even2 20 first 4.004289321881345e-05 force failure 4.025e-05 movement mismatch None membership 0 worst travel 1.4588426171830895865e-11
+even1 shift0 1 first 4.0625e-05 force failure 4.0625e-05 movement mismatch None membership 0 worst travel 1.2696403403284660144e-11
+even1 shift1 1 first 4.0625e-05 force failure None movement mismatch None membership 0 worst travel 6.931796433544098357e-12
+even2 shift0 1 first 4.0625e-05 force failure 4.0625e-05 movement mismatch None membership 0 worst travel 2.144622973808287096e-11
+even2 shift1 1 first 4.0625e-05 force failure None movement mismatch None membership 0 worst travel 2.2146504539517252375e-12
+shift0 shift1 12 first 4.003661165235168e-05 force failure 4.026072330470336e-05 movement mismatch None membership 0 worst travel 3.681750744119358442e-11
+coarse fine 831 4.4e-05 speed,force,slip,travel,fresh,work 0.001020460968331591 3476103.2610865887 6.273088539009503e-10 6.273088539009503e-10 6.272789635505436e-10 0.0006222933160307908 0.0025073125174948866
+even0 even1 62 4.4e-05 speed,force,slip,travel,fresh,work 0.000520977087387789 3474489.8612687867 2.942685231758329e-11 2.942685231758329e-11 2.942685231758329e-11 7.4279531358599415e-06 3.55307674305433e-05
+even1 even2 72 4.4e-05 speed,force,slip,travel,fresh,work 0.0002953960522615015 3339094.7236931394 1.4588426171830895e-11 1.4588426171830895e-11 1.4588426171830895e-11 3.596187332729688e-06 9.873736202376473e-06
+even2 shift1 53 4.4e-05 speed,force,slip,travel,fresh,work 3.2371628404418066e-05 283.8684359217086 2.2146504539517252e-12 2.2146504539517252e-12 2.2146504539517252e-12 5.148946175223456e-07 7.165659000489226e-06
+shift0 shift1 64 4.4e-05 speed,force,slip,travel,fresh,work 0.0007005370707397351 2982818.3128751465 3.6817507441193586e-11 3.6817507441193586e-11 3.6817507441193586e-11 9.620233693196836e-06 3.130096686364077e-05
+even0 even2 62 4.4e-05 speed,force,slip,travel,fresh,work 0.000665911182503974 3433329.0378744956 3.8238483465334536e-11 3.8238483465334536e-11 3.8238483465334536e-11 9.580123191090878e-06 4.540450363291977e-05
+checks/split.csv 2 only geometric length changed (m) 0.249999999999999 0.249999999999999
+guarded/common.csv 58 only geometric length changed (m) 0.249999999999999 0.249999999999999
+rates/coarse-fine.csv.gz 831 only geometric length changed (m) 0.249999999999999 0.249999999999999
+rates/even0-even1.csv.gz 62 only geometric length changed (m) 0.249999999999999 0.249999999999999
+rates/even0-even2.csv.gz 62 only geometric length changed (m) 0.249999999999999 0.249999999999999
+rates/even1-even2.csv.gz 72 only geometric length changed (m) 0.249999999999999 0.249999999999999
+rates/even2-shift1.csv.gz 53 only geometric length changed (m) 0.249999999999999 0.249999999999999
+rates/shift0-shift1.csv.gz 64 only geometric length changed (m) 0.249999999999999 0.249999999999999
+guard/even2 28 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.353201640699645e-16 1.1872889469919312e-16 5.988367980599381e-15 2.411005467053447e-10 1.5698373517118122e-13
+guarded/even0 20 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.352978111682537e-16 1.1883998452903064e-16 1.8054946082655176e-13 1.494258917114816e-08 1.0745648286424228e-11
+guarded/even1 40 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3533223093947047e-16 1.1884498813919024e-16 1.7988554436627342e-13 1.4904838299334672e-08 2.4187260465195178e-11
+guarded/even2 52 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3534089573493534e-16 1.1887095977361102e-16 1.7986125178881593e-13 1.4903158286105695e-08 3.25425530420435e-11
+guarded/shift0 24 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3543345957522424e-16 1.1907533258589288e-16 3.1143773352701824e-13 1.500389583547519e-08 4.457807455369198e-11
+guarded/shift1 48 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.352947726583001e-16 1.1883835773565555e-16 5.884717632129216e-11 1.5011455803178082e-08 3.987361832787374e-11
+incoming/even2 4 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3529885553221786e-16 1.1865472179934822e-16 1.7458950420634001e-15 1.674655271028134e-10 1.82060139949119e-12
+incoming/shift1 4 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3527215332493528e-16 1.1878061313689316e-16 1.614482355420475e-14 1.4457753151875215e-09 7.761380558464778e-12
+guard/even2 56 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3189356440671695e-16 1.0961495762096257e-16 4.8234297720469225e-15 2.7796807571114364e-10 1.4412395748677598e-13
+guarded/even0 40 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 4.029019869616206e-16 5.076774878288534e-16 8.708842510348393e-15 5.975529056987762e-10 5.182272425971212e-12
+guarded/even1 80 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 4.0296129562472913e-16 5.077373263172275e-16 2.0065487640529154e-14 1.5306648322353119e-09 1.4545259672294273e-12
+guarded/even2 104 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 4.029577276963407e-16 5.077176338342119e-16 2.0026006195188542e-14 1.527609516530417e-09 3.4946276522412256e-12
+guarded/shift0 48 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 4.029661636153957e-16 5.07766447190777e-16 1.2436871838177623e-14 9.03950215133679e-10 1.2207440535974402e-12
+guarded/shift1 96 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 4.029421220436381e-16 5.077759261340558e-16 1.5627303674304495e-14 1.1662999825620725e-09 2.9120835931421997e-12
+incoming/even2 8 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 1.3188468034385264e-16 1.0983917689832042e-16 9.01979259843715e-16 1.9266693141907215e-10 1.6762306108724044e-12
+incoming/shift1 8 signs different 0 relative C,D,velocity, absolute force and change at order 12 (Pa) 3.1932630132767773e-16 4.2547145525598884e-16 7.991495254961665e-15 5.381856696713876e-10 3.7826810078207097e-13
+Tue Dec 22 22:52:34 UTC 2026

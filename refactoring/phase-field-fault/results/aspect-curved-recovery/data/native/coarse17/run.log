@@ -1,0 +1,266 @@
+-----------------------------------------------------------------------------
+--                             This is ASPECT                              --
+-- The Advanced Solver for Planetary Evolution, Convection, and Tectonics. --
+-----------------------------------------------------------------------------
+--     . version 3.1.0 (experiment/20c10-curved-hold, a888f6744)
+--     . using deal.II 9.6.2 (dealii-9.6, 6890ca740b)
+--     .       with 32 bit indices
+--     .       with vectorization level 2 (AVX, 4 doubles, 256 bits)
+--     . using Trilinos 14.2.0
+--     . using p4est 2.8.7
+--     . using Geodynamic World Builder 1.1.1
+--     . running in OPTIMIZED mode
+--     . running with 1 MPI process
+-----------------------------------------------------------------------------
+
+Loading shared library <./libfinite_seed.release.so>
+
+
+-----------------------------------------------------------------------------
+The output directory <stage/> provided in the input file appears not to exist.
+ASPECT will create it for you.
+-----------------------------------------------------------------------------
+
+
+   Fault Maxwell material (cohesive curves): shear modulus = 2.66667e+10 Pa, viscosity = inf Pa s.
+-----------------------------------------------------------------------------
+-- For information on how to cite ASPECT, see:
+--   https://aspect.geodynamics.org/citing.html?ver=3.1.0&NewtonSolver=1&dg=1&sha=a888f6744&src=code
+-----------------------------------------------------------------------------
+Number of active cells: 864 (on 1 levels)
+Number of degrees of freedom: 42,760 (7,154+925+3,577+7,776+7,776+7,776+7,776)
+
+   Stationary cohesive band: 2372 cuts, 350904 native samples.
+*** Timestep 0:  t=0 seconds, dt=0 seconds
+
+   Postprocessing:
+
+*** Timestep 1:  t=1.5625e-08 seconds, dt=1.5625e-08 seconds
+   Growing fault midpoint linear solver: UMFPACK direct factorization (separate velocity and pressure blocks), bordered size 18227, MPI ranks 1
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.42694e-14 (border force scaled by G), final condensed free residual 8.02422e-15, residual polishes 0, setup 1.18914 s, solve 0.381385 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.78057e-15 (border force scaled by G), final condensed free residual 9.1624e-16, residual polishes 0, setup 1.13767 s, solve 0.423396 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 9.75122e-16 (border force scaled by G), final condensed free residual 5.50573e-16, residual polishes 0, setup 1.20761 s, solve 0.39058 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.00772e-14 (border force scaled by G), final condensed free residual 6.36151e-15, residual polishes 0, setup 1.16424 s, solve 0.401841 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 8.1816e-15 (border force scaled by G), final condensed free residual 5.57584e-15, residual polishes 0, setup 1.18478 s, solve 0.382342 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 5.9492e-16 (border force scaled by G), final condensed free residual 3.18212e-16, residual polishes 0, setup 1.13304 s, solve 0.406238 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 8.10127e-16 (border force scaled by G), final condensed free residual 4.75331e-16, residual polishes 0, setup 1.15145 s, solve 0.3989 s
+   Stationary pair 3.1125000000000004e-05 virgin minima 0.046180770944304184 0.046124270578506894
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.45614e-14 (border force scaled by G), final condensed free residual 8.85997e-15, residual polishes 0, setup 1.20921 s, solve 0.393785 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 5.08792e-16 (border force scaled by G), final condensed free residual 2.93698e-16, residual polishes 0, setup 1.15423 s, solve 0.397866 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.34746e-16 (border force scaled by G), final condensed free residual 4.20232e-16, residual polishes 0, setup 1.19283 s, solve 0.400647 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.40852e-14 (border force scaled by G), final condensed free residual 8.23664e-15, residual polishes 0, setup 1.16387 s, solve 0.38923 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.50816e-14 (border force scaled by G), final condensed free residual 9.24903e-15, residual polishes 0, setup 1.15201 s, solve 0.395382 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.23483e-15 (border force scaled by G), final condensed free residual 8.51541e-16, residual polishes 0, setup 1.17843 s, solve 0.377568 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.3062e-15 (border force scaled by G), final condensed free residual 7.59833e-16, residual polishes 0, setup 1.134 s, solve 0.393492 s
+   Stationary pair 3.1250000000000001e-05 virgin minima 0.046043961903183891 0.045986885222986674
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.93168e-14 (border force scaled by G), final condensed free residual 1.13972e-14, residual polishes 0, setup 1.13196 s, solve 0.402594 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.79415e-14 (border force scaled by G), final condensed free residual 1.08137e-14, residual polishes 0, setup 1.18851 s, solve 0.386287 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.90059e-16 (border force scaled by G), final condensed free residual 2.66438e-16, residual polishes 0, setup 1.19214 s, solve 0.40487 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.46496e-15 (border force scaled by G), final condensed free residual 8.11902e-16, residual polishes 0, setup 1.1808 s, solve 0.386416 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 7.50955e-15 (border force scaled by G), final condensed free residual 4.01411e-15, residual polishes 0, setup 1.17487 s, solve 0.410773 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.03524e-16 (border force scaled by G), final condensed free residual 4.21234e-16, residual polishes 0, setup 1.18573 s, solve 0.382563 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 8.84849e-16 (border force scaled by G), final condensed free residual 5.60121e-16, residual polishes 0, setup 1.16332 s, solve 0.396357 s
+   Stationary pair 3.1375000000000004e-05 virgin minima 0.045905758873740364 0.045848094935717593
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.37618e-14 (border force scaled by G), final condensed free residual 8.24075e-15, residual polishes 0, setup 1.19195 s, solve 0.386085 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.67607e-15 (border force scaled by G), final condensed free residual 1.49114e-15, residual polishes 0, setup 1.16341 s, solve 0.395042 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.74792e-15 (border force scaled by G), final condensed free residual 1.0136e-15, residual polishes 0, setup 1.18764 s, solve 0.397534 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.62397e-14 (border force scaled by G), final condensed free residual 9.41068e-15, residual polishes 0, setup 1.14861 s, solve 0.400755 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.46829e-15 (border force scaled by G), final condensed free residual 1.43236e-15, residual polishes 0, setup 1.17314 s, solve 0.404365 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.32424e-15 (border force scaled by G), final condensed free residual 8.24759e-16, residual polishes 0, setup 1.20232 s, solve 0.39169 s
+   Stationary pair 3.15e-05 virgin minima 0.045766122593729178 0.045707861118692604
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.78879e-14 (border force scaled by G), final condensed free residual 1.06647e-14, residual polishes 0, setup 1.18077 s, solve 0.39577 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.29184e-15 (border force scaled by G), final condensed free residual 1.54135e-15, residual polishes 0, setup 1.18841 s, solve 0.391877 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.74477e-15 (border force scaled by G), final condensed free residual 9.96369e-16, residual polishes 0, setup 1.20003 s, solve 0.390478 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 9.32871e-15 (border force scaled by G), final condensed free residual 4.93519e-15, residual polishes 0, setup 1.20997 s, solve 0.398248 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 5.20927e-15 (border force scaled by G), final condensed free residual 2.92928e-15, residual polishes 0, setup 1.19918 s, solve 0.421674 s
+   Stationary pair 3.1625000000000003e-05 virgin minima 0.045625048142686738 0.045566196832010647
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.11778e-14 (border force scaled by G), final condensed free residual 6.8516e-15, residual polishes 0, setup 1.2064 s, solve 0.431326 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.17218e-15 (border force scaled by G), final condensed free residual 3.2095e-15, residual polishes 0, setup 1.1927 s, solve 0.429149 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.0579e-15 (border force scaled by G), final condensed free residual 1.3691e-15, residual polishes 0, setup 1.22068 s, solve 0.421889 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.65992e-14 (border force scaled by G), final condensed free residual 9.53806e-15, residual polishes 0, setup 1.21805 s, solve 0.441567 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.97066e-15 (border force scaled by G), final condensed free residual 2.71691e-15, residual polishes 0, setup 1.15818 s, solve 0.434359 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.72902e-15 (border force scaled by G), final condensed free residual 1.10772e-15, residual polishes 0, setup 1.19603 s, solve 0.418302 s
+   Stationary pair 3.1749999999999999e-05 virgin minima 0.045482546992805973 0.045423096572000355
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.94877e-14 (border force scaled by G), final condensed free residual 1.1409e-14, residual polishes 0, setup 1.22893 s, solve 0.425755 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.94639e-14 (border force scaled by G), final condensed free residual 1.09926e-14, residual polishes 0, setup 1.1976 s, solve 0.412547 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.6565e-15 (border force scaled by G), final condensed free residual 2.83827e-15, residual polishes 0, setup 1.20987 s, solve 0.437734 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.25577e-15 (border force scaled by G), final condensed free residual 1.58769e-15, residual polishes 0, setup 1.20666 s, solve 0.438916 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.41946e-14 (border force scaled by G), final condensed free residual 8.19154e-15, residual polishes 0, setup 1.1725 s, solve 0.417319 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.40182e-14 (border force scaled by G), final condensed free residual 8.20265e-15, residual polishes 0, setup 1.19217 s, solve 0.443871 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.01793e-15 (border force scaled by G), final condensed free residual 2.08457e-15, residual polishes 0, setup 1.23269 s, solve 0.41894 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.53006e-15 (border force scaled by G), final condensed free residual 1.00227e-15, residual polishes 0, setup 1.15211 s, solve 0.41239 s
+   Stationary pair 3.1875000000000002e-05 virgin minima 0.045338598065274293 0.045278562309292141
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.02262e-14 (border force scaled by G), final condensed free residual 1.23957e-14, residual polishes 0, setup 1.20301 s, solve 0.426872 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.0218e-14 (border force scaled by G), final condensed free residual 1.24294e-14, residual polishes 0, setup 1.22108 s, solve 0.422959 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.72037e-15 (border force scaled by G), final condensed free residual 1.8787e-15, residual polishes 0, setup 1.2057 s, solve 0.418842 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.88463e-15 (border force scaled by G), final condensed free residual 1.18294e-15, residual polishes 0, setup 1.19744 s, solve 0.418174 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.37184e-14 (border force scaled by G), final condensed free residual 8.60512e-15, residual polishes 0, setup 1.21887 s, solve 0.408728 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.27302e-14 (border force scaled by G), final condensed free residual 7.28102e-15, residual polishes 0, setup 1.1785 s, solve 0.39687 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.46738e-15 (border force scaled by G), final condensed free residual 2.39953e-15, residual polishes 0, setup 1.21754 s, solve 0.42117 s
+   Stationary pair 3.2000000000000005e-05 virgin minima 0.045193232587971616 0.045132608910111547
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.12212e-14 (border force scaled by G), final condensed free residual 6.74904e-15, residual polishes 0, setup 1.17958 s, solve 0.411759 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.20211e-14 (border force scaled by G), final condensed free residual 6.52264e-15, residual polishes 0, setup 1.22835 s, solve 0.419705 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.91039e-15 (border force scaled by G), final condensed free residual 3.08767e-15, residual polishes 0, setup 1.20014 s, solve 0.415945 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.02539e-15 (border force scaled by G), final condensed free residual 1.32296e-15, residual polishes 0, setup 1.21524 s, solve 0.433729 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.00153e-14 (border force scaled by G), final condensed free residual 5.76235e-15, residual polishes 0, setup 1.16877 s, solve 0.412171 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.97658e-16 (border force scaled by G), final condensed free residual 2.47411e-16, residual polishes 0, setup 1.20419 s, solve 0.420293 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.82609e-16 (border force scaled by G), final condensed free residual 2.78409e-16, residual polishes 0, setup 1.24525 s, solve 0.424512 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.26023e-16 (border force scaled by G), final condensed free residual 2.91276e-16, residual polishes 0, setup 1.28679 s, solve 0.413957 s
+   Stationary pair 3.2125000000000002e-05 virgin minima 0.040617547610823764 0.036915903584465695
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 8.42716e-15 (border force scaled by G), final condensed free residual 5.34867e-15, residual polishes 0, setup 1.23821 s, solve 0.42321 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.19026e-15 (border force scaled by G), final condensed free residual 7.05131e-16, residual polishes 0, setup 1.25405 s, solve 0.42479 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.93545e-16 (border force scaled by G), final condensed free residual 5.59888e-16, residual polishes 0, setup 1.26219 s, solve 0.415199 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 7.05227e-16 (border force scaled by G), final condensed free residual 4.79644e-16, residual polishes 0, setup 1.19668 s, solve 0.421474 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.06873e-14 (border force scaled by G), final condensed free residual 6.58709e-15, residual polishes 0, setup 1.21077 s, solve 0.427838 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.29449e-15 (border force scaled by G), final condensed free residual 8.96036e-16, residual polishes 0, setup 1.25023 s, solve 0.423627 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.03641e-15 (border force scaled by G), final condensed free residual 7.30829e-16, residual polishes 0, setup 1.26059 s, solve 0.439631 s
+   Stationary pair 3.2250000000000005e-05 virgin minima 0.032272356114512291 0.028484645110601864
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.51962e-14 (border force scaled by G), final condensed free residual 9.16832e-15, residual polishes 0, setup 1.25941 s, solve 0.424744 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.51283e-15 (border force scaled by G), final condensed free residual 9.0213e-16, residual polishes 0, setup 1.30332 s, solve 0.44367 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.21671e-15 (border force scaled by G), final condensed free residual 8.18861e-16, residual polishes 0, setup 1.19422 s, solve 0.432015 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 8.39436e-15 (border force scaled by G), final condensed free residual 5.68366e-15, residual polishes 0, setup 1.23547 s, solve 0.427412 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.49436e-15 (border force scaled by G), final condensed free residual 7.16676e-16, residual polishes 0, setup 1.24081 s, solve 0.446116 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.76614e-16 (border force scaled by G), final condensed free residual 5.44842e-16, residual polishes 0, setup 1.22591 s, solve 0.419355 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.60147e-14 (border force scaled by G), final condensed free residual 9.12024e-15, residual polishes 0, setup 1.22572 s, solve 0.415684 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.00091e-15 (border force scaled by G), final condensed free residual 1.75996e-15, residual polishes 0, setup 1.2033 s, solve 0.412832 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.85984e-15 (border force scaled by G), final condensed free residual 1.25211e-15, residual polishes 0, setup 1.22327 s, solve 0.414311 s
+   Stationary pair 3.2375000000000001e-05 virgin minima 0.023728610898651905 0.019641721121306215
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.83942e-14 (border force scaled by G), final condensed free residual 1.06639e-14, residual polishes 0, setup 1.21902 s, solve 0.417934 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.82691e-15 (border force scaled by G), final condensed free residual 1.45025e-15, residual polishes 0, setup 1.23005 s, solve 0.420428 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.55589e-15 (border force scaled by G), final condensed free residual 1.16738e-15, residual polishes 0, setup 1.23005 s, solve 0.406495 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.24243e-14 (border force scaled by G), final condensed free residual 6.75429e-15, residual polishes 0, setup 1.20733 s, solve 0.421939 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.42919e-15 (border force scaled by G), final condensed free residual 1.43194e-15, residual polishes 0, setup 1.19619 s, solve 0.416584 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.37567e-15 (border force scaled by G), final condensed free residual 9.45345e-16, residual polishes 0, setup 1.2233 s, solve 0.409519 s
+   Stationary pair 3.2500000000000004e-05 virgin minima 0.01384850387623992 0.0098330157354166762
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.08007e-14 (border force scaled by G), final condensed free residual 6.16196e-15, residual polishes 0, setup 1.21523 s, solve 0.433395 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.8311e-15 (border force scaled by G), final condensed free residual 2.3836e-15, residual polishes 0, setup 1.22753 s, solve 0.413466 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.71547e-15 (border force scaled by G), final condensed free residual 1.2202e-15, residual polishes 0, setup 1.18717 s, solve 0.414313 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.79268e-14 (border force scaled by G), final condensed free residual 1.02043e-14, residual polishes 0, setup 1.204 s, solve 0.411975 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.73765e-15 (border force scaled by G), final condensed free residual 2.47107e-15, residual polishes 0, setup 1.22124 s, solve 0.416699 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.58176e-15 (border force scaled by G), final condensed free residual 1.29966e-15, residual polishes 0, setup 1.23571 s, solve 0.409674 s
+   Stationary pair 3.2625e-05 virgin minima 0.0040863941206260497 1.2742468874869124e-05
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.13594e-14 (border force scaled by G), final condensed free residual 7.08615e-15, residual polishes 0, setup 1.24218 s, solve 0.417885 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.96452e-15 (border force scaled by G), final condensed free residual 1.83945e-15, residual polishes 0, setup 1.22255 s, solve 0.411279 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.40678e-15 (border force scaled by G), final condensed free residual 9.46985e-16, residual polishes 0, setup 1.23622 s, solve 0.42573 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.71738e-14 (border force scaled by G), final condensed free residual 9.4812e-15, residual polishes 0, setup 1.24262 s, solve 0.416525 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.26491e-15 (border force scaled by G), final condensed free residual 1.92201e-15, residual polishes 0, setup 1.20281 s, solve 0.424747 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.52305e-15 (border force scaled by G), final condensed free residual 1.02035e-15, residual polishes 0, setup 1.22374 s, solve 0.421223 s
+   Stationary pair 3.2750000000000003e-05 virgin minima -0.0058131303784077687 -0.010030832712398513
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.01453e-14 (border force scaled by G), final condensed free residual 6.06902e-15, residual polishes 0, setup 1.24825 s, solve 0.409876 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.19391e-15 (border force scaled by G), final condensed free residual 8.22207e-16, residual polishes 0, setup 1.19237 s, solve 0.419444 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.40073e-15 (border force scaled by G), final condensed free residual 2.53731e-15, residual polishes 0, setup 1.25811 s, solve 0.413669 s
+   Stationary pair 3.2625158589801752e-05 virgin minima 5.6473323850588761e-06 6.2054226351670464e-07
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 9.79728e-15 (border force scaled by G), final condensed free residual 6.06699e-15, residual polishes 0, setup 1.19763 s, solve 0.428517 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.21854e-15 (border force scaled by G), final condensed free residual 8.78932e-16, residual polishes 0, setup 1.20302 s, solve 0.415489 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.54886e-15 (border force scaled by G), final condensed free residual 2.54578e-15, residual polishes 0, setup 1.23665 s, solve 0.41338 s
+   Stationary pair 3.2625166312447396e-05 virgin minima 5.3014176342211869e-06 2.913207449837807e-08
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 9.857e-15 (border force scaled by G), final condensed free residual 5.89709e-15, residual polishes 0, setup 1.22684 s, solve 0.410253 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.18402e-15 (border force scaled by G), final condensed free residual 9.21617e-16, residual polishes 0, setup 1.23523 s, solve 0.479059 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.35417e-15 (border force scaled by G), final condensed free residual 2.58264e-15, residual polishes 0, setup 1.31232 s, solve 0.440809 s
+   Stationary pair 3.2625166674993692e-05 virgin minima 5.2851774999400472e-06 1.3655224042008474e-09
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.04121e-14 (border force scaled by G), final condensed free residual 6.37394e-15, residual polishes 0, setup 1.26771 s, solve 0.460725 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.16873e-15 (border force scaled by G), final condensed free residual 7.77943e-16, residual polishes 0, setup 1.29341 s, solve 0.449315 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.51064e-15 (border force scaled by G), final condensed free residual 2.54869e-15, residual polishes 0, setup 1.22546 s, solve 0.448848 s
+   Stationary pair 3.2625166691986318e-05 virgin minima 5.2844163198979752e-06 6.4093974802559298e-11
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.01917e-14 (border force scaled by G), final condensed free residual 6.19531e-15, residual polishes 0, setup 1.23779 s, solve 0.440395 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.24123e-15 (border force scaled by G), final condensed free residual 9.57407e-16, residual polishes 0, setup 1.27046 s, solve 0.430163 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.2747e-15 (border force scaled by G), final condensed free residual 2.58651e-15, residual polishes 0, setup 1.25536 s, solve 0.438847 s
+   Stationary pair 3.2625166692782719e-05 virgin minima 5.2843806442451433e-06 3.0991300525862188e-12
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 9.9128e-15 (border force scaled by G), final condensed free residual 5.88982e-15, residual polishes 0, setup 1.22009 s, solve 0.438128 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.36516e-15 (border force scaled by G), final condensed free residual 9.40305e-16, residual polishes 0, setup 1.27816 s, solve 0.446429 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.58034e-15 (border force scaled by G), final condensed free residual 2.47874e-15, residual polishes 0, setup 1.22393 s, solve 0.428757 s
+   Stationary pair 3.2625166692820043e-05 virgin minima 5.2843789714652537e-06 2.4009167154392942e-13
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.04953e-14 (border force scaled by G), final condensed free residual 5.88454e-15, residual polishes 0, setup 1.23975 s, solve 0.45143 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.11777e-15 (border force scaled by G), final condensed free residual 7.28767e-16, residual polishes 0, setup 1.25668 s, solve 0.433633 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.56099e-15 (border force scaled by G), final condensed free residual 2.51616e-15, residual polishes 0, setup 1.24868 s, solve 0.454294 s
+   Stationary pair 3.2625166817820042e-05 virgin minima 5.2787796217973002e-06 -9.5732605943282817e-09
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 8.47171e-15 (border force scaled by G), final condensed free residual 4.72401e-15, residual polishes 0, setup 1.21715 s, solve 0.436304 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.63282e-15 (border force scaled by G), final condensed free residual 1.42394e-15, residual polishes 0, setup 1.26496 s, solve 0.445186 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.33087e-15 (border force scaled by G), final condensed free residual 8.17717e-16, residual polishes 0, setup 1.26172 s, solve 0.456729 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.06602e-15 (border force scaled by G), final condensed free residual 8.48983e-16, residual polishes 0, setup 1.27568 s, solve 0.465721 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.90799e-15 (border force scaled by G), final condensed free residual 1.09431e-15, residual polishes 0, setup 1.24788 s, solve 0.449906 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.04605e-16 (border force scaled by G), final condensed free residual 8.8379e-16, residual polishes 0, setup 1.26763 s, solve 0.462227 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.93002e-15 (border force scaled by G), final condensed free residual 2.3598e-15, residual polishes 0, setup 1.24739 s, solve 0.457247 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.49652e-15 (border force scaled by G), final condensed free residual 2.72413e-15, residual polishes 0, setup 1.27486 s, solve 0.46841 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.41487e-14 (border force scaled by G), final condensed free residual 2.0394e-14, residual polishes 0, setup 1.24102 s, solve 0.454735 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.03162e-14 (border force scaled by G), final condensed free residual 1.14186e-14, residual polishes 0, setup 1.26691 s, solve 0.46867 s
+   Stationary pivot 10 at 3.26983e-05 mixed 7.57432e-23 phase ratio 62.9478
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 8.03427e-14 (border force scaled by G), final condensed free residual 4.68294e-14, residual polishes 0, setup 1.25025 s, solve 0.456306 s
+   Stationary pivot 11 at 3.26983e-05 mixed 7.57063e-23 phase ratio 0.00170426
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.63253e-14 (border force scaled by G), final condensed free residual 9.54257e-15, residual polishes 0, setup 1.26886 s, solve 0.457929 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.6422e-15 (border force scaled by G), final condensed free residual 1.71616e-15, residual polishes 0, setup 1.258 s, solve 0.458061 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.3675e-15 (border force scaled by G), final condensed free residual 7.6665e-16, residual polishes 0, setup 1.26173 s, solve 0.457129 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.54845e-16 (border force scaled by G), final condensed free residual 6.08417e-16, residual polishes 0, setup 1.28084 s, solve 0.476638 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.39813e-16 (border force scaled by G), final condensed free residual 3.11918e-16, residual polishes 0, setup 1.26085 s, solve 0.456364 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 8.28356e-16 (border force scaled by G), final condensed free residual 8.2526e-16, residual polishes 0, setup 1.25297 s, solve 0.481621 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.38832e-14 (border force scaled by G), final condensed free residual 7.96962e-15, residual polishes 0, setup 1.29418 s, solve 0.464728 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.10123e-14 (border force scaled by G), final condensed free residual 2.38983e-14, residual polishes 0, setup 1.27595 s, solve 0.468675 s
+   Stationary pair 3.2750000000000003e-05 virgin minima 0.006273561281936442 0.0070475095877531557
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 9.7837e-15 (border force scaled by G), final condensed free residual 5.94647e-15, residual polishes 0, setup 1.2637 s, solve 0.464811 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.80272e-15 (border force scaled by G), final condensed free residual 1.9276e-15, residual polishes 0, setup 1.30942 s, solve 0.462295 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.65322e-16 (border force scaled by G), final condensed free residual 4.39545e-16, residual polishes 0, setup 1.27777 s, solve 0.482792 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.7806e-17 (border force scaled by G), final condensed free residual 7.78533e-16, residual polishes 0, setup 1.28333 s, solve 0.463149 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.00155e-16 (border force scaled by G), final condensed free residual 4.91622e-16, residual polishes 0, setup 1.26537 s, solve 0.493271 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.78227e-16 (border force scaled by G), final condensed free residual 4.49668e-16, residual polishes 0, setup 1.26652 s, solve 0.479334 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.71363e-17 (border force scaled by G), final condensed free residual 2.17196e-16, residual polishes 0, setup 1.26845 s, solve 0.466453 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 7.51655e-17 (border force scaled by G), final condensed free residual 2.49736e-16, residual polishes 0, setup 1.25898 s, solve 0.460298 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.22082e-14 (border force scaled by G), final condensed free residual 1.84297e-14, residual polishes 0, setup 1.2844 s, solve 0.477286 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.16981e-13 (border force scaled by G), final condensed free residual 6.87442e-14, residual polishes 0, setup 1.32386 s, solve 0.464447 s
+   Stationary pivot 10 at 3.28232e-05 mixed 7.68904e-23 phase ratio 0.00127211
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.08477e-14 (border force scaled by G), final condensed free residual 1.13583e-14, residual polishes 0, setup 1.29428 s, solve 0.466048 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.30581e-15 (border force scaled by G), final condensed free residual 1.96523e-15, residual polishes 0, setup 1.25543 s, solve 0.466256 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 3.98308e-17 (border force scaled by G), final condensed free residual 6.16757e-16, residual polishes 0, setup 1.28453 s, solve 0.453177 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.18284e-16 (border force scaled by G), final condensed free residual 3.60766e-16, residual polishes 0, setup 1.2585 s, solve 0.479387 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.79286e-16 (border force scaled by G), final condensed free residual 4.24969e-16, residual polishes 0, setup 1.2856 s, solve 0.477668 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.17577e-16 (border force scaled by G), final condensed free residual 8.17252e-16, residual polishes 0, setup 1.30947 s, solve 0.46664 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.55688e-16 (border force scaled by G), final condensed free residual 3.77859e-16, residual polishes 0, setup 1.27984 s, solve 0.464894 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 5.0966e-15 (border force scaled by G), final condensed free residual 3.00695e-15, residual polishes 0, setup 1.30737 s, solve 0.464919 s
+   Stationary pair 3.2874999999999999e-05 virgin minima 0.0081580009272275882 0.0089520432310087379
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.9261e-14 (border force scaled by G), final condensed free residual 1.1746e-14, residual polishes 0, setup 1.26843 s, solve 0.488967 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.11067e-15 (border force scaled by G), final condensed free residual 2.54526e-15, residual polishes 0, setup 1.30439 s, solve 0.46898 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.09148e-16 (border force scaled by G), final condensed free residual 3.395e-16, residual polishes 0, setup 1.30766 s, solve 0.46054 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.43953e-16 (border force scaled by G), final condensed free residual 4.15007e-16, residual polishes 0, setup 1.32322 s, solve 0.46806 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 5.93385e-17 (border force scaled by G), final condensed free residual 4.45239e-16, residual polishes 0, setup 1.25863 s, solve 0.477015 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.14769e-16 (border force scaled by G), final condensed free residual 7.04453e-16, residual polishes 0, setup 1.27084 s, solve 0.475041 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 9.77815e-17 (border force scaled by G), final condensed free residual 3.36473e-16, residual polishes 0, setup 1.26973 s, solve 0.488148 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.51668e-17 (border force scaled by G), final condensed free residual 3.18775e-16, residual polishes 0, setup 1.25765 s, solve 0.455785 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.33177e-17 (border force scaled by G), final condensed free residual 2.19039e-16, residual polishes 0, setup 1.26539 s, solve 0.466446 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.32122e-14 (border force scaled by G), final condensed free residual 1.27646e-14, residual polishes 0, setup 1.26829 s, solve 0.474426 s
+   Stationary pivot 10 at 3.29482e-05 mixed 7.78075e-23 phase ratio 0.00180231
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 2.05207e-14 (border force scaled by G), final condensed free residual 1.18416e-14, residual polishes 0, setup 1.25356 s, solve 0.469473 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 8.59282e-16 (border force scaled by G), final condensed free residual 5.9241e-16, residual polishes 0, setup 1.28304 s, solve 0.488466 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.22093e-16 (border force scaled by G), final condensed free residual 3.11408e-16, residual polishes 0, setup 1.28755 s, solve 0.471612 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.66227e-17 (border force scaled by G), final condensed free residual 3.10396e-16, residual polishes 0, setup 1.27914 s, solve 0.482749 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.0298e-16 (border force scaled by G), final condensed free residual 1.35147e-16, residual polishes 0, setup 1.28138 s, solve 0.480436 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 6.77061e-17 (border force scaled by G), final condensed free residual 4.07992e-16, residual polishes 0, setup 1.29205 s, solve 0.475907 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.57338e-17 (border force scaled by G), final condensed free residual 3.52611e-16, residual polishes 0, setup 1.26763 s, solve 0.458222 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 1.24647e-16 (border force scaled by G), final condensed free residual 4.20904e-16, residual polishes 0, setup 1.27764 s, solve 0.474319 s
+   Growing UMFPACK factorizations 1, prescribed solves 1, maximum true relative residual 4.01542e-14 (border force scaled by G), final condensed free residual 2.38417e-14, residual polishes 0, setup 1.27816 s, solve 0.460018 s
+   Stationary pair 3.3000000000000003e-05 virgin minima 0.010087328326347446 0.010897339770768358
+   Private TR-BDF2 replay complete 17
+   Stationary pair 1.5624999999999999e-08 virgin minima 0.84874577912291221 0.84874311649165288
+   Stationary attempt 1 pairs 1 corrections 0 solves 0 stations 64 grants 0 retry 0 phase ratio 0
+
+   Postprocessing:
+
+Termination requested by criterion: end time
+
+
++---------------------------------------------+------------+------------+
+| Total wallclock time elapsed since start    |       368s |            |
+|                                             |            |            |
+| Section                         | no. calls |  wall time | % of total |
++---------------------------------+-----------+------------+------------+
+| Initialization                  |         1 |     0.118s |         0% |
+| Postprocessing                  |         2 |   0.00882s |         0% |
+| Setup dof systems               |         1 |    0.0135s |         0% |
+| Setup initial conditions        |         1 |     0.126s |         0% |
+| Setup matrices                  |         1 |    0.0924s |         0% |
++---------------------------------+-----------+------------+------------+
+
+-- Total wallclock time elapsed including restarts: 3.7e+02s
+-----------------------------------------------------------------------------
+-- For information on how to cite ASPECT, see:
+--   https://aspect.geodynamics.org/citing.html?ver=3.1.0&NewtonSolver=1&dg=1&sha=a888f6744&src=code
+-----------------------------------------------------------------------------
+Process 0 seconds 371.0438329289991 cpu 368.56332 KiB 997344

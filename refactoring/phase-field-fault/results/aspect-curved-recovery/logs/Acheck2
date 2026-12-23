@@ -1,0 +1,44 @@
+Tue Dec 22 21:04:42 UTC 2026
+{'name': 'even2', 'path': 'guard/even2', 'matched': 66, 'parent': '4.022855339059327e-05', 'end': '4.025e-05', 'stage': 'e', 'time': '4.025e-05', 'worst': '4131', 'reaction': '0.003013544710568648137', 'ratio': '4339504383.2188533694', 'mixed': '5.169878828456422968e-24', 'factors': '94'}
+{'name': 'even2', 'path': 'guarded/even2', 'matched': 66, 'parent': '4.022855339059327e-05', 'end': '4.025e-05', 'stage': 'e', 'time': '4.025e-05', 'worst': '4131', 'reaction': '0.003013544710568648137', 'ratio': '4339504383.2188533694', 'mixed': '5.169878828456422968e-24', 'factors': '94'}
+{'name': 'shift1', 'path': 'guarded/shift1', 'matched': 60, 'parent': '4.026072330470336e-05', 'end': '4.03125e-05', 'stage': 'g', 'time': '4.029105339059327e-05', 'worst': '3644', 'reaction': '-0.19000891568846926599', 'ratio': '273612838591.39574632', 'mixed': '5.8936618644403221835e-24', 'factors': '85'}
+{'name': 'early', 'path': 'retry/early', 'matched': 60, 'parent': '1.1279289321881345e-05', 'end': '1.13e-05', 'stage': 'g', 'time': '1.129142135623731e-05', 'worst': '3786', 'reaction': '0.0116162276906949960085', 'ratio': '16727367874.600794453', 'mixed': '1.848231681173171211e-24', 'factors': '87'}
+{'name': 'mesh', 'path': 'retry/mesh', 'matched': 60, 'parent': '1.065e-05', 'end': '1.07e-05', 'stage': 'g', 'time': '1.0679289321881344e-05', 'worst': '7049', 'reaction': '0.009849369799738834689', 'ratio': '18910790015.498561913', 'mixed': '1.8094575899597480388e-24', 'factors': '85'}
+{'name': 'nested', 'path': 'retry/nested', 'matched': 0, 'parent': '1.065e-05', 'end': '1.0679289321881344e-05', 'stage': 'g', 'time': '1.066715728752538e-05', 'worst': '6774', 'reaction': '-0.04844703477943607128', 'ratio': '93018306776.51725347', 'mixed': '1.6737482707127669359e-24', 'factors': '85'}
+even0 even1 10 first 4.007322330470336e-05 force failure 4.025e-05 movement mismatch 4.05e-05 membership 0 worst travel 2.942685231758329193e-11
+even0 even2 10 first 4.007322330470336e-05 force failure 4.025e-05 movement mismatch 4.05e-05 membership 0 worst travel 3.823848346533453635e-11
+even0 shift0 1 first 4.0625e-05 force failure 4.0625e-05 movement mismatch None membership 0 worst travel 1.6792253728367661283e-11
+even0 shift1 1 first 4.0625e-05 force failure 4.0625e-05 movement mismatch None membership 0 worst travel 3.6084938015565923924e-11
+even1 even2 20 first 4.004289321881345e-05 force failure 4.025e-05 movement mismatch None membership 0 worst travel 1.4588426171830895865e-11
+even1 shift0 1 first 4.0625e-05 force failure 4.0625e-05 movement mismatch None membership 0 worst travel 1.2696403403284660144e-11
+even1 shift1 1 first 4.0625e-05 force failure None movement mismatch None membership 0 worst travel 6.931796433544098357e-12
+even2 shift0 1 first 4.0625e-05 force failure 4.0625e-05 movement mismatch None membership 0 worst travel 2.144622973808287096e-11
+even2 shift1 1 first 4.0625e-05 force failure None movement mismatch None membership 0 worst travel 2.2146504539517252375e-12
+shift0 shift1 12 first 4.003661165235168e-05 force failure 4.026072330470336e-05 movement mismatch None membership 0 worst travel 3.681750744119358442e-11
+Verified origin/21 9 steps 24399700 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 9
+Verified pilot/early 1 steps 948025 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified guard/even2 7 steps 21300288 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 7
+Verified guarded/even0 5 steps 14919029 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 5
+Verified guarded/even1 10 steps 29148147 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 10
+Verified guarded/even2 13 steps 39078983 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 13
+Verified guarded/shift0 6 steps 17520579 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 6
+Verified guarded/shift1 12 steps 33989255 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 12
+Verified incoming/even2 1 steps 2817129 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified incoming/shift1 1 steps 2556265 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified retry/early 1 steps 948055 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified retry/mesh 1 steps 1591465 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Verified retry/nested 1 steps 1599526 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 1
+Tue Dec 22 21:05:04 UTC 2026

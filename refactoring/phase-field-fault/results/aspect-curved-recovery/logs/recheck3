@@ -1,0 +1,71 @@
+Tue Dec 22 23:13:47 UTC 2026
+pilot/early 2 stages 0 witness stages max independent KKT 0.0071133723911209757208
+repeat/even2 2 stages 0 witness stages max independent KKT 0.0017667117768738194385
+opposite/early 2 stages 0 witness stages max independent KKT 0.0070705941102033876574
+opposite/even2 2 stages 0 witness stages max independent KKT 0.0017667117768738194385
+opposite/next 2 stages 0 witness stages max independent KKT 0.88138465276221823427
+opposite/shift1 2 stages 0 witness stages max independent KKT 0.002019634459671237916
+incoming/even2 2 stages 0 witness stages max independent KKT 0.002693782696905344697
+incoming/next 2 stages 0 witness stages max independent KKT 0.0018154228120792481823
+incoming/shift1 2 stages 0 witness stages max independent KKT 0.0020939500133820843327
+other/early 2 stages 0 witness stages max independent KKT 0.0028074417790513450993
+other/even0 2 stages 0 witness stages max independent KKT 0.039208324087436353027
+unpivoted/early 2 stages 0 witness stages max independent KKT 0.0073990813476143558526
+repeat/nested 2 stages 0 witness stages max independent KKT 0.0009159339953157541125
+opposite/mesh 2 stages 0 witness stages max independent KKT 0.00081060158585444238954
+opposite/nested 2 stages 0 witness stages max independent KKT 0.0009159339953157541125
+incoming/mesh 2 stages 0 witness stages max independent KKT 0.000925926002537380521
+incoming/nested 2 stages 0 witness stages max independent KKT 0.0009294648384283732073
+other/mesh 2 stages 0 witness stages max independent KKT 0.044807282884029573965
+other/nested 2 stages 0 witness stages max independent KKT 0.12931426762730068941
+Retained origin
+Retained pilot
+Retained guard
+Retained guarded
+Retained incoming
+Retained retry
+Retained cold
+Retained veto
+Retained suffix
+Retained mesh48
+Retained native
+Retained repeat
+Retained opposite
+Retained other
+Retained unpivoted
+Independent FE reassembly 474 accepted stages, 1450 not repeated, 66 witness stages
+77 intervals 993 accepted steps 13827 factorizations 1993228 KiB 17045.6 solve seconds
+mesh48-27.csv.gz 29 seconds 32.93 {'speed': 0.0004361208210821293, 'force': 38762.99470228681, 'net_n': 0, 'actual_n': 1, 'actual_held_signs_n': 0}
+mesh48-28.csv.gz 30 seconds 33.7 {'speed': 0.0007593723225582938, 'force': 32245.58797517041, 'net_n': 1, 'actual_n': 2, 'actual_held_signs_n': 0}
+mesh48-29.csv.gz 32 seconds 36.37 {'speed': 0.0006450919161200448, 'force': 28205.69975451788, 'net_n': 1, 'actual_n': 0, 'actual_held_signs_n': 0}
+time48 3.9e-05 -1 0.15123026303507678 0.11168397250245049 1.6639735167514595307 2.1392859505117934537e-05
+time48 3.9e-05 1 0.15123026303507683 0.11168397250244926 1.6639735167514648359 2.139285950511797382e-05
+time48 -1 s20 mm 76.71351495941184 151.23026303507677 width mm 111.68397250245049 fresh bend slip um 21.392859505117936
+time48 1 s20 mm 76.71351495941184 151.23026303507683 width mm 111.68397250244925 fresh bend slip um 21.392859505117976
+time48 energy J/m -677.6407214039773 265.57685102883704 322.3064140869011 38.659805035786576 51.0978015163834 -0.00015026393078728146
+time48 -1 1.5 1.255e-05 1.2579289321881344e-05
+time48 -1 2.0 2.8948223304703363e-05 2.9e-05
+time48 -1 2.25 3.532322330470336e-05 3.5375e-05
+time48 1 1.5 1.255e-05 1.2579289321881344e-05
+time48 1 2.0 2.8948223304703363e-05 2.9e-05
+time48 1 2.25 3.532322330470336e-05 3.5375e-05
+Largest grants by physical weight (us,mm,cell widths) time48 [(10.502817, 13.93737, 0.892), (18.068024, 11.73919, 0.7513), (27.060236, 10.7795, 0.6899), (33.94487, 10.65178, 0.6817), (27.586111, 1.24571, 0.0797), (28.488536, 1.24277, 0.0795)]
+time48 10.502817 13.937369 mm 0.892 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+time48 18.068024 11.739194 mm 0.7513 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+time48 27.060236 10.779496 mm 0.6899 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+time48 27.586111 1.245709 mm 0.0797 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+time48 28.488536 1.242767 mm 0.0795 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+time48 33.94487 10.651781 mm 0.6817 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+time48 44 sides, max |length difference| (m) 5.5294310796760726e-17
+  10.502817025168047 0.125 -0.015625 0.8919916146910811 0.1405838840647517
+  18.06802417006708 0.140625 -0.015625 0.7513083864927843 0.15614876337350986
+  27.06023566289027 0.15625 -0.015625 0.6898877122497513 0.17171065647144715
+  33.944870174381705 0.171875 -0.015625 0.6817140072928414 0.18731306279074447
+coarse fine 96 worst rows at failed clocks
+mesh48 time48 93 worst rows at failed clocks
+coarse native 0 worst rows at failed clocks
+even0 even1 0 worst rows at failed clocks
+even0 even2 0 worst rows at failed clocks
+even0 shift0 0 worst rows at failed clocks
+even0 shift1 0 worst rows at failed clocks
+Tue Dec 22 23:16:44 UTC 2026

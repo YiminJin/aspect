@@ -1,0 +1,5 @@
+Tue Dec 22 20:31:55 UTC 2026
+21 8 3.9969851660046756e-05 1544 new m/s 1.9723861599791186 gate 1.0284435802976334e-13 seconds 77.7
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/origin/21 {'time': 3.9999999999999996e-05, 'steps': 9, 'pairs': 17, 'factors': 106, 'evaluations': 135, 'assembly': 17.666352751000012, 'factor': 46.42637054399998, 'backsolve': 0.9492342280000363, 'audit': 5.057346078999217, 'elapsed': 89.03285781699924, 'KiB': 1008416}
+Exact origin and 18 incoming stages 3.9999999999999996e-05
+Tue Dec 22 20:33:27 UTC 2026

@@ -1,0 +1,4 @@
+case,exact,factors,reference,seeds,time
+early,1,92,end.npz,1,1.13e-05
+mesh,1,91,retry15.npz,1,1.07e-05
+nested,1,175,retry28.npz,2,1.0679289321881344e-05

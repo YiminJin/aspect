@@ -1,0 +1,65 @@
+Tue Dec 22 20:33:37 UTC 2026
+Probe peakWindow/even2 to 4.025e-05
+New initial guess {'parent': 4.022855339059327e-05, 'end': 4.025e-05, 'time': 4.025e-05, 'row': np.int64(3644), 'first': np.longdouble('-0.16748072192200110452'), 'second': np.longdouble('0.0030135447105674407695'), 'fraction': 0.35607217515447354, 'probes': 11, 'd0': np.longdouble('5.1067696615412811857e-20'), 'd1': np.longdouble('3.0509523807389057025e-19'), 'recovered': 0, 'failed_factors': 94}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/pilot/even {'time': 4.022855339059327e-05, 'steps': 0, 'pairs': 2, 'factors': 191, 'evaluations': 134, 'assembly': 34.80589810600017, 'factor': 89.54199885100002, 'backsolve': 1.748838068999961, 'audit': 0.0, 'elapsed': 146.30150816600053, 'KiB': 1008992}
+Traceback (most recent call last):
+  File "<stdin>", line 14, in <module>
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/hold_fe.py", line 56, in solve
+    runner.run(times)
+    ~~~~~~~~~~^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 187, in run
+    self.advance(target)
+    ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 156, in advance
+    trial,(g,e) = self.propose(target)
+                  ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 145, in propose
+    trial = self.solver.trial(old,end,self.obs.pending)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/initial_guess.py", line 44, in trial
+    pair = super().trial(parent,end,pending,relax)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 192, in trial
+    e,re,Ae = self.stage_state(parent,parent if relax else g,end,h,stage_base(parent,dt,g),live)
+              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 162, in stage_state
+    u,d,f,V,rows,A = self.solve(parent,obstacle,clock,h,base,permitted)
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/initial_guess.py", line 35, in solve
+    return super().solve(parent,previous,time,h,target,live)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 157, in solve
+    raise ArithmeticError(("Newton",time,h,peak(rm),peak(rd[free])))
+ArithmeticError: ('Newton', 4.025e-05, np.longdouble('6.2815664617718569105e-09'), np.longdouble('5.2732764050255514273e-24'), np.longdouble('2.0812344903031743115e-15'))
+Probe peakWindow/shift1 to 4.03125e-05
+New initial guess {'parent': 4.026072330470336e-05, 'end': 4.03125e-05, 'time': 4.029105339059327e-05, 'row': np.int64(3644), 'first': np.longdouble('0.004597136443493069673'), 'second': np.longdouble('-0.19000891568846926599'), 'fraction': 0.7968586240842668, 'probes': 12, 'd0': np.longdouble('4.4304412215196906277e-17'), 'd1': np.longdouble('3.0549222640683128241e-20'), 'recovered': 0, 'failed_factors': 85}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/pilot/shift {'time': 4.026072330470336e-05, 'steps': 0, 'pairs': 2, 'factors': 176, 'evaluations': 120, 'assembly': 33.70349434200011, 'factor': 82.72269331299978, 'backsolve': 1.6754304490004301, 'audit': 0.0, 'elapsed': 140.3227123610004, 'KiB': 1050076}
+Traceback (most recent call last):
+  File "<stdin>", line 14, in <module>
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/hold_fe.py", line 56, in solve
+    runner.run(times)
+    ~~~~~~~~~~^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 187, in run
+    self.advance(target)
+    ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 156, in advance
+    trial,(g,e) = self.propose(target)
+                  ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 145, in propose
+    trial = self.solver.trial(old,end,self.obs.pending)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/initial_guess.py", line 44, in trial
+    pair = super().trial(parent,end,pending,relax)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 183, in trial
+    g,rg,Ag = self.stage_state(parent,parent,clock,h,stage_base(parent,dt),permitted)
+              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 162, in stage_state
+    u,d,f,V,rows,A = self.solve(parent,obstacle,clock,h,base,permitted)
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/initial_guess.py", line 35, in solve
+    return super().solve(parent,previous,time,h,target,live)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-trbdf2/stages.py", line 157, in solve
+    raise ArithmeticError(("Newton",time,h,peak(rm),peak(rd[free])))
+ArithmeticError: ('Newton', 4.029105339059327e-05, np.longdouble('1.516504294495529623e-08'), np.longdouble('1.8614132673221612123e-22'), np.longdouble('3.6408137789323280487e-13'))
+Probe fine/06a to 1.13e-05
+New initial guess {'parent': 1.1279289321881345e-05, 'end': 1.13e-05, 'time': 1.129142135623731e-05, 'row': np.int64(3786), 'first': np.longdouble('-0.22328318885000868004'), 'second': np.longdouble('0.0116162276906949960085'), 'fraction': 0.05754675084565354, 'probes': 13, 'd0': np.longdouble('1.1479022013779131695e-19'), 'd1': np.longdouble('2.253715590989045064e-18'), 'recovered': 0, 'failed_factors': 87}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/pilot/early {'time': 1.13e-05, 'steps': 1, 'pairs': 2, 'factors': 92, 'evaluations': 67, 'assembly': 4.951850774000036, 'factor': 10.22330346400014, 'backsolve': 0.40399265100001003, 'audit': 0.6581900909995966, 'elapsed': 20.914580708999893, 'KiB': 1050076}
+Tue Dec 22 20:38:47 UTC 2026

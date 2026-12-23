@@ -1,0 +1,70 @@
+Wed Dec 23 00:00:06 UTC 2026
+Verified time48/32 11 steps 72395954 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 11
+Verified time48/32b 6 steps 38572157 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 6
+Retained time48
+time48 4.4e-05 -1 0.16761626410314737 0.11359949026900781 2.383120324980181162 3.143129104835074262e-05
+time48 4.4e-05 1 0.16761626410314798 0.11359949026899399 2.383120324980210373 3.143129104835133725e-05
+time48 -1 s20 mm 76.71351495941184 167.61626410314736 width mm 113.59949026900782 fresh bend slip um 31.43129104835074
+time48 1 s20 mm 76.71351495941184 167.61626410314798 width mm 113.59949026899399 fresh bend slip um 31.431291048351337
+time48 energy J/m -951.8860591786855 342.88817858042097 463.9051786120126 54.54923199926344 90.54368149664492 -0.0002115096564630315
+time48 -1 1.5 1.255e-05 1.2579289321881344e-05
+time48 -1 2.0 2.8948223304703363e-05 2.9e-05
+time48 -1 2.25 3.532322330470336e-05 3.5375e-05
+time48 -1 2.5 4.0625e-05 4.0698223304703364e-05
+time48 1 1.5 1.255e-05 1.2579289321881344e-05
+time48 1 2.0 2.8948223304703363e-05 2.9e-05
+time48 1 2.25 3.532322330470336e-05 3.5375e-05
+time48 1 2.5 4.0625e-05 4.0698223304703364e-05
+Largest grants by physical weight (us,mm,cell widths) time48 [(10.502817, 13.93737, 0.892), (43.563579, 13.74225, 0.8795), (39.300669, 12.16068, 0.7783), (18.068024, 11.73919, 0.7513), (27.060236, 10.7795, 0.6899), (33.94487, 10.65178, 0.6817)]
+time48 10.502817 13.937369 mm 0.892 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+time48 18.068024 11.739194 mm 0.7513 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+time48 27.060236 10.779496 mm 0.6899 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+time48 33.94487 10.651781 mm 0.6817 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+time48 39.300669 12.160685 mm 0.7783 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 within 1 us
+time48 43.563579 13.742247 mm 0.8795 cells local peak counts 0 0 0 length reaching 10 nm (m) 0.0 right-censored
+time48 54 sides, max |length difference| (m) 5.5294310796760726e-17
+  10.502817025168047 0.125 -0.015625 0.8919916146910811 0.1405838840647517
+  18.06802417006708 0.140625 -0.015625 0.7513083864927843 0.15614876337350986
+  27.06023566289027 0.15625 -0.015625 0.6898877122497513 0.17171065647144715
+  33.944870174381705 0.171875 -0.015625 0.6817140072928414 0.18731306279074447
+  39.30066924100129 0.1875 0.0 0.7782838353864499 0.203866304804098
+  43.56357920380628 0.203125 0.0 0.8795037955319831 0.2192505712721786
+mesh48 time48 729 4.4e-05 speed,force,slip,travel,fresh,work 0.0009952398877914961 425214.2862005687 1.0069504019931622e-09 1.0069504019931622e-09 9.580262730110962e-10 0.0008579308312003965 0.0033404540051782646
+mesh48-30.csv.gz 29 seconds 33.23 {'speed': 0.0005378296414084484, 'force': 425214.2862005687, 'net_n': 1, 'actual_n': 5, 'actual_held_signs_n': 0}
+mesh48-31.csv.gz 31 seconds 37.22 {'speed': 0.0008849078360157659, 'force': 66214.8218508053, 'net_n': 1, 'actual_n': 1, 'actual_held_signs_n': 0}
+mesh48-32.csv.gz 15 seconds 17.96 {'speed': 0.0005451056577831692, 'force': 41791.614017629945, 'net_n': 0, 'actual_n': 2, 'actual_held_signs_n': 0}
+Nested restart on the full pair 4.3625e-05 repeated limit at 4.369822330470336e-05 92 factors
+81 intervals 1078 accepted steps 14881 factorizations 1995308 KiB 20014.5 solve seconds
+Common endpoint samples coarse mesh48 3032 different passage decisions 28.0
+Common endpoint samples fine time48 5880 different passage decisions 54.0
+Common endpoint samples mesh48 time48 3032 different passage decisions 0.0
+Common endpoint samples coarse fine 3400 different passage decisions 0.0
+Common endpoint samples coarse native 2864 different passage decisions 0.0
+Common endpoint samples even2 shift1 3488 different passage decisions 0.0
+Common endpoint samples even0 even1 3520 different passage decisions 0.0
+Common endpoint samples even0 even2 3520 different passage decisions 0.0
+Common endpoint samples even0 shift0 3488 different passage decisions 0.0
+Common endpoint samples even0 shift1 3488 different passage decisions 0.0
+coarse fine 96 worst rows at failed clocks
+mesh48 time48 124 worst rows at failed clocks
+coarse native 0 worst rows at failed clocks
+even0 even1 0 worst rows at failed clocks
+even0 even2 0 worst rows at failed clocks
+even0 shift0 0 worst rows at failed clocks
+even0 shift1 0 worst rows at failed clocks
+recovered 4.369822330470336e-05 force and rate keys 550 721
+largest_force_gap 3.944822330470336e-05 force and rate keys 3328 1930
+16 fixed-field returns, sign changes 0 maximum relative C, D, absolute V and f, order sensitivity in f 1.2479821243359789e-12 1.1765090911587041e-12 1.8844051363184613e-11 7.971691026208448e-05 1.3674445615006706e-11
+{'name': 'coarse', 'time': np.float64(4.4e-05), 'pairs': 441, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.2795450100429646846e-23'), 'travel': np.longdouble('1.2795450100429646846e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('1.9641116996002118413e-18'), 'radiation': np.longdouble('2.9915147586710869674e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+{'name': 'fine', 'time': np.float64(4.4e-05), 'pairs': 866, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.3716334766748447187e-23'), 'travel': np.longdouble('1.3716334766748447187e-23'), 'theta': np.longdouble('3.1541726546416852268e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.718584147392459589e-15'), 'friction': np.longdouble('1.9514095190275148749e-18'), 'radiation': np.longdouble('3.3104852830542913752e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': np.float64(5.1209037010835345e-15)}
+{'name': 'mesh48', 'time': np.float64(4.4e-05), 'pairs': 405, 'formations': 27, 'traces': 106, 'slip': np.longdouble('1.3454609651057840774e-23'), 'travel': np.longdouble('1.3454609651057840774e-23'), 'theta': np.longdouble('2.8927244021182139945e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.997292251542411119e-15'), 'friction': np.longdouble('1.9605149458273530714e-18'), 'radiation': np.longdouble('3.2797452679887174127e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': np.float64(3.885780586188048e-15)}
+{'name': 'time48', 'time': np.float64(4.4e-05), 'pairs': 783, 'formations': 27, 'traces': 108, 'slip': np.longdouble('1.29311594196766279486e-23'), 'travel': np.longdouble('1.29311594196766279486e-23'), 'theta': np.longdouble('3.0958945977806706587e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.959458609077749956e-15'), 'friction': np.longdouble('2.0711473995648141132e-18'), 'radiation': np.longdouble('3.491605936426792292e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': np.float64(3.8719027983802334e-15)}
+{'name': 'native', 'time': np.float64(3.454714590643352e-05), 'pairs': 361, 'formations': 13, 'traces': 64, 'slip': np.longdouble('6.55524479576935506e-24'), 'travel': np.longdouble('6.55524479576935506e-24'), 'theta': np.longdouble('3.088005863520457664e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('4.7931067985910320707e-12'), 'friction': np.longdouble('1.069706912745833201e-18'), 'radiation': np.longdouble('1.2095905098643493476e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+{'name': 'even0', 'time': np.float64(4.4e-05), 'pairs': 441, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.2795450100429646846e-23'), 'travel': np.longdouble('1.2795450100429646846e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('1.9641116996002118413e-18'), 'radiation': np.longdouble('2.9915147586710869674e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+{'name': 'even1', 'time': np.float64(4.4e-05), 'pairs': 446, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.2317236308797427721e-23'), 'travel': np.longdouble('1.2317236308797427721e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('2.0029018573811045584e-18'), 'radiation': np.longdouble('3.1451737822375276675e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+{'name': 'even2', 'time': np.float64(4.4e-05), 'pairs': 456, 'formations': 17, 'traces': 90, 'slip': np.longdouble('1.30668687389236090515e-23'), 'travel': np.longdouble('1.30668687389236090515e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('1.9160605987884708701e-18'), 'radiation': np.longdouble('3.163868343465513038e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+{'name': 'shift0', 'time': np.float64(4.4e-05), 'pairs': 442, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.2950546465283339535e-23'), 'travel': np.longdouble('1.2950546465283339535e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('1.9145252007537578736e-18'), 'radiation': np.longdouble('2.8493202395464099362e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+{'name': 'shift1', 'time': np.float64(4.4e-05), 'pairs': 448, 'formations': 17, 'traces': 88, 'slip': np.longdouble('1.2317236308797427721e-23'), 'travel': np.longdouble('1.2317236308797427721e-23'), 'theta': np.longdouble('3.0887821854500357515e-19'), 'law': np.longdouble('2.1555024432018399239e-10'), 'kinematics': np.longdouble('9.884312308906213243e-15'), 'friction': np.longdouble('1.957643149461679606e-18'), 'radiation': np.longdouble('2.9051662851428880437e-18'), 'energy': np.longdouble('7.105427357601001859e-15'), 'contour': 5.134781488891349e-15}
+Wed Dec 23 00:03:02 UTC 2026

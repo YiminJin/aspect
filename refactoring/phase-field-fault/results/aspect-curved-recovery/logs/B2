@@ -1,0 +1,58 @@
+Tue Dec 22 21:09:40 UTC 2026
+Verified mesh48/22 16 steps 51665750 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 16
+Verified mesh48/23 17 steps 57386571 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 17
+Verified mesh48/24 19 steps 67364511 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 19
+Verified mesh48/25 17 steps 65460987 bytes of temporary pair files
+Mixed variables, two reactions, phase, slip, travel, age, local variation and clocks 17
+mesh48 3.1e-05 -1 0.12969747786684507 0.1097403307549726 0.89803599395058439304 1.1426543599094970135e-05
+mesh48 3.1e-05 1 0.1296974778668451 0.1097403307549716 0.89803599395058627804 1.1426543599094984822e-05
+mesh48 -1 s20 mm 76.71356248900923 129.69747786684508 width mm 109.74033075497259 fresh bend slip um 11.42654359909497
+mesh48 1 s20 mm 76.71356248900923 129.6974778668451 width mm 109.7403307549716 fresh bend slip um 11.426543599094984
+mesh48 energy J/m -397.0747847068833 174.9289591775223 176.0562194053404 22.602218951617065 23.487711123806157 -0.0003239514026535203
+mesh48 -1 1.5 1.255e-05 1.26e-05
+mesh48 -1 2.0 2.8875e-05 2.9e-05
+mesh48 1 1.5 1.255e-05 1.26e-05
+mesh48 1 2.0 2.8875e-05 2.9e-05
+Largest grants by physical weight (us,mm,cell widths) mesh48 [(10.502794, 13.93737, 0.892), (18.067889, 11.73919, 0.7513), (27.059976, 10.7795, 0.6899), (27.586074, 1.24571, 0.0797), (28.487879, 1.24277, 0.0795), (30.393845, 1.23615, 0.0791)]
+{'nx': 48, 'ny': 32, 'stations': 3908, 'points': 774088, 'active': np.int64(80), 'seed_radius': 0.078125, 'peak': np.longdouble('0.2000000000000000111'), 'kkt': np.longdouble('0.0042576359104984361052'), 'area': np.longdouble('0.37499999999999999387'), 'edge': np.float64(0.07812499999999994)}
+Restart mesh48/26 3.1e-05 16 steps requested through 3.3e-05
+26 8 3.2000000000000005e-05 2052 new m/s 1.2306692970293722 gate 0.04375165380586134 seconds 80.3
+26 16 3.3e-05 2052 new m/s 1.3223827600825797 gate 0.04243415914322261 seconds 191.5
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/mesh48/26 {'time': 3.3e-05, 'steps': 16, 'pairs': 16, 'factors': 102, 'evaluations': 124, 'assembly': 29.40846147599991, 'factor': 104.17394253300006, 'backsolve': 1.6246292229999622, 'audit': 24.22545978099879, 'elapsed': 192.0147080050001, 'KiB': 1781548}
+Restart mesh48/27 3.3e-05 16 steps requested through 3.5e-05
+27 4 3.338817735719424e-05 2052 new m/s 1.359903823194537 gate 9.818226232027882e-14 seconds 103.4
+27 8 3.3875e-05 2088 new m/s 1.4083874327972739 gate 0.007926249995332823 seconds 163.7
+27 9 3.394455491324294e-05 2088 new m/s 1.4154545847837743 gate 1.1645231445811533e-13 seconds 257.8
+27 13 3.428192699661104e-05 2340 new m/s 1.4502455944895791 gate 1.535172655664496e-13 seconds 588.0
+27 16 3.4625e-05 2388 new m/s 1.4864902136285991 gate 0.04005808994977589 seconds 654.7
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/mesh48/27 {'time': 3.5e-05, 'steps': 19, 'pairs': 43, 'factors': 351, 'evaluations': 430, 'assembly': 107.95608185400013, 'factor': 437.8905571600002, 'backsolve': 6.312572546000155, 'audit': 28.26498931000242, 'elapsed': 700.1905358100003, 'KiB': 1834660}
+Restart mesh48/28 3.5e-05 16 steps requested through 3.7e-05
+28 1 3.500402601440722e-05 2388 new m/s 1.5275524369631215 gate 1.0503171665732224e-13 seconds 83.7
+28 8 3.5875e-05 2424 new m/s 1.6260127234458799 gate 0.038006154654519224 seconds 200.5
+28 14 3.654306598522324e-05 2424 new m/s 1.7055014040772225 gate 2.1857342602515926e-13 seconds 359.4
+28 16 3.675e-05 2448 new m/s 1.7308452897574567 gate 0.0364439219404209 seconds 404.2
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/mesh48/28 {'time': 3.7e-05, 'steps': 18, 'pairs': 35, 'factors': 207, 'evaluations': 260, 'assembly': 69.02659581000069, 'factor': 251.0558299399985, 'backsolve': 3.7215157380007895, 'audit': 27.13212400800512, 'elapsed': 435.6485050989995, 'KiB': 1863880}
+Restart mesh48/29 3.7e-05 16 steps requested through 3.9e-05
+29 8 3.8e-05 2448 new m/s 1.8906813311786224 gate 0.03402272422457505 seconds 103.4
+29 16 3.9e-05 2448 new m/s 2.0267113457615387 gate 0.025266137181555282 seconds 244.0
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/mesh48/29 {'time': 3.9e-05, 'steps': 16, 'pairs': 16, 'factors': 103, 'evaluations': 125, 'assembly': 38.28252930200165, 'factor': 142.59349420299964, 'backsolve': 1.9423817719994076, 'audit': 22.09050496600321, 'elapsed': 244.53749020000032, 'KiB': 1863880}
+Restart mesh48/30 3.9e-05 16 steps requested through 4.1e-05
+30 1 3.909243570331436e-05 2448 new m/s 2.0396657440993957 gate 1.0667393635088729e-13 seconds 109.7
+30 4 3.930034740895317e-05 2472 new m/s 2.069029390708758 gate 1.1707348424039308e-13 seconds 283.6
+30 8 3.975e-05 2772 new m/s 2.133610395317827 gate 0.030229060662874577 seconds 514.4
+30 12 4.0173074485512156e-05 2772 new m/s 2.195620774589488 gate 1.06294173463084e-13 seconds 820.9
+30 16 4.0625e-05 2784 new m/s 2.263199782869921 gate 0.028137880670364948 seconds 917.5
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/mesh48/30 {'time': 4.1e-05, 'steps': 19, 'pairs': 47, 'factors': 382, 'evaluations': 448, 'assembly': 169.53523767899696, 'factor': 615.1489837860017, 'backsolve': 8.719166024998458, 'audit': 31.061843859000874, 'elapsed': 986.5647045429996, 'KiB': 1993228}
+Restart mesh48/31 4.1e-05 16 steps requested through 4.3e-05
+31 4 4.145314745897911e-05 2784 new m/s 2.390847281103378 gate 1.0714735765304794e-13 seconds 222.0
+31 8 4.1875e-05 2808 new m/s 2.457688574318836 gate 0.024904105091186776 seconds 323.9
+31 16 4.2875e-05 2808 new m/s 2.6209198489123193 gate 0.022102123290493197 seconds 491.0
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/mesh48/31 {'time': 4.3e-05, 'steps': 17, 'pairs': 26, 'factors': 166, 'evaluations': 213, 'assembly': 80.46743666299926, 'factor': 316.5409139839976, 'backsolve': 4.3088253100004295, 'audit': 28.582547292997333, 'elapsed': 516.4953747640011, 'KiB': 1993228}
+Restart mesh48/32 4.3e-05 8 steps requested through 4.4e-05
+32 5 4.3563315320213065e-05 2808 new m/s 2.7369852701801514 gate 1.0542087203191386e-13 seconds 294.4
+32 8 4.3874999999999996e-05 3180 new m/s 2.7904582741268262 gate 0.019098438460351724 seconds 521.1
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/mesh48/32 {'time': 4.4e-05, 'steps': 9, 'pairs': 18, 'factors': 169, 'evaluations': 200, 'assembly': 92.92092999999932, 'factor': 386.7258930980047, 'backsolve': 4.649099982997541, 'audit': 15.409969283000464, 'elapsed': 581.6669275099994, 'KiB': 1993228}
+Tue Dec 22 22:11:33 UTC 2026

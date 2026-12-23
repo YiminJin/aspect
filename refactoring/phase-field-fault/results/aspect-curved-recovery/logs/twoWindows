@@ -1,0 +1,32 @@
+Tue Dec 22 20:38:54 UTC 2026
+Limit {'pair': 8, 'parent': 4.022855339059327e-05, 'end': 4.025e-05, 'time': 4.025e-05, 'stage': 'e', 'seeds': 0, 'limit': 1, 'factors': 94, 'evaluations': 67, 'unchanged': 1, 'seconds': 71.66492243799985}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/guard/even2 {'time': 4.022855339059327e-05, 'steps': 7, 'pairs': 8, 'factors': 179, 'evaluations': 166, 'assembly': 32.44844929500012, 'factor': 82.41044803200002, 'backsolve': 1.6349455629999476, 'audit': 4.2544092979997, 'elapsed': 145.43101499400018, 'KiB': 1002960}
+Matched all 7 prefix pairs, final state, permission and ledger
+Traceback (most recent call last):
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/trials.py", line 100, in <module>
+    experiment(p.parse_args())
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/trials.py", line 75, in experiment
+    run(o,a.label,root/"origin/21",requests(saved),a.mode,saved if a.mode!="incoming" else None)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/trials.py", line 49, in run
+    solve(o,label,initial,times,solver=solver)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c10-integration-5feebe184/refactoring/phase-field-fault/results/aspect-curved-hold/hold_fe.py", line 56, in solve
+    runner.run(times)
+    ~~~~~~~~~~^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 187, in run
+    self.advance(target)
+    ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 156, in advance
+    trial,(g,e) = self.propose(target)
+                  ~~~~~~~~~~~~^^^^^^^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/lib/aspect-curved-spread/advance.py", line 145, in propose
+    trial = self.solver.trial(old,end,self.obs.pending)
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/cycling.py", line 143, in trial
+    or len(self.guesses)>=2 or not self.reseed()):
+                                   ~~~~~~~~~~~^^
+  File "/home/ein/repository/aspect-pf-rsf/build-20c11-integration-dab77b871/refactoring/phase-field-fault/results/aspect-curved-recovery/cycling.py", line 152, in reseed
+    left,right = self.last[-2:]
+                 ~~~~~~~~~^^^^^
+TypeError: sequence index must be integer, not 'slice'

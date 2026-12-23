@@ -1,0 +1,6 @@
+Tue Dec 22 23:50:41 UTC 2026
+Unchanged parent 4.3625e-05 first target 4.369822330470336e-05 insertions []
+Limit {'pair': 1, 'parent': 4.3625e-05, 'end': 4.369822330470336e-05, 'time': 4.369822330470336e-05, 'stage': 'e', 'seeds': 0, 'limit': 1, 'factors': 92, 'evaluations': 69, 'unchanged': 1, 'seconds': 275.8651869130008}
+Seed {'pair': 1, 'time': 4.369822330470336e-05, 'stage': 'e', 'row': 7245, 'weight': 0.935795997398535, 'first': np.longdouble('0.0075599390594348013766'), 'second': np.longdouble('-0.032731177398606324134'), 'lower': np.longdouble('5.3964005805275814802e-27'), 'd0': np.longdouble('2.4828075591985080828e-26'), 'd1': np.longdouble('5.3964005805275814802e-27'), 'probes': 16, 'factors': 0, 'seconds': 5.069634381998185}
+/home/ein/repository/aspect-pf-rsf/build-20c11-scratch-dab77b871/time48/32b {'time': 4.4e-05, 'steps': 6, 'pairs': 7, 'factors': 178, 'evaluations': 166, 'assembly': 93.48611932799975, 'factor': 384.53534228600057, 'backsolve': 4.41690456099958, 'audit': 9.212021817002096, 'elapsed': 561.187539194998, 'KiB': 1979188}
+Wed Dec 23 00:00:06 UTC 2026
