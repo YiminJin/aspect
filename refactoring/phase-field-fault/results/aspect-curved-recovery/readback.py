@@ -193,6 +193,25 @@ def geometry(archive, name):
     return 36,np.array([float(r["x_m"]) for r in points]),np.array([float(r["ds_m"]) for r in points])
 
 
+def check_peaks(path, rates, powers):
+    """Check all grant neighborhoods and sensitivity to the diagnostic window."""
+    rows = []
+    for name,samples in (("specimen",rates),("bend",rates),("power",powers)):
+        clocks = [s["time"] for s in samples]
+        y = [s[name] for s in samples]
+        peaks = [clocks[i] for i in range(1,len(y)-1) if y[i]>max(y[i-1],y[i+1])]
+        for event in load(path/"groups.csv"):
+            if int(event["side"])<0:
+                continue
+            t = float(event["time"])
+            row = dict(name=path.name,quantity=name,time=t,cells=event["cells"])
+            for width in (125,250,500,1000):
+                row[f"count_{width}ns"] = sum(abs(t-q)<=width/1.e9 for q in peaks)
+            assert int(event[name+"_count"])==row["count_250ns"],(path,name,t,row)
+            rows.append(row)
+    return rows
+
+
 def verify(path, location, archive):
     name = path.name
     nx,x,ds = geometry(archive,name)
@@ -201,6 +220,7 @@ def verify(path, location, archive):
     for r in load(path/"blocks.csv"):
         b = r["block"]
         blocks.append(archive/b.removeprefix("20C10/") if b.startswith("20C10/") else location/b)
+    rates,powers = [],[]
     curves = {(float(r["time"]),int(r["side"])):r for r in load(path/"curve.csv.gz")}
     tests = {(int(r["side"]),float(r["marker"]),int(r["linear"])):r for r in load(path/"passage.csv")
              if r["event"]=="joint" and int(r["endpoints"])}
@@ -288,6 +308,9 @@ def verify(path, location, archive):
                     assert not len(new)
                 born[keys[new]] = old_time
                 assert np.array_equal(q["birth"],born[keys])
+                speed = abs(q["V"])
+                section = (abs(x[keys])>bend)&(abs(x[keys])<4*length)
+                rates.append(dict(time=time,specimen=max(speed),bend=max(speed[section],default=0.)))
                 errors = check_increment(previous,vals,ds[keys],dt,k)
                 for key,gap in errors.items():
                     largest[key] = max(largest[key],gap)
@@ -297,6 +320,9 @@ def verify(path, location, archive):
                 start_d = now
                 if not k:
                     continue
+                # Integrate changes of both station ledgers, independently of the saved step powers.
+                loss = sum(ds[keys]@(q[key]-previous[key]) for key in work)
+                powers.append(dict(time=time-dt/2,power=loss/dt))
                 for key in work:
                     work[key] += real(rec[key])
                     row = int(key=="radiation")
@@ -364,7 +390,7 @@ def verify(path, location, archive):
         assert np.array_equal(half,np.fromstring(event["keys"],dtype=int,sep=" "))
         assert abs(ds[half].sum()-float(event["length"]))<1.e-15
     return dict(name=name,time=old_time,pairs=count,formations=len(events),traces=ntests,
-                **dict(largest)),marker_results
+                **dict(largest)),marker_results,check_peaks(path,rates,powers)
 
 
 if __name__=="__main__":
@@ -375,12 +401,14 @@ if __name__=="__main__":
     p.add_argument("output",type=Path)
     p.add_argument("names",nargs="+")
     a = p.parse_args()
-    rows,markers = [],[]
+    rows,markers,peaks = [],[],[]
     a.output.mkdir(exist_ok=True,parents=True)
     for name in a.names:
-        row,events = verify(a.measure/name,a.data,a.archive)
+        row,events,signals = verify(a.measure/name,a.data,a.archive)
         print(row,flush=True)
         rows.append(row)
         markers.extend(events)
+        peaks.extend(signals)
+        save(a.output/"independent_peaks.csv",peaks)
         save(a.output/"independent.csv",rows)
         save(a.output/"independent_markers.csv",markers)

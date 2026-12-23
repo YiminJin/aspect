@@ -13,6 +13,10 @@ def blocks(name, upto=None, location=root):
         sequence = [archive/name/f"{j:02}" for j in range(10,17)]
         for j in range(17,stop+1):
             sequence.append(location/name/str(j))
+        # The nested clock stops at a converged endpoint inside the last block.
+        # Keep the verified prefix and only the accepted portion of its cold retry.
+        if name=="time48" and stop==32:
+            sequence.append(location/name/"32b")
         base = name
     elif name in ("coarse","fine"):
         sequence = [archive/name/f"{j:02}" for j in range(1,(upto or 23)+1)]
@@ -36,7 +40,7 @@ def blocks(name, upto=None, location=root):
         for f in ("start.npz","end.npz","ledger.npz","history.npz","phase.npz","stages.csv.gz"):
             assert (path/f).is_file(),path/f
         if path.is_relative_to(location):
-            assert (path/"complete").is_file() or path==location/"guard/even2",path
+            assert (path/"complete").is_file() or path in (location/"guard/even2",location/"time48/32"),path
     return base,sequence
 
 

@@ -63,6 +63,29 @@ def fixed(measure,a,b,out):
     write(out/f"positions-{a}-{b}.csv.gz",records)
     print("Common endpoint samples",a,b,len(records),"different passage decisions",
           sum(r["gap_joint"] for r in records),flush=True)
+    return records
+
+
+def fixed_summary(a,b,records):
+    """Retain the clock of each maximum. Compare traction only after both markers pass."""
+    for side,marker in sorted({(r["side"],r["marker"]) for r in records}):
+        rows = [r for r in records if (r["side"],r["marker"])==(side,marker)]
+        shared = [r for r in rows if int(r["a_joint"]) and int(r["b_joint"])]
+        entry = dict(a=a,b=b,side=side,marker=marker,common=len(rows),first=rows[0]["time"],
+                     last=rows[-1]["time"],after_joint=len(shared))
+        for k in ("joint","strict"):
+            times = [r["time"] for r in rows if r["gap_"+k]]
+            entry[k+"_differences"] = len(times)
+            if times:
+                entry[k+"_first"],entry[k+"_last"] = times[0],times[-1]
+        for k in ("s200","r200","fresh_travel","fresh_slip","bend_friction","V","f"):
+            subset = shared if k in ("V","f") else rows
+            if subset:
+                worst = max(subset,key=lambda r:r["gap_"+k])
+                entry["max_"+k] = worst["gap_"+k]
+                entry["time_"+k] = worst["time"]
+                entry["final_"+k] = subset[-1]["gap_"+k]
+        yield entry
 
 
 def differences(rates,out):
@@ -150,10 +173,13 @@ def assemble(names,measure,out,source):
     out.mkdir(parents=True,exist_ok=True)
     summary_rows(names,measure,out)
     matrices = [("coarse","mesh48"),("fine","time48"),("mesh48","time48"),("coarse","fine"),
-                ("coarse","native"),("even2","shift1"),("even0","even2")]
+                ("coarse","native"),("even2","shift1"),*(("even0",k) for k in schedules[1:])]
+    positions = []
     for a,b in matrices:
         if a in names and b in names:
-            fixed(measure,a,b,out)
+            positions.extend(fixed_summary(a,b,fixed(measure,a,b,out)))
+    if positions:
+        write(out/"position_errors.csv",positions)
     decisions = []
     for a,b in [("coarse","fine"),("mesh48","time48"),("coarse","native"),
                 *(("even0",k) for k in schedules[1:])]:

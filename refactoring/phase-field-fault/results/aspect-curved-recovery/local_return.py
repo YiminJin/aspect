@@ -200,13 +200,43 @@ def condition(location):
           max(float(r["gap_C"]) for r in records),flush=True)
 
 
+def refined_time_grid(location):
+    """Test the two section laws at the recovered endpoint and worst new clock discrepancy."""
+    rates = read(root/"rates/mesh48-time48.csv.gz")
+    rows = [r for r in rates if float(r["time"])>13.e-6]
+    target = np.loadtxt(location/"time48/32b/targets.txt",ndmin=1)[0]
+    recovered, = [r for r in rows if float(r["time"])==target]
+    worst = max(rows,key=lambda r:float(r["force"]))
+    chart = Chart(columns=48)
+    records = []
+    for sample,match in (("recovered",recovered),("largest_force_gap",worst)):
+        time = float(match["time"])
+        for side in ("left","right"):
+            path = location/match[side]
+            with np.load(path/"history.npz") as history:
+                j, = np.flatnonzero(history["time"]==time)
+            assert j%2==int(match[side+"_stage"])
+            keys = sorted({int(match[k]) for k in ("force_key","rate_key")})
+            for r in examine(location,chart,path,keys,j//2+1):
+                records.append(dict(sample=sample,clock=time,side=side,**r))
+        print(sample,time,"force and rate keys",match["force_key"],match["rate_key"])
+    write(root/"refined_sections.csv",records)
+    print(len(records),"fixed-field returns, sign changes",sum(r["sign_changed"] for r in records),
+          "maximum relative C, D, absolute V and f, order sensitivity in f",
+          *(max(float(r[k]) for r in records) for k in ("gap_C","gap_D","delta_V","delta_f","quadrature_f")))
+
+
 if __name__=="__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--data",type=Path,default=root)
     p.add_argument("--adjacent",action="store_true",help="Also investigate the largest shifted force gaps on 288 and 289 and their mirrors")
     p.add_argument("--matched",action="store_true",help="Recompute the most sensitive same-time capacities")
+    p.add_argument("--refined",action="store_true",help="Check the largest fine-grid force gap and the late retry")
     a0 = p.parse_args()
     location = a0.data.resolve()
+    if a0.refined:
+        refined_time_grid(location)
+        raise SystemExit
     if a0.matched:
         condition(location)
         raise SystemExit

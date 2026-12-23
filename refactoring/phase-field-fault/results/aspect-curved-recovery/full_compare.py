@@ -86,6 +86,33 @@ def match(o, left, right, dest, reader=frames, verified_prefix=False):
           {k:report[k] for k in ("speed","force","net_n","actual_n","actual_held_signs_n")},flush=True)
 
 
+def match_restarted(o, left, prefix, resumed, dest):
+    """Compare through a cold restart on a shared physical endpoint.
+
+    Stream mixed fields directly from their accepted blocks. The old independent
+    mask scorer needs a contiguous history, including all intervening g stages.
+    """
+    first,second = trace(prefix),trace(resumed)
+    assert first.keys()==second.keys() and np.array_equal(first["keys"],second["keys"])
+    assert first["time"][-1]<second["time"][0]
+    with TemporaryDirectory(dir=root) as directory:
+        joined = Path(directory)
+        copyfile(prefix/"start.npz",joined/"start.npz")
+        history = {k:np.concatenate((first[k],second[k])) for k in first if k!="keys"}
+        np.savez(joined/"history.npz",keys=first["keys"],**history)
+
+        def records(plane, path, common):
+            # A shared endpoint closes the switch count before the cold restart.
+            assert first["time"][-1] in common
+            if path==joined:
+                yield from frames(plane,prefix,common)
+                yield from frames(plane,resumed,common)
+            else:
+                yield from frames(plane,path,common)
+
+        match(o,left,joined,dest,reader=records)
+
+
 if __name__=="__main__":
     p = argparse.ArgumentParser()
     p.add_argument("family",choices=("48","suffix"))
@@ -97,7 +124,12 @@ if __name__=="__main__":
     if a.family=="48":
         o = ActivationPlane(n=4)
         for j in range(a.first,a.last+1):
-            match(o,a.data/"mesh48"/str(j),a.data/"time48"/str(j),a.output/f"mesh48-{j}.csv.gz")
+            left,right = a.data/"mesh48"/str(j),a.data/"time48"/str(j)
+            dest = a.output/f"mesh48-{j}.csv.gz"
+            if (right/"failure.txt").is_file():
+                match_restarted(o,left,right,right.with_name(right.name+"b"),dest)
+            else:
+                match(o,left,right,dest)
     else:
         o = ActivationPlane()
         for name in schedules[1:]:
